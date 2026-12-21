@@ -6,7 +6,8 @@ import mkblend as mb, ck
 a = sys.argv[sys.argv.index('--') + 1:]
 COL = dict(skin='#D9A98A', mouth='#7A3A34', lid='#B57F68', eye='#F0EBDD', lash='#1E1B22', brow='#22383E', teeth='#EDE6D6', hair='#35555C', hair2='#2C474E', jacket='#93483A', ivory='#CFC4AC', trouser='#A89873', leather='#6B4430',
            glove='#4E3527', suit='#34383C', blue='#5B7085', scarf='#C9B98F', canvas='#8C7F60', steel='#7B776E', bronze='#7A6643', dark='#2B2A29', frame='#5D5A55', visor='#A8702F', amber='#A8702F', red='#87493D', rubber='#232221',
-           lens='#3A2219', hose='#3C3835', hosered='#6D3A30', chrome='#A09D95', inner='#6B665C', cream='#B2A68B', green='#6A6F58', strap='#4A3226', belt='#5A3A28')
+           lens='#3A2219', hose='#3C3835', hosered='#6D3A30', chrome='#A09D95', inner='#6B665C', cream='#B2A68B', green='#6A6F58', strap='#4A3226', belt='#5A3A28',
+           coat='#44604B', hood='#2A2C2A', plate='#C2A14E', plate2='#33483B', liner='#3A342C', indigo='#2F4166', hosed='#2E2C2A')
 V = {
     'face': dict(views=[(0, 0), (-38, 2), (-90, 0), (-150, 5)], size=(700, 800), target=(0, 0, 1.575), scale=.36, cols=4),
     'head': dict(views=[(0, 0), (-35, 3), (-90, 0)], size=(900, 1000), target=(0, -.02, 1.590), scale=.34, cols=3, dist=1.2, clip=2.4),
@@ -24,7 +25,7 @@ t0 = time.time()
 mb.reset()
 tot = 0
 for mod in a[0].split(','):
-    for p in importlib.import_module('av_' + mod).build():
+    for p in importlib.import_module(mod if '_' in mod else 'av_' + mod).build():
         p.done()
         me = bpy.data.meshes.new(p.name)
         F = [list(dict.fromkeys(map(int, f))) for f in p.F]

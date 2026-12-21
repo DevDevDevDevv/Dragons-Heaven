@@ -1,4 +1,4 @@
-"""av_tex.py -- <workdir> <size> : lays out the two atlases and paints the character.
+"""av_tex.py -- <workdir> <size> [kit] : lays out the two atlases and paints the character (kit: another character's build script, such as tp_build).
 Every part is painted on its own, from its formula coordinates (u, v), its place on the body and the dense master's normals.
 Writes <workdir>/tex/{A,B}_{base,orm,normal}.png and uv.pkl (chart coordinates of every face corner)"""
 import sys, os, time, pickle
@@ -14,18 +14,10 @@ os.makedirs(TD, exist_ok=True)
 t0 = time.time()
 say = lambda *q: print('TEX', round(time.time() - t0), *q, flush=True)
 import av_head, av_hair, av_body, av_gear
-
-
-def make(res):
-    ck.RES = res
-    av_body.SURF.clear()
-    P = [ck.outward(p.done()) for m in (av_head, av_hair, av_body, av_gear) for p in m.build()]
-    seen = {}
-    for p in P:
-        k = seen[p.name] = seen.get(p.name, 0) + 1
-        if k > 1:
-            p.name += '_x%d' % k
-    return P
+import av_build as AB
+if len(a) > 2:
+    __import__(a[2])                                 # sets the kit in av_build: parts, materials, the paint script
+make = AB.parts
 
 
 def to_uv(p, C):
@@ -133,7 +125,7 @@ def relief(p):
     return N, h
 
 
-exec(compile(open(os.path.join(W, 'av_paint.py'), encoding='utf8').read(), 'av_paint.py', 'exec'))
+exec(compile(open(os.path.join(W, AB.PAINT), encoding='utf8').read(), AB.PAINT, 'exec'))
 
 for A in 'AB':
     n = SIZE * SIZE

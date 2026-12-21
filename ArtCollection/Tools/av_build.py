@@ -12,17 +12,22 @@ say = lambda *q: print('BUILD', round(time.time() - t0), *q, flush=True)
 NAME, SHORT = 'Character01_Avocet', 'Avocet'
 SLOTS = ['Skin', 'Hair', 'Eyes', 'Cloth', 'Gear']
 MORPHS = ['blink', 'open', 'smile', 'brow', 'look_l', 'look_r', 'look_u', 'look_d']
+MODS = ('av_head', 'av_hair', 'av_body', 'av_gear')             # the modules that make the parts, in order
+ATLAS = dict(Skin='A', Hair='A', Eyes='A', Cloth='B', Gear='B')        # which texture set each material reads
+CLIPS = True                                                         # make and export the animation clips with the model
+PAINT = 'av_paint.py'
+# another character on the same skeleton sets these and calls main(): see tp_build.py
 
 
 def slot(p):
     return 'Eyes' if p.mat == 'eye' else {'Head': 'Skin', 'Hair': 'Hair', 'Cloth': 'Cloth', 'Gear': 'Gear'}[p.group]
 
 
-def parts():
-    import av_head, av_hair, av_body, av_gear
-    ck.RES = 1.
+def parts(res=1.):
+    import importlib, av_body
+    ck.RES = res
     av_body.SURF.clear()
-    P = [ck.outward(p.done()) for m in (av_head, av_hair, av_body, av_gear) for p in m.build()]
+    P = [ck.outward(p.done()) for m in MODS for p in importlib.import_module(m).build()]
     seen = {}
     for p in P:
         k = seen[p.name] = seen.get(p.name, 0) + 1
@@ -115,7 +120,7 @@ def lower(ob, ratio, name):
     """a lighter copy: collapse edges, then take the shading normals over from the full model.
     The head stays whole: its drawn features float a fraction of a millimetre over the skin, and collapsing edges there would push one through the other."""
     import bmesh
-    keep = {SLOTS.index('Skin'), SLOTS.index('Eyes')}
+    keep = {SLOTS.index(s) for s in ('Skin', 'Eyes') if s in SLOTS}
 
     def piece(nm, head):
         o = ob.copy()
@@ -138,7 +143,7 @@ def lower(ob, ratio, name):
         for o in obs:
             o.select_set(True)
         bpy.context.view_layer.objects.active = obs[0]
-    d, h = piece(name, False), piece(name + '_head', True)
+    d, h = piece(name, False), piece(name + '_head', True) if keep else None
     pick(d)
     m = d.modifiers.new('D', 'DECIMATE')
     m.ratio = ratio
@@ -152,29 +157,29 @@ def lower(ob, ratio, name):
     t.loop_mapping = 'NEAREST_POLYNOR'
     bpy.ops.object.modifier_apply(modifier='N')
     bpy.data.objects.remove(src)
-    pick(d, h)
-    bpy.ops.object.join()
+    if h:
+        pick(d, h)
+        bpy.ops.object.join()
     return d
 
 
 def materials(T):
     out = []
     for s in SLOTS:
-        m = mg.game_material(f'MI_{SHORT}_{s}', T['A' if s in ('Skin', 'Hair', 'Eyes') else 'B'])
+        m = mg.game_material(f'MI_{SHORT}_{s}', T[ATLAS[s]])
         m.use_backface_culling = True
         out.append(m)
     return out
 
 
-if __name__ == '__main__' and '--' in sys.argv:
-    a = sys.argv[sys.argv.index('--') + 1:]
+def main(a):
     mode, wd = a[:2]
     UV = pickle.load(open(os.path.join(wd, 'uv.pkl'), 'rb'))
     TD = os.path.join(wd, 'tex')
     mb.reset()
     P = parts()
     if mode == 'look':
-        ob = mesh(P, UV, 'Avocet')
+        ob = mesh(P, UV, SHORT)
         for m in materials({k: dict(BaseColor=f'{TD}/{k}_base.png', ORM=f'{TD}/{k}_orm.png', Normal=f'{TD}/{k}_normal.png') for k in 'AB'}):
             ob.data.materials.append(m)
         say('tris', len(ob.data.polygons))
@@ -226,8 +231,9 @@ if __name__ == '__main__' and '--' in sys.argv:
             bind(o, rig)
             c.hide_viewport = c.hide_render = i > 0
             say('LOD', i, len(o.data.polygons), 'tris')
-        import av_anim
-        acts = av_anim.clips(rig)
+        if CLIPS:
+            import av_anim
+            acts = av_anim.clips(rig)
         tl.studio('hero')
         tl.camera(-28, 5, (0, 0, .9), 2.1)
         path = os.path.join(ROOT, 'Blender', NAME + '.blend')
@@ -265,10 +271,14 @@ if __name__ == '__main__' and '--' in sys.argv:
                 o.hide_render = True
             else:
                 bpy.data.objects.remove(o)
-        for n, (act, f0, f1) in av_anim.clips(arm, RM, 100., 'X_').items():
+        for n, (act, f0, f1) in (av_anim.clips(arm, RM, 100., 'X_').items() if CLIPS else ()):
             arm.animation_data.action = act
             if hasattr(arm.animation_data, 'action_slot') and act.slots:
                 arm.animation_data.action_slot = act.slots[0]
             sc.frame_start, sc.frame_end = f0, f1
             export(f'A_{SHORT}_{n}.fbx', [arm], object_types={'ARMATURE'}, bake_anim=True, bake_anim_use_all_bones=True, bake_anim_use_nla_strips=False,
                    bake_anim_use_all_actions=False, bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.)
+
+
+if __name__ == '__main__' and '--' in sys.argv:
+    main(sys.argv[sys.argv.index('--') + 1:])

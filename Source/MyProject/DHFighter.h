@@ -30,6 +30,6 @@ public:
 	/** Off, the fighter stands where it is and only takes what it is given. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fighter") bool bAIEnabled = true;
 
-	/** Wears another figure's body, clips and ground patch: the training double wears the Avocet's. */
-	void DressAs(const ACharacter* Model);
+	/** Takes another figure's clips and ground patch, and its body too unless one is given: the training double wears the Avocet's, the trooper his own on her skeleton. */
+	void DressAs(const ACharacter* Model, class USkeletalMesh* Body = nullptr);
 };

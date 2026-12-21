@@ -11,6 +11,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
@@ -158,8 +159,9 @@ void UDHCombatTestSubsystem::CloseMenu()
 // ---------------------------------------------------------------------------------------------- enemies
 TArray<FText> UDHCombatTestSubsystem::TypeNames() const
 {
-	// more types join this list as they are built; the double wears the Avocet's body and only stands and takes blows
-	return {NSLOCTEXT("DHCombatTest", "Double", "Training double")};
+	// more types join this list as they are built. The trooper is the Empire's foot soldier; the double wears the Avocet's body.
+	// Neither fights back yet: they stand and take blows
+	return {NSLOCTEXT("DHCombatTest", "Trooper", "Empire trooper"), NSLOCTEXT("DHCombatTest", "Double", "Training double")};
 }
 
 void UDHCombatTestSubsystem::Apply(ADHFighter* Fighter) const
@@ -184,7 +186,10 @@ ADHFighter* UDHCombatTestSubsystem::SpawnOne(int32 Type, const FVector& At, cons
 	if (const UDHMechSubsystem* Mech = W->GetSubsystem<UDHMechSubsystem>())
 	{
 		const UClass* Pilot = Mech->PilotClass.LoadSynchronous();
-		F->DressAs(Pilot ? Cast<ACharacter>(Pilot->GetDefaultObject()) : nullptr);
+		// the trooper is built on the Avocet's skeleton: he takes her clips and ground patch and wears his own body.
+		// The bench names his mesh by path; enemies placed in the game will come as Blueprints of their own
+		USkeletalMesh* Body = Type == 0 ? LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/DragonsHeaven/Characters/Trooper/SK_Trooper.SK_Trooper")) : nullptr;
+		F->DressAs(Pilot ? Cast<ACharacter>(Pilot->GetDefaultObject()) : nullptr, Body);
 	}
 	F->DisplayName = TypeNames()[FMath::Clamp(Type, 0, TypeNames().Num() - 1)];
 	F->Vitals->SetMaxHealth(EnemyHealth, true);

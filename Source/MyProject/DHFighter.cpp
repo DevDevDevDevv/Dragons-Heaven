@@ -6,6 +6,7 @@
 #include "DHAvocet.h"
 #include "DHCombatComponent.h"
 #include "DHVitalsComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 ADHFighter::ADHFighter()
@@ -60,7 +61,7 @@ void ADHFighter::Tick(float DeltaTime)
 	ADHAvocet::ShadeUnder(this, GroundShadow, true);
 }
 
-void ADHFighter::DressAs(const ACharacter* Model)
+void ADHFighter::DressAs(const ACharacter* Model, USkeletalMesh* Body)
 {
 	if (!Model || !Model->GetMesh())
 	{
@@ -68,10 +69,10 @@ void ADHFighter::DressAs(const ACharacter* Model)
 	}
 	USkeletalMeshComponent* Mine = GetMesh();
 	const USkeletalMeshComponent* Theirs = Model->GetMesh();
-	Mine->SetSkeletalMeshAsset(Theirs->GetSkeletalMeshAsset());
+	Mine->SetSkeletalMeshAsset(Body ? Body : Theirs->GetSkeletalMeshAsset());
 	Mine->SetRelativeTransform(Theirs->GetRelativeTransform());
 	Mine->SetAnimInstanceClass(Theirs->AnimClass);
-	for (int32 i = 0; i < Theirs->GetNumOverrideMaterials(); ++i)
+	for (int32 i = 0; !Body && i < Theirs->GetNumOverrideMaterials(); ++i)
 	{
 		Mine->SetMaterial(i, Theirs->GetMaterial(i));
 	}
