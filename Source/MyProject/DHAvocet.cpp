@@ -1,5 +1,6 @@
 #include "DHAvocet.h"
 
+#include "DHArmsComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -75,6 +76,7 @@ ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
 	Combat->bRespawns = true;
 	Fight = CreateDefaultSubobject<UDHFightComponent>(TEXT("Fight"));
 	LockOn = CreateDefaultSubobject<UDHLockOnComponent>(TEXT("LockOn"));
+	Arms = CreateDefaultSubobject<UDHArmsComponent>(TEXT("Arms"));
 }
 
 void ADHAvocet::ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow)
@@ -148,8 +150,36 @@ void ADHAvocet::Tick(float DeltaTime)
 	const float Want = Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed);
 	GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpConstantTo(GetCharacterMovement()->MaxWalkSpeed, Want, DeltaTime, 900.f);
 
-	const FRotator Flat(0, R.Yaw, 0);
-	const FVector Move = (Flat.RotateVector(FVector::ForwardVector) * Fwd + Flat.RotateVector(FVector::RightVector) * Side).GetClampedToMaxSize(1.f);
+	// Watching someone, ahead is toward them and sideways goes round them, wherever the camera has got to; otherwise the camera says
+	FRotator Flat(0, R.Yaw, 0);
+	if (const AActor* Watched = LockOn->GetTarget())
+	{
+		const FVector To = Watched->GetActorLocation() - GetActorLocation();
+		if (To.SizeSquared2D() > 400.f)
+		{
+			Flat.Yaw = To.Rotation().Yaw;
+		}
+	}
+	// Going round someone, she keeps her distance: whatever carries her outward as she turns is leaned against
+	float Hold = 0.f;
+	if (LockOn->GetTarget() && FMath::Abs(Fwd) < 0.1f && FMath::Abs(Side) > 0.1f)
+	{
+		Hold = FMath::Clamp((GetVelocity() | -Flat.Vector()) / FMath::Max(GetCharacterMovement()->MaxWalkSpeed, 1.f) * 2.f, -0.6f, 0.6f);
+	}
+	const FVector Move = (Flat.RotateVector(FVector::ForwardVector) * (Fwd + Hold) + Flat.RotateVector(FVector::RightVector) * Side).GetClampedToMaxSize(1.f);
+	// ---- what she has in her hands. Until the weapon wheel is made: 1 puts everything away, 2 and up draw, the pad's cross goes round
+	static const FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five};
+	for (int32 i = 0; i < UE_ARRAY_COUNT(Numbers); ++i)
+	{
+		if (P->WasInputKeyJustPressed(Numbers[i]))
+		{
+			Arms->Draw(i - 1);
+		}
+	}
+	if (P->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right) || P->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left))
+	{
+		Arms->Cycle(P->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right) ? 1 : -1);
+	}
 	// ---- the fight: what she is told to do, and who she is watching
 	Fight->SetTarget(LockOn->GetTarget());
 	Fight->SetIntent(Move, bSprint);

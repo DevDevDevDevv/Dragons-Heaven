@@ -10,18 +10,70 @@ import numpy as np
 import av_anim as A
 from av_anim import Pose, X, Y, Z, rot, slerp
 from av_rig import J
+import av_rig as RG
 from ck import v3, unit, sm
 pi = np.pi
 
 FIELDS = (('root', 2), ('hip', 3), ('hipr', 3), ('sp', 3), ('gaze', 3), ('fl', 5), ('fr', 5), ('kl', 3), ('kr', 3),
-          ('hlu', 3), ('hlm', 3), ('pl', 3), ('al', 2), ('wl', 1), ('hru', 3), ('hrm', 3), ('pr', 3), ('ar', 2), ('wr', 1), ('sh', 4))
+          ('hlu', 3), ('hlm', 3), ('pl', 3), ('al', 2), ('wl', 1), ('hru', 3), ('hrm', 3), ('pr', 3), ('ar', 2), ('wr', 1), ('sh', 4),
+          ('td', 3), ('th', 1), ('tl', 1), ('ts', 1), ('tr', 2), ('tb', 3))
 AT, _n = {}, 0
 for _f, _k in FIELDS:
     AT[_f] = slice(_n, _n + _k)
     _n += _k
 SIZE = _n
-GROUPS = dict(hips=('hip', 'hipr'), trunk=('sp',), head=('gaze',), feet=('fl', 'fr', 'kl', 'kr'), left=('hlu', 'hlm', 'pl', 'al', 'wl'), right=('hru', 'hrm', 'pr', 'ar', 'wr'), sh=('sh',))
+GROUPS = dict(hips=('hip', 'hipr'), trunk=('sp',), head=('gaze',), feet=('fl', 'fr', 'kl', 'kr'), left=('hlu', 'hlm', 'pl', 'al', 'wl'), right=('hru', 'hrm', 'pr', 'ar', 'wr'), sh=('sh',), tool=('td', 'th', 'tl', 'ts', 'tr', 'tb'))
 FOREARM = J['hand'] - J['lowerarm']
+# ---- a tool in her hands: the shaft lies across the palm in the curl of the fingers, its head on the thumb's side. td is the way the head points,
+# th and tl say whether the right and the left hand hold it (the right is the rear hand and carries it: `hr` is then where its grip is, not
+# the wrist), ts how far up the shaft the left hand is, tr a turn of each fist about the shaft in degrees, tb the way the beak looks (nothing: wherever the
+# right hand leaves it). The shaft is round, so it turns in her fist: the bone hand_grip_r carries the tool and is keyed with the rest
+SLANT = 40.
+GRIP0 = RG.hp(.070, .004, .032)                                       # the middle of a closed fist: where the bone hand_grip_r is
+REACH = (np.linalg.norm(J['lowerarm'] - J['upperarm']) + np.linalg.norm(J['hand'] - J['lowerarm'])) * .965 + .03       # from the shoulder to a shaft in the fist
+HANDS = True                                                          # False while a bare-hand move is redrawn with the tool: hands stay on it
+
+
+def _grasp(p, S, grip, d, pole, turn=0.):
+    """close the hand of side S round a shaft through `grip` whose head points along d, with the wrist as straight as that allows. Where the
+    forearm runs along the shaft the hand lets it lie slantwise across the palm, as a hand does"""
+    s = 1 if S == 'l' else -1
+    m = v3(s, 1, 1)
+    a0, x0, off = RG.ACR * m, RG.HX * m, (GRIP0 - J['hand']) * m
+    c = float(np.clip(np.dot(a0, d), -1, 1))
+    ax = np.cross(a0, d)
+    G0 = rot(ax, np.degrees(np.arccos(c))) if np.linalg.norm(ax) > 1e-6 else (np.eye(3) if c > 0 else rot(x0, 180.))
+    h = G0 @ x0
+    f = np.asarray(grip, float) - p.world('upperarm_' + S)[1]
+    f = unit(f)
+    for _ in range(9):
+        fo = f - d * np.dot(f, d)
+        ang = np.degrees(np.arctan2(np.dot(np.cross(h, fo), d), np.dot(h, fo))) if np.linalg.norm(fo) > 1e-5 else 0.
+        G = rot(d, ang + turn * s) @ G0
+        lie = np.degrees(np.arcsin(np.clip(np.dot(unit(f), d), -1, 1)))
+        lie = np.sign(lie) * min(max(abs(lie) - 12., 0.) * .75, SLANT)
+        hx = G @ x0
+        G = rot(unit(np.cross(hx - d * np.dot(hx, d), d)), lie) @ G
+        p.ik('upperarm_' + S, 'lowerarm_' + S, 'hand_' + S, grip - G @ off, pole, G)
+        f = unit(f + unit(p.world('hand_' + S)[1] - p.world('lowerarm_' + S)[1]))        # half way each time: wrist and forearm move each other
+    return G
+
+
+def _tool(G, d, beak):
+    """the tool's own axes (beak, side, head) in the right hand turned G: the beak looks where the hand leaves it, or where the key says"""
+    m = v3(-1, 1, 1)
+    h = G @ (RG.HX * m)
+    x = unit(h - d * np.dot(h, d))
+    w = min(np.linalg.norm(beak), 1.)
+    b = beak - d * np.dot(beak, d)
+    if w > .02 and np.linalg.norm(b) > 1e-4:
+        x = rot(d, w * np.degrees(np.arctan2(np.dot(np.cross(x, b), d), np.dot(x, b)))) @ x
+    return np.stack([x, np.cross(d, x), d], 1)
+
+
+_z = unit(RG.ACR * v3(-1, 1, 1))
+_x = unit(RG.HX * v3(-1, 1, 1) - _z * np.dot(RG.HX * v3(-1, 1, 1), _z))
+TOOL0 = np.stack([_x, np.cross(_z, _x), _z], 1)                       # the same axes at rest: how the bone hand_grip_r lies in the hand
 
 
 def trunk(k):
@@ -41,6 +93,8 @@ def key(base=None, **kw):
     k = np.zeros(SIZE) if base is None else base.copy()
     hands = {}
     for n, v in kw.items():
+        if n in ('hl', 'hr', 'al', 'ar', 'pl', 'pr') and not HANDS and base is not None and base[AT['th']][0] > .5:
+            continue                                                     # the tool is in her hands and stays there
         if n in ('hl', 'hr'):
             hands[n] = v
         else:
@@ -104,15 +158,39 @@ def pose(k):
     n = slerp(np.eye(3), R, .42)
     p.Q['neck_01'], p.Q['head'] = n, n.T @ R
     sh = k[AT['sh']]
-    for i, (S, s) in enumerate((('l', 1), ('r', -1))):
+    held = dict(r=float(np.clip(k[AT['th']][0], 0, 1)), l=float(np.clip(k[AT['tl']][0], 0, 1)))
+    d = unit(k[AT['td']]) if max(held.values()) > .01 else None
+    grip = None
+    for i, (S, s) in ((1, ('r', -1)), (0, ('l', 1))):                    # the right hand first: the left goes where the shaft then is
         m = v3(s, 1, 1)
         (roll, fist), w = k[AT['a' + S]], float(k[AT['w' + S]][0])
         at = (1 - w) * (o + k[AT['h' + S + 'u']]) + w * k[AT['h' + S + 'm']]
+        if S == 'r':
+            grip = at
         p.turn('clavicle_' + S, Y(-s * sh[i * 2]) @ Z(-s * sh[i * 2 + 1]))
-        p.ik('upperarm_' + S, 'lowerarm_' + S, 'hand_' + S, at, unit(k[AT['p' + S]]))
-        if abs(roll) > .01:
-            p.Q['lowerarm_' + S] = p.Q['lowerarm_' + S] @ rot(FOREARM * m, roll * s)
-        p.Q['hand_' + S] = np.eye(3)
+        arm = ('upperarm_' + S, 'lowerarm_' + S, 'hand_' + S)
+        got = None
+        if held[S] > .01:
+            to = at
+            if S == 'l':
+                # as far up the shaft as the key says, or as far as the arm goes: the hand slides rather than letting go
+                ts, e = float(k[AT['ts']][0]), grip - p.world('upperarm_l')[1]
+                b, c = float(np.dot(d, e)), float(np.dot(e, e)) - REACH ** 2
+                to = grip + d * float(np.clip(min(ts, -b + np.sqrt(max(b * b - c, 0.))), .20, max(ts, .20)))
+            G = _grasp(p, S, to, d, unit(k[AT['p' + S]]), float(k[AT['tr']][int(i == 0)]))
+            got = [p.Q[n] for n in arm]
+            if S == 'r':
+                T = _tool(G, d, k[AT['tb']])
+                p.Q['hand_grip_r'] = G.T @ T @ TOOL0.T
+                p.tool = (T, grip)
+        if held[S] < .99:
+            p.ik(*arm, at, unit(k[AT['p' + S]]))
+            if abs(roll) > .01:
+                p.Q['lowerarm_' + S] = p.Q['lowerarm_' + S] @ rot(FOREARM * m, roll * s)
+            p.Q['hand_' + S] = np.eye(3)
+            if got:
+                for n, q in zip(arm, got):
+                    p.Q[n] = slerp(p.Q[n], q, held[S])
         fist = np.clip(fist, 0, 1)
         p.fingers(S, 10 + 74 * fist, 6 + 40 * fist)
     return p
@@ -473,16 +551,218 @@ def strafe(f, r, T=.52, V=1.25, n=12):
     return Clip(ks, T, loop=True, speed=V)
 
 
+# ------------------------------------------------------------------ the salvage hook
+import wp_hook as WH
+SPAN = WH.SPAN
+# places on the hook, in its own axes (beak, side, head) from the rear hand's grip: the point of the spike, the bow of the beak, and the
+# shaft a stride below the head, which is as far down as it still hurts
+TOOL = dict(tip=(0, 0, WH.LEN - WH.GRIP), beak=(WH.BEAK[0], 0, WH.BEAK[1] - WH.GRIP), shaft=(0, 0, 1.00 - WH.GRIP))
+
+
+def hold(base, at, d, span=SPAN, turn=(0, 0), beak=(0, 0, 0), **kw):
+    """the hook in both hands: the rear hand's grip at `at` (('u' | 'm', x, y, z)), its head towards d, the leading hand `span` further up"""
+    return key(base, hr=at, td=d, th=1, tl=1, ts=span, tr=turn, tb=beak, al=(0, .85), ar=(0, .85), **kw)
+
+
+# the head towards the other's face, the butt at her right hip: everything with the hook starts from here and comes back to it
+HGUARD = hold(GUARD, ('u', -.235, .130, -.275), (.20, -.90, .38), pl=(.7, .2, -1), pr=(-.6, .8, -.5), sh=(3, 4, 3, -4))
+# the shaft slantwise before her, high on the left: what comes at her head or her body meets wood
+HBLOCK = hold(BLOCK, ('u', -.270, -.235, -.110), (.76, -.06, .64), span=.66, pl=(.9, .2, -.6), pr=(-.6, .3, -1), sh=(8, 4, 6, 4))
+KUP = dict(kl=(.25, -.2, 1), kr=(-.2, -.2, 1))                        # knees to the sky, for whoever lies on their back
+# on her back, the hook still in her right fist, lying in the sand beside her
+HDOWN = key(DOWN, **KUP, hr=('m', -.360, .060, .040), td=(-.10, -.99, .03), th=1, tl=0, ts=SPAN, ar=(0, .85), pr=(-1, .3, -.3))
+
+
+def armed(fn, *a, **kw):
+    """a bare-hand move drawn again with the hook: the same feet, hips and trunk, and both hands kept on the shaft"""
+    global GUARD, BLOCK, DOWN, HANDS
+    keep = GUARD, BLOCK, DOWN
+    GUARD, BLOCK, DOWN, HANDS = HGUARD, HBLOCK, HDOWN, False
+    try:
+        return fn(*a, **kw)
+    finally:
+        (GUARD, BLOCK, DOWN), HANDS = keep, True
+
+
+def hstand(f=0., r=0., **kw):
+    """the hook's stance, f ahead and r to the right of where the clip began"""
+    return key(HGUARD, root=(f, r), fl=foot('l', f, r), fr=foot('r', f, r), **kw)
+
+
+def hook_light_1():
+    """thrust: the rear hand drives the shaft through the leading one, behind a short step, and the spike goes in at the chest"""
+    S = .22
+    ks = [
+        (0, HGUARD),
+        (.11, hold(GUARD, ('u', -.250, .190, -.250), (.17, -.92, .35), root=(S * .2, 0), hip=(.0, .050, -.092), hipr=(-40, 0, 3), sp=(-14, 0, 7),
+                   fl=foot('l', S * .4, lift=.034, pitch=-6), pl=(.7, .2, -1), pr=(-.6, .8, -.5)), .6),
+        (.22, hold(GUARD, ('m', -.125, -.300, 1.150), (.05, -.994, .10), span=.36, beak=(0, 0, -1), root=(S * .92, 0), hip=(.0, -.040, -.112), hipr=(-6, 0, 7), sp=(8, 2, 17), gaze=(0, 10, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=34, yaw=20), pl=(.8, .1, -.6), pr=(-1, .2, -.25), sh=(5, 12, 5, 10)), .6),
+        (.28, hold(GUARD, ('m', -.120, -.330, 1.150), (.05, -.995, .09), span=.33, beak=(0, 0, -1), root=(S, 0), hip=(.0, -.050, -.114), hipr=(-4, 0, 7), sp=(10, 2, 18), gaze=(0, 10, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=38, yaw=18), pl=(.8, .1, -.6), pr=(-1, .2, -.25), sh=(5, 12, 5, 12)), 0),
+        (.48, hold(GUARD, ('u', -.240, .060, -.260), (.18, -.93, .32), span=.52, root=(S, 0), hip=(.0, .004, -.092), hipr=(-22, 0, 5), sp=(-4, 0, 11),
+                   fl=foot('l', S), fr=foot('r', S * .6, lift=.030, pitch=24), pl=(.7, .2, -1), pr=(-.6, .8, -.5))),
+        (.72, hstand(S)),
+    ]
+    return Clip(ks, .72, lead=dict(hips=.020), marks=dict(hit0=.17, hit1=.28, chain=.36, free=.52), limb='hand_r', tool='tip', past=.22)
+
+
+def hook_light_2():
+    """sweep: drawn back to her right, then swung flat across at the height of the ribs, the beak leading"""
+    S = .30
+    ks = [
+        (0, HGUARD),
+        (.15, hold(GUARD, ('u', -.150, .170, -.120), (-.40, -.80, .44), span=.56, hip=(-.010, .050, -.094), hipr=(-50, -2, 3), sp=(-24, -3, 6), gaze=(8, 8, 0),
+                   fl=foot('l', pitch=-4), pl=(.8, .3, -.6), pr=(-.4, 1, -.3), sh=(4, 10, 6, -6)), .6),
+        (.25, hold(GUARD, ('u', -.215, -.100, -.170), (.02, -.975, .22), span=.58, beak=(1, 0, -.3), root=(S * .7, 0), hip=(.0, .004, -.104), hipr=(-24, 0, 6), sp=(-4, 1, 12), gaze=(2, 9, 0),
+                   fl=foot('l', S, lift=.020), fr=foot('r', pitch=24), pl=(.8, .2, -.8), pr=(-.6, .6, -.6)), 1),
+        (.32, hold(GUARD, ('u', -.150, -.220, -.170), (.56, -.80, .20), span=.54, beak=(1, 0, -.3), root=(S, 0), hip=(.006, -.030, -.108), hipr=(2, 0, 7), sp=(16, 3, 13), gaze=(-4, 9, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=36, yaw=22), pl=(1, .2, -.5), pr=(-.7, .2, -.8), sh=(6, -4, 5, 10)), .8),
+        (.40, hold(GUARD, ('u', -.090, -.260, -.160), (.82, -.52, .22), span=.50, beak=(1, 0, -.3), root=(S, 0), hip=(.010, -.040, -.108), hipr=(14, 0, 7), sp=(26, 4, 13), gaze=(-8, 9, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=42, yaw=14), pl=(1, .3, -.4), pr=(-.7, .1, -.8), sh=(6, -6, 5, 12)), 0),
+        (.62, hold(GUARD, ('u', -.200, .020, -.240), (.40, -.84, .34), root=(S, 0), hip=(.0, .010, -.092), hipr=(-14, 0, 5), sp=(4, 1, 10),
+                   fl=foot('l', S), fr=foot('r', S * .6, lift=.028, pitch=22), pl=(.8, .2, -.8), pr=(-.6, .6, -.6))),
+        (.84, hstand(S)),
+    ]
+    return Clip(ks, .84, lead=dict(hips=.025), marks=dict(hit0=.24, hit1=.37, chain=.46, free=.62), limb='hand_r', tool='beak')
+
+
+def hook_light_3():
+    """chop: up over the left shoulder and down slantwise, the beak coming down on shoulder and ribs"""
+    S = .30
+    ks = [
+        (0, HGUARD),
+        (.17, hold(GUARD, ('u', -.060, -.130, .060), (.46, .22, .86), span=.52, hip=(.008, .046, -.090), hipr=(-12, 2, 2), sp=(6, 4, 2), gaze=(-4, 4, 0),
+                   fl=foot('l', pitch=-4), pl=(1, .1, -.3), pr=(-.6, .1, -.9), sh=(8, -4, 6, 6)), .6),
+        (.29, hold(GUARD, ('u', -.130, -.200, .020), (.16, -.70, .70), span=.54, root=(S * .75, 0), hip=(.0, .0, -.104), hipr=(-26, 0, 6), sp=(-8, 0, 14), gaze=(0, 9, 0),
+                   fl=foot('l', S, lift=.020), fr=foot('r', pitch=26), pl=(.9, .2, -.5), pr=(-.7, .3, -.7)), 1),
+        (.36, hold(GUARD, ('u', -.200, -.250, -.200), (-.06, -.99, .12), span=.56, root=(S, 0), hip=(.0, -.020, -.126), hipr=(-38, 0, 8), sp=(-16, -2, 22), gaze=(2, 12, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=34, yaw=30), pl=(.8, .2, -.7), pr=(-.7, .5, -.5), sh=(6, 8, 5, 4)), .8),
+        (.43, hold(GUARD, ('u', -.240, -.190, -.300), (-.14, -.97, -.18), span=.58, root=(S, 0), hip=(.0, -.024, -.140), hipr=(-44, 0, 9), sp=(-20, -3, 27), gaze=(4, 12, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=36, yaw=32), pl=(.8, .2, -.7), pr=(-.7, .6, -.4), sh=(6, 8, 5, 2)), 0),
+        (.68, hold(GUARD, ('u', -.240, .060, -.290), (.10, -.95, .22), root=(S, 0), hip=(.0, .010, -.100), hipr=(-34, 0, 5), sp=(-12, 0, 13),
+                   fl=foot('l', S), fr=foot('r', S * .6, lift=.028, pitch=22), pl=(.7, .2, -1), pr=(-.6, .8, -.5))),
+        (.92, hstand(S)),
+    ]
+    return Clip(ks, .92, lead=dict(hips=.025), marks=dict(hit0=.28, hit1=.42, chain=.52, free=.68), limb='hand_r', tool='beak')
+
+
+def hook_heavy():
+    """overhead: she sits back with the hook over her right shoulder, steps in, and brings its whole length down from as high as it goes"""
+    S = .34
+    ks = [
+        (0, HGUARD),
+        (.24, hold(GUARD, ('u', -.170, -.040, .000), (-.12, .46, .88), span=.50, hip=(-.016, .078, -.112), hipr=(-46, -2, 1), sp=(-18, -4, -5), gaze=(0, 2, 0),
+                   fl=foot('l', pitch=-6), fr=foot('r', pitch=0), pl=(.9, .1, -.5), pr=(-.8, .6, -.3), sh=(8, 0, 10, -8)), .5),
+        (.39, hold(GUARD, ('u', -.130, -.150, .130), (-.02, -.06, .998), span=.48, root=(S * .55, 0), hip=(.0, .020, -.094), hipr=(-34, 0, 5), sp=(-12, -2, 2), gaze=(0, 6, 0),
+                   fl=foot('l', S, lift=.030, pitch=-10), fr=foot('r', pitch=30), pl=(.9, .1, -.4), pr=(-.8, .3, -.5), sh=(10, 0, 12, 0)), 1),
+        (.48, hold(GUARD, ('u', -.170, -.230, -.130), (.02, -.90, .44), span=.52, root=(S * .94, 0), hip=(.0, -.030, -.130), hipr=(-30, 0, 9), sp=(-8, 0, 24), gaze=(0, 12, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=44, yaw=24), pl=(.8, .2, -.6), pr=(-.7, .4, -.6), sh=(6, 8, 6, 8)), .8),
+        (.56, hold(GUARD, ('u', -.190, -.200, -.340), (.02, -.975, -.22), span=.56, root=(S, 0), hip=(.0, -.040, -.168), hipr=(-30, 0, 11), sp=(-8, 0, 34), gaze=(0, 8, 0),
+                   fl=foot('l', S), fr=foot('r', .08, lift=.02, pitch=40, yaw=24), pl=(.8, .2, -.6), pr=(-.7, .5, -.5), sh=(6, 8, 6, 8)), 0),
+        (.88, hold(GUARD, ('u', -.240, .040, -.300), (.14, -.94, .20), root=(S, 0), hip=(.0, .0, -.108), hipr=(-30, 0, 6), sp=(-9, 0, 15),
+                   fl=foot('l', S), fr=foot('r', S * .7, pitch=20), pl=(.7, .2, -1), pr=(-.6, .8, -.5))),
+        (1.24, hstand(S)),
+    ]
+    return Clip(ks, 1.24, lead=dict(hips=.030), marks=dict(hit0=.42, hit1=.56, chain=.72, free=.88), limb='hand_r', tool='beak')
+
+
+def hook_heavy_fwd():
+    """the leg: she goes in low, lays the beak behind the other's knee and rips it back towards her right hip, stepping away as she pulls"""
+    S, B = .30, .20
+    ks = [
+        (0, HGUARD),
+        (.16, hold(GUARD, ('u', -.220, .000, -.230), (.26, -.92, -.20), root=(S * .3, 0), hip=(.0, .020, -.150), hipr=(-30, 0, 8), sp=(-8, 0, 20), gaze=(0, 16, 0),
+                   fl=foot('l', S * .5, lift=.030, pitch=-6), pl=(.7, .2, -1), pr=(-1, .4, -.1)), .6),
+        (.30, hold(GUARD, ('u', -.170, -.210, -.230), (.22, -.93, -.29), span=.50, beak=(.5, 0, -.5), root=(S, 0), hip=(.0, -.050, -.190), hipr=(-20, 0, 10), sp=(2, 2, 30), gaze=(0, 12, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=40, yaw=22), pl=(.8, .2, -.6), pr=(-1, .1, .1), sh=(6, 10, 6, 10)), .5),
+        (.40, hold(GUARD, ('u', -.160, -.220, -.230), (.12, -.95, -.29), span=.50, beak=(1, 0, 0), root=(S, 0), hip=(.0, -.054, -.192), hipr=(-20, 0, 10), sp=(2, 2, 30), gaze=(0, 12, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=40, yaw=22), pl=(.8, .2, -.6), pr=(-1, .1, .1), sh=(6, 10, 6, 10)), 0),
+        (.52, hold(GUARD, ('u', -.300, .200, -.230), (.10, -.97, -.22), span=.60, beak=(1, 0, 0), root=(S - B * .8, 0), hip=(-.010, .060, -.150), hipr=(-50, 0, 6), sp=(-24, -2, 16), gaze=(6, 12, 0),
+                   fl=foot('l', S - B * .6, lift=.030), fr=foot('r', -B, pitch=10), pl=(.7, .2, -1), pr=(-.4, 1, -.3), sh=(4, 6, 8, -8)), .8),
+        (.60, hold(GUARD, ('u', -.330, .260, -.190), (.12, -.96, -.16), span=.62, beak=(1, 0, 0), root=(S - B, 0), hip=(-.012, .070, -.136), hipr=(-56, 0, 5), sp=(-28, -2, 12), gaze=(8, 12, 0),
+                   fl=foot('l', S - B), fr=foot('r', -B), pl=(.7, .2, -1), pr=(-.4, 1, -.3), sh=(4, 6, 8, -10)), 0),
+        (.84, hold(GUARD, ('u', -.250, .130, -.270), (.20, -.92, .26), root=(S - B, 0), hip=(.0, .030, -.098), hipr=(-36, 0, 5), sp=(-12, 0, 11),
+                   fl=foot('l', S - B), fr=foot('r', S - B, lift=.025, pitch=16), pl=(.7, .2, -1), pr=(-.6, .8, -.5))),
+        (1.06, hstand(S - B)),
+    ]
+    return Clip(ks, 1.06, lead=dict(hips=.020), marks=dict(hit0=.41, hit1=.56, chain=.70, free=.84), limb='hand_r', tool='beak', past=.30)
+
+
+def hook_finish():
+    """on someone who lies beaten: she steps up to him, draws the hook back past her right shoulder with its spike on him, and drives it down
+    through his chest, leaning over the shaft with her weight on it; then she works it loose"""
+    S = .26
+    d = (.10, -.74, -.67)
+    ks = [
+        (0, HGUARD),
+        (.26, hold(GUARD, ('m', -.290, .230, 1.350), d, span=.50, beak=(1, 0, 0), root=(S * .6, 0), hip=(.0, .040, -.030), hipr=(-40, 0, 2), sp=(-16, 0, 0), gaze=(0, 34, 0),
+                   fl=foot('l', S, lift=.030, pitch=-8), fr=foot('r', pitch=24), pl=(.9, .2, -.5), pr=(-1, .8, .1), sh=(8, 6, 12, -8)), .4),
+        (.36, hold(GUARD, ('m', -.225, -.013, 1.184), d, span=.46, beak=(1, 0, 0), root=(S, 0), hip=(.0, -.010, -.060), hipr=(-26, 0, 6), sp=(-6, 0, 14), gaze=(0, 32, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=36, yaw=24), pl=(.9, .2, -.5), pr=(-1, .7, .1), sh=(8, 6, 10, 2)), 1),
+        (.43, hold(GUARD, ('m', -.175, -.235, .983), d, span=.40, beak=(1, 0, 0), root=(S, 0), hip=(.0, -.050, -.100), hipr=(-14, 0, 10), sp=(2, 0, 30), gaze=(0, 26, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=44, yaw=24), pl=(.9, .2, -.3), pr=(-1, .5, .1), sh=(8, 8, 10, 8)), .5),
+        (.54, hold(GUARD, ('m', -.171, -.265, .956), d, span=.40, beak=(1, 0, 0), root=(S, 0), hip=(.0, -.060, -.130), hipr=(-14, 0, 11), sp=(2, 0, 34), gaze=(0, 24, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=46, yaw=24), pl=(.9, .2, -.3), pr=(-1, .5, .1), sh=(8, 8, 10, 8)), 0),
+        (.82, hold(GUARD, ('m', -.176, -.260, .960), d, span=.40, beak=(1, -1.2, 0), root=(S, 0), hip=(.006, -.058, -.126), hipr=(-10, 0, 11), sp=(6, 2, 33), gaze=(0, 24, 0),
+                   fl=foot('l', S), fr=foot('r', pitch=46, yaw=24), pl=(.9, .2, -.3), pr=(-1, .5, .1), sh=(8, 8, 10, 8)), 0),
+        (1.00, hold(GUARD, ('m', -.210, .024, 1.217), d, span=.46, beak=(1, -.4, 0), root=(S, 0), hip=(.0, .010, -.070), hipr=(-28, 0, 6), sp=(-8, 0, 14), gaze=(0, 26, 0),
+                    fl=foot('l', S), fr=foot('r', .10, pitch=30, yaw=30), pl=(.9, .2, -.5), pr=(-1, .7, .1)), .6),
+        (1.26, hold(GUARD, ('u', -.240, .090, -.250), (.16, -.86, .10), root=(S, 0), hip=(.0, .020, -.086), sp=(-9, 0, 12), gaze=(0, 18, 0),
+                    fl=foot('l', S), fr=foot('r', S * .7, lift=.025, pitch=18), pl=(.7, .2, -1), pr=(-.6, .8, -.5))),
+        (1.50, hstand(S)),
+    ]
+    return Clip(ks, 1.50, lead=dict(hips=.020), marks=dict(hit0=.36, hit1=.46, kill=.43, chain=1.05, free=1.26), limb='hand_r', tool='tip', past=0.)
+
+
+# what is left of someone the spike went through
+DEAD = key(DOWN, hip=(.0, .0, -.845), hipr=(5, 0, -88), sp=(0, 3, -3), gaze=(40, -74, 0),
+           fl=(.150, -.080, 0, -82, 56), fr=(.120, -.200, 0, -84, 50), kl=(1, -.3, .4), kr=(-1, -.3, .4),
+           hl=('m', .520, .100, .045), hr=('m', -.500, .260, .045), pl=(1, .3, -.3), pr=(-1, .3, -.3), al=(0, .1), ar=(0, .1))
+
+
+def finished():
+    """the one on the ground when the spike comes down: the body folds up round it, shakes, and lets go"""
+    ks = [
+        (0, DOWN),
+        (.06, key(DOWN, **KUP, hip=(.0, .0, -.830), hipr=(0, 0, -80), sp=(0, 0, 16), gaze=(6, -40, 0), fl=(.060, -.100, .100, -60, 24), fr=(.040, -.240, .120, -50, 14),
+                  hl=('m', .400, .180, .180), hr=('m', -.360, .060, .200), al=(0, .7), ar=(0, .7)), .6),
+        (.17, key(DOWN, **KUP, hip=(.0, .0, -.826), hipr=(0, 0, -76), sp=(0, 0, 26), gaze=(4, -8, 0), fl=(.070, -.060, .200, -46, 24), fr=(.040, -.180, .240, -38, 14),
+                  hl=('m', .300, .020, .240), hr=('m', -.280, -.060, .260), pl=(1, .6, -.1), pr=(-1, .6, -.1), al=(0, .9), ar=(0, .9)), 0),
+        (.34, key(DOWN, **KUP, hip=(.0, .0, -.832), hipr=(2, 0, -82), sp=(0, 1, 12), gaze=(14, -34, 0), fl=(.090, -.090, .090, -64, 36), fr=(.070, -.210, .110, -58, 28),
+                  hl=('m', .420, .060, .140), hr=('m', -.400, .100, .150), al=(0, .5), ar=(0, .5))),
+        (.62, key(DEAD, kl=(1, -.3, .4), kr=(-1, -.3, .4), sp=(0, 3, 1), gaze=(32, -70, 0), fl=(.150, -.080, .012, -80, 52), hl=('m', .510, .100, .050)), .6),
+        (.90, DEAD),
+        (1.20, DEAD),
+    ]
+    return Clip(ks, 1.20, lead=dict(head=-.030), marks=dict(down=.62))
+
+
+def hook_carry():
+    """walking with it: the shaft on her right shoulder, the rear grip in her hand before her chest. Only the right arm of this is used"""
+    k = key(root=(0, 0), fl=(0, 0, 0, 0, 0), fr=(0, 0, 0, 0, 0), pl=(.55, .35, -1), pr=(-.5, .2, -1), hl=('u', .220, -.060, -.380), hr=('m', -.195, -.200, 1.190),
+            td=(-.10, .62, .78), th=1, tl=0, ts=SPAN, ar=(0, .85), al=(0, .2))
+    return Clip([(0, k), (.5, k)], 1., loop=True)
+
+
 CLIPS = {}
+KIT = ('Guard', 'Block', 'Block_Hit', 'Dodge_F', 'Dodge_B', 'Dodge_L', 'Dodge_R', 'Flinch_F', 'Flinch_B', 'Flinch_L', 'Flinch_R', 'Stagger_F', 'Stagger_B', 'Stagger_L', 'Stagger_R',
+       'Knockdown', 'Get_Up', 'Guard_F', 'Guard_B', 'Guard_L', 'Guard_R')
 
 
 def clips():
     if not CLIPS:
-        CLIPS.update(Guard=guard_idle(), Light_1=light_1(), Light_2=light_2(), Light_3=light_3(), Heavy=heavy(), Heavy_Fwd=heavy_fwd(),
-                     Block=block(), Block_Hit=block_hit(),
-                     Dodge_F=dodge(1, 0, 1.30), Dodge_B=dodge(-1, 0), Dodge_L=dodge(0, -1), Dodge_R=dodge(0, 1),
-                     Flinch_F=flinch(-1, 0), Flinch_B=flinch(1, 0), Flinch_L=flinch(0, 1), Flinch_R=flinch(0, -1),
-                     Stagger_F=stagger(-1, 0), Stagger_B=stagger(1, 0), Stagger_L=stagger(0, 1), Stagger_R=stagger(0, -1),
-                     Knockdown=knockdown(), Get_Up=get_up(),
-                     Guard_F=strafe(1, 0), Guard_B=strafe(-1, 0), Guard_L=strafe(0, -1), Guard_R=strafe(0, 1))
+        made = dict(Guard=(guard_idle,), Light_1=(light_1,), Light_2=(light_2,), Light_3=(light_3,), Heavy=(heavy,), Heavy_Fwd=(heavy_fwd,),
+                    Block=(block,), Block_Hit=(block_hit,),
+                    Dodge_F=(dodge, 1, 0, 1.30), Dodge_B=(dodge, -1, 0), Dodge_L=(dodge, 0, -1), Dodge_R=(dodge, 0, 1),
+                    Flinch_F=(flinch, -1, 0), Flinch_B=(flinch, 1, 0), Flinch_L=(flinch, 0, 1), Flinch_R=(flinch, 0, -1),
+                    Stagger_F=(stagger, -1, 0), Stagger_B=(stagger, 1, 0), Stagger_L=(stagger, 0, 1), Stagger_R=(stagger, 0, -1),
+                    Knockdown=(knockdown,), Get_Up=(get_up,),
+                    Guard_F=(strafe, 1, 0), Guard_B=(strafe, -1, 0), Guard_L=(strafe, 0, -1), Guard_R=(strafe, 0, 1))
+        CLIPS.update({n: f(*a) for n, (f, *a) in made.items()})
+        CLIPS.update(Finished=finished())
+        # the same with the salvage hook in her hands, and what only the hook does
+        CLIPS.update({'Hook_' + n: armed(made[n][0], *made[n][1:]) for n in KIT})
+        CLIPS.update(Hook_Light_1=hook_light_1(), Hook_Light_2=hook_light_2(), Hook_Light_3=hook_light_3(), Hook_Heavy=hook_heavy(), Hook_Heavy_Fwd=hook_heavy_fwd(),
+                     Hook_Finish=hook_finish(), Hook_Carry=hook_carry())
     return CLIPS

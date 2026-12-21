@@ -7,6 +7,7 @@
 class UCameraComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
+class UDHArmsComponent;
 class UDHCombatComponent;
 class UDHFightComponent;
 class UDHLockOnComponent;
@@ -40,6 +41,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHCombatComponent> Combat;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHLockOnComponent> LockOn;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHFightComponent> Fight;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHArmsComponent> Arms;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float WalkSpeed = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float RunSpeed = 470.f;

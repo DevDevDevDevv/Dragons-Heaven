@@ -178,20 +178,33 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 		State.ActWeight = State.GuardWeight = State.BlockWeight = State.StopWeight = State.Strafe = 0.f;
 		return;
 	}
-	const auto Clip = [this](const TCHAR* Name) -> const UAnimSequence* { const FDHMove* M = Moves->Find(FName(Name)); return M ? M->Clip.Get() : nullptr; };
-	if (!State.Guard)
+	const FName Style = F->GetStyle();
+	if (!State.Guard[0] || Style != Styled)
 	{
-		State.Guard = Clip(TEXT("Guard"));
-		State.Step[0] = Clip(TEXT("Guard_F"));
-		State.Step[1] = Clip(TEXT("Guard_B"));
-		State.Step[2] = Clip(TEXT("Guard_L"));
-		State.Step[3] = Clip(TEXT("Guard_R"));
-		State.Block = Clip(TEXT("Block"));
+		// the stance is the weapon's own where it has one. With the weapon put away its clips are kept a moment longer, to fade out of
+		Styled = Style;
+		static const TCHAR* Ways[4] = {TEXT("Guard_F"), TEXT("Guard_B"), TEXT("Guard_L"), TEXT("Guard_R")};
+		for (int32 k = Style.IsNone() && State.Guard[0] ? 2 : 0; k < 2; ++k)
+		{
+			const auto Clip = [&](const TCHAR* Name) -> const UAnimSequence* { const FDHMove* M = Moves->Find(FName(Name), k ? Style : FName()); return M ? M->Clip.Get() : nullptr; };
+			State.Guard[k] = Clip(TEXT("Guard"));
+			State.Block[k] = Clip(TEXT("Block"));
+			for (int32 d = 0; d < 4; ++d)
+			{
+				State.Step[k][d] = Clip(Ways[d]);
+			}
+		}
+		if (!Style.IsNone())
+		{
+			const FDHMove* M = Moves->Find(FName(*(Style.ToString() + TEXT("Carry"))));
+			State.Carry = M ? M->Clip.Get() : nullptr;
+		}
 		if (const FDHMove* M = Moves->Find(TEXT("Guard_F")))
 		{
 			StepSpeed = FMath::Max(M->Speed, 20.f);
 		}
 	}
+	State.Armed = FMath::FInterpTo(State.Armed, Style.IsNone() ? 0.f : 1.f, Dt, 9.f);
 	const FDHFightPose& P = F->GetPose();
 	for (int32 i = 0; i < 2; ++i)
 	{
@@ -209,8 +222,8 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 	State.StrikeLimb = P.Limb;
 	State.Stop = P.Stop;
 	State.StopWeight = P.StopWeight;
-	State.GuardTime = Cycle(State.GuardTime + Dt, State.Guard);
-	State.BlockTime = Cycle(State.BlockTime + Dt, State.Block);
+	State.GuardTime = Cycle(State.GuardTime + Dt, State.Guard[0]);
+	State.BlockTime = Cycle(State.BlockTime + Dt, State.Block[0]);
 
 	// ---- stepping in the stance: the four ways are mixed by where she is going, seen from where she faces
 	State.Strafe = FMath::FInterpTo(State.Strafe, P.bStrafe ? 1.f : 0.f, Dt, 9.f);
@@ -223,7 +236,7 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 	{
 		State.StepWeight[i] = FMath::FInterpTo(State.StepWeight[i], Sum > 1.f ? Ways[i] / Sum * Amount : 0.f, Dt, 11.f);
 	}
-	const float Length = State.Step[0] ? State.Step[0]->GetPlayLength() : 0.5f;
+	const float Length = State.Step[0][0] ? State.Step[0][0]->GetPlayLength() : 0.5f;
 	State.StepPhase = FMath::Frac(State.StepPhase + Dt * Speed / (StepSpeed * Length));
 }
 
@@ -384,20 +397,32 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			Sample(S.Look, S.LookTime, false, B);
 			Mix(A, B, S.LookWeight);
 		}
-		if (S.GuardWeight > 0.001f && S.Guard)
+		if (S.GuardWeight > 0.001f && S.Guard[0])
 		{
 			// in a fight she waits in the stance, not at ease, and steps in it without turning from whoever she is watching
-			FCompactPose G;
-			Sample(S.Guard, S.GuardTime, true, G);
-			float Share = FMath::Max(1.f - (S.StepWeight[0] + S.StepWeight[1] + S.StepWeight[2] + S.StepWeight[3]), 0.f);
-			for (int32 d = 0; d < 4; ++d)
+			const auto Stance = [&](int32 K, FCompactPose& G)
 			{
-				if (S.StepWeight[d] > 0.001f && S.Step[d])
+				Sample(S.Guard[K], S.GuardTime, true, G);
+				float Share = FMath::Max(1.f - (S.StepWeight[0] + S.StepWeight[1] + S.StepWeight[2] + S.StepWeight[3]), 0.f);
+				for (int32 d = 0; d < 4; ++d)
 				{
-					Sample(S.Step[d], S.StepPhase * S.Step[d]->GetPlayLength(), true, B);
-					Share += S.StepWeight[d];
-					Mix(G, B, S.StepWeight[d] / Share);
+					if (S.StepWeight[d] > 0.001f && S.Step[K][d])
+					{
+						Sample(S.Step[K][d], S.StepPhase * S.Step[K][d]->GetPlayLength(), true, B);
+						Share += S.StepWeight[d];
+						Mix(G, B, S.StepWeight[d] / Share);
+					}
 				}
+			};
+			// with a weapon in hand the stance is the weapon's; drawing it and putting it away goes from one to the other
+			const bool bOwn = S.Armed > 0.001f && S.Guard[1];
+			FCompactPose G;
+			Stance(bOwn && S.Armed > 0.999f ? 1 : 0, G);
+			if (bOwn && S.Armed <= 0.999f)
+			{
+				FCompactPose H;
+				Stance(1, H);
+				Mix(G, H, S.Armed);
 			}
 			Mix(A, G, S.GuardWeight);
 		}
@@ -427,24 +452,37 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			Mix(B, C, S.FallWeight);
 			Mix(A, B, S.AirWeight);
 		}
-		if (S.BlockWeight > 0.001f && S.Block)
+		// takes one branch of the body from another pose: everything from a bone down
+		const auto Branch = [&](const FCompactPose& With, int32 From, float K)
 		{
-			// the guard is carried by the trunk and the arms; the legs go on stepping under it
-			Sample(S.Block, S.BlockTime, true, B);
-			TArray<bool, TInlineAllocator<128>> Upper;
-			Upper.Init(false, N);
-			const int32 Waist = Find(TEXT("spine_01"));
-			for (int32 i = 0; i < N; ++i)
+			TArray<bool, TInlineAllocator<128>> In;
+			In.Init(false, N);
+			for (int32 i = 0; i < N && From != INDEX_NONE; ++i)
 			{
 				const FCompactPoseBoneIndex I(i), P = Bones.GetParentBoneIndex(I);
-				Upper[i] = i == Waist || (P.IsValid() && Upper[P.GetInt()]);
-				if (Upper[i])
+				In[i] = i == From || (P.IsValid() && In[P.GetInt()]);
+				if (In[i])
 				{
 					FTransform T;
-					T.Blend(A[I], B[I], FMath::Min(S.BlockWeight, 1.f));
+					T.Blend(A[I], With[I], FMath::Min(K, 1.f));
 					A[I] = T;
 				}
 			}
+		};
+		// Walking, running, in the air and at ease, a weapon in hand is carried: the arm that holds it stops swinging and lays it on
+		// her shoulder. In the stance both hands have it, and that is drawn in the stance itself
+		const float Carried = S.Armed * FMath::Max3(1.f - S.GuardWeight, Stroll, S.AirWeight);
+		if (Carried > 0.001f && S.Carry)
+		{
+			Sample(S.Carry, 0.f, true, B);
+			Branch(B, Find(TEXT("clavicle_r")), Carried);
+		}
+		const UAnimSequence* Raised = S.Armed > 0.5f && S.Block[1] ? S.Block[1] : S.Block[0];
+		if (S.BlockWeight > 0.001f && Raised)
+		{
+			// the guard is carried by the trunk and the arms; the legs go on stepping under it
+			Sample(Raised, S.BlockTime, true, B);
+			Branch(B, Find(TEXT("spine_01")), S.BlockWeight);
 		}
 		if (S.ActWeight > 0.001f && S.Act[0].Clip)
 		{

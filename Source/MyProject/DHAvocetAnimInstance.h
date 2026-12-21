@@ -66,10 +66,14 @@ struct FDHAvocetState
 	};
 	FAct Act[2];
 	float Cross = 1, ActWeight = 0;
-	/** The fighting stance, the four ways of stepping in it (ahead, back, left, right), and the raised guard. */
-	const UAnimSequence* Guard = nullptr;
-	const UAnimSequence* Step[4] = {nullptr, nullptr, nullptr, nullptr};
-	const UAnimSequence* Block = nullptr;
+	/** The fighting stance, the four ways of stepping in it (ahead, back, left, right), and the raised guard: with bare hands, and
+	 *  with the weapon in hand. Armed says how much of the second shows. */
+	const UAnimSequence* Guard[2] = {nullptr, nullptr};
+	const UAnimSequence* Step[2][4] = {{nullptr, nullptr, nullptr, nullptr}, {nullptr, nullptr, nullptr, nullptr}};
+	const UAnimSequence* Block[2] = {nullptr, nullptr};
+	/** How the weapon is carried while she walks, runs and stands at ease: only the arm that holds it is taken from this. */
+	const UAnimSequence* Carry = nullptr;
+	float Armed = 0;
 	float GuardTime = 0, GuardWeight = 0, StepPhase = 0, StepWeight[4] = {0, 0, 0, 0}, Strafe = 0, BlockTime = 0, BlockWeight = 0;
 	/** The limb that strikes may not pass Stop cm ahead of her: 0 and 1 the hands, 2 and 3 the feet. */
 	int32 StrikeLimb = -1;
@@ -153,4 +157,5 @@ private:
 	void Fight(float DeltaSeconds, const FVector& Velocity);
 	TWeakObjectPtr<const class UDHFightComponent> Fighting;
 	float StepSpeed = 125.f;
+	FName Styled;
 };

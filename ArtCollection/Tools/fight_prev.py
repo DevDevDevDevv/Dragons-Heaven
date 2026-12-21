@@ -9,7 +9,8 @@ import av_build as AB, av_anim as A, av_fight as F
 a = sys.argv[sys.argv.index('--') + 1:]
 COL = dict(skin='#D9A98A', mouth='#7A3A34', lid='#B57F68', eye='#F0EBDD', lash='#1E1B22', brow='#22383E', teeth='#EDE6D6', hair='#35555C', hair2='#2C474E', jacket='#93483A', ivory='#CFC4AC', trouser='#A89873', leather='#6B4430',
            glove='#4E3527', suit='#34383C', blue='#5B7085', scarf='#C9B98F', canvas='#8C7F60', steel='#7B776E', bronze='#7A6643', dark='#2B2A29', frame='#5D5A55', visor='#A8702F', amber='#A8702F', red='#87493D', rubber='#232221',
-           lens='#3A2219', hose='#3C3835', hosered='#6D3A30', chrome='#A09D95', inner='#6B665C', cream='#B2A68B', green='#6A6F58', strap='#4A3226', belt='#5A3A28')
+           lens='#3A2219', hose='#3C3835', hosered='#6D3A30', chrome='#A09D95', inner='#6B665C', cream='#B2A68B', green='#6A6F58', strap='#4A3226', belt='#5A3A28',
+           wood='#8B6B47', cord='#5E5240')
 t0 = time.time()
 mb.reset()
 
@@ -53,6 +54,28 @@ def figure(res=1.):
     return ob
 
 
+def tool():
+    """the salvage hook in plain colours, its grip at its origin"""
+    import wp_hook as WH
+    P = [p.done() for p in WH.build()]
+    V, Fs, M, off = [], [], [], 0
+    for p in P:
+        f, c = ck.tris(p.F)
+        Fs.append(p.F[f[:, None], c] + off)
+        M += [p.M[i] for i in f]
+        V.append(p.V - (0, 0, WH.GRIP))
+        off += len(p.V)
+    me = bpy.data.meshes.new('Tool')
+    me.from_pydata(np.concatenate(V).tolist(), [], np.concatenate(Fs).tolist())
+    names = sorted(set(M))
+    for n in names:
+        me.materials.append(mat('t_' + n, COL.get(n, '#B04A90')))
+    me.polygons.foreach_set('material_index', [names.index(m) for m in M])
+    ob = bpy.data.objects.new('Tool', me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
 def ground(post):
     import bmesh
     bm = bmesh.new()
@@ -89,6 +112,7 @@ views = [tuple(map(float, v.split(','))) for v in (a[3] if len(a) > 3 else '90,4
 w, h = (int(a[4]), int(a[5])) if len(a) > 5 else (360, 520)
 post = float(a[6]) if len(a) > 6 else 0.
 ob = figure()
+hook = tool() if any(n.startswith('Hook') for n in a[0].split(',')) else None
 rig = AB.armature('Rig')
 AB.bind(ob, rig)
 ground(post)
@@ -102,9 +126,18 @@ for n in names:
     ts = [float(q) for q in when.split(',')] if ',' in when else list(np.linspace(0, c.T, int(when), endpoint=not c.loop))
     strips = [[] for _ in views]
     for t in ts:
-        A.apply(rig, c.pose(t / c.T))
+        p = c.pose(t / c.T)
+        A.apply(rig, p)
         fwd, right = c.root(t)
         rig.location = (-right, -fwd, 0)
+        if hook:
+            hook.hide_render = not hasattr(p, 'tool')
+            if hasattr(p, 'tool'):
+                from mathutils import Matrix
+                R_, o_ = p.tool
+                m = np.eye(4)
+                m[:3, :3], m[:3, 3] = R_, np.asarray(o_) + (-right, -fwd, 0)
+                hook.matrix_world = Matrix(m.tolist())
         bpy.context.view_layer.update()
         for i, v in enumerate(views):
             mb.sheet(out + '.f.png', [v], size=(w, h), target=(-right, -fwd - .15, .88), scale=2.3, cols=1)

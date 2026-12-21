@@ -76,6 +76,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BlockStagger = 0.35f;
 	/** Seconds on the ground between falling and getting up. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float LieTime = 0.45f;
+	/** Someone not driven by a player who goes down with this share of their health or less lies beaten for BeatenTime seconds, and
+	 *  a heavy blow from where the weapon reaches them then finishes them, if the weapon in hand has a move for it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float FinishBelow = 0.45f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BeatenTime = 3.2f;
+	/** How much longer than drawn the step into a finishing blow may be, and how much of it may be taken backward instead. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float FinishStep = 2.2f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float FinishBack = 1.5f;
 
 	UFUNCTION(BlueprintCallable, Category = "Fight") void Press(EDHFightInput Input);
 	UFUNCTION(BlueprintCallable, Category = "Fight") void SetBlock(bool bHeld) { bBlock = bHeld; }
@@ -85,6 +92,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Fight") void SetTarget(AActor* Enemy) { Target = Enemy; }
 	/** Starts a blow by name at once, aimed at someone: for an enemy's brain and for the test bench. */
 	UFUNCTION(BlueprintCallable, Category = "Fight") bool Attack(FName Move, AActor* At = nullptr);
+	/** Which weapon's moves are used: the letters those moves carry before their name, or none for bare hands. */
+	UFUNCTION(BlueprintCallable, Category = "Fight") void SetStyle(FName Prefix) { Style = Prefix; }
+	UFUNCTION(BlueprintPure, Category = "Fight") FName GetStyle() const { return Style; }
+	/** Someone lying beaten within reach, whom a heavy blow would finish; or none. */
+	UFUNCTION(BlueprintPure, Category = "Fight") AActor* Beaten() const;
 
 	/** The speed the legs may use now, given what the owner asked for. */
 	float LimitSpeed(float Wanted) const;
@@ -92,6 +104,10 @@ public:
 	bool CanStep() const;
 	bool IsStrafing() const { return Pose.bStrafe; }
 	bool IsSafe() const;
+	/** On the ground after a fall, and not yet getting up. */
+	bool IsLying() const;
+	/** Keeps someone who lies on the ground there for this long from now. */
+	void Pin(float Seconds);
 	const FDHFightPose& GetPose() const { return Pose; }
 	const UDHMoveSet* GetMoves() const { return Set; }
 
@@ -114,7 +130,10 @@ private:
 	bool Start(FName Name, ERole Role, float Blend, float Step = 1.f, bool bHold = false, bool bFeet = true);
 	void Finish(float Blend);
 	void Cut();
+	const FDHMove* Find(FName Name) const { return Set ? Set->Find(Name, Style) : nullptr; }
 	bool Blow(FName Name, AActor* At);
+	bool Execute(AActor* Who);
+	void Slay(const FDHMove& Move, AActor* Who);
 	bool Dodge();
 	void Strike(const FDHMove& Move, float Old, float New);
 	void Guarding(FDHHit& Hit);
@@ -135,7 +154,8 @@ private:
 	float CrossRate = 12.f, FadeRate = 6.f;
 	bool bFading = false;
 
-	TWeakObjectPtr<AActor> Target, Aim;
+	TWeakObjectPtr<AActor> Target, Aim, Victim;
+	FName Style;
 	FVector Intent = FVector::ZeroVector, AimWay = FVector::ZeroVector;
 	bool bSprint = false, bBlock = false;
 	EDHFightInput Held = EDHFightInput::None;

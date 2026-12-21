@@ -21,6 +21,13 @@ BLOWS = dict(
     Light_3=(13., K.LIGHT, 1.1, 260., 0.085, 0.70, ''),
     Heavy=(24., K.HEAVY, 1.6, 400., 0.120, 1.00, ''),
     Heavy_Fwd=(18., K.HEAVY, 2.1, 460., 0.130, 1.10, ''),
+    # the salvage hook: slower and longer than a fist, and every blow of it throws off balance. What follows is named as with bare hands
+    Hook_Light_1=(12., K.LIGHT, 0.8, 100., 0.070, 0.55, 'Light_2'),
+    Hook_Light_2=(14., K.LIGHT, 1.0, 170., 0.080, 0.65, 'Light_3'),
+    Hook_Light_3=(20., K.HEAVY, 1.4, 340., 0.100, 0.85, ''),
+    Hook_Heavy=(34., K.HEAVY, 2.2, 420., 0.140, 1.25, ''),
+    Hook_Heavy_Fwd=(22., K.HEAVY, 2.3, 200., 0.130, 1.10, ''),
+    Hook_Finish=(0., K.HEAVY, 0., 0., 0.200, 1.50, ''),
 )
 
 
@@ -56,7 +63,8 @@ def moves():
                     hit_start=mk.get('hit0', 0.), hit_end=mk.get('hit1', 0.), chain=mk.get('chain', 0.), free=mk.get('free', b['length']),
                     safe_start=mk.get('safe0', 0.), safe_end=mk.get('safe1', 0.),
                     limb=b.get('limb', 'None'), reach=b.get('reach', 0.) * 100., height=b.get('height', 0.) * 100.,
-                    path=[unreal.Vector(*q) for q in b.get('path', [])])
+                    path=[unreal.Vector(*q) for q in b.get('path', [])], path2=[unreal.Vector(*q) for q in b.get('path2', [])],
+                    radius=b.get('radius', 0.) * 100., kill=mk.get('kill', 0.))
         if n in BLOWS:
             d, kind, st, push, stop, shake, nxt = BLOWS[n]
             vals.update(damage=d, kind=kind, stagger=st, push=push, hit_stop=stop, shake=shake, next=nxt or 'None')

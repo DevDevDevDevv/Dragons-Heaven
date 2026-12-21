@@ -45,6 +45,12 @@ struct FDHMove
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Height = 0.f;
 	/** Where the knuckles or the sole are while the blow can land: in the mesh's space, one for each sample of Travel, from HitStart on. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") TArray<FVector> Path;
+	/** A blow with a tool: Path is the point of the tool that strikes, Path2 a point further down its shaft, and everything between the
+	 *  two lands as well. Radius is half the thickness of what strikes, in cm; 0 leaves it to the limb. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") TArray<FVector> Path2;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Radius = 0.f;
+	/** For a finishing blow: the second at which whoever it is done to dies. Such a move is not judged by where it passes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Kill = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Damage = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") EDHHitKind Kind = EDHHitKind::Light;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Stagger = 0.f;
@@ -55,7 +61,8 @@ struct FDHMove
 	/** The blow that follows this one when the same button is pressed again in time. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") FName Next;
 
-	bool Strikes() const { return HitEnd > HitStart && !Limb.IsNone(); }
+	bool Strikes() const { return HitEnd > HitStart && !Limb.IsNone() && Kill <= 0.f; }
+	bool HasTool() const { return Path2.Num() > 0 && Path2.Num() == Path.Num(); }
 	FVector2D TravelAt(float Seconds) const
 	{
 		if (Travel.Num() < 2)
@@ -66,15 +73,21 @@ struct FDHMove
 		const int32 I = FMath::Min(FMath::FloorToInt(F), Travel.Num() - 2);
 		return FMath::Lerp(Travel[I], Travel[I + 1], F - I);
 	}
-	FVector PathAt(float Seconds) const
+	static FVector Along(const TArray<FVector>& Path, float F)
 	{
 		if (Path.Num() < 2)
 		{
 			return Path.Num() ? Path[0] : FVector::ZeroVector;
 		}
-		const float F = FMath::Clamp((Seconds - HitStart) * TravelRate, 0.f, static_cast<float>(Path.Num() - 1));
+		F = FMath::Clamp(F, 0.f, static_cast<float>(Path.Num() - 1));
 		const int32 I = FMath::Min(FMath::FloorToInt(F), Path.Num() - 2);
 		return FMath::Lerp(Path[I], Path[I + 1], F - I);
+	}
+	/** Share 0 is the striking point, 1 the point down the shaft. */
+	FVector PathAt(float Seconds, float Share = 0.f) const
+	{
+		const float F = (Seconds - HitStart) * TravelRate;
+		return Share > 0.f && HasTool() ? FMath::Lerp(Along(Path, F), Along(Path2, F), Share) : Along(Path, F);
 	}
 };
 
@@ -90,5 +103,17 @@ public:
 	const FDHMove* Find(FName Name) const
 	{
 		return Moves.FindByPredicate([Name](const FDHMove& M) { return M.Name == Name; });
+	}
+	/** The move as it is done with a weapon whose moves carry Prefix, or the plain one where the weapon has none of its own. */
+	const FDHMove* Find(FName Name, FName Prefix) const
+	{
+		if (!Prefix.IsNone())
+		{
+			if (const FDHMove* M = Find(FName(*(Prefix.ToString() + Name.ToString()))))
+			{
+				return M;
+			}
+		}
+		return Find(Name);
 	}
 };

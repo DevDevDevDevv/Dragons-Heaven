@@ -43,7 +43,21 @@ for n in names:
                              object_types={'ARMATURE'}, bake_anim=True, bake_anim_use_all_bones=True, bake_anim_use_nla_strips=False, bake_anim_use_all_actions=False,
                              bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.)
     tr = [c.root(i / FPS) for i in range(N + 1)]
-    if "limb" in c.meta:
+    if "tool" in c.meta:
+        # a blow with a tool lands with a point of the tool, and with the shaft behind that point for whoever stands too close
+        def at(p, which):
+            R, o = p.tool
+            return o + R @ np.array(F.TOOL[which])
+        w = [at(c.pose(t / c.T), c.meta["tool"]) for t in np.linspace(c.marks["hit0"], c.marks["hit1"], 9)]
+        far = max(w, key=lambda q: -q[1])
+        c.meta.update(reach=float(-far[1]) - c.meta.get("past", .12), height=float(far[2]), radius=.05)
+        way, way2 = [], []
+        for i in range(int(math.ceil((c.marks["hit1"] - c.marks["hit0"]) * FPS - 1e-6)) + 1):
+            p = c.pose(min(c.marks["hit0"] + i / FPS, c.T) / c.T)
+            for q, v in ((way, at(p, c.meta["tool"])), (way2, at(p, "shaft"))):
+                q.append([round(float(-v[1]) * 100, 2), round(float(-v[0]) * 100, 2), round(float(v[2]) * 100, 2)])
+        c.meta.update(path=way, path2=way2)
+    elif "limb" in c.meta:
         # how far ahead of her the fist or the sole gets while the blow is live, and how high, measured from the clip itself
         w = [c.pose(t / c.T).world(c.meta["limb"])[1] for t in np.linspace(c.marks["hit0"], c.marks["hit1"], 9)]
         far = max(w, key=lambda q: -q[1])
@@ -65,5 +79,21 @@ for n in names:
                    **{k: (round(float(v), 4) if isinstance(v, (int, float, np.floating)) else v) for k, v in c.meta.items()},
                    marks={k: round(float(v), 4) for k, v in c.marks.items()})
     print('BAKE', n, N, 'frames', round(os.path.getsize(f) / 1e3), 'kB', flush=True)
+# where the hook sits in her hand and on her back, for the game: the mesh's own axes and its grip in the space of her mesh at rest (cm).
+# She is turned to face +x on her way into the game and the hook is not; the game's importer turns y over for both
+CG = np.array([[0, -1, 0], [-1, 0, 0], [0, 0, 1.]])
+FL = np.diag([1., -1, 1])
+
+
+def seat(T, o, bone):
+    R = CG @ T @ FL
+    return dict(bone=bone, at=[round(float(v) * 100, 3) for v in CG @ np.asarray(o, float)], **{k: [round(float(v), 5) for v in R[:, i]] for i, k in enumerate('xyz')})
+
+
+# put away it hangs across her back, the head over her right shoulder and the butt by her left knee
+zb = F.unit(np.array((-.45, 0., .89)))
+xb = F.unit(np.array((-.89, 0., -.45)))
+hook = dict(prefix='Hook_', hand=seat(F.TOOL0, F.GRIP0 * (-1, 1, 1), 'hand_grip_r'), back=seat(np.stack([xb, np.cross(zb, xb), zb], 1), (.206, .15, .743), 'spine_03'))
+json.dump(hook, open(os.path.join(os.path.dirname(W), 'Weapons', 'Exports', 'SM_SalvageHook.json'), 'w'), indent=1)
 open(path, 'w').write('{\n' + ',\n'.join(' %s: %s' % (json.dumps(k), json.dumps(v)) for k, v in book.items()) + '\n}\n')
 print('BAKE', len(names), 'clips', round(time.time() - t0, 1), 's', path)
