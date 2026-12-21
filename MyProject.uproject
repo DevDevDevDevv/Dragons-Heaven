@@ -1,4 +1,4 @@
-{
+﻿{
     "FileVersion":  3,
     "EngineAssociation":  "5.9",
     "Category":  "",
@@ -21,6 +21,210 @@
                     {
                         "Name":  "PythonScriptPlugin",
                         "Enabled":  true
+                    },
+                    {
+                        "Name":  "AlembicImporter",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "AndroidDeviceProfileSelector",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "AndroidFileServer",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "AndroidMedia",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "AndroidMoviePlayer",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "AndroidPermission",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "AppleImageUtils",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "AppleMoviePlayer",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "ArchVisCharacter",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "AvfMedia",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "Bridge",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "ChunkDownloader",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "CLionSourceCodeAccess",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "CodeLiteSourceCodeAccess",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "DatasmithContent",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "GLTFExporter",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "GoogleCloudMessaging",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "GooglePAD",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "ImgMedia",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "InterchangeAxfAssets",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "InterchangeTests",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "IOSDeviceProfileSelector",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "KDevelopSourceCodeAccess",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "LauncherChunkInstaller",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "LocationServicesBPLibrary",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "LoreCore",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "LoreSourceControl",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "MacGraphicsSwitching",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "MediaCompositing",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "MediaPlate",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "MetaHumanSDK",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "MobileLauncherProfileWizard",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "MobilePatchingUtils",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "N10XSourceCodeAccess",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "NFORDenoise",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "NNEDenoiser",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "NNERuntimeORT",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "OnlineSubsystemGooglePlay",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "OnlineSubsystemIOS",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "Paper2D",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "PerforceSourceControl",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "PlasticSourceControl",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "ResonanceAudio",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "RigLogic",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "SpeedTreeImporter",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "SubversionSourceControl",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "TmvMedia",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "WebMMedia",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "WebMMoviePlayer",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "XCodeSourceCodeAccess",
+                        "Enabled":  false
+                    },
+                    {
+                        "Name":  "XGEController",
+                        "Enabled":  false
                     }
                 ]
 }
