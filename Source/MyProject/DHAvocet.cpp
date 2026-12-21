@@ -5,6 +5,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DHCombatComponent.h"
+#include "DHFightComponent.h"
+#include "DHFootMovement.h"
 #include "DHLockOnComponent.h"
 #include "DHVitalsComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -12,7 +14,8 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputCoreTypes.h"
 
-ADHAvocet::ADHAvocet()
+ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
+	: Super(Initializer.SetDefaultSubobjectClass<UDHFootMovement>(ACharacter::CharacterMovementComponentName))
 {
 	PrimaryActorTick.bCanEverTick = true;
 	AutoPossessAI = EAutoPossessAI::Disabled;
@@ -70,6 +73,7 @@ ADHAvocet::ADHAvocet()
 	Vitals = CreateDefaultSubobject<UDHVitalsComponent>(TEXT("Vitals"));
 	Combat = CreateDefaultSubobject<UDHCombatComponent>(TEXT("Combat"));
 	Combat->bRespawns = true;
+	Fight = CreateDefaultSubobject<UDHFightComponent>(TEXT("Fight"));
 	LockOn = CreateDefaultSubobject<UDHLockOnComponent>(TEXT("LockOn"));
 }
 
@@ -141,18 +145,34 @@ void ADHAvocet::Tick(float DeltaTime)
 
 	const bool bSprint = P->IsInputKeyDown(EKeys::LeftShift) || P->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
 	const bool bWalk = P->IsInputKeyDown(EKeys::LeftControl);
-	const float Want = bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed;
+	const float Want = Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed);
 	GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpConstantTo(GetCharacterMovement()->MaxWalkSpeed, Want, DeltaTime, 900.f);
 
 	const FRotator Flat(0, R.Yaw, 0);
 	const FVector Move = (Flat.RotateVector(FVector::ForwardVector) * Fwd + Flat.RotateVector(FVector::RightVector) * Side).GetClampedToMaxSize(1.f);
-	// thrown off her feet, down or dead, her legs are not hers to command
-	const bool bHers = Combat->CanMove();
+	// ---- the fight: what she is told to do, and who she is watching
+	Fight->SetTarget(LockOn->GetTarget());
+	Fight->SetIntent(Move, bSprint);
+	Fight->SetBlock(P->IsInputKeyDown(EKeys::RightMouseButton) || P->IsInputKeyDown(EKeys::Gamepad_LeftTrigger));
+	if (P->WasInputKeyJustPressed(EKeys::LeftMouseButton) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
+	{
+		Fight->Press(EDHFightInput::Light);
+	}
+	if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightTrigger))
+	{
+		Fight->Press(EDHFightInput::Heavy);
+	}
+	if (P->WasInputKeyJustPressed(EKeys::LeftAlt) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right))
+	{
+		Fight->Press(EDHFightInput::Dodge);
+	}
+	// in a blow, a dodge or a fall, thrown off her feet or dead, her legs are not hers to command
+	const bool bHers = Combat->CanMove() && Fight->CanStep();
 	if (bHers && !Move.IsNearlyZero())
 	{
 		AddMovementInput(Move);
 	}
-	if (bHers && (P->WasInputKeyJustPressed(EKeys::SpaceBar) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)))
+	if (bHers && Combat->CanAct() && (P->WasInputKeyJustPressed(EKeys::SpaceBar) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)))
 	{
 		Jump();
 	}

@@ -3,6 +3,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "DHCombatDraw.h"
+#include "DHFightComponent.h"
 #include "DHVitalsComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -102,18 +103,28 @@ void UDHCombatComponent::Struck(const FDHHit& Hit, EDHReaction Reaction)
 	{
 		return;
 	}
+	if (State == EDHCombatState::Down)
+	{
+		// on the ground already: the blow hurts and moves nothing
+		return;
+	}
 	const FVector Way = Hit.Direction.GetSafeNormal2D();
 	const float Push = Hit.Push * (Hit.bBlocked ? 0.5f : 1.f);
+	// someone who fights is carried by the clip of their stagger or their fall, feet and all; only a blast throws them through the air
+	const bool bCarried = C->FindComponentByClass<UDHFightComponent>() != nullptr;
 	if (Reaction == EDHReaction::Knockdown)
 	{
-		C->LaunchCharacter(Way * Push + FVector(0, 0, 240.f), true, true);
+		if (!bCarried || Hit.Kind == EDHHitKind::Blast)
+		{
+			C->LaunchCharacter(Way * Push + FVector(0, 0, 240.f), true, true);
+		}
 		if (Vitals && Vitals->IsAlive())
 		{
 			Enter(EDHCombatState::Down, DownTime);
 		}
 		return;
 	}
-	if (Push > 0.f && !Way.IsNearlyZero())
+	if (Push > 0.f && !Way.IsNearlyZero() && !bCarried)
 	{
 		// a shove along the ground, which her own footing then brakes
 		C->GetCharacterMovement()->AddImpulse(Way * Push, true);

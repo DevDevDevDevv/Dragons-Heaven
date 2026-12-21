@@ -6,6 +6,7 @@
 #include "DHAvocetAnimInstance.generated.h"
 
 class UAnimSequence;
+class UDHMoveSet;
 
 /** A run of bones that swings by itself: hair, a scarf, the tails of a coat. */
 USTRUCT(BlueprintType)
@@ -54,6 +55,25 @@ struct FDHAvocetState
 	float FootLift[2] = {0, 0};
 	FVector FootNormal[2] = {FVector::UpVector, FVector::UpVector};
 	FVector Wind = FVector::ZeroVector;
+
+	// ---- the fight
+	/** A move played over everything else: the one in hand, and the one it took over from. */
+	struct FAct
+	{
+		const UAnimSequence* Clip = nullptr;
+		float Time = 0, Step = 1;
+		bool bLoop = false, bFeet = false;
+	};
+	FAct Act[2];
+	float Cross = 1, ActWeight = 0;
+	/** The fighting stance, the four ways of stepping in it (ahead, back, left, right), and the raised guard. */
+	const UAnimSequence* Guard = nullptr;
+	const UAnimSequence* Step[4] = {nullptr, nullptr, nullptr, nullptr};
+	const UAnimSequence* Block = nullptr;
+	float GuardTime = 0, GuardWeight = 0, StepPhase = 0, StepWeight[4] = {0, 0, 0, 0}, Strafe = 0, BlockTime = 0, BlockWeight = 0;
+	/** The limb that strikes may not pass Stop cm ahead of her: 0 and 1 the hands, 2 and 3 the feet. */
+	int32 StrikeLimb = -1;
+	float Stop = 0, StopWeight = 0;
 };
 
 struct FDHAvocetProxy : public FAnimInstanceProxy
@@ -107,6 +127,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float RunSpeed = 470.f;
 	/** Seconds of standing still before she checks the instruments on her arm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float LookEvery = 14.f;
+	/** Everything she can do in a fight. Without it she only walks. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UDHMoveSet> Moves;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Springs") TArray<FDHSpringChain> Chains;
 	/** The desert wind, in cm per second. */
@@ -128,4 +150,7 @@ private:
 	float StillFor = 0.f, AirFor = 0.f, Clock = 0.f, NextBlink = 2.f, Blink = 0.f, NextDart = 1.f;
 	FRotator Dart = FRotator::ZeroRotator;
 	float LastYaw = 0.f;
+	void Fight(float DeltaSeconds, const FVector& Velocity);
+	TWeakObjectPtr<const class UDHFightComponent> Fighting;
+	float StepSpeed = 125.f;
 };

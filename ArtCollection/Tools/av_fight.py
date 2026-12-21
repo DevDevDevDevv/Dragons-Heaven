@@ -205,37 +205,42 @@ def _settle(dy, turn=0.):
 
 
 def light_1():
-    """jab: the lead hand straight out and back, with a short step that the rear foot makes up afterwards"""
-    S = .10
+    """jab: the lead hand straight out and back, with a step that the rear foot makes up afterwards"""
+    S = .16
     g1 = _settle(S)
     ks = [
         (0, GUARD),
-        (.06, key(GUARD, hip=(.0, .028, -.084), hipr=(-27, 0, 4), sp=(-7, 0, 9), hl=('u', .050, -.320, .170), fl=(.010, -.180, .012, -4, -12))),
+        (.06, key(GUARD, root=(S * .25, 0), hip=(.0, .028, -.084), hipr=(-27, 0, 4), sp=(-7, 0, 9), hl=('u', .050, -.320, .170), fl=(.010, -.170 - S * .45, .034, -6, -12))),
         (.14, key(GUARD, root=(S * .9, 0), hip=(.0, .000, -.092), hipr=(-41, 0, 5), sp=(-21, 2, 8), gaze=(0, 9, 0), fl=(.010, -.170 - S, 0, 0, -12), fr=(.050, .190, 0, 22, 38),
                   hl=('m', .035, -.650, 1.365), pl=(.80, .05, -.60), al=(-22, 1), hr=('u', -.120, -.120, .160), sh=(7, 10, 4, 0)), .6),
         (.18, key(GUARD, root=(S, 0), hip=(.0, -.004, -.092), hipr=(-42, 0, 5), sp=(-22, 2, 8), gaze=(0, 9, 0), fl=(.010, -.170 - S, 0, 0, -12), fr=(.050, .190, 0, 24, 38),
                   hl=('m', .035, -.655, 1.360), pl=(.80, .05, -.60), al=(-24, 1), hr=('u', -.120, -.120, .160), sh=(7, 10, 4, 0)), 0),
-        (.30, key(g1, hip=(.0, .012, -.084), hipr=(-33, 0, 4), sp=(-12, 0, 9), fr=(.050, .190 - S * .6, .018, 26, 38), hl=('u', .060, -.300, .175))),
+        (.30, key(g1, hip=(.0, .012, -.084), hipr=(-33, 0, 4), sp=(-12, 0, 9), fr=(.050, .190 - S * .6, .030, 26, 38), hl=('u', .060, -.300, .175))),
         (.50, g1),
     ]
     return Clip(ks, .50, lead=dict(hips=.015, left=-.010), marks=dict(hit0=.10, hit1=.17, chain=.20, free=.34), limb='hand_l', reach=.74, height=1.36)
 
 
 def light_2():
-    """cross: the rear hand, thrown by the hips. The rear heel comes off the ground and turns out as the hip goes through"""
+    """cross: the rear hand, thrown by the hips, behind a short step of the lead foot. The rear heel comes off the ground and turns out as
+    the hip goes through, and the rear foot is drawn up again afterwards"""
+    S = .12
+    g1 = _settle(S)
     ks = [
         (0, GUARD),
-        (.08, key(GUARD, hip=(-.006, .034, -.088), hipr=(-36, 0, 4), sp=(-13, -2, 9), hl=('u', .050, -.380, .185), hr=('u', -.140, -.120, .150))),
-        (.15, key(GUARD, hip=(.006, -.020, -.094), hipr=(-6, 0, 6), sp=(-10, 1, 10), fr=(.050, .190, 0, 34, 22),
+        (.08, key(GUARD, root=(S * .35, 0), hip=(-.006, .034, -.088), hipr=(-36, 0, 4), sp=(-13, -2, 9), fl=(.010, -.170 - S * .55, .030, -6, -12),
+                  hl=('u', .050, -.380, .185), hr=('u', -.140, -.120, .150))),
+        (.15, key(GUARD, root=(S * .9, 0), hip=(.006, -.020, -.094), hipr=(-6, 0, 6), sp=(-10, 1, 10), fl=(.010, -.170 - S, 0, 0, -12), fr=(.050, .190, 0, 34, 22),
                   hl=('u', .100, -.240, .170), hr=('u', -.130, -.200, .160), pr=(-.9, .3, -.5), sh=(4, 0, 6, 4)), 1),
-        (.21, key(GUARD, hip=(.012, -.060, -.100), hipr=(20, 0, 7), sp=(21, 3, 11), gaze=(0, 10, 0), fr=(.050, .190, 0, 46, 6),
+        (.21, key(GUARD, root=(S, 0), hip=(.012, -.060, -.100), hipr=(20, 0, 7), sp=(21, 3, 11), gaze=(0, 10, 0), fl=(.010, -.170 - S, 0, 0, -12), fr=(.050, .190, 0, 46, 6),
                   hl=('u', .135, -.130, .165), hr=('m', -.030, -.690, 1.360), pr=(-.85, .0, -.5), ar=(-26, 1), sh=(4, -4, 8, 12)), .6),
-        (.26, key(GUARD, hip=(.014, -.066, -.102), hipr=(23, 0, 7), sp=(24, 4, 12), gaze=(0, 10, 0), fr=(.050, .190, 0, 48, 4),
+        (.26, key(GUARD, root=(S, 0), hip=(.014, -.066, -.102), hipr=(23, 0, 7), sp=(24, 4, 12), gaze=(0, 10, 0), fl=(.010, -.170 - S, 0, 0, -12), fr=(.050, .190, 0, 48, 4),
                   hl=('u', .135, -.130, .165), hr=('m', -.020, -.695, 1.345), pr=(-.85, .0, -.5), ar=(-28, 1), sh=(4, -4, 8, 12)), 0),
-        (.40, key(GUARD, hip=(.004, -.010, -.088), hipr=(-10, 0, 5), sp=(-2, 1, 10), fr=(.050, .190, 0, 26, 26), hl=('u', .080, -.280, .175), hr=('u', -.120, -.260, .170))),
-        (.60, GUARD),
+        (.40, key(g1, hip=(.004, -.010, -.088), hipr=(-10, 0, 5), sp=(-2, 1, 10), fr=(.050, .190 - S * .6, .030, 26, 30), hl=('u', .080, -.280, .175), hr=('u', -.120, -.260, .170))),
+        (.60, g1),
     ]
     return Clip(ks, .60, lead=dict(hips=.020, right=-.012), marks=dict(hit0=.17, hit1=.25, chain=.28, free=.42), limb='hand_r', reach=.78, height=1.36)
+
 
 
 def foot(S, f=0., r=0., lift=0., pitch=None, yaw=None, wide=0.):
@@ -252,10 +257,10 @@ def stand(f=0., r=0., **kw):
 
 def light_3():
     """lead hook: the arm stays bent and the whole body turns behind it, the lead heel swinging out"""
-    S = .08
+    S = .12
     ks = [
         (0, GUARD),
-        (.09, key(GUARD, root=(S * .6, 0), hip=(.014, .000, -.096), hipr=(-12, 0, 5), sp=(5, 3, 10), fl=foot('l', S, yaw=-6),
+        (.09, key(GUARD, root=(S * .55, 0), hip=(.014, .000, -.096), hipr=(-12, 0, 5), sp=(5, 3, 10), fl=foot('l', S * .7, lift=.028, yaw=-6),
                   hl=('m', .300, -.200, 1.320), pl=(1, .5, .05), hr=('u', -.120, -.140, .165), sh=(8, -4, 4, 0)), .7),
         (.17, key(GUARD, root=(S, 0), hip=(.0, .014, -.098), hipr=(-40, 0, 5), sp=(-14, 0, 10), fl=foot('l', S, pitch=22, yaw=-32),
                   hl=('m', .210, -.440, 1.380), pl=(1, .1, .1), sh=(9, 4, 4, 0))),

@@ -1,0 +1,145 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "DHCombatComponent.h"
+#include "DHCombatTypes.h"
+#include "DHMoveSet.h"
+#include "DHFightComponent.generated.h"
+
+class ACharacter;
+class UDHVitalsComponent;
+
+UENUM(BlueprintType)
+enum class EDHFightInput : uint8
+{
+	None,
+	Light,
+	Heavy,
+	Dodge
+};
+
+/** What the animation has to show of the fight, read by it once a frame. */
+struct FDHFightPose
+{
+	/** The move being played and the one it took over from. */
+	const FDHMove* Move[2] = {nullptr, nullptr};
+	float Time[2] = {0.f, 0.f};
+	/** How much of the clip's travel the body really makes: its feet are redrawn to match. */
+	float Step[2] = {1.f, 1.f};
+	bool bFeet[2] = {false, false};
+	/** 0 shows the earlier move, 1 the present one; Weight is how much of either shows over ordinary standing and walking. */
+	float Cross = 1.f;
+	float Weight = 0.f;
+	/** In the fighting stance, and with the guard up. */
+	float Guard = 0.f;
+	float Block = 0.f;
+	/** Faces one way while stepping another. */
+	bool bStrafe = false;
+	/** The limb that strikes (0 left hand, 1 right hand, 2 left foot, 3 right foot) may not pass Stop cm ahead of the body: that is where the other stands. */
+	int32 Limb = INDEX_NONE;
+	float Stop = 0.f;
+	float StopWeight = 0.f;
+};
+
+/**
+ * Fighting on foot, for the player and for enemies alike: plays the moves of a move set, carries the body by each clip's own
+ * travel, lands blows on the frame the fist arrives, and answers blows with a flinch, a stagger, a fall. Whoever drives the
+ * body, a player's keys or an enemy's brain, says only what it wants: Press, SetBlock, SetIntent, SetTarget.
+ */
+UCLASS(ClassGroup = (DragonsHeaven), meta = (BlueprintSpawnableComponent))
+class MYPROJECT_API UDHFightComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UDHFightComponent();
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	/** Left empty, the set named by the body's animation is used. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") TObjectPtr<UDHMoveSet> Moves;
+	/** Ground speed while holding an enemy in view, and with the guard up, in cm per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float LockSpeed = 190.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BlockSpeed = 105.f;
+	/** Degrees per second the body turns onto its target while winding up. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float TurnRate = 900.f;
+	/** Seconds the fighting stance is kept after the last blow. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float FightMemory = 4.f;
+	/** Half the depth of a body, in cm: a fist stops this far short of the middle of whoever it hits. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BodyRadius = 15.f;
+	/** Without a lock, a blow goes for the nearest enemy within this many cm of where it is aimed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float SoftRange = 260.f;
+	/** Seconds a press is remembered when it comes too early. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BufferTime = 0.32f;
+	/** What a raised guard lets through of a blow's damage and of its stagger. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BlockDamage = 0.15f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BlockStagger = 0.35f;
+	/** Seconds on the ground between falling and getting up. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float LieTime = 0.45f;
+
+	UFUNCTION(BlueprintCallable, Category = "Fight") void Press(EDHFightInput Input);
+	UFUNCTION(BlueprintCallable, Category = "Fight") void SetBlock(bool bHeld) { bBlock = bHeld; }
+	/** Where the legs want to go, in the world; zero for nowhere. */
+	UFUNCTION(BlueprintCallable, Category = "Fight") void SetIntent(const FVector& Direction, bool bHurry = false) { Intent = Direction.GetSafeNormal2D(); bSprint = bHurry; }
+	/** The enemy held in view, or none. */
+	UFUNCTION(BlueprintCallable, Category = "Fight") void SetTarget(AActor* Enemy) { Target = Enemy; }
+	/** Starts a blow by name at once, aimed at someone: for an enemy's brain and for the test bench. */
+	UFUNCTION(BlueprintCallable, Category = "Fight") bool Attack(FName Move, AActor* At = nullptr);
+
+	/** The speed the legs may use now, given what the owner asked for. */
+	float LimitSpeed(float Wanted) const;
+	/** False while a move holds the feet where its clip puts them. */
+	bool CanStep() const;
+	bool IsStrafing() const { return Pose.bStrafe; }
+	bool IsSafe() const;
+	const FDHFightPose& GetPose() const { return Pose; }
+	const UDHMoveSet* GetMoves() const { return Set; }
+
+protected:
+	virtual void BeginPlay() override;
+
+	UFUNCTION() void Changed(EDHCombatState State, EDHCombatState Before);
+	UFUNCTION() void Felt(const FDHHit& Hit, EDHReaction Reaction);
+
+private:
+	enum class ERole : uint8 { None, Attack, Dodge, React, Fall, Rise };
+	struct FSlot
+	{
+		const FDHMove* Move = nullptr;
+		float Time = 0.f, Step = 1.f;
+		ERole Role = ERole::None;
+		bool bHold = false, bFeet = false;
+	};
+
+	bool Start(FName Name, ERole Role, float Blend, float Step = 1.f, bool bHold = false, bool bFeet = true);
+	void Finish(float Blend);
+	void Cut();
+	bool Blow(FName Name, AActor* At);
+	bool Dodge();
+	void Strike(const FDHMove& Move, float Old, float New);
+	void Guarding(FDHHit& Hit);
+	bool WouldBlock(const FDHHit& Hit) const;
+	void Freeze(float Seconds);
+	AActor* Nearest(const FVector& Aim) const;
+	FName Side(const TCHAR* Prefix, const FVector& Way) const;
+	bool Resolve();
+
+	UPROPERTY(Transient) TObjectPtr<ACharacter> Body;
+	UPROPERTY(Transient) TObjectPtr<UDHCombatComponent> Combat;
+	UPROPERTY(Transient) TObjectPtr<UDHVitalsComponent> Vitals;
+	UPROPERTY(Transient) TObjectPtr<const UDHMoveSet> Set;
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Touched;
+
+	FDHFightPose Pose;
+	FSlot Now, Was;
+	float CrossRate = 12.f, FadeRate = 6.f;
+	bool bFading = false;
+
+	TWeakObjectPtr<AActor> Target, Aim;
+	FVector Intent = FVector::ZeroVector, AimWay = FVector::ZeroVector;
+	bool bSprint = false, bBlock = false;
+	EDHFightInput Held = EDHFightInput::None;
+	float HeldFor = 0.f;
+	float Heat = 0.f, RiseAt = 0.f;
+	FTimerHandle Thaw;
+};

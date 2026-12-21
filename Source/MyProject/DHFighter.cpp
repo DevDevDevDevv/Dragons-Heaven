@@ -5,11 +5,14 @@
 #include "Components/StaticMeshComponent.h"
 #include "DHAvocet.h"
 #include "DHCombatComponent.h"
+#include "DHFightComponent.h"
+#include "DHFootMovement.h"
 #include "DHVitalsComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
-ADHFighter::ADHFighter()
+ADHFighter::ADHFighter(const FObjectInitializer& Initializer)
+	: Super(Initializer.SetDefaultSubobjectClass<UDHFootMovement>(ACharacter::CharacterMovementComponentName))
 {
 	PrimaryActorTick.bCanEverTick = true;
 	AutoPossessAI = EAutoPossessAI::Disabled;
@@ -53,6 +56,7 @@ ADHFighter::ADHFighter()
 	Vitals->Team = 1;
 	Combat = CreateDefaultSubobject<UDHCombatComponent>(TEXT("Combat"));
 	Combat->bShowHealth = false;
+	Fight = CreateDefaultSubobject<UDHFightComponent>(TEXT("Fight"));
 }
 
 void ADHFighter::Tick(float DeltaTime)

@@ -5,6 +5,7 @@
 #include "DHFighter.generated.h"
 
 class UDHCombatComponent;
+class UDHFightComponent;
 class UDHVitalsComponent;
 class UStaticMeshComponent;
 
@@ -18,11 +19,12 @@ class MYPROJECT_API ADHFighter : public ACharacter
 	GENERATED_BODY()
 
 public:
-	ADHFighter();
+	ADHFighter(const FObjectInitializer& Initializer);
 	virtual void Tick(float DeltaTime) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHVitalsComponent> Vitals;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHCombatComponent> Combat;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHFightComponent> Fight;
 	/** The dark patch on the sand under the feet, as under the Avocet. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UStaticMeshComponent> GroundShadow;
 

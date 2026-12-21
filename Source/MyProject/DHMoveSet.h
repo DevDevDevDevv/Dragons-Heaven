@@ -1,0 +1,94 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "DHCombatTypes.h"
+#include "DHMoveSet.generated.h"
+
+class UAnimSequence;
+
+/**
+ * One thing a body can do in a fight: a blow, a dodge, being thrown back, a stance. The clip is drawn in place; everything the
+ * clip cannot say is written beside it here. The numbers come from the tool that draws the clips (ArtCollection/Tools/av_fight.py)
+ * and are filled in by Content/Python/dh_fight.py, so a clip that is redrawn brings its own timing with it.
+ */
+USTRUCT(BlueprintType)
+struct FDHMove
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move") FName Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move") TObjectPtr<UAnimSequence> Clip;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move") float Length = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move") bool bLoop = false;
+
+	/** Where the body has got to at each sample: cm ahead and cm to its right of where the clip was at its first frame. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Travel") TArray<FVector2D> Travel;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Travel") float TravelRate = 60.f;
+	/** For a stepping loop: the ground speed at which its feet stand still, in cm per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Travel") float Speed = 0.f;
+
+	/** Seconds between which the blow can land. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Timing") float HitStart = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Timing") float HitEnd = 0.f;
+	/** From here the next blow of a chain may begin. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Timing") float Chain = 0.f;
+	/** From here anything may begin: the rest of the clip is only coming back to the stance. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Timing") float Free = 0.f;
+	/** Seconds between which nothing can touch the one who dodges. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Timing") float SafeStart = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Timing") float SafeEnd = 0.f;
+
+	/** The bone that strikes, how far ahead of the body it gets at full reach and how high, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") FName Limb;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Reach = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Height = 0.f;
+	/** Where the knuckles or the sole are while the blow can land: in the mesh's space, one for each sample of Travel, from HitStart on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") TArray<FVector> Path;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Damage = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") EDHHitKind Kind = EDHHitKind::Light;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Stagger = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Push = 0.f;
+	/** Seconds both bodies hang still when the blow lands, and how hard the camera is jolted. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float HitStop = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Shake = 0.f;
+	/** The blow that follows this one when the same button is pressed again in time. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") FName Next;
+
+	bool Strikes() const { return HitEnd > HitStart && !Limb.IsNone(); }
+	FVector2D TravelAt(float Seconds) const
+	{
+		if (Travel.Num() < 2)
+		{
+			return FVector2D::ZeroVector;
+		}
+		const float F = FMath::Clamp(Seconds * TravelRate, 0.f, static_cast<float>(Travel.Num() - 1));
+		const int32 I = FMath::Min(FMath::FloorToInt(F), Travel.Num() - 2);
+		return FMath::Lerp(Travel[I], Travel[I + 1], F - I);
+	}
+	FVector PathAt(float Seconds) const
+	{
+		if (Path.Num() < 2)
+		{
+			return Path.Num() ? Path[0] : FVector::ZeroVector;
+		}
+		const float F = FMath::Clamp((Seconds - HitStart) * TravelRate, 0.f, static_cast<float>(Path.Num() - 1));
+		const int32 I = FMath::Min(FMath::FloorToInt(F), Path.Num() - 2);
+		return FMath::Lerp(Path[I], Path[I + 1], F - I);
+	}
+};
+
+/** Everything one kind of body can do in a fight. The Avocet's set serves everyone built on her skeleton. */
+UCLASS(BlueprintType)
+class MYPROJECT_API UDHMoveSet : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Moves") TArray<FDHMove> Moves;
+
+	const FDHMove* Find(FName Name) const
+	{
+		return Moves.FindByPredicate([Name](const FDHMove& M) { return M.Name == Name; });
+	}
+};

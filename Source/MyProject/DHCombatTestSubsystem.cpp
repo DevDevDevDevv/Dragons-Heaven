@@ -4,6 +4,7 @@
 #include "DHCombatComponent.h"
 #include "DHCombatDraw.h"
 #include "DHFighter.h"
+#include "DHFightComponent.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHLockOnComponent.h"
 #include "DHMechSubsystem.h"
@@ -339,6 +340,14 @@ bool UDHCombatTestSubsystem::Strike(bool bPlayer, int32 Strength)
 		const UDHLockOnComponent* Lock = Me->FindComponentByClass<UDHLockOnComponent>();
 		Whom = Lock && Lock->HasTarget() ? Lock->GetTarget() : From;
 		From = Me;
+	}
+	else if (ADHFighter* F = Cast<ADHFighter>(From))
+	{
+		// near enough, the enemy throws a real blow, which can be blocked and dodged like any other; further off the hit is simply dealt
+		if (Strength <= 1 && FVector::Dist2D(F->GetActorLocation(), Me->GetActorLocation()) < 190.f && F->Fight->Attack(Strength <= 0 ? TEXT("Light_1") : TEXT("Heavy"), Me))
+		{
+			return true;
+		}
 	}
 	UDHVitalsComponent* V = UDHVitalsComponent::Of(Whom);
 	if (!V || !V->IsAlive())

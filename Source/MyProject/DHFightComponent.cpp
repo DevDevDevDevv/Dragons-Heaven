@@ -1,0 +1,656 @@
+#include "DHFightComponent.h"
+
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "DHAvocetAnimInstance.h"
+#include "DHCameraShake.h"
+#include "DHFootMovement.h"
+#include "DHVitalsComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
+#include "TimerManager.h"
+
+namespace
+{
+	const FName Light1(TEXT("Light_1")), HeavyStand(TEXT("Heavy")), HeavyAhead(TEXT("Heavy_Fwd")), BlockHit(TEXT("Block_Hit")), Knockdown(TEXT("Knockdown")), GetUp(TEXT("Get_Up"));
+
+	int32 LimbOf(FName Bone)
+	{
+		static const FName Names[4] = {TEXT("hand_l"), TEXT("hand_r"), TEXT("foot_l"), TEXT("foot_r")};
+		for (int32 i = 0; i < 4; ++i)
+		{
+			if (Names[i] == Bone)
+			{
+				return i;
+			}
+		}
+		return INDEX_NONE;
+	}
+}
+
+UDHFightComponent::UDHFightComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+}
+
+void UDHFightComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	Body = Cast<ACharacter>(GetOwner());
+	Combat = GetOwner()->FindComponentByClass<UDHCombatComponent>();
+	Vitals = UDHVitalsComponent::Of(GetOwner());
+	if (Combat)
+	{
+		Combat->OnStateChanged.AddDynamic(this, &UDHFightComponent::Changed);
+	}
+	if (Vitals)
+	{
+		Vitals->OnHit.AddDynamic(this, &UDHFightComponent::Felt);
+		Vitals->Filter.BindUObject(this, &UDHFightComponent::Guarding);
+	}
+	if (Body && Body->GetCharacterMovement())
+	{
+		// this says how far the body goes in the frame, then the body goes, then it is drawn: in that order, or feet and ground disagree
+		Body->GetCharacterMovement()->AddTickPrerequisiteComponent(this);
+	}
+}
+
+bool UDHFightComponent::Resolve()
+{
+	if (!Body)
+	{
+		return false;
+	}
+	if (!Set)
+	{
+		Set = Moves;
+		if (!Set && Body->GetMesh())
+		{
+			if (const UDHAvocetAnimInstance* A = Cast<UDHAvocetAnimInstance>(Body->GetMesh()->GetAnimInstance()))
+			{
+				Set = A->Moves;
+			}
+		}
+	}
+	return Set != nullptr;
+}
+
+// ---------------------------------------------------------------------------------------------- what the owner asks for
+void UDHFightComponent::Press(EDHFightInput Input)
+{
+	Held = Input;
+	HeldFor = 0.f;
+}
+
+bool UDHFightComponent::Attack(FName Move, AActor* At)
+{
+	if (!Resolve() || !Combat || (Combat->GetState() != EDHCombatState::Free && Combat->GetState() != EDHCombatState::Block))
+	{
+		return false;
+	}
+	return Blow(Move, At);
+}
+
+float UDHFightComponent::LimitSpeed(float Wanted) const
+{
+	if (!Pose.bStrafe)
+	{
+		return Wanted;
+	}
+	return Combat && Combat->GetState() == EDHCombatState::Block ? BlockSpeed : LockSpeed;
+}
+
+bool UDHFightComponent::CanStep() const
+{
+	if (!Now.Move || bFading)
+	{
+		return true;
+	}
+	return (Now.Role == ERole::React || Now.Role == ERole::Rise) && Now.Time >= Now.Move->Free;
+}
+
+bool UDHFightComponent::IsSafe() const
+{
+	return Now.Move && !bFading && Now.Role == ERole::Dodge && Now.Time >= Now.Move->SafeStart && Now.Time <= Now.Move->SafeEnd;
+}
+
+// ---------------------------------------------------------------------------------------------- moves
+bool UDHFightComponent::Start(FName Name, ERole Role, float Blend, float Step, bool bHold, bool bFeet)
+{
+	const FDHMove* M = Set ? Set->Find(Name) : nullptr;
+	if (!M || !M->Clip)
+	{
+		return false;
+	}
+	if (Now.Move && Pose.Weight > 0.01f)
+	{
+		Was = Now;
+		Pose.Cross = 0.f;
+	}
+	else
+	{
+		Was = FSlot();
+		Pose.Cross = 1.f;
+	}
+	Now = FSlot();
+	Now.Move = M;
+	Now.Step = Step;
+	Now.Role = Role;
+	Now.bHold = bHold;
+	Now.bFeet = bFeet;
+	CrossRate = 1.f / FMath::Max(Blend, 0.01f);
+	bFading = false;
+	Touched.Reset();
+	Heat = FightMemory;
+	return true;
+}
+
+void UDHFightComponent::Finish(float Blend)
+{
+	bFading = true;
+	FadeRate = 1.f / FMath::Max(Blend, 0.01f);
+}
+
+void UDHFightComponent::Cut()
+{
+	Now = Was = FSlot();
+	Pose.Weight = 0.f;
+	Pose.Cross = 1.f;
+	bFading = false;
+}
+
+FName UDHFightComponent::Side(const TCHAR* Prefix, const FVector& Way) const
+{
+	const FVector Local = FRotator(0, Body->GetActorRotation().Yaw, 0).UnrotateVector(Way);
+	const TCHAR* Letter = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? (Local.X >= 0.f ? TEXT("F") : TEXT("B")) : (Local.Y >= 0.f ? TEXT("R") : TEXT("L"));
+	return FName(*(FString(Prefix) + Letter));
+}
+
+AActor* UDHFightComponent::Nearest(const FVector& Way) const
+{
+	AActor* Best = nullptr;
+	float BestScore = TNumericLimits<float>::Max();
+	const FVector Here = Body->GetActorLocation();
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		const UDHVitalsComponent* V = *It != Body ? UDHVitalsComponent::Of(*It) : nullptr;
+		if (!V || !V->IsAlive() || (Vitals && V->Team == Vitals->Team))
+		{
+			continue;
+		}
+		const FVector To = It->GetActorLocation() - Here;
+		const float Gap = To.Size2D(), Facing = To.GetSafeNormal2D() | Way;
+		if (Gap > SoftRange || Facing < 0.35f || FMath::Abs(To.Z) > 120.f)
+		{
+			continue;
+		}
+		const float Score = Gap * (1.5f - Facing);
+		if (Score < BestScore)
+		{
+			BestScore = Score;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+bool UDHFightComponent::Blow(FName Name, AActor* At)
+{
+	const FDHMove* M = Set->Find(Name);
+	if (!M)
+	{
+		return false;
+	}
+	AimWay = Intent.IsNearlyZero() ? Body->GetActorForwardVector() : Intent;
+	AActor* T = At ? At : Target.IsValid() ? Target.Get() : Nearest(AimWay);
+	float Step = 1.f;
+	if (T)
+	{
+		// the step is made as long as it takes for the blow to arrive, within what legs can do; out of reach, she steps as the clip does
+		const FVector To = T->GetActorLocation() - Body->GetActorLocation();
+		const float Made = M->TravelAt((M->HitStart + M->HitEnd) * 0.5f).X;
+		const float Wanted = Made > 1.f ? (To.Size2D() - BodyRadius + 4.f - M->Reach) / Made : 1.f;
+		Step = Wanted > 1.7f ? 1.f : FMath::Clamp(Wanted, 0.f, 1.6f);
+		AimWay = To.GetSafeNormal2D(UE_SMALL_NUMBER, AimWay);
+	}
+	if (!Start(Name, ERole::Attack, Now.Move && !bFading ? 0.1f : 0.07f, Step))
+	{
+		return false;
+	}
+	Aim = T;
+	Held = EDHFightInput::None;
+	Combat->Enter(EDHCombatState::Attack);
+	return true;
+}
+
+bool UDHFightComponent::Dodge()
+{
+	FName Name(TEXT("Dodge_B"));
+	if (!Intent.IsNearlyZero())
+	{
+		Name = Side(TEXT("Dodge_"), Intent);
+		if (!Pose.bStrafe)
+		{
+			// the hop is drawn for four ways; the body turns the rest of the way to where she wants to go
+			const FRotator Facing(0, Body->GetActorRotation().Yaw, 0);
+			const FVector Local = Facing.UnrotateVector(Intent);
+			const float Angle = FMath::RadiansToDegrees(FMath::Atan2(Local.Y, Local.X));
+			Body->SetActorRotation(FRotator(0, Facing.Yaw + Angle - FMath::RoundToFloat(Angle / 90.f) * 90.f, 0));
+		}
+	}
+	if (!Start(Name, ERole::Dodge, 0.06f))
+	{
+		return false;
+	}
+	Held = EDHFightInput::None;
+	Combat->Enter(EDHCombatState::Dodge);
+	return true;
+}
+
+void UDHFightComponent::Strike(const FDHMove& Move, float Old, float New)
+{
+	const USkeletalMeshComponent* Mesh = Body->GetMesh();
+	const bool bFoot = LimbOf(Move.Limb) >= 2;
+	// Where the knuckles or the sole are is read from the clip, not from the figure on screen: the figure is blended with whatever she did
+	// before and is only drawn once this frame is over, and a blow that lands on a fast machine has to land on a slow one. The way the
+	// blow went since the last frame is walked in short stretches, with the ground she covers in that time.
+	const FTransform Space = Mesh->GetComponentTransform();
+	const FVector Ahead = Body->GetActorForwardVector(), Right = Body->GetActorRightVector();
+	const float T0 = FMath::Max(Old, Move.HitStart), T1 = FMath::Max(FMath::Min(New, Move.HitEnd), T0);
+	TArray<FVector, TInlineAllocator<17>> Way;
+	if (Move.Path.Num() > 0)
+	{
+		const int32 Stretches = FMath::Clamp(FMath::CeilToInt((T1 - T0) * 120.f), 1, 16);
+		for (int32 i = 0; i <= Stretches; ++i)
+		{
+			const float T = FMath::Lerp(T0, T1, static_cast<float>(i) / Stretches);
+			const FVector2D D = (Move.TravelAt(T) - Move.TravelAt(Old)) * Now.Step;
+			Way.Add(Space.TransformPosition(Move.PathAt(T)) + Ahead * D.X + Right * D.Y);
+		}
+	}
+	else
+	{
+		// a move with no path written for it: the bone is the wrist or the ankle, and what lands is a little further on
+		const FVector Joint = Mesh->GetSocketLocation(Move.Limb);
+		const FVector Along = (Joint - Mesh->GetSocketLocation(Mesh->GetParentBone(Move.Limb))).GetSafeNormal();
+		Way.Add(Joint + (bFoot ? Ahead * 9.f : Along * 8.f));
+		Way.Add(Way[0]);
+	}
+	const float Mine = bFoot ? 9.f : 6.f;
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		APawn* Other = *It;
+		UDHVitalsComponent* V = Other != Body ? UDHVitalsComponent::Of(Other) : nullptr;
+		if (!V || !V->IsAlive() || (Vitals && V->Team == Vitals->Team) || Touched.Contains(Other))
+		{
+			continue;
+		}
+		const FVector At = Other->GetActorLocation();
+		if (FVector::DistSquared2D(At, Way[0]) > FMath::Square(200.f))
+		{
+			continue;
+		}
+		const ACharacter* Them = Cast<ACharacter>(Other);
+		const float Half = Them ? Them->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 87.f;
+		// a body is the line from its feet to its head, as thick as a chest: far thinner than the capsule it walks in
+		FVector OnBlow = Way[0], OnBody = At, From = Way[0], Here = Way[0];
+		bool bLanded = false;
+		for (int32 i = 1; i < Way.Num() && !bLanded; ++i)
+		{
+			From = Way[i - 1];
+			Here = Way[i];
+			FMath::SegmentDistToSegment(From, Here, At - FVector(0, 0, Half - 8.f), At + FVector(0, 0, Half - 6.f), OnBlow, OnBody);
+			bLanded = FVector::DistSquared(OnBlow, OnBody) <= FMath::Square(BodyRadius + Mine);
+		}
+		if (!bLanded)
+		{
+			continue;
+		}
+		Touched.Add(Other);
+		UDHFightComponent* Theirs = Other->FindComponentByClass<UDHFightComponent>();
+		if (Theirs && Theirs->IsSafe())
+		{
+			continue;
+		}
+		const UDHDamageType* Kind = GetDefault<UDHDamageType>(Move.Kind == EDHHitKind::Heavy ? UDHDamageHeavy::StaticClass() : UDHDamageLight::StaticClass());
+		FDHHit H;
+		H.Damage = Move.Damage;
+		H.Kind = Move.Kind;
+		H.Stagger = Move.Stagger;
+		H.Push = Move.Push;
+		H.bBlockable = Kind->bBlockable;
+		H.HeadScale = Kind->HeadScale;
+		H.LimbScale = Kind->LimbScale;
+		// a hook comes round from the side, a jab straight on: the blow travels partly the way the fist was going
+		H.Direction = (Body->GetActorForwardVector() * 0.65f + (Here - From).GetSafeNormal2D() * 0.35f).GetSafeNormal2D();
+		H.Point = OnBlow;
+		H.Causer = Body;
+		H.By = Body->GetController();
+		const bool bBlocked = Theirs && Theirs->WouldBlock(H);
+		V->ApplyHit(H);
+		// both hang still for a moment: that pause is most of what makes a blow feel heavy
+		const float Hang = Move.HitStop * (bBlocked ? 0.6f : 1.f);
+		Freeze(Hang);
+		if (Theirs)
+		{
+			Theirs->Freeze(Hang);
+		}
+		if (APlayerController* P = Cast<APlayerController>(Body->GetController()))
+		{
+			P->ClientStartCameraShake(UDHShakeLight::StaticClass(), Move.Shake);
+		}
+		if (APlayerController* P = Cast<APlayerController>(Other->GetController()))
+		{
+			P->ClientStartCameraShake(UDHShakeLight::StaticClass(), Move.Shake * 1.5f);
+		}
+	}
+}
+
+void UDHFightComponent::Freeze(float Seconds)
+{
+	if (Seconds <= 0.f || !GetOwner())
+	{
+		return;
+	}
+	GetOwner()->CustomTimeDilation = 0.04f;
+	GetWorld()->GetTimerManager().SetTimer(Thaw, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		if (AActor* O = GetOwner())
+		{
+			O->CustomTimeDilation = 1.f;
+		}
+	}), Seconds, false);
+}
+
+// ---------------------------------------------------------------------------------------------- being hit
+bool UDHFightComponent::WouldBlock(const FDHHit& Hit) const
+{
+	return Body && Combat && Combat->GetState() == EDHCombatState::Block && Hit.bBlockable && (Hit.Direction | Body->GetActorForwardVector()) < -0.2f;
+}
+
+void UDHFightComponent::Guarding(FDHHit& Hit)
+{
+	if (IsSafe())
+	{
+		// out of the way in time: the blow passes through where she was
+		Hit.Damage = Hit.Stagger = Hit.Push = 0.f;
+	}
+	else if (WouldBlock(Hit))
+	{
+		Hit.bBlocked = true;
+		Hit.Damage *= BlockDamage;
+		Hit.Stagger *= BlockStagger;
+	}
+}
+
+void UDHFightComponent::Felt(const FDHHit& Hit, EDHReaction Reaction)
+{
+	if (!Combat || !Resolve())
+	{
+		return;
+	}
+	Heat = FightMemory;
+	const EDHCombatState State = Combat->GetState();
+	if (State != EDHCombatState::Free && State != EDHCombatState::Block)
+	{
+		return;
+	}
+	if (Hit.bBlocked)
+	{
+		if (Reaction == EDHReaction::None || Reaction == EDHReaction::Flinch)
+		{
+			Start(BlockHit, ERole::React, 0.04f, FMath::Clamp(Hit.Push / 300.f, 0.6f, 1.6f));
+		}
+	}
+	else if (Reaction == EDHReaction::Flinch && (!Now.Move || bFading || Now.Role == ERole::React))
+	{
+		Start(Side(TEXT("Flinch_"), -Hit.Direction), ERole::React, 0.05f);
+	}
+}
+
+void UDHFightComponent::Changed(EDHCombatState State, EDHCombatState Before)
+{
+	if (!Resolve() || !Combat)
+	{
+		return;
+	}
+	const FDHHit& Hit = Combat->GetLastHit();
+	const auto Fall = [&]()
+	{
+		// she falls onto her back, away from the blow
+		if (!Hit.Direction.IsNearlyZero())
+		{
+			Body->SetActorRotation((-Hit.Direction.GetSafeNormal2D()).Rotation());
+		}
+		return Start(Knockdown, ERole::Fall, 0.06f, FMath::Clamp(Hit.Push / 420.f, 0.7f, 1.4f), true, false);
+	};
+	if (State == EDHCombatState::Hit)
+	{
+		if (Start(Side(TEXT("Stagger_"), -Hit.Direction), ERole::React, 0.06f, FMath::Clamp(Hit.Push / 300.f, 0.5f, 1.5f)))
+		{
+			Combat->SetStateLength(Now.Move->Free);
+		}
+	}
+	else if (State == EDHCombatState::Down)
+	{
+		if (Fall())
+		{
+			const FDHMove* Up = Set->Find(GetUp);
+			RiseAt = Now.Move->Length + LieTime;
+			Combat->SetStateLength(RiseAt + (Up ? Up->Free : 0.6f));
+		}
+	}
+	else if (State == EDHCombatState::Dead)
+	{
+		if (Now.Role != ERole::Fall)
+		{
+			Fall();
+		}
+	}
+	else if (State == EDHCombatState::Free && Before == EDHCombatState::Dead)
+	{
+		Cut();
+		Heat = 0.f;
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- every frame
+void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UDHFootMovement* Feet = Body ? Cast<UDHFootMovement>(Body->GetCharacterMovement()) : nullptr;
+	if (Feet)
+	{
+		Feet->Release();
+	}
+	if (!Resolve() || !Combat)
+	{
+		return;
+	}
+	UCharacterMovementComponent* Mv = Body->GetCharacterMovement();
+	const bool bGround = Mv->IsMovingOnGround();
+	const FRotator Facing(0, Body->GetActorRotation().Yaw, 0);
+	if (Held != EDHFightInput::None && (HeldFor += DeltaTime) > BufferTime)
+	{
+		Held = EDHFightInput::None;
+	}
+	const bool bWants = Held != EDHFightInput::None || !Intent.IsNearlyZero();
+	const auto HeavyNow = [&]() { return !Intent.IsNearlyZero() && (Intent | Body->GetActorForwardVector()) > 0.5f ? HeavyAhead : HeavyStand; };
+
+	// ---- the move in hand
+	if (Now.Move)
+	{
+		const FDHMove& M = *Now.Move;
+		const EDHCombatState State = Combat->GetState();
+		const float Old = Now.Time;
+		Now.Time = M.bLoop ? Old + DeltaTime : FMath::Min(Old + DeltaTime, M.Length);
+		if (Feet && bGround && !bFading && DeltaTime > UE_SMALL_NUMBER && M.Travel.Num() > 1)
+		{
+			const FVector2D D = (M.TravelAt(Now.Time) - M.TravelAt(Old)) * Now.Step;
+			Feet->Drive((Facing.RotateVector(FVector::ForwardVector) * D.X + Facing.RotateVector(FVector::RightVector) * D.Y) / DeltaTime);
+		}
+		if (Now.Role == ERole::Attack)
+		{
+			if (Now.Time < M.HitStart)
+			{
+				const FVector Way = Aim.IsValid() ? (Aim->GetActorLocation() - Body->GetActorLocation()).GetSafeNormal2D() : AimWay;
+				if (!Way.IsNearlyZero())
+				{
+					Body->SetActorRotation(FMath::RInterpConstantTo(Facing, Way.Rotation(), DeltaTime, TurnRate));
+				}
+			}
+			if (M.Strikes() && Now.Time >= M.HitStart && Old <= M.HitEnd && !bFading)
+			{
+				Strike(M, Old, Now.Time);
+			}
+			if (State != EDHCombatState::Attack)
+			{
+				// something else took her out of the blow and has not replaced the clip
+				Finish(0.12f);
+			}
+			else if (Held == EDHFightInput::Dodge && Now.Time >= M.Chain)
+			{
+				Dodge();
+			}
+			else if ((Held == EDHFightInput::Light || Held == EDHFightInput::Heavy) && Now.Time >= M.Chain)
+			{
+				const FName Next = Held == EDHFightInput::Heavy ? HeavyNow() : !M.Next.IsNone() ? M.Next : Now.Time >= M.Free ? Light1 : NAME_None;
+				if (!Next.IsNone())
+				{
+					Blow(Next, Aim.Get());
+				}
+			}
+			else if (Now.Time >= M.Length || (Now.Time >= M.Free && bWants))
+			{
+				Finish(0.18f);
+				Combat->Enter(EDHCombatState::Free);
+			}
+		}
+		else if (Now.Role == ERole::Dodge)
+		{
+			if (State != EDHCombatState::Dodge)
+			{
+				Finish(0.12f);
+			}
+			else if (Now.Time >= M.Length || (Now.Time >= M.Free && bWants))
+			{
+				Finish(0.15f);
+				Combat->Enter(EDHCombatState::Free);
+			}
+		}
+		else if (Now.Role == ERole::Fall)
+		{
+			if (State == EDHCombatState::Down && Combat->GetStateTime() >= RiseAt)
+			{
+				Start(GetUp, ERole::Rise, 0.12f, 1.f, false, false);
+			}
+		}
+		else if (!Now.bHold && !bFading)
+		{
+			const bool bCalm = State == EDHCombatState::Free || State == EDHCombatState::Block;
+			if (Now.Time >= M.Length || (bCalm && Now.Time >= M.Free && bWants))
+			{
+				Finish(0.16f);
+			}
+		}
+	}
+
+	// ---- something new
+	EDHCombatState State = Combat->GetState();
+	const bool bIdle = !Now.Move || bFading || ((Now.Role == ERole::React || Now.Role == ERole::Rise) && Now.Time >= Now.Move->Free);
+	if ((State == EDHCombatState::Free || State == EDHCombatState::Block) && bIdle && bGround && Held != EDHFightInput::None)
+	{
+		if (Held == EDHFightInput::Dodge)
+		{
+			Dodge();
+		}
+		else
+		{
+			Blow(Held == EDHFightInput::Heavy ? HeavyNow() : Light1, nullptr);
+		}
+		State = Combat->GetState();
+	}
+	if (bBlock && State == EDHCombatState::Free && bIdle && bGround)
+	{
+		Combat->Enter(EDHCombatState::Block);
+	}
+	else if (!bBlock && State == EDHCombatState::Block)
+	{
+		Combat->Enter(EDHCombatState::Free);
+	}
+	State = Combat->GetState();
+
+	// ---- how she stands and steps between moves
+	AActor* T = Target.Get();
+	const bool bCalm = State == EDHCombatState::Free || State == EDHCombatState::Block;
+	Pose.bStrafe = bGround && bCalm && ((T && !bSprint) || State == EDHCombatState::Block);
+	if (Pose.bStrafe && T && CanStep())
+	{
+		const FVector Way = (T->GetActorLocation() - Body->GetActorLocation()).GetSafeNormal2D();
+		if (!Way.IsNearlyZero())
+		{
+			Body->SetActorRotation(FMath::RInterpConstantTo(Facing, Way.Rotation(), DeltaTime, TurnRate * 0.6f));
+		}
+	}
+	Mv->bOrientRotationToMovement = bCalm && !Pose.bStrafe;
+	if (Now.Move || T || State != EDHCombatState::Free)
+	{
+		Heat = FightMemory;
+	}
+	else
+	{
+		Heat = FMath::Max(Heat - DeltaTime, 0.f);
+	}
+	Pose.Guard = FMath::FInterpTo(Pose.Guard, Heat > 0.f ? 1.f : 0.f, DeltaTime, Heat > 0.f ? 9.f : 2.5f);
+	Pose.Block = FMath::FInterpTo(Pose.Block, State == EDHCombatState::Block ? 1.f : 0.f, DeltaTime, 16.f);
+
+	// ---- what the animation is to show
+	Pose.Cross = FMath::Min(Pose.Cross + DeltaTime * CrossRate, 1.f);
+	if (Was.Move)
+	{
+		Was.Time = Was.Move->bLoop ? Was.Time + DeltaTime : FMath::Min(Was.Time + DeltaTime, Was.Move->Length);
+		if (Pose.Cross >= 1.f)
+		{
+			Was = FSlot();
+		}
+	}
+	if (Now.Move)
+	{
+		if (bFading)
+		{
+			Pose.Weight -= DeltaTime * FadeRate;
+			if (Pose.Weight <= 0.f)
+			{
+				Cut();
+			}
+		}
+		else
+		{
+			Pose.Weight = FMath::Min(Pose.Weight + DeltaTime * CrossRate, 1.f);
+		}
+	}
+	const FSlot* Slots[2] = {&Now, &Was};
+	for (int32 i = 0; i < 2; ++i)
+	{
+		Pose.Move[i] = Slots[i]->Move;
+		Pose.Time[i] = Slots[i]->Time;
+		Pose.Step[i] = Slots[i]->Step;
+		Pose.bFeet[i] = Slots[i]->bFeet;
+	}
+	Pose.Limb = INDEX_NONE;
+	Pose.StopWeight = 0.f;
+	if (Now.Move && Now.Role == ERole::Attack && Aim.IsValid())
+	{
+		// the fist stops on the other's chest and the foot on their belly, however close they stand
+		const FVector To = Aim->GetActorLocation() - Body->GetActorLocation(), Ahead = Body->GetActorForwardVector();
+		if (FMath::Abs(FVector::CrossProduct(Ahead, To).Z) < 45.f && FMath::Abs(To.Z) < 80.f)
+		{
+			Pose.Limb = LimbOf(Now.Move->Limb);
+			Pose.Stop = (To | Ahead) - BodyRadius + 4.f;
+			Pose.StopWeight = 1.f;
+		}
+	}
+}

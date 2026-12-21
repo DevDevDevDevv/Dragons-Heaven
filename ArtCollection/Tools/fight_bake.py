@@ -48,6 +48,18 @@ for n in names:
         w = [c.pose(t / c.T).world(c.meta["limb"])[1] for t in np.linspace(c.marks["hit0"], c.marks["hit1"], 9)]
         far = max(w, key=lambda q: -q[1])
         c.meta.update(reach=float(-far[1]) + (.10 if c.meta["limb"].startswith("foot") else .08), height=float(far[2]))
+        # and the whole way the knuckles or the sole go in that time, a point for each frame, in the game's space (cm: ahead, to her right, up)
+        way = []
+        for i in range(int(math.ceil((c.marks["hit1"] - c.marks["hit0"]) * FPS - 1e-6)) + 1):
+            p = c.pose(min(c.marks["hit0"] + i / FPS, c.T) / c.T)
+            o = p.world(c.meta["limb"])[1]
+            if c.meta["limb"].startswith("foot"):
+                tip = o + np.array((0., -.10, 0.))
+            else:
+                e = p.world(c.meta["limb"].replace("hand", "lowerarm"))[1]
+                tip = o + (o - e) / np.linalg.norm(o - e) * .08
+            way.append([round(float(-tip[1]) * 100, 2), round(float(-tip[0]) * 100, 2), round(float(tip[2]) * 100, 2)])
+        c.meta.update(path=way)
     book[n] = dict(length=round(c.T, 4), loop=bool(c.loop), fps=FPS,
                    travel=[[round(float(q[0]) * 100, 2), round(float(q[1]) * 100, 2)] for q in tr],           # cm ahead, cm to her right
                    **{k: (round(float(v), 4) if isinstance(v, (int, float, np.floating)) else v) for k, v in c.meta.items()},

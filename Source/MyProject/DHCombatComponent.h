@@ -59,13 +59,15 @@ public:
 	/** Free to start something new. */
 	UFUNCTION(BlueprintPure, Category = "Combat") bool CanAct() const { return State == EDHCombatState::Free; }
 	/** Legs answer to their owner. */
-	UFUNCTION(BlueprintPure, Category = "Combat") bool CanMove() const { return State != EDHCombatState::Hit && State != EDHCombatState::Down && State != EDHCombatState::Dead; }
+	UFUNCTION(BlueprintPure, Category = "Combat") bool CanMove() const { return State == EDHCombatState::Free || State == EDHCombatState::Block; }
 	/** The last blow that threw the owner, for whoever poses the body. */
 	const FDHHit& GetLastHit() const { return LastHit; }
 	EDHReaction GetLastReaction() const { return LastReaction; }
 
 	/** Enters a state for a time; 0 holds it until something else ends it. */
 	void Enter(EDHCombatState NewState, float Seconds = 0.f);
+	/** Changes how long the present state lasts, counted from when it began. */
+	void SetStateLength(float Seconds) { StateLength = Seconds; }
 
 protected:
 	virtual void BeginPlay() override;
