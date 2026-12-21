@@ -862,15 +862,16 @@ def pistol_carry():
     return Clip([(0, PCARRY), (.5, PCARRY)], 1., loop=True, branch='clavicle_r')
 
 
-def _aim(pitch, L, sp, gaze, kick=0., back=0., rise=0., tf=1.5, **kw):
-    """the pistol at arm's length on the line from her right eye, `pitch` degrees above level; kick turns the muzzle up from there"""
+def _aim(pitch, L, sp, gaze, kick=0., back=0., rise=0., tf=1.5, out=.11, **kw):
+    """the pistol at arm's length at the height of her right eye and `out` to the right of it, `pitch` degrees above level; kick turns the
+    muzzle up from there. Straight before the eye it would be the true sighting, and hidden behind her own head from where the player looks"""
     k = key(GUARD, sp=sp, gaze=gaze, hl=('u', .110, -.190, -.130), al=(0, .55), pl=(.7, .5, -1), **kw)
     p = pose(k)
     G, o = p.world('head')
     eye = o + G @ v3(-.032, -.097, .085)
     c, s = np.cos(np.radians(pitch)), np.sin(np.radians(pitch))
     d, u = v3(0, -c, s), v3(0, s, c)
-    at = eye + d * (L - back) - u * (.024 - rise)
+    at = eye + d * (L - back) - u * (.024 - rise) - v3(out, 0, 0)
     c, s = np.cos(np.radians(pitch + kick)), np.sin(np.radians(pitch + kick))
     return pk(k, ('m', *at), (0, -c, s), pr=(-.55, .1, -1), tf=tf, sh=kw.get('sh', (3, 0, 5, 8)))
 
