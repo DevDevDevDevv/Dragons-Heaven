@@ -1,26 +1,48 @@
 """wp_build.py : a weapon through the character's assembly line (av_build.py): the same kit, the same painter, no skeleton.
-  -- look <workdir> <out.png> <w> <h> <spp> "az,el,x,y,z,scale[;...]"    textured studio pictures
-  -- pack <workdir> <texture size>                                      game files: textures, .blend, one FBX with the grip at its origin
-Paint first with: av_tex.py -- <workdir> <size> wp_build
-In the FBX the weapon lies as the hand holds it: the right hand's grip at the origin, the shaft along +Z towards the head, the beak
-towards +X."""
-import sys, os, pickle
+  -- [kit] look <workdir> <out.png> <w> <h> <spp> "az,el,x,y,z,scale[;...]"    textured studio pictures
+  -- [kit] pack <workdir> <texture size>                                      game files: textures, .blend, an FBX for each piece
+kit: hook (the default) or pistol. Paint first with: av_tex.py -- <workdir> <size> wp_build       (the hook)
+                                                     av_tex.py -- <workdir> <size> wp_kit_pistol  (the pistol)
+In its FBX a weapon lies as the hand holds it: the right hand's grip at the origin, the grip along +Z, what it strikes or shoots with
+towards +X. A weapon with a part that moves comes as several pieces, each about its own origin (see the weapon's module)."""
+import sys, os, pickle, importlib
 W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import av_build as AB
-AB.NAME, AB.SHORT = 'Weapon01_SalvageHook', 'SalvageHook'
-AB.SLOTS = ['Head', 'Shaft']
-AB.ATLAS = dict(Head='A', Shaft='B')
-AB.MODS = ('wp_hook',)
-AB.slot = lambda p: 'Head' if p.atlas == 'A' else 'Shaft'
-AB.CLIPS = False
-AB.PAINT = 'wp_paint.py'
-AB.MORPHS = []
+
+KITS = dict(hook=dict(name='Weapon01_SalvageHook', short='SalvageHook', mod='wp_hook', slots=dict(Head='A', Shaft='B')),
+            pistol=dict(name='Weapon02_SignalPistol', short='SignalPistol', mod='wp_pistol', slots=dict(Metal='A', Stock='B')))
+KIT = None
+
+
+def use(kit):
+    global KIT
+    KIT = KITS[kit]
+    AB.NAME, AB.SHORT = KIT['name'], KIT['short']
+    AB.SLOTS = list(KIT['slots'])
+    AB.ATLAS = dict(KIT['slots'])
+    AB.MODS = (KIT['mod'],)
+    by = {a: s for s, a in KIT['slots'].items()}
+    AB.slot = lambda p: by[p.atlas]
+    AB.CLIPS = False
+    AB.PAINT = 'wp_paint.py'
+    AB.MORPHS = []
+
+
+use('hook')
+
+
+def pieces():
+    """name of each mesh: (which parts, its origin, its axes), in the space the parts are built in"""
+    import numpy as np
+    M = importlib.import_module(KIT['mod'])
+    if hasattr(M, 'PIECES'):
+        return {'SM_' + AB.SHORT + ('' if k == 'frame' else '_' + k.capitalize()): (k, o, A) for k, (o, A) in M.PIECES.items()}
+    return {'SM_' + AB.SHORT: (None, np.array((0, 0, M.GRIP)), np.eye(3))}
 
 
 def pack(wd, size):
     import bpy, numpy as np
     import mkblend as mb, mkgame as mg, tk_look as tl
-    import wp_hook as WH
     UV = pickle.load(open(os.path.join(wd, 'uv.pkl'), 'rb'))
     TD = os.path.join(wd, 'tex')
     ROOT = os.path.join(os.path.dirname(W), 'Weapons')
@@ -32,12 +54,20 @@ def pack(wd, size):
             mg.reduce(f'{TD}/{k}_{s}.png', T[k][q], size, q == 'BaseColor')
     mb.reset()
     P = AB.parts()
-    for p in P:
-        p.V = p.V - np.array((0, 0, WH.GRIP))
     ms = AB.materials(T)
+    PC = pieces()
+    first = list(PC.values())[0]
 
-    def make(name, k):
-        ob = AB.mesh(P, UV, name, None, k)
+    def make(name, k, which=None):
+        """the whole weapon as it is held, or one piece of it about its own origin"""
+        key, o, A = PC[which] if which else (None, first[1], np.eye(3))
+        Q = [p for p in P if key is None or getattr(p, 'piece', None) == key]
+        keep = [p.V for p in Q]
+        for p in Q:
+            p.V = (p.V - o) @ A
+        ob = AB.mesh(Q, UV, name, None, k)
+        for p, v in zip(Q, keep):
+            p.V = v
         ob.shape_key_clear()
         ob.vertex_groups.clear()
         for m in ms:
@@ -57,20 +87,33 @@ def pack(wd, size):
     sc = bpy.context.scene
     sc.unit_settings.system, sc.unit_settings.scale_length = 'METRIC', .01
     ob.hide_render = True
-    x = make('SM_' + AB.SHORT + '_x', 100.)
-    for o in bpy.context.selected_objects:
-        o.select_set(False)
-    x.select_set(True)
-    bpy.context.view_layer.objects.active = x
-    f = os.path.join(ROOT, 'Exports', f'SM_{AB.SHORT}.fbx')
-    bpy.ops.export_scene.fbx(filepath=f, use_selection=True, path_mode='STRIP', apply_unit_scale=True, global_scale=1., object_types={'MESH'}, bake_anim=False,
-                             mesh_smooth_type='FACE', use_tspace=False)
-    AB.say('FBX', os.path.basename(f), round(os.path.getsize(f) / 1e3), 'kB')
+    for name in PC:
+        x = make(name + '_x', 100., name)
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+        x.select_set(True)
+        bpy.context.view_layer.objects.active = x
+        f = os.path.join(ROOT, 'Exports', name + '.fbx')
+        bpy.ops.export_scene.fbx(filepath=f, use_selection=True, path_mode='STRIP', apply_unit_scale=True, global_scale=1., object_types={'MESH'}, bake_anim=False,
+                                 mesh_smooth_type='FACE', use_tspace=False)
+        AB.say('FBX', os.path.basename(f), len(x.data.polygons), 'tris', round(os.path.getsize(f) / 1e3), 'kB')
 
 
 if __name__ == '__main__' and '--' in sys.argv:
     a = sys.argv[sys.argv.index('--') + 1:]
+    if a[0] in KITS:
+        use(a.pop(0))
     if a[0] == 'pack':
         pack(a[1], int(a[2]))
     else:
+        # the studio's floor is at z = 0 and a pistol's grip hangs below the hand: stand it clear for its picture
+        made = AB.parts
+
+        def lifted(res=1.):
+            P = made(res)
+            low = min(float(p.V[:, 2].min()) for p in P)
+            for p in P:
+                p.V = p.V - (0, 0, min(low, 0.) - .004)
+            return P
+        AB.parts = lifted
         AB.main(a)

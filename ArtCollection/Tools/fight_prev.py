@@ -1,4 +1,4 @@
-"""fight_prev.py -- <clip[,clip]> <out.png> [frames or t,t,t in seconds] [views az,el;az,el] [w] [h] [post distance]
+"""fight_prev.py -- <clip[,clip]> <out.png> [frames or t,t,t in seconds] [views az,el;az,el] [w] [h] [post distance] [scale,x,y,z]
 Quick pictures of a fighting clip in plain colours: one row for each view, one column for each moment. The camera stays where the clip
 began, so travel and planted feet can be judged against the stripes on the ground (25 cm apart)."""
 import sys, os, time
@@ -10,7 +10,7 @@ a = sys.argv[sys.argv.index('--') + 1:]
 COL = dict(skin='#D9A98A', mouth='#7A3A34', lid='#B57F68', eye='#F0EBDD', lash='#1E1B22', brow='#22383E', teeth='#EDE6D6', hair='#35555C', hair2='#2C474E', jacket='#93483A', ivory='#CFC4AC', trouser='#A89873', leather='#6B4430',
            glove='#4E3527', suit='#34383C', blue='#5B7085', scarf='#C9B98F', canvas='#8C7F60', steel='#7B776E', bronze='#7A6643', dark='#2B2A29', frame='#5D5A55', visor='#A8702F', amber='#A8702F', red='#87493D', rubber='#232221',
            lens='#3A2219', hose='#3C3835', hosered='#6D3A30', chrome='#A09D95', inner='#6B665C', cream='#B2A68B', green='#6A6F58', strap='#4A3226', belt='#5A3A28',
-           wood='#8B6B47', cord='#5E5240')
+           wood='#8B6B47', cord='#5E5240', brass='#B08A3E', walnut='#6A4128', bore='#151515', card='#A8402F', wad='#C9BFA5')
 t0 = time.time()
 mb.reset()
 
@@ -54,24 +54,22 @@ def figure(res=1.):
     return ob
 
 
-def tool():
-    """the salvage hook in plain colours, its grip at its origin"""
-    import wp_hook as WH
-    P = [p.done() for p in WH.build()]
+def tool(P, name, shift):
+    """a weapon in plain colours, its grip at its origin"""
     V, Fs, M, off = [], [], [], 0
     for p in P:
         f, c = ck.tris(p.F)
         Fs.append(p.F[f[:, None], c] + off)
         M += [p.M[i] for i in f]
-        V.append(p.V - (0, 0, WH.GRIP))
+        V.append(p.V - shift)
         off += len(p.V)
-    me = bpy.data.meshes.new('Tool')
+    me = bpy.data.meshes.new(name)
     me.from_pydata(np.concatenate(V).tolist(), [], np.concatenate(Fs).tolist())
     names = sorted(set(M))
     for n in names:
         me.materials.append(mat('t_' + n, COL.get(n, '#B04A90')))
     me.polygons.foreach_set('material_index', [names.index(m) for m in M])
-    ob = bpy.data.objects.new('Tool', me)
+    ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     return ob
 
@@ -111,8 +109,19 @@ when = a[2] if len(a) > 2 else '8'
 views = [tuple(map(float, v.split(','))) for v in (a[3] if len(a) > 3 else '90,4;-25,8').split(';')]
 w, h = (int(a[4]), int(a[5])) if len(a) > 5 else (360, 520)
 post = float(a[6]) if len(a) > 6 else 0.
+# a closer look: scale, and where the picture is centred (to her left, back, up)
+SCALE, TX, TY, TZ = (float(q) for q in a[7].split(',')) if len(a) > 7 else (2.3, 0., 0., .88)
 ob = figure()
-hook = tool() if any(n.startswith('Hook') for n in a[0].split(',')) else None
+hook = barrel = None
+if any(n.startswith('Hook') for n in names):
+    import wp_hook as WH
+    hook = tool([p.done() for p in WH.build()], 'Tool', (0, 0, WH.GRIP))
+elif any(n.startswith('Pistol') for n in names):
+    import wp_pistol as WG
+    P = WG.build()
+    hook = tool([p for p in P if p.piece == 'frame'], 'Tool', 0.)
+    barrel = tool([p for p in P if p.piece == 'barrel'], 'Barrel', 0.)
+SEATS = dict(back=(F.BSEAT, 'spine_03'), holster=(F.PSEAT, 'holster'))
 rig = AB.armature('Rig')
 AB.bind(ob, rig)
 ground(post)
@@ -131,18 +140,33 @@ for n in names:
         fwd, right = c.root(t)
         rig.location = (-right, -fwd, 0)
         if hook:
-            hook.hide_render = not hasattr(p, 'tool')
-            if hasattr(p, 'tool'):
-                from mathutils import Matrix
+            from mathutils import Matrix
+            # a weapon that is being drawn or put away is in its place on the body until the hand has it, or once the hand has let go
+            there = hasattr(p, 'tool')
+            if 'seat' in c.meta and (t < c.marks['take']) == bool(c.meta['draws']):
+                p.tool, there = F.seated(p, *SEATS[c.meta['seat']]), True
+            hook.hide_render = not there
+            if barrel:
+                barrel.hide_render = not there
+            if there:
                 R_, o_ = p.tool
                 m = np.eye(4)
                 m[:3, :3], m[:3, 3] = R_, np.asarray(o_) + (-right, -fwd, 0)
                 hook.matrix_world = Matrix(m.tolist())
+                if barrel:
+                    mk = c.marks
+                    drop = (F.sm(mk['open0'], mk['open1'], t) - F.sm(mk['close0'], mk['close1'], t)) * WG.OPEN if 'open0' in mk else 0.
+                    hm = np.eye(4)
+                    hm[:3, :3] = WG.RT.T @ A.Y(drop) @ WG.RT
+                    hm[:3, 3] = WG.hand(WG.HINGE) - hm[:3, :3] @ WG.hand(WG.HINGE)
+                    barrel.matrix_world = Matrix((m @ hm).tolist())
         bpy.context.view_layer.update()
         for i, v in enumerate(views):
-            mb.sheet(out + '.f.png', [v], size=(w, h), target=(-right, -fwd - .15, .88), scale=2.3, cols=1)
+            mb.sheet(out + '.f.png', [v], size=(w, h), target=(-right + TX, -fwd - .15 + TY, TZ), scale=SCALE, cols=1)
             strips[i].append(mb.read_img(out + '.f.png'))
     rows += [np.concatenate(s, 1) for s in strips]
+    if when == '1' and len(rows) > len(views):                           # single moments of several clips: side by side, a row for each view
+        rows = [np.concatenate([rows[i], rows[-len(views) + i]], 1) for i in range(len(views))]
     print('PREV', n, 'at', [round(t, 3) for t in ts], 'root', [tuple(np.round(c.root(t), 2)) for t in (0, c.T)], flush=True)
 os.remove(out + '.f.png')
 mb.write_img(out, np.concatenate(rows[::-1], 0))

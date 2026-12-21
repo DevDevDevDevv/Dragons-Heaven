@@ -16,18 +16,20 @@ pi = np.pi
 
 FIELDS = (('root', 2), ('hip', 3), ('hipr', 3), ('sp', 3), ('gaze', 3), ('fl', 5), ('fr', 5), ('kl', 3), ('kr', 3),
           ('hlu', 3), ('hlm', 3), ('pl', 3), ('al', 2), ('wl', 1), ('hru', 3), ('hrm', 3), ('pr', 3), ('ar', 2), ('wr', 1), ('sh', 4),
-          ('td', 3), ('th', 1), ('tl', 1), ('ts', 1), ('tr', 2), ('tb', 3))
+          ('td', 3), ('th', 1), ('tl', 1), ('ts', 1), ('tr', 2), ('tb', 3), ('tf', 1), ('tg', 1))
 AT, _n = {}, 0
 for _f, _k in FIELDS:
     AT[_f] = slice(_n, _n + _k)
     _n += _k
 SIZE = _n
-GROUPS = dict(hips=('hip', 'hipr'), trunk=('sp',), head=('gaze',), feet=('fl', 'fr', 'kl', 'kr'), left=('hlu', 'hlm', 'pl', 'al', 'wl'), right=('hru', 'hrm', 'pr', 'ar', 'wr'), sh=('sh',), tool=('td', 'th', 'tl', 'ts', 'tr', 'tb'))
+GROUPS = dict(hips=('hip', 'hipr'), trunk=('sp',), head=('gaze',), feet=('fl', 'fr', 'kl', 'kr'), left=('hlu', 'hlm', 'pl', 'al', 'wl'), right=('hru', 'hrm', 'pr', 'ar', 'wr'), sh=('sh',), tool=('td', 'th', 'tl', 'ts', 'tr', 'tb', 'tf', 'tg'))
 FOREARM = J['hand'] - J['lowerarm']
 # ---- a tool in her hands: the shaft lies across the palm in the curl of the fingers, its head on the thumb's side. td is the way the head points,
 # th and tl say whether the right and the left hand hold it (the right is the rear hand and carries it: `hr` is then where its grip is, not
 # the wrist), ts how far up the shaft the left hand is, tr a turn of each fist about the shaft in degrees, tb the way the beak looks (nothing: wherever the
-# right hand leaves it). The shaft is round, so it turns in her fist: the bone hand_grip_r carries the tool and is keyed with the rest
+# right hand leaves it). The shaft is round, so it turns in her fist: the bone hand_grip_r carries the tool and is keyed with the rest.
+# tf lays the right forefinger along a trigger instead of round the grip. tg says that the grip is not round (a pistol's): the hand is then
+# turned as the tool is, td and tb together say how, and nothing turns in the fist
 SLANT = 40.
 GRIP0 = RG.hp(.070, .004, .032)                                       # the middle of a closed fist: where the bone hand_grip_r is
 REACH = (np.linalg.norm(J['lowerarm'] - J['upperarm']) + np.linalg.norm(J['hand'] - J['lowerarm'])) * .965 + .03       # from the shoulder to a shaft in the fist
@@ -177,9 +179,19 @@ def pose(k):
                 ts, e = float(k[AT['ts']][0]), grip - p.world('upperarm_l')[1]
                 b, c = float(np.dot(d, e)), float(np.dot(e, e)) - REACH ** 2
                 to = grip + d * float(np.clip(min(ts, -b + np.sqrt(max(b * b - c, 0.))), .20, max(ts, .20)))
-            G = _grasp(p, S, to, d, unit(k[AT['p' + S]]), float(k[AT['tr']][int(i == 0)]))
-            got = [p.Q[n] for n in arm]
-            if S == 'r':
+            if S == 'r' and k[AT['tg']][0] > .5:
+                b = k[AT['tb']]
+                x = unit(b - d * np.dot(b, d))
+                T = np.stack([x, np.cross(d, x), d], 1)
+                G = T @ TOOL0.T
+                p.ik(*arm, to - G @ ((GRIP0 - J['hand']) * m), unit(k[AT['p' + S]]), G)
+                p.Q['hand_grip_r'] = np.eye(3)
+                p.tool = (T, grip)
+                got = [p.Q[n] for n in arm]
+            else:
+                G = _grasp(p, S, to, d, unit(k[AT['p' + S]]), float(k[AT['tr']][int(i == 0)]))
+                got = [p.Q[n] for n in arm]
+            if S == 'r' and k[AT['tg']][0] <= .5:
                 T = _tool(G, d, k[AT['tb']])
                 p.Q['hand_grip_r'] = G.T @ T @ TOOL0.T
                 p.tool = (T, grip)
@@ -192,7 +204,12 @@ def pose(k):
                 for n, q in zip(arm, got):
                     p.Q[n] = slerp(p.Q[n], q, held[S])
         fist = np.clip(fist, 0, 1)
-        p.fingers(S, 10 + 74 * fist, 6 + 40 * fist)
+        curl = np.full((4, 3), 10 + 74 * fist) * [.9, 1.1, .7]
+        tf = float(np.clip(k[AT['tf']][0], 0, 2)) if S == 'r' else 0.
+        curl[0] = curl[0] * (1 - min(tf, 1.)) + np.array((6., 30., 16.)) * min(tf, 1.)
+        if tf > 1.:                                                      # past 1 the finger is on the trigger, and at 2 it has pulled it
+            curl[0] = curl[0] + np.array((10., 34., 20.)) * (tf - 1.)
+        p.fingers(S, curl, 6 + 40 * fist)
     return p
 
 
@@ -573,11 +590,12 @@ KUP = dict(kl=(.25, -.2, 1), kr=(-.2, -.2, 1))                        # knees to
 HDOWN = key(DOWN, **KUP, hr=('m', -.360, .060, .040), td=(-.10, -.99, .03), th=1, tl=0, ts=SPAN, ar=(0, .85), pr=(-1, .3, -.3))
 
 
-def armed(fn, *a, **kw):
-    """a bare-hand move drawn again with the hook: the same feet, hips and trunk, and both hands kept on the shaft"""
+def armed(fn, *a, kit=None, **kw):
+    """a bare-hand move drawn again with the hook (or with another weapon's stance, guard and fall): the same feet, hips and trunk, and
+    the hands kept where the weapon has them"""
     global GUARD, BLOCK, DOWN, HANDS
     keep = GUARD, BLOCK, DOWN
-    GUARD, BLOCK, DOWN, HANDS = HGUARD, HBLOCK, HDOWN, False
+    (GUARD, BLOCK, DOWN), HANDS = kit or (HGUARD, HBLOCK, HDOWN), False
     try:
         return fn(*a, **kw)
     finally:
@@ -745,6 +763,203 @@ def hook_carry():
     return Clip([(0, k), (.5, k)], 1., loop=True)
 
 
+# ------------------------------------------------------------------ where things hang when they are put away
+def seated(p, seat, bone):
+    """(axes, grip) of a weapon in its place on the body, for the figure posed p. A seat is written for the figure at rest"""
+    G, o = p.world(bone)
+    T, at = seat
+    return G @ T, o + G @ (np.asarray(at) - A.HEAD[bone])
+
+
+# the hook hangs across her back, its head over her left shoulder and its grip behind her right hip, where the right hand finds it
+_zb, _xb = unit(v3(.45, 0., .89)), unit(v3(.89, 0., -.45))
+BSEAT = (np.stack([_xb, np.cross(_zb, _xb), _zb], 1), v3(-.206, .150, .743))
+EASE = key(root=(0, 0), fl=(0, 0, 0, 0, 0), fr=(0, 0, 0, 0, 0), pl=(.55, .35, -1), pr=(-.55, .35, -1), hl=('u', .220, -.060, -.380), hr=('u', -.220, -.060, -.380), al=(0, .2), ar=(0, .2))
+
+
+def hook_draw():
+    """the right hand goes behind the hip for the grip, pulls the hook out sideways past the shoulder and lays it on the shoulder"""
+    T, g = BSEAT
+    carry = dict(hr=('m', -.195, -.200, 1.190), td=(-.10, .62, .78), th=1, tl=0, ts=SPAN, ar=(0, .85), pr=(-.5, .2, -1))
+    ks = [
+        (0, key(EASE, td=T[:, 2], tb=T[:, 0], ts=SPAN)),
+        (.20, key(EASE, hr=('m', *g), td=T[:, 2], tb=T[:, 0], th=1, ts=SPAN, ar=(0, .85), pr=(-.6, 1, .1), sp=(-16, 0, -4), gaze=(-10, 4, 0), sh=(0, 0, 4, -10)), 0),
+        (.44, key(EASE, hr=('m', -.400, .060, .840), td=(-.30, .10, .95), th=1, ts=SPAN, ar=(0, .85), pr=(-1, .6, .0), sp=(-8, -3, 0), gaze=(-4, 2, 0), sh=(0, 0, 6, -4))),
+        (.66, key(EASE, hr=('m', -.300, -.160, 1.060), td=(-.16, .40, .90), th=1, ts=SPAN, ar=(0, .85), pr=(-.8, .2, -.6), sp=(-2, -1, 0), sh=(0, 0, 3, 0))),
+        (.88, key(EASE, **carry)),
+    ]
+    return Clip(ks, .88, marks=dict(take=.21, free=.68), branch='spine_01', seat='back', draws=1)
+
+
+def hook_holster():
+    """off the shoulder, down past her side, and its grip pushed home behind the hip"""
+    T, g = BSEAT
+    carry = dict(hr=('m', -.195, -.200, 1.190), td=(-.10, .62, .78), th=1, tl=0, ts=SPAN, ar=(0, .85), pr=(-.5, .2, -1))
+    ks = [
+        (0, key(EASE, **carry)),
+        (.22, key(EASE, hr=('m', -.300, -.160, 1.060), td=(-.16, .40, .90), th=1, ts=SPAN, ar=(0, .85), pr=(-.8, .2, -.6), sp=(-2, -1, 0), sh=(0, 0, 3, 0))),
+        (.44, key(EASE, hr=('m', -.400, .060, .840), td=(-.30, .10, .95), th=1, ts=SPAN, ar=(0, .85), pr=(-1, .6, .0), sp=(-8, -3, 0), gaze=(-4, 2, 0), sh=(0, 0, 6, -4))),
+        (.68, key(EASE, hr=('m', *g), td=T[:, 2], tb=T[:, 0], th=1, ts=SPAN, ar=(0, .85), pr=(-.6, 1, .1), sp=(-16, 0, -4), gaze=(-10, 4, 0), sh=(0, 0, 4, -10)), 0),
+        (.74, key(EASE, hr=('m', *g), td=T[:, 2], tb=T[:, 0], th=1, ts=SPAN, ar=(0, .5), pr=(-.6, 1, .1), sp=(-14, 0, -3), gaze=(-8, 4, 0), sh=(0, 0, 4, -10))),
+        (.96, key(EASE, td=T[:, 2], tb=T[:, 0], ts=SPAN)),
+    ]
+    return Clip(ks, .96, marks=dict(take=.69, free=.80), branch='spine_01', seat='back', draws=0)
+
+
+# ------------------------------------------------------------------ the signal pistol
+import wp_pistol as WG
+from mechkit import frame as _frame
+_r = np.radians(WG.RAKE)
+
+
+def _gun(bore, up=(0, 0, 1), roll=0.):
+    """the gun's own axes in the world (bore, left side, top): its bore along `bore`, its top as near `up` as that allows, rolled to her left"""
+    b = unit(np.asarray(bore, float))
+    u = np.asarray(up, float)
+    u = rot(b, roll) @ unit(u - b * np.dot(u, b))
+    return np.stack([b, np.cross(u, b), u], 1)
+
+
+def pk(base, at, bore, up=(0, 0, 1), roll=0., by='breech', **kw):
+    """a key with the pistol in her right hand: the middle of its breech face (or, by='grip', of her fist) at `at` (('u' | 'm', x, y, z))"""
+    G = _gun(bore, up, roll)
+    q = np.asarray(at[1:], float) + (G @ WG.GRIP if by == 'breech' else 0.)
+    f = dict(hr=(at[0], *q), td=np.sin(_r) * G[:, 0] + np.cos(_r) * G[:, 2], tb=np.cos(_r) * G[:, 0] - np.sin(_r) * G[:, 2], th=1, tg=1, ar=(0, .85), tf=1)
+    f.update(kw)
+    return key(base, **f)
+
+
+def on_gun(k, g, drop=0.):
+    """where a point of the gun (its own axes, from the breech face) is for the key k, in the figure's space; a point of the barrel with the
+    barrel dropped `drop` degrees"""
+    T, o = pose(k).tool
+    g = np.asarray(g, float)
+    if drop:
+        g = WG.HINGE + Y(drop) @ (g - WG.HINGE)
+    return o + T @ WG.hand(g)
+
+
+def _seat_holster():
+    O = v3(-.212, .010, .840)
+    n = unit(v3(-1, -.10, .10))
+    M = _frame(O, n, unit(np.cross(v3(0, .16, 1), n)))                  # the holster's own axes, as av_gear.holster lays them
+    H = np.array([[0, 0, 1.], [-1, 0, 0], [0, -1, 0]])                  # bore down the holster, top to the front, left side on the thigh
+    Ag = M[:3, :3] @ H
+    return Ag @ WG.RT, M[:3, 3] + M[:3, :3] @ v3(.001, .060, .011) + Ag @ WG.GRIP
+
+
+PSEAT = _seat_holster()
+# in the stance the pistol is held low before her right hip, muzzle at the ground ahead, forefinger along the frame
+PGUARD = pk(GUARD, ('u', -.170, -.270, -.215), (.10, -.80, -.59), pr=(-.6, .8, -.5), hl=('u', .070, -.300, .050), al=(0, .45), pl=(.6, .3, -1), sh=(3, 0, 3, 0))
+PBLOCK = pk(BLOCK, ('u', -.190, -.230, -.215), (.10, -.80, -.59), pr=(-.6, .8, -.5))
+PDOWN = pk(key(DOWN, **KUP), ('m', -.400, .100, .050), (-.30, -.95, 0), up=(.95, -.30, .10), by='grip', pr=(-1, .3, -.3), ar=(0, .7))
+PKIT = (PGUARD, PBLOCK, PDOWN)
+PCARRY = pk(EASE, ('m', -.245, -.030, .815), (0, -.30, -.95), up=(0, -.95, .30), by='grip', pr=(-.4, 1, -.2))
+
+
+def pistol_carry():
+    """walking with it: hanging in her right hand beside the thigh, muzzle down. Only the right arm of this is used"""
+    return Clip([(0, PCARRY), (.5, PCARRY)], 1., loop=True, branch='clavicle_r')
+
+
+def _aim(pitch, L, sp, gaze, kick=0., back=0., rise=0., tf=1.5, **kw):
+    """the pistol at arm's length on the line from her right eye, `pitch` degrees above level; kick turns the muzzle up from there"""
+    k = key(GUARD, sp=sp, gaze=gaze, hl=('u', .110, -.190, -.130), al=(0, .55), pl=(.7, .5, -1), **kw)
+    p = pose(k)
+    G, o = p.world('head')
+    eye = o + G @ v3(-.032, -.097, .085)
+    c, s = np.cos(np.radians(pitch)), np.sin(np.radians(pitch))
+    d, u = v3(0, -c, s), v3(0, s, c)
+    at = eye + d * (L - back) - u * (.024 - rise)
+    c, s = np.cos(np.radians(pitch + kick)), np.sin(np.radians(pitch + kick))
+    return pk(k, ('m', *at), (0, -c, s), pr=(-.55, .1, -1), tf=tf, sh=kw.get('sh', (3, 0, 5, 8)))
+
+
+AIM = {0: _aim(0, .48, (22, -2, 4), (0, 3, -5)), 1: _aim(50, .37, (22, -3, -13), (0, -38, -5)), -1: _aim(-50, .48, (22, -2, 20), (0, 36, -5))}
+
+
+def pistol_aim(way=0):
+    """sighting along the barrel with one arm out: level, 50 degrees up, 50 down. The game mixes the three by where she is looking"""
+    ks = [(t, key(AIM[way], hip=GUARD[AT['hip']] + (0, 0, dz))) for t, dz in ((0, 0), (.9, -.004), (1.8, 0))]
+    return Clip(ks, 2.7, loop=True, branch='spine_01')
+
+
+def pistol_fire():
+    """the shot: the muzzle is thrown up and the hand back, elbow and shoulder take it, and it comes down onto the mark again. The game adds
+    the difference from the first frame to whichever way she is aiming"""
+    sp, gz = (22, -2, 4), (0, 3, -5)
+    ks = [
+        (0, _aim(0, .48, sp, gz, tf=2.)),
+        (.035, _aim(0, .48, (21, -2, 2.5), (0, 2, -5), kick=13, back=.030, rise=.014, tf=2., sh=(3, 0, 8, 4)), .7),
+        (.10, _aim(0, .48, (19.5, -2, 0), (0, 0.5, -5), kick=27, back=.062, rise=.050, tf=1.6, sh=(3, 0, 10, 0)), 0),
+        (.25, _aim(0, .48, (21.5, -2, 3.5), (0, 3, -5), kick=5, back=.016, rise=.004, tf=1.5, sh=(3, 0, 6, 7))),
+        (.42, AIM[0]),
+    ]
+    return Clip(ks, .42, marks=dict(free=.30), branch='spine_01')
+
+
+# places on the gun, in its own axes: under the wood of the fore-end, and a hand's breadth behind the open breech on the line of the bore
+_FORE, _FEED = v3(.078, 0, -.034), v3(-.045, 0, 0)
+
+
+def pistol_reload():
+    """one shell at a time: the gun comes up before her chest, the barrel is let drop and throws the spent shell out, the left hand fetches
+    a new one from the belt, feeds it, and the gun is snapped shut and comes back down"""
+    look = dict(gaze=(8, 30, 0), sp=(-4, 0, 13))
+    up = dict(pr=(-.9, .3, -.5), **look)
+    shut = pk(GUARD, ('u', -.120, -.400, -.020), (.38, -.82, -.42), roll=18, **up)
+    wide = pk(GUARD, ('u', -.120, -.400, -.020), (.36, -.92, -.10), roll=18, **up)
+    belt = ('u', .190, -.100, -.330)
+    under = lambda k, drop, d=(.030, .045, -.050): ('m', *(on_gun(k, _FORE, drop) + d))
+    feed = lambda k, far: ('m', *(on_gun(k, _FEED * far, WG.OPEN) + (.055, .050, .010)))
+    L = dict(pl=(.8, .4, -.6))
+    ks = [
+        (0, PGUARD),
+        (.22, key(shut, hl=under(shut, 0), al=(0, .5), **L)),
+        (.34, key(shut, hl=under(shut, 0), al=(0, .6), **L), 0),
+        (.48, key(wide, hl=under(wide, WG.OPEN), al=(0, .6), **L), .5),
+        (.62, key(wide, hl=under(wide, WG.OPEN, (.05, .05, -.07)), al=(0, .4), **L)),
+        (.90, key(wide, hl=belt, al=(0, .8), pl=(.9, .6, -.3), gaze=(14, 34, 0)), 0),
+        (.98, key(wide, hl=belt, al=(0, .7), pl=(.9, .6, -.3), gaze=(14, 34, 0))),
+        (1.24, key(wide, hl=feed(wide, 1.7), al=(0, .7), **L), .6),
+        (1.38, key(wide, hl=feed(wide, .9), al=(0, .7), **L), 0),
+        (1.52, key(wide, hl=under(wide, WG.OPEN), al=(0, .6), **L)),
+        (1.60, key(wide, hl=under(wide, WG.OPEN), al=(0, .6), **L)),
+        (1.70, key(pk(GUARD, ('u', -.120, -.400, -.005), (.37, -.86, -.30), roll=10, **up), hl=under(shut, 0, (.03, .045, -.035)), al=(0, .6), **L), 0),
+        (1.84, key(shut, hl=under(shut, 0), al=(0, .5), **L)),
+        (2.10, PGUARD),
+    ]
+    return Clip(ks, 2.10, marks=dict(open0=.35, open1=.47, eject=.47, take=.94, load0=1.25, load1=1.38, close0=1.60, close1=1.69, free=1.86), branch='spine_01')
+
+
+def pistol_draw():
+    """the hand drops onto the butt in the holster, lifts the pistol clear and lets it hang. Only the right arm of this is used"""
+    T, g = PSEAT
+    home = dict(hr=('m', *g), td=T[:, 2], tb=T[:, 0], tg=1, tf=1)
+    ks = [
+        (0, key(EASE, **{**home, 'hr': ('u', -.220, -.060, -.380)})),
+        (.15, key(EASE, **home, th=1, ar=(0, .85), pr=(-.3, 1, .5), sh=(0, 0, 7, -4)), 0),
+        (.20, key(EASE, **home, th=1, ar=(0, .85), pr=(-.3, 1, .5), sh=(0, 0, 7, -4))),
+        (.34, pk(EASE, ('m', *(g + (-.030, -.010, .150))), (.05, -.22, -.97), up=(0, -.97, .22), by='grip', pr=(-.4, 1, .3), sh=(0, 0, 9, -2))),
+        (.52, PCARRY),
+    ]
+    return Clip(ks, .52, marks=dict(take=.17, free=.38), branch='clavicle_r', seat='holster', draws=1)
+
+
+def pistol_holster():
+    """lifted, set muzzle first into the holster, pushed home, and the hand comes away"""
+    T, g = PSEAT
+    home = dict(hr=('m', *g), td=T[:, 2], tb=T[:, 0], tg=1, tf=1)
+    ks = [
+        (0, PCARRY),
+        (.18, pk(EASE, ('m', *(g + (-.030, -.010, .150))), (.05, -.22, -.97), up=(0, -.97, .22), by='grip', pr=(-.4, 1, .3), sh=(0, 0, 9, -2))),
+        (.34, key(EASE, **home, th=1, ar=(0, .85), pr=(-.3, 1, .5), sh=(0, 0, 7, -4)), 0),
+        (.40, key(EASE, **home, th=1, ar=(0, .5), pr=(-.3, 1, .5), sh=(0, 0, 7, -4))),
+        (.58, key(EASE, **{**home, 'hr': ('u', -.220, -.060, -.380)})),
+    ]
+    return Clip(ks, .58, marks=dict(take=.35, free=.44), branch='clavicle_r', seat='holster', draws=0)
+
+
 CLIPS = {}
 KIT = ('Guard', 'Block', 'Block_Hit', 'Dodge_F', 'Dodge_B', 'Dodge_L', 'Dodge_R', 'Flinch_F', 'Flinch_B', 'Flinch_L', 'Flinch_R', 'Stagger_F', 'Stagger_B', 'Stagger_L', 'Stagger_R',
        'Knockdown', 'Get_Up', 'Guard_F', 'Guard_B', 'Guard_L', 'Guard_R')
@@ -764,5 +979,9 @@ def clips():
         # the same with the salvage hook in her hands, and what only the hook does
         CLIPS.update({'Hook_' + n: armed(made[n][0], *made[n][1:]) for n in KIT})
         CLIPS.update(Hook_Light_1=hook_light_1(), Hook_Light_2=hook_light_2(), Hook_Light_3=hook_light_3(), Hook_Heavy=hook_heavy(), Hook_Heavy_Fwd=hook_heavy_fwd(),
-                     Hook_Finish=hook_finish(), Hook_Carry=hook_carry())
+                     Hook_Finish=hook_finish(), Hook_Carry=hook_carry(), Hook_Draw=hook_draw(), Hook_Holster=hook_holster())
+        # and with the signal pistol: it has no blows of its own, it is aimed and fired
+        CLIPS.update({'Pistol_' + n: armed(made[n][0], *made[n][1:], kit=PKIT) for n in KIT})
+        CLIPS.update(Pistol_Carry=pistol_carry(), Pistol_Aim=pistol_aim(0), Pistol_Aim_Up=pistol_aim(1), Pistol_Aim_Down=pistol_aim(-1), Pistol_Fire=pistol_fire(),
+                     Pistol_Reload=pistol_reload(), Pistol_Draw=pistol_draw(), Pistol_Holster=pistol_holster())
     return CLIPS

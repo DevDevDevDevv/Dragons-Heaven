@@ -90,10 +90,19 @@ def seat(T, o, bone):
     return dict(bone=bone, at=[round(float(v) * 100, 3) for v in CG @ np.asarray(o, float)], **{k: [round(float(v), 5) for v in R[:, i]] for i, k in enumerate('xyz')})
 
 
-# put away it hangs across her back, the head over her right shoulder and the butt by her left knee
-zb = F.unit(np.array((-.45, 0., .89)))
-xb = F.unit(np.array((-.89, 0., -.45)))
-hook = dict(prefix='Hook_', hand=seat(F.TOOL0, F.GRIP0 * (-1, 1, 1), 'hand_grip_r'), back=seat(np.stack([xb, np.cross(zb, xb), zb], 1), (.206, .15, .743), 'spine_03'))
-json.dump(hook, open(os.path.join(os.path.dirname(W), 'Weapons', 'Exports', 'SM_SalvageHook.json'), 'w'), indent=1)
+def part(o, A=np.eye(3)):
+    """a piece of a weapon in the space of the piece it hangs on"""
+    R = FL @ np.asarray(A) @ FL
+    return dict(at=[round(float(v) * 100, 3) for v in FL @ np.asarray(o, float)], **{k: [round(float(v), 5) for v in R[:, i]] for i, k in enumerate('xyz')})
+
+
+WX = os.path.join(os.path.dirname(W), 'Weapons', 'Exports')
+inhand = seat(F.TOOL0, F.GRIP0 * (-1, 1, 1), 'hand_grip_r')
+json.dump(dict(prefix='Hook_', hand=inhand, back=seat(*F.BSEAT, 'spine_03')), open(os.path.join(WX, 'SM_SalvageHook.json'), 'w'), indent=1)
+# the pistol: its seat is the holster; the barrel turns about its hinge, a shell lies in the breech or in her left hand, and the shot leaves at the muzzle
+WG, RG = F.WG, F.RG
+fingers = np.stack([RG.HX, np.cross(RG.PALM, RG.HX), RG.PALM], 1)
+json.dump(dict(prefix='Pistol_', hand=inhand, back=seat(*F.PSEAT, 'holster'), barrel=part(WG.hand(WG.HINGE), WG.RT.T), open=WG.OPEN, chamber=part(WG.CHAMBER),
+               muzzle=part(WG.MUZZLE, WG.RT.T), shell_hand=seat(fingers, RG.hp(.092, .018, .030), 'hand_l')), open(os.path.join(WX, 'SM_SignalPistol.json'), 'w'), indent=1)
 open(path, 'w').write('{\n' + ',\n'.join(' %s: %s' % (json.dumps(k), json.dumps(v)) for k, v in book.items()) + '\n}\n')
 print('BAKE', len(names), 'clips', round(time.time() - t0, 1), 's', path)

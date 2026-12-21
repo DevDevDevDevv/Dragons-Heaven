@@ -92,9 +92,101 @@ def rag(q, seed):
     return c, r, m, b
 
 
+# ------------------------------------------------------------------ the signal pistol
+import wp_pistol as WG
+PISTOL = ('frame', 'guard', 'grip', 'butt', 'barrel', 'forend', 'forend_iron', 'shell')
+
+
+def in_gun(P):
+    """where a point of the pistol is in the gun's own axes: along the bore, across, up"""
+    return P @ WG.RT.T + WG.GRIP
+
+
+def walnut(q, seed, grain):
+    """oiled walnut, dark, with a figure that runs the length of the piece and a shine where the palm sits"""
+    A = np.asarray(grain, np.float32)
+    A = np.stack([np.cross(A, (0, 1, 0)), np.cross(A, np.cross(A, (0, 1, 0))), A], 1)
+    G = q.P @ A
+    c = flat(q, '#5B3A26')
+    g = fbm(G, (190., 190., 9.), 3, seed)
+    f = fbm(G, (60., 60., 6.), 2, seed + 4)
+    c *= (1 + .20 * g)[:, None]
+    c = mix(c, flat(q, '#2E1C13'), sst(.25, .85, f) * .55)                                             # the dark streaks of the figure
+    c = mix(c, c * .62, sst(.40, .85, noise(G, (700., 700., 40.), seed + 2)) * .40)                    # pores
+    worn = sst(.02, .12, q.h) * .5 + sst(.2, .8, fbm(q.P, 34., 2, seed + 7)) * .25
+    c = mix(c, flat(q, '#8A6242'), np.clip(worn, 0, .6))                                               # rubbed pale on the swell
+    r = np.clip(.46 + .16 * g - .16 * worn, .22, .8).astype(np.float32)
+    return shade(q, c), r, 0., None
+
+
+def blued(q, seed, band=None):
+    """gun steel, blued once and long since worn grey along every edge; rust in the corners"""
+    c = flat(q, '#33363C')
+    n = fbm(q.P, 120., 3, seed)
+    c *= (1 + .10 * n)[:, None]
+    e = np.clip(sst(.02, .10, q.h) * .85 + sst(.62, .86, noise(q.P @ ROT, (420., 40., 40.), seed + 12)) * .14, 0, .9)
+    rust = np.clip(sst(.50, .88, fbm(q.P, 80., 3, seed + 9)) * .35 + sst(.55, .25, q.ao) * .45, 0, 1)
+    c = mix(c, flat(q, '#6A4630'), rust * .38)
+    if band is not None:
+        # her red, painted round the muzzle so she knows her own in a heap of salvage; chipped
+        worn = sst(-.55, -.05, fbm(q.P, 150., 3, 23))
+        c = mix(c, flat(q, RED) * (1 + .08 * n)[:, None], band * worn * .95)
+        e *= 1 - band * worn * .7
+    c = mix(c, flat(q, '#A9A69E'), e)
+    return shade(q, c, .62), np.clip(.40 + .14 * n + .22 * rust - .16 * e, .18, .95).astype(np.float32), .9, None
+
+
+def brass(q, seed):
+    """a cast brass frame: brown in the hollows where nobody polishes, yellow where hands and holster rub"""
+    c = flat(q, '#8E6F35')
+    n = fbm(q.P, 100., 3, seed)
+    c *= (1 + .14 * n)[:, None]
+    c = mix(c, flat(q, '#4B3A22'), np.clip(sst(.80, .30, q.ao) * .75 + sst(.2, .8, fbm(q.P, 40., 2, seed + 3)) * .28, 0, .85))
+    e = sst(.02, .09, q.h)
+    c = mix(c, flat(q, '#C8A558'), e * .80)
+    return shade(q, c, .60), np.clip(.50 + .16 * n - .20 * e, .2, .9).astype(np.float32), .88, None
+
+
+def pistol(q):
+    p = q.part
+    n = p.name
+    sd = sum(map(ord, n)) % 97
+    if n == 'grip':
+        return walnut(q, 31, (0, 0, 1))
+    if n == 'forend':
+        return walnut(q, 37, WG.BORE)
+    c, r, me_ = np.zeros((len(q.u), 3), np.float32), np.zeros(len(q.u), np.float32), np.zeros(len(q.u), np.float32)
+    for m in set(np.unique(q.mat)):
+        k = q.mat == m
+        s = part_of(q, k)
+        if m == 'brass':
+            o = brass(s, sd)
+        elif m == 'bore':
+            o = (flat(s, '#0C0B0B'), np.full(len(s.u), .9, np.float32), .5)
+        elif m == 'card':
+            # a card tube dyed red, scuffed, with a pale band of print round it
+            x = (s.P - WG.SHELL_AT)[:, 0]
+            cc = flat(s, '#8E2F26') * (1 + .12 * fbm(s.P, 260., 3, 5))[:, None]
+            cc = mix(cc, flat(s, CREAM), sst(.0030, .0020, np.abs(x - .006)) * .8)
+            cc = mix(cc, flat(s, '#5A2A22'), sst(.1, .8, fbm(s.P, 90., 2, 8)) * .4)
+            o = (shade(s, cc), np.full(len(s.u), .82, np.float32), 0.)
+        elif m == 'wad':
+            o = (shade(s, flat(s, '#B9A887') * (1 + .15 * fbm(s.P, 300., 2, 3))[:, None]), np.full(len(s.u), .9, np.float32), 0.)
+        else:
+            band = None
+            if n == 'barrel':
+                x = in_gun(s.P)[:, 0]
+                band = sst(.1175, .1185, x) * sst(.1300, .1290, x)
+            o = blued(s, sd, band)
+        c[k], r[k], me_[k] = o[0], o[1], o[2]
+    return c, r, me_, None
+
+
 def paint(q):
     p = q.part
     n = p.name
+    if AB.SHORT == 'SignalPistol':
+        return pistol(q)
     sd = sum(map(ord, n)) % 97
     if n.startswith('shaft'):
         return wood(q, 11)
