@@ -47,7 +47,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat") bool bRespawns = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat") float RespawnDelay = 2.4f;
 	/** Seconds a body stays before it is cleared away. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat") float BodyTime = 4.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat") float BodyTime = 8.f;
 	/** Draws the owner's health on the screen while a player drives them. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat") bool bShowHealth = true;
 

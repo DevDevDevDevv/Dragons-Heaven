@@ -7,6 +7,7 @@
 #include "DHCombatComponent.h"
 #include "DHFightComponent.h"
 #include "DHFootMovement.h"
+#include "DHPhysiqueComponent.h"
 #include "DHVitalsComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -57,6 +58,7 @@ ADHFighter::ADHFighter(const FObjectInitializer& Initializer)
 	Combat = CreateDefaultSubobject<UDHCombatComponent>(TEXT("Combat"));
 	Combat->bShowHealth = false;
 	Fight = CreateDefaultSubobject<UDHFightComponent>(TEXT("Fight"));
+	Physique = CreateDefaultSubobject<UDHPhysiqueComponent>(TEXT("Physique"));
 }
 
 void ADHFighter::Tick(float DeltaTime)

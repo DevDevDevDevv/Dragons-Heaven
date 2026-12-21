@@ -11,6 +11,7 @@ class UDHArmsComponent;
 class UDHCombatComponent;
 class UDHFightComponent;
 class UDHGunComponent;
+class UDHPhysiqueComponent;
 class UDHLockOnComponent;
 class UDHVitalsComponent;
 
@@ -45,6 +46,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHFightComponent> Fight;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHArmsComponent> Arms;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHGunComponent> Gun;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHPhysiqueComponent> Physique;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float WalkSpeed = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float RunSpeed = 470.f;

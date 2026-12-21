@@ -61,6 +61,10 @@ struct FDHHit
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") float LimbScale = 0.8f;
 	UPROPERTY(BlueprintReadWrite, Category = "Hit") TObjectPtr<AActor> Causer = nullptr;
 	UPROPERTY(BlueprintReadWrite, Category = "Hit") TObjectPtr<AController> By = nullptr;
+	/** What a body of flesh feels of it: the limb that was met first, named by its bone, and the weight behind the blow times its speed, in
+	 *  kg cm/s. Left empty, the limb is the one nearest to Point and the impulse is reckoned from Push. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") FName Limb;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") float Impulse = 0.f;
 	/** Set by the one who was hit: the blow landed on a guard. */
 	UPROPERTY(BlueprintReadWrite, Category = "Hit") bool bBlocked = false;
 };

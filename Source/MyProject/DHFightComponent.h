@@ -8,6 +8,7 @@
 #include "DHFightComponent.generated.h"
 
 class ACharacter;
+class UDHPhysiqueComponent;
 class UDHVitalsComponent;
 
 UENUM(BlueprintType)
@@ -138,6 +139,7 @@ private:
 	bool Execute(AActor* Who);
 	void Slay(const FDHMove& Move, AActor* Who);
 	bool Dodge();
+	bool Topple(const FDHHit& Hit);
 	void Strike(const FDHMove& Move, float Old, float New);
 	void Guarding(FDHHit& Hit);
 	bool WouldBlock(const FDHHit& Hit) const;
@@ -149,6 +151,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<ACharacter> Body;
 	UPROPERTY(Transient) TObjectPtr<UDHCombatComponent> Combat;
 	UPROPERTY(Transient) TObjectPtr<UDHVitalsComponent> Vitals;
+	UPROPERTY(Transient) TObjectPtr<UDHPhysiqueComponent> Physique;
 	UPROPERTY(Transient) TObjectPtr<const UDHMoveSet> Set;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Touched;
 
@@ -165,5 +168,7 @@ private:
 	EDHFightInput Held = EDHFightInput::None;
 	float HeldFor = 0.f;
 	float Heat = 0.f, RiseAt = 0.f;
+	/** Has come to rest where the fall left them. */
+	bool bLaid = false;
 	FTimerHandle Thaw;
 };

@@ -542,6 +542,47 @@ def get_up():
     return Clip(ks, 1.20, lead=dict(head=.020), marks=dict(free=1.00))
 
 
+# lying on her face where she fell, the arms bent beside her
+PRONE = key(root=(0, 0), hip=(.0, .0, -.830), hipr=(0, 0, 86), sp=(0, 0, -6), gaze=(0, 52, 0),
+            fl=(.050, .985, 0, 76, 14), fr=(.060, .960, 0, 72, 18), kl=(.25, -.1, -1), kr=(-.25, -.1, -1),
+            hl=('m', .330, -.420, .050), hr=('m', -.350, -.330, .050), pl=(1, .6, .5), pr=(-1, .6, .5), al=(0, .15), ar=(0, .15))
+
+
+def fall_front():
+    """struck from behind: the arms fly out before her to break the fall and fold as she lands. In the game the body falls by its own weight;
+    this is what the muscles try to do on the way"""
+    ks = [
+        (0, GUARD),
+        (.14, key(GUARD, hip=(.0, .000, -.120), sp=(-4, 0, 6), gaze=(0, -14, 0), hl=('u', .190, -.400, .010), hr=('u', -.210, -.400, .000), pl=(1, .3, -.3), pr=(-1, .3, -.3),
+                  al=(0, .1), ar=(0, .1), sh=(6, 10, 6, 10)), .6),
+        (.40, key(PRONE, hip=(.0, .0, -.700), hipr=(0, 0, 70), gaze=(0, 30, 0), fl=(.050, .900, 0, 60, 14), fr=(.060, .820, .05, 60, 18),
+                  hl=('m', .260, -.700, .060), hr=('m', -.280, -.680, .060))),
+        (.70, PRONE),
+        (.90, PRONE),
+    ]
+    return Clip(ks, .90, marks=dict(down=.55))
+
+
+def get_up_front():
+    """from her face to her feet: pushes the chest off the sand, draws one knee under her, then the other foot, and rises into the stance"""
+    F = .06
+    ks = [
+        (0, PRONE),
+        (.30, key(PRONE, hip=(.0, .010, -.770), hipr=(0, 0, 70), sp=(0, 0, -22), gaze=(0, 22, 0),
+                  hl=('m', .240, -.430, .050), hr=('m', -.250, -.400, .050), pl=(1, .8, .2), pr=(-1, .8, .2), sh=(6, 0, 6, 0)), .7),
+        (.62, key(PRONE, hip=(.0, .100, -.480), hipr=(-6, 0, 58), sp=(-4, 0, 6), gaze=(0, 20, 0),
+                  fl=(.100, .080, .040, 24, 4), fr=(.070, .620, 0, 60, 14), kl=(.45, -1, -.1), kr=(-.2, -.8, -.6),
+                  hl=('m', .200, -.470, .050), hr=('m', -.220, -.450, .050), pl=(1, .5, -.1), pr=(-1, .5, -.1)), .7),
+        (.92, key(GUARD, root=(F, 0), hip=(.0, .030, -.380), hipr=(-14, 0, 24), sp=(-6, 0, 26), gaze=(0, 0, 0),
+                  fl=foot('l', F), fr=(.060, .330, 0, 38, 28), kl=(.4, -1, 0), kr=(-.4, -1, -.1),
+                  hl=('u', .170, -.340, -.040), hr=('u', -.190, -.280, -.060), al=(0, .3), ar=(0, .3))),
+        (1.16, key(GUARD, root=(F, 0), hip=(.0, .010, -.190), hipr=(-24, 0, 10), sp=(-8, 0, 14), fl=foot('l', F), fr=foot('r', F - .03, lift=.020, pitch=22),
+                   hl=('u', .080, -.340, .110), hr=('u', -.150, -.190, .100))),
+        (1.45, stand(F)),
+    ]
+    return Clip(ks, 1.45, lead=dict(head=.020), marks=dict(free=1.22))
+
+
 def strafe(f, r, T=.52, V=1.25, n=12):
     """stepping in the stance without the feet ever crossing: one foot reaches, the other closes, and going sideways the stance widens to make
     room. In place; the game moves her at V. The left foot swings in the same part of every one of the four, so they can be mixed"""
@@ -973,7 +1014,7 @@ def clips():
                     Dodge_F=(dodge, 1, 0, 1.30), Dodge_B=(dodge, -1, 0), Dodge_L=(dodge, 0, -1), Dodge_R=(dodge, 0, 1),
                     Flinch_F=(flinch, -1, 0), Flinch_B=(flinch, 1, 0), Flinch_L=(flinch, 0, 1), Flinch_R=(flinch, 0, -1),
                     Stagger_F=(stagger, -1, 0), Stagger_B=(stagger, 1, 0), Stagger_L=(stagger, 0, 1), Stagger_R=(stagger, 0, -1),
-                    Knockdown=(knockdown,), Get_Up=(get_up,),
+                    Knockdown=(knockdown,), Get_Up=(get_up,), Fall_Front=(fall_front,), Get_Up_Front=(get_up_front,),
                     Guard_F=(strafe, 1, 0), Guard_B=(strafe, -1, 0), Guard_L=(strafe, 0, -1), Guard_R=(strafe, 0, 1))
         CLIPS.update({n: f(*a) for n, (f, *a) in made.items()})
         CLIPS.update(Finished=finished())

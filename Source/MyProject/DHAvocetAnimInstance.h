@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "DHPhysiqueComponent.h"
 #include "DHAvocetAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -91,6 +92,10 @@ struct FDHAvocetState
 	/** The limb that strikes may not pass Stop cm ahead of her: 0 and 1 the hands, 2 and 3 the feet. */
 	int32 StrikeLimb = -1;
 	float Stop = 0, StopWeight = 0;
+	/** Fallen: where the limbs really lie, in the mesh's space, how much of that shows, and the height of the ground in the world. Hair and
+	 *  cloth hang from there, not from the clip the muscles are trying to follow. */
+	TArray<FDHBodily> Limbs;
+	float LimbWeight = 0, Floor = 0;
 };
 
 struct FDHAvocetProxy : public FAnimInstanceProxy
@@ -171,6 +176,7 @@ private:
 	TWeakObjectPtr<const class UDHFightComponent> Fighting;
 	TWeakObjectPtr<const class UDHArmsComponent> Armory;
 	TWeakObjectPtr<const class UDHGunComponent> Gunnery;
+	TWeakObjectPtr<const class UDHPhysiqueComponent> Physique;
 	float StepSpeed = 125.f;
 	FName Styled;
 };

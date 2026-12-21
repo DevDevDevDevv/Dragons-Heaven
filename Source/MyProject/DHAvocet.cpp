@@ -11,6 +11,7 @@
 #include "DHFootMovement.h"
 #include "DHGunComponent.h"
 #include "DHLockOnComponent.h"
+#include "DHPhysiqueComponent.h"
 #include "DHVitalsComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -80,6 +81,7 @@ ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
 	LockOn = CreateDefaultSubobject<UDHLockOnComponent>(TEXT("LockOn"));
 	Arms = CreateDefaultSubobject<UDHArmsComponent>(TEXT("Arms"));
 	Gun = CreateDefaultSubobject<UDHGunComponent>(TEXT("Gun"));
+	Physique = CreateDefaultSubobject<UDHPhysiqueComponent>(TEXT("Physique"));
 }
 
 void ADHAvocet::ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow)

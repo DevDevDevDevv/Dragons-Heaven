@@ -5,6 +5,7 @@
 #include "DHAvocetAnimInstance.h"
 #include "DHCameraShake.h"
 #include "DHFootMovement.h"
+#include "DHPhysiqueComponent.h"
 #include "DHVitalsComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -14,7 +15,7 @@
 
 namespace
 {
-	const FName Light1(TEXT("Light_1")), HeavyStand(TEXT("Heavy")), HeavyAhead(TEXT("Heavy_Fwd")), BlockHit(TEXT("Block_Hit")), Knockdown(TEXT("Knockdown")), GetUp(TEXT("Get_Up")), FinishMove(TEXT("Finish")), Finished(TEXT("Finished"));
+	const FName Light1(TEXT("Light_1")), HeavyStand(TEXT("Heavy")), HeavyAhead(TEXT("Heavy_Fwd")), BlockHit(TEXT("Block_Hit")), Knockdown(TEXT("Knockdown")), GetUp(TEXT("Get_Up")), FinishMove(TEXT("Finish")), Finished(TEXT("Finished")), FallFront(TEXT("Fall_Front")), GetUpFront(TEXT("Get_Up_Front"));
 
 	int32 LimbOf(FName Bone)
 	{
@@ -49,6 +50,11 @@ void UDHFightComponent::BeginPlay()
 	Body = Cast<ACharacter>(GetOwner());
 	Combat = GetOwner()->FindComponentByClass<UDHCombatComponent>();
 	Vitals = UDHVitalsComponent::Of(GetOwner());
+	Physique = GetOwner()->FindComponentByClass<UDHPhysiqueComponent>();
+	if (Physique)
+	{
+		AddTickPrerequisiteComponent(Physique);
+	}
 	if (Combat)
 	{
 		Combat->OnStateChanged.AddDynamic(this, &UDHFightComponent::Changed);
@@ -126,7 +132,11 @@ bool UDHFightComponent::IsSafe() const
 
 bool UDHFightComponent::IsLying() const
 {
-	return Now.Move && Now.Role == ERole::Fall && Combat && Combat->GetState() == EDHCombatState::Down && Now.Time >= Now.Move->Length * 0.6f;
+	if (!Now.Move || Now.Role != ERole::Fall || !Combat || Combat->GetState() != EDHCombatState::Down)
+	{
+		return false;
+	}
+	return Physique && Physique->IsDown() ? bLaid : Now.Time >= Now.Move->Length * 0.6f;
 }
 
 void UDHFightComponent::Pin(float Seconds)
@@ -409,6 +419,10 @@ void UDHFightComponent::Strike(const FDHMove& Move, float Old, float New)
 		}
 		const ACharacter* Them = Cast<ACharacter>(Other);
 		const float Half = Them ? Them->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 87.f;
+		const UDHPhysiqueComponent* Flesh = Other->FindComponentByClass<UDHPhysiqueComponent>();
+		const bool bLies = Flesh && Flesh->IsDown();
+		FName Limb;
+		FVector Skin = FVector::ZeroVector;
 		// a body is the line from its feet to its head, as thick as a chest: far thinner than the capsule it walks in
 		FVector OnBlow = Way[0], OnBody = At, From = Way[0], Here = Way[0];
 		bool bLanded = false;
@@ -420,6 +434,14 @@ void UDHFightComponent::Strike(const FDHMove& Move, float Old, float New)
 			}
 			From = Way[i - 1];
 			Here = Way[i];
+			if (bLies)
+			{
+				// someone on the ground is where their limbs are
+				Limb = Flesh->Meet(From, Here, Mine, Skin);
+				OnBlow = Skin;
+				bLanded = !Limb.IsNone();
+				continue;
+			}
 			FMath::SegmentDistToSegment(From, Here, At - FVector(0, 0, Half - 8.f), At + FVector(0, 0, Half - 6.f), OnBlow, OnBody);
 			bLanded = FVector::DistSquared(OnBlow, OnBody) <= FMath::Square(BodyRadius + Mine);
 		}
@@ -445,10 +467,34 @@ void UDHFightComponent::Strike(const FDHMove& Move, float Old, float New)
 		// a hook comes round from the side, a jab straight on: the blow travels partly the way the fist was going
 		H.Direction = (Body->GetActorForwardVector() * 0.65f + (Here - From).GetSafeNormal2D() * 0.35f).GetSafeNormal2D();
 		H.Point = OnBlow;
+		// What the body feels: the limb the knuckles meet first, and the weight behind them at the speed they really have. That a blow landed is
+		// judged a little generously, so where no limb is touched the nearest one takes it
+		if (Flesh && !bLies)
+		{
+			Limb = Flesh->Meet(From, Here + (Here - From).GetSafeNormal() * 6.f, Mine + 3.f, Skin);
+			if (Limb.IsNone())
+			{
+				Limb = Flesh->Nearest(OnBlow);
+			}
+		}
+		H.Limb = Limb;
+		{
+			const float Mid = FMath::Clamp(T1, Move.HitStart + 0.01f, FMath::Max(Move.HitEnd - 0.01f, Move.HitStart + 0.01f)), Span = 0.02f;
+			const FVector2D Walked = (Move.TravelAt(Mid) - Move.TravelAt(Mid - Span)) * Now.Step;
+			const FVector Went = Move.PathAt(Mid) - Move.PathAt(FMath::Max(Mid - Span, Move.HitStart)) + FVector(Walked.X, Walked.Y, 0.);
+			const float Speed = FMath::Clamp(static_cast<float>(Went.Size()) / FMath::Clamp(Mid - FMath::Max(Mid - Span, Move.HitStart), 0.005f, Span), 350.f, 1400.f);
+			// a fist has the forearm and some of the shoulder behind it, a foot the leg; a heavy blow is thrown with the hips
+			const float Behind = (Move.HasTool() ? 4.5f : bFoot ? 7.f : 3.6f) * (Move.Kind == EDHHitKind::Heavy ? 1.6f : 1.f);
+			H.Impulse = Behind * Speed;
+		}
 		H.Causer = Body;
 		H.By = Body->GetController();
 		const bool bBlocked = Theirs && Theirs->WouldBlock(H);
 		V->ApplyHit(H);
+		if (Physique && !Move.HasTool() && !bFoot)
+		{
+			Physique->Recoil(Move.Limb, -H.Direction * H.Impulse * (bBlocked ? 0.45f : 0.25f));
+		}
 		// both hang still for a moment: that pause is most of what makes a blow feel heavy
 		const float Hang = Move.HitStop * (bBlocked ? 0.6f : 1.f);
 		Freeze(Hang);
@@ -512,6 +558,12 @@ void UDHFightComponent::Felt(const FDHHit& Hit, EDHReaction Reaction)
 	}
 	Heat = FightMemory;
 	const EDHCombatState State = Combat->GetState();
+	if (State == EDHCombatState::Down && Now.Role == ERole::Rise && Vitals && Vitals->IsAlive() && (Reaction == EDHReaction::Stagger || Reaction == EDHReaction::Knockdown))
+	{
+		// caught while getting up: down again
+		Topple(Hit);
+		return;
+	}
 	if (State != EDHCombatState::Free && State != EDHCombatState::Block)
 	{
 		return;
@@ -527,6 +579,27 @@ void UDHFightComponent::Felt(const FDHHit& Hit, EDHReaction Reaction)
 	{
 		Start(Side(TEXT("Flinch_"), -Hit.Direction), ERole::React, 0.05f);
 	}
+}
+
+/** Lets the body fall by its own weight. The clip is only what the muscles still try to do: to break a fall backward, or one onto the face. */
+bool UDHFightComponent::Topple(const FDHHit& Hit)
+{
+	if (!Physique || !Physique->IsReady())
+	{
+		return false;
+	}
+	const bool bAhead = (Hit.Direction.GetSafeNormal2D() | Body->GetActorForwardVector()) > 0.3f;
+	if (!Start(bAhead && Find(FallFront) ? FallFront : Knockdown, ERole::Fall, 0.12f, 1.f, true, false))
+	{
+		return false;
+	}
+	Physique->Throw(Hit);
+	bLaid = false;
+	// not before the body has come to rest; this is only for one that never does
+	const FDHMove* Up = Find(GetUp);
+	RiseAt = Combat->GetStateTime() + 5.5f;
+	Combat->SetStateLength(Combat->GetState() == EDHCombatState::Down ? RiseAt + (Up ? Up->Free : 0.6f) : 0.f);
+	return true;
 }
 
 void UDHFightComponent::Changed(EDHCombatState State, EDHCombatState Before)
@@ -554,6 +627,10 @@ void UDHFightComponent::Changed(EDHCombatState State, EDHCombatState Before)
 	}
 	else if (State == EDHCombatState::Down)
 	{
+		if (Topple(Hit))
+		{
+			return;
+		}
 		if (Fall())
 		{
 			const FDHMove* Up = Find(GetUp);
@@ -569,16 +646,31 @@ void UDHFightComponent::Changed(EDHCombatState State, EDHCombatState Before)
 		{
 			// run through where they lay
 			Start(Finished, ERole::Fall, 0.05f, 1.f, true, false);
+			if (Physique)
+			{
+				Physique->Die();
+			}
 		}
 		else if (Now.Role != ERole::Fall)
 		{
-			Fall();
+			if (!Topple(Hit))
+			{
+				Fall();
+			}
+		}
+		else if (Physique)
+		{
+			Physique->Die();
 		}
 	}
 	else if (State == EDHCombatState::Free && Before == EDHCombatState::Dead)
 	{
 		Cut();
 		Heat = 0.f;
+		if (Physique)
+		{
+			Physique->Restore();
+		}
 	}
 }
 
@@ -692,9 +784,24 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		}
 		else if (Now.Role == ERole::Fall)
 		{
+			const bool bFlesh = Physique && Physique->IsDown();
+			if (State == EDHCombatState::Down && bFlesh && !bLaid && Physique->IsSettled())
+			{
+				bLaid = true;
+				const FDHMove* Up = Find(Physique->IsProne() ? GetUpFront : GetUp);
+				const bool bBeaten = Vitals && Vitals->GetFraction() <= FinishBelow && !Body->IsPlayerControlled();
+				RiseAt = Combat->GetStateTime() + (bBeaten ? BeatenTime : LieTime);
+				Combat->SetStateLength(RiseAt + (Up ? Up->Free : 0.6f));
+			}
 			if (State == EDHCombatState::Down && Combat->GetStateTime() >= RiseAt)
 			{
-				Start(GetUp, ERole::Rise, 0.12f, 1.f, false, false);
+				const bool bFace = bFlesh && Physique->IsProne() && Find(GetUpFront);
+				Start(bFace ? GetUpFront : GetUp, ERole::Rise, bFlesh ? 0.02f : 0.12f, 1.f, false, false);
+				if (bFlesh)
+				{
+					Physique->Rise();
+					Combat->SetStateLength(Combat->GetStateTime() + Now.Move->Free);
+				}
 			}
 		}
 		else if (!Now.bHold && !bFading)

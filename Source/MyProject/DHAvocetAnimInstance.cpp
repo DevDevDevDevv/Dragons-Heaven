@@ -8,6 +8,7 @@
 #include "DHFightComponent.h"
 #include "DHGunComponent.h"
 #include "DHMoveSet.h"
+#include "DHPhysiqueComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -86,7 +87,15 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	const ACharacter* Body = Cast<ACharacter>(Pawn);
 	const FVector V = Pawn ? Pawn->GetVelocity() : FVector::ZeroVector;
 	const float Speed = V.Size2D();
-	const bool bGrounded = !Body || !Body->GetCharacterMovement() || Body->GetCharacterMovement()->IsMovingOnGround();
+	if (!Physique.IsValid() && Pawn)
+	{
+		Physique = Pawn->FindComponentByClass<UDHPhysiqueComponent>();
+	}
+	const bool bFallen = Physique.IsValid() && Physique->IsDown();
+	State.LimbWeight = bFallen ? Physique->GetLimbs(State.Limbs) : 0.f;
+	State.Floor = bFallen ? Physique->GetFloor() : 0.f;
+	// lying on the ground is not being in the air
+	const bool bGrounded = bFallen || !Body || !Body->GetCharacterMovement() || Body->GetCharacterMovement()->IsMovingOnGround();
 
 	// ---- on the ground: step length grows from the walk's to the run's, so the feet keep up with the sand
 	State.IdleTime = Cycle(State.IdleTime + Dt, Idle);
@@ -161,7 +170,7 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 		Want = FRotator(FMath::Clamp(D.Pitch + 8.f, -28.f, 28.f) * 0.7f, FMath::Clamp(D.Yaw, -62.f, 62.f), 0.f) * Fade * (1.f - State.LookWeight) * (1.f - State.ActWeight) * (1.f - State.AimWeight);
 	}
 	State.Head = FMath::RInterpTo(State.Head, Want, Dt, 5.f);
-	Feet(Dt, bGrounded);
+	Feet(Dt, bGrounded && !bFallen);
 	Face(Dt);
 	// what was worked out just now is drawn in this frame, not the next: a blow has to be on screen when it lands
 	GetProxyOnGameThread<FDHAvocetProxy>().S = State;
@@ -710,11 +719,45 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 		}
 	}
 
+	// ---- a fallen body: the bones go where the physics has them, and what hangs from them has to hang from there
+	TArray<FTransform, TInlineAllocator<128>> Real;
+	Real = Delta;
+	const bool bLies = S.LimbWeight > 0.001f && S.Limbs.Num() > 0;
+	if (bLies)
+	{
+		TArray<int32, TInlineAllocator<128>> Lies;
+		Lies.Init(INDEX_NONE, N);
+		for (int32 k = 0; k < S.Limbs.Num(); ++k)
+		{
+			if (const int32* I = Index.Find(S.Limbs[k].Bone))
+			{
+				Lies[*I] = k;
+			}
+		}
+		for (int32 i = 0; i < N; ++i)
+		{
+			const FCompactPoseBoneIndex P = Bones.GetParentBoneIndex(FCompactPoseBoneIndex(i));
+			FTransform Now = Rest[i] * Delta[i];
+			if (P.IsValid())
+			{
+				const int32 U = P.GetInt();
+				Now = Now.GetRelativeTransform(Rest[U] * Delta[U]) * (Rest[U] * Real[U]);
+			}
+			if (Lies[i] != INDEX_NONE)
+			{
+				FTransform T;
+				T.Blend(Now, S.Limbs[Lies[i]].At, S.LimbWeight);
+				Now = T;
+			}
+			Real[i] = Rest[i].Inverse() * Now;
+		}
+	}
+
 	// ---- hair and cloth
 	struct FLimb { FVector A, B; float R; };
 	TArray<FLimb, TInlineAllocator<8>> Limbs;
 	const FTransform& World = GetComponentTransform();
-	const auto Place = [&](int32 I) { return World.TransformPosition(Delta[I].TransformPosition(Rest[I].GetLocation())); };
+	const auto Place = [&](int32 I) { return World.TransformPosition(Real[I].TransformPosition(Rest[I].GetLocation())); };
 	const auto Limb = [&](int32 From, int32 To, float R)
 	{
 		if (From != INDEX_NONE && To != INDEX_NONE)
@@ -753,7 +796,7 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			continue;
 		}
 		const int32 Count = Id.Num();
-		const FTransform Carry = Delta[Bones.GetParentBoneIndex(FCompactPoseBoneIndex(Id[0])).GetInt()];
+		const FTransform Carry = Real[Bones.GetParentBoneIndex(FCompactPoseBoneIndex(Id[0])).GetInt()];
 		if (S.bSeated && !C.bWhenSeated)
 		{
 			for (int32 k = 0; k < Count; ++k)
@@ -822,6 +865,10 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 						}
 					}
 				}
+				if (bLies && X.At.Z < S.Floor + 1.5f)
+				{
+					X.At.Z = S.Floor + 1.5f;
+				}
 				FVector Now = (X.At - Up).GetSafeNormal(UE_SMALL_NUMBER, Dir);
 				if ((Now | Dir) < MaxCos)
 				{
@@ -853,7 +900,9 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 	{
 		const FCompactPoseBoneIndex I(i), P = Bones.GetParentBoneIndex(I);
 		const FTransform Now = Rest[i] * Delta[i];
-		Output.Pose[I] = P.IsValid() ? Now.GetRelativeTransform(Rest[P.GetInt()] * Delta[P.GetInt()]) : Now;
+		// the root of a lock of hair or a coat tail was worked out from where its bearer really is
+		const bool bHangs = P.IsValid() && Swinging[i] && !Swinging[P.GetInt()];
+		Output.Pose[I] = P.IsValid() ? Now.GetRelativeTransform(Rest[P.GetInt()] * (bHangs ? Real[P.GetInt()] : Delta[P.GetInt()])) : Now;
 		Output.Pose[I].NormalizeRotation();
 	}
 	return true;

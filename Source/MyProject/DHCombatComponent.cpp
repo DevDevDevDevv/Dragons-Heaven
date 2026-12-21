@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "DHCombatDraw.h"
 #include "DHFightComponent.h"
+#include "DHPhysiqueComponent.h"
 #include "DHVitalsComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -114,7 +115,9 @@ void UDHCombatComponent::Struck(const FDHHit& Hit, EDHReaction Reaction)
 	const bool bCarried = C->FindComponentByClass<UDHFightComponent>() != nullptr;
 	if (Reaction == EDHReaction::Knockdown)
 	{
-		if (!bCarried || Hit.Kind == EDHHitKind::Blast)
+		// and one with a body that can fall is thrown by that body
+		const UDHPhysiqueComponent* Falls = C->FindComponentByClass<UDHPhysiqueComponent>();
+		if ((!bCarried || Hit.Kind == EDHHitKind::Blast) && !(Falls && Falls->IsReady()))
 		{
 			C->LaunchCharacter(Way * Push + FVector(0, 0, 240.f), true, true);
 		}
