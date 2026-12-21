@@ -1,0 +1,16 @@
+
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+.idea/
+
+*.sln
+*.suo
+*.user
+*.log
+*.tmp
+
+.DS_Store
+Thumbs.db

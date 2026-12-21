@@ -1,0 +1,148 @@
+#include "DHWeaponComponent.h"
+#include "DHFlashLight.h"
+
+#include "Camera/CameraShakeBase.h"
+#include "Components/LineBatchComponent.h"
+#include "Components/MeshComponent.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+
+UDHWeaponComponent::UDHWeaponComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PostPhysics;
+}
+
+FVector UDHWeaponComponent::GetMuzzle() const
+{
+	const UMeshComponent* M = Cast<UMeshComponent>(GetAttachParent());
+	return M && Muzzles.Num() ? M->GetSocketLocation(Muzzles[Next % Muzzles.Num()]) : GetComponentLocation();
+}
+
+float UDHWeaponComponent::GetRecoil() const
+{
+	const float Out = 0.07f;
+	if (SinceShot > Out + RecoilReturn)
+	{
+		return 0.f;
+	}
+	return RecoilStroke * (SinceShot < Out ? SinceShot / Out : FMath::Square(1.f - (SinceShot - Out) / RecoilReturn));
+}
+
+bool UDHWeaponComponent::Fire()
+{
+	if (Cooldown > 0.f || !GetWorld() || !GetOwner())
+	{
+		return false;
+	}
+	const FVector Muzzle = GetMuzzle();
+	const FVector Dir = FMath::VRandCone(GetForwardVector(), FMath::DegreesToRadians(Spread));
+	UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(GetOwner()->GetRootComponent());
+	FShell S;
+	S.P = Muzzle;
+	S.V = Dir * ShellSpeed + (Body ? Body->GetComponentVelocity() : FVector::ZeroVector);
+	Shells.Add(S);
+	Cooldown += Interval;
+	SinceShot = 0.f;
+	++Next;
+	if (Body && Kick > 0.f && Body->IsSimulatingPhysics())
+	{
+		Body->AddImpulseAtLocation(-Dir * Kick * Body->GetMass(), FMath::Lerp(Body->GetCenterOfMass(), Muzzle, 0.12f));
+	}
+	Blast(this, Muzzle, BlastRadius * 0.5f, MuzzleEffect, FireShake, FlashLight, Dir.Rotation());
+	OnFired.Broadcast();
+	return true;
+}
+
+void UDHWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	SinceShot += DeltaTime;
+	Cooldown = FMath::Max(Cooldown - DeltaTime, bTrigger ? -Interval : 0.f);
+	if (bTrigger)
+	{
+		for (int32 i = 0; i < 4 && Cooldown <= 0.f; ++i)	// small guns fire more often than frames come
+		{
+			Fire();
+		}
+	}
+	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShell), true, GetOwner());
+	for (int32 i = Shells.Num() - 1; i >= 0; --i)
+	{
+		FShell& S = Shells[i];
+		const FVector From = S.P;
+		S.V.Z += GetWorld()->GetGravityZ() * ShellGravity * DeltaTime;
+		S.P += S.V * DeltaTime;
+		S.Age += DeltaTime;
+		FHitResult H;
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(H, From, S.P, ECC_Visibility, Q);
+		ULineBatchComponent* L = TracerWidth > 0.f ? GetWorld()->GetLineBatcher(UWorld::ELineBatcherType::World) : nullptr;
+		if (L)
+		{
+			const FVector To = bHit ? FVector(H.ImpactPoint) : S.P;
+			L->DrawLine(To - (To - From).GetClampedToMaxSize(900.f), To, TracerColour * 4.f, SDPG_World, TracerWidth, DeltaTime * 1.5f);
+		}
+		if (bHit)
+		{
+			const FVector Dir = S.V.GetSafeNormal();
+			Shells.RemoveAtSwap(i);
+			Hit(H, Dir);
+		}
+		else if (S.Age > 8.f)
+		{
+			Shells.RemoveAtSwap(i);
+		}
+	}
+}
+
+void UDHWeaponComponent::Hit(const FHitResult& H, const FVector& Dir)
+{
+	AController* By = GetOwner()->GetInstigatorController();
+	if (AActor* A = H.GetActor())
+	{
+		UGameplayStatics::ApplyPointDamage(A, Damage, Dir, H, By, GetOwner(), nullptr);
+	}
+	if (BlastRadius > 60.f)
+	{
+		UGameplayStatics::ApplyRadialDamageWithFalloff(this, Damage * 0.6f, Damage * 0.08f, H.ImpactPoint, BlastRadius * 0.25f, BlastRadius, 1.f, nullptr, {GetOwner(), H.GetActor()}, GetOwner(), By);
+		TArray<FOverlapResult> Near;
+		GetWorld()->OverlapMultiByObjectType(Near, H.ImpactPoint, FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllDynamicObjects), FCollisionShape::MakeSphere(BlastRadius));
+		for (const FOverlapResult& O : Near)
+		{
+			UPrimitiveComponent* C = O.GetComponent();
+			if (C && C->IsSimulatingPhysics() && O.GetActor() != GetOwner())
+			{
+				C->AddRadialImpulse(H.ImpactPoint, BlastRadius, BlastPush, RIF_Linear, true);
+			}
+		}
+	}
+	Blast(this, H.ImpactPoint + H.ImpactNormal * 12.f, BlastRadius, HitEffect, HitShake, FlashLight * 1.4f, FRotationMatrix::MakeFromZ(H.ImpactNormal).Rotator());
+}
+
+void UDHWeaponComponent::Blast(const UObject* Context, const FVector& At, float Size, UNiagaraSystem* Effect, TSubclassOf<UCameraShakeBase> Shake, float Light, const FRotator& Facing)
+{
+	UWorld* W = Context ? Context->GetWorld() : nullptr;
+	if (!W)
+	{
+		return;
+	}
+	if (Effect)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(W, Effect, At, Facing);
+	}
+	if (Light > 0.f)
+	{
+		if (ADHFlashLight* F = W->SpawnActor<ADHFlashLight>(At, FRotator::ZeroRotator))
+		{
+			F->Begin(Light, FMath::Max(Size * 3.5f, 500.f), FMath::Clamp(Size / 2600.f, 0.06f, 0.5f));
+		}
+	}
+	if (Shake)
+	{
+		UGameplayStatics::PlayWorldCameraShake(W, Shake, At, Size * 1.2f, Size * 12.f, 1.4f);
+	}
+}

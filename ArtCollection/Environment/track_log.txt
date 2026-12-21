@@ -1,0 +1,1 @@
+verts 505 faces 504 up 504

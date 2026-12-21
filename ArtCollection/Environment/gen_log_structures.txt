@@ -1,0 +1,5 @@
+SM_DH_Mega_Monolith verts 4674 faces 4453 mats ['DH_Stone', 'DH_Ivory', 'DH_Charcoal', 'DH_Teal', 'DH_Green', 'DH_Red', 'DH_Bronze', 'DH_Gray']
+SM_DH_Mega_Hull verts 8304 faces 9773 mats ['DH_Charcoal', 'DH_Bronze', 'DH_Gray', 'DH_Ivory', 'DH_Stone', 'DH_Teal', 'DH_Red']
+SM_DH_Mega_ArchWall verts 3416 faces 3676 mats ['DH_Stone', 'DH_Ivory', 'DH_Bronze', 'DH_Teal', 'DH_Charcoal']
+SM_DH_Mega_Needle verts 2080 faces 1798 mats ['DH_Stone', 'DH_Teal', 'DH_Red', 'DH_Bronze', 'DH_Charcoal', 'DH_Ivory', 'DH_Gray', 'DH_Green']
+MEGA DONE 3.6909563541412354

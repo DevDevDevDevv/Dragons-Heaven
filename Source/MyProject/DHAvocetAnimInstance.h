@@ -1,0 +1,131 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimInstanceProxy.h"
+#include "DHAvocetAnimInstance.generated.h"
+
+class UAnimSequence;
+
+/** A run of bones that swings by itself: hair, a scarf, the tails of a coat. */
+USTRUCT(BlueprintType)
+struct FDHSpringChain
+{
+	GENERATED_BODY()
+
+	/** From the root of the chain to its tip. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") TArray<FName> Bones;
+	/** Pull back to the animated pose, per second squared. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") float Stiffness = 60.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") float Damping = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") float Gravity = 1.f;
+	/** How strongly passing air takes it along. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") float Air = 2.f;
+	/** Fast air holds cloth harder than slow air: the share by which Air grows for every 100 cm/s of air speed. 0 for hair. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") float Catch = 0.f;
+	/** Share of air coming from below (a fall) that acts on the chain. Under 1, landing from a jump does not stand cloth on end. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") float Lift = 1.f;
+	/** Distance kept from legs and body, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") float Radius = 2.f;
+	/** Farthest swing away from the animated pose, in degrees. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") float Limit = 70.f;
+	/** Cloth that she sits on stays where the seated pose puts it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spring") bool bWhenSeated = true;
+};
+
+/** Everything the pose needs, copied from the game thread once a frame. */
+struct FDHAvocetState
+{
+	const UAnimSequence* Idle = nullptr;
+	const UAnimSequence* Look = nullptr;
+	const UAnimSequence* Walk = nullptr;
+	const UAnimSequence* Run = nullptr;
+	const UAnimSequence* Jump = nullptr;
+	const UAnimSequence* Fall = nullptr;
+	const UAnimSequence* Land = nullptr;
+	const UAnimSequence* Sit = nullptr;
+	const UAnimSequence* SitLeft = nullptr;
+	const UAnimSequence* SitRight = nullptr;
+	float IdleTime = 0, LookTime = 0, LookWeight = 0, Stride = 0, MoveWeight = 0, RunWeight = 0;
+	float JumpTime = 0, FallTime = 0, FallWeight = 0, AirWeight = 0, LandTime = 0, LandWeight = 0;
+	float SitTime = 0, Steer = 0, Lean = 0, FootWeight = 0;
+	bool bSeated = false;
+	FRotator Head = FRotator::ZeroRotator, Eyes = FRotator::ZeroRotator;
+	float FootLift[2] = {0, 0};
+	FVector FootNormal[2] = {FVector::UpVector, FVector::UpVector};
+	FVector Wind = FVector::ZeroVector;
+};
+
+struct FDHAvocetProxy : public FAnimInstanceProxy
+{
+	using FAnimInstanceProxy::FAnimInstanceProxy;
+	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
+	virtual bool Evaluate(FPoseContext& Output) override;
+
+	struct FLink
+	{
+		FVector At = FVector::ZeroVector, Was = FVector::ZeroVector;
+	};
+	struct FSwing
+	{
+		TArray<FLink> Links;
+		FVector Root = FVector::ZeroVector;
+		bool bLive = false;
+	};
+	FDHAvocetState S;
+	TArray<FDHSpringChain> Chains;
+	TArray<FSwing> Swings;
+	float Elapsed = 0.f;
+};
+
+/**
+ * Moves the Avocet: blends standing, walking and running by speed, jumps and lands, sits at a machine's controls, sets her feet
+ * on sloping sand, turns head and eyes to what she looks at, and swings hair, scarf and coat tails. The clips are set in the
+ * Animation Blueprint made from this class.
+ */
+UCLASS(Transient, Blueprintable)
+class MYPROJECT_API UDHAvocetAnimInstance : public UAnimInstance
+{
+	GENERATED_BODY()
+
+public:
+	UDHAvocetAnimInstance();
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Idle;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> IdleInstruments;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Walk;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Run;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Jump;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Fall;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Land;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Sit;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> SitLeft;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> SitRight;
+	/** Ground speed at which each clip's feet stand still, in cm per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float WalkSpeed = 146.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float RunSpeed = 470.f;
+	/** Seconds of standing still before she checks the instruments on her arm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float LookEvery = 14.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Springs") TArray<FDHSpringChain> Chains;
+	/** The desert wind, in cm per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Springs") FVector Wind = FVector(45.f, 165.f, 0.f);
+
+	/** Seated at a machine's controls, with the wheel turned from -1 to 1. Set by the machine. */
+	UPROPERTY(BlueprintReadWrite, Category = "State") bool bSeated = false;
+	UPROPERTY(BlueprintReadWrite, Category = "State") float Steer = 0.f;
+
+	FDHAvocetState State;
+
+protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FDHAvocetProxy(this); }
+	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override { delete static_cast<FDHAvocetProxy*>(InProxy); }
+
+private:
+	void Feet(float DeltaSeconds, bool bGrounded);
+	void Face(float DeltaSeconds);
+	float StillFor = 0.f, AirFor = 0.f, Clock = 0.f, NextBlink = 2.f, Blink = 0.f, NextDart = 1.f;
+	FRotator Dart = FRotator::ZeroRotator;
+	float LastYaw = 0.f;
+};

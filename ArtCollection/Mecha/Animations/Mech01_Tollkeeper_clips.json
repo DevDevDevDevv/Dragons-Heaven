@@ -1,0 +1,326 @@
+{
+ "asset": "Mech01_Tollkeeper",
+ "units": "metres",
+ "up": "Z in Blender, Y in glTF",
+ "forward": "-Y in Blender, +Z in glTF",
+ "skeleton_bones": 122,
+ "detail_levels": {
+  "LOD0": 178488,
+  "LOD1": 61817,
+  "LOD2": 25926
+ },
+ "sockets": [
+  "muzzle_cannon",
+  "eject_cannon",
+  "muzzle_autogun_R",
+  "ram_tip_L",
+  "lantern_light",
+  "exhaust",
+  "step_L",
+  "step_R"
+ ],
+ "clips": [
+  {
+   "name": "idle-loop",
+   "frames": 180,
+   "seconds": 6.0,
+   "fps": 30,
+   "loop": true,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {}
+  },
+  {
+   "name": "walk-loop",
+   "frames": 70,
+   "seconds": 2.333,
+   "fps": 30,
+   "loop": true,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     0
+    ],
+    "foot_R": [
+     35
+    ]
+   },
+   "in_place_speed_m_s": 1.9
+  },
+  {
+   "name": "run-loop",
+   "frames": 44,
+   "seconds": 1.467,
+   "fps": 30,
+   "loop": true,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     0
+    ],
+    "foot_R": [
+     22
+    ]
+   },
+   "in_place_speed_m_s": 4.7
+  },
+  {
+   "name": "turn_left_90",
+   "frames": 84,
+   "seconds": 2.8,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 90.0,
+   "events": {
+    "foot_L": [
+     32,
+     72
+    ],
+    "foot_R": [
+     54,
+     79
+    ]
+   }
+  },
+  {
+   "name": "turn_right_90",
+   "frames": 84,
+   "seconds": 2.8,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": -90.0,
+   "events": {
+    "foot_L": [
+     54,
+     79
+    ],
+    "foot_R": [
+     32,
+     72
+    ]
+   }
+  },
+  {
+   "name": "cannon_deploy",
+   "frames": 116,
+   "seconds": 3.867,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     27
+    ],
+    "foot_R": [
+     49
+    ]
+   }
+  },
+  {
+   "name": "cannon_aim-loop",
+   "frames": 120,
+   "seconds": 4.0,
+   "fps": 30,
+   "loop": true,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {}
+  },
+  {
+   "name": "cannon_fire",
+   "frames": 72,
+   "seconds": 2.4,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "cannon_fire": [
+     4
+    ]
+   }
+  },
+  {
+   "name": "cannon_stow",
+   "frames": 112,
+   "seconds": 3.733,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     95
+    ],
+    "foot_R": [
+     72
+    ]
+   }
+  },
+  {
+   "name": "autogun_burst",
+   "frames": 84,
+   "seconds": 2.8,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "autogun_shot": [
+     25,
+     28,
+     31,
+     34,
+     37,
+     40,
+     43,
+     46,
+     49,
+     52,
+     55
+    ]
+   }
+  },
+  {
+   "name": "melee_ram",
+   "frames": 92,
+   "seconds": 3.067,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     31,
+     81
+    ],
+    "ram_impact": [
+     36
+    ]
+   }
+  },
+  {
+   "name": "hit_front",
+   "frames": 44,
+   "seconds": 1.467,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {}
+  },
+  {
+   "name": "stagger_back",
+   "frames": 104,
+   "seconds": 3.467,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -1.15,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     36,
+     87
+    ],
+    "foot_R": [
+     15,
+     68
+    ]
+   }
+  },
+  {
+   "name": "fall_back",
+   "frames": 92,
+   "seconds": 3.067,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -3.25,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     49
+    ],
+    "foot_R": [
+     51
+    ]
+   }
+  },
+  {
+   "name": "rise",
+   "frames": 168,
+   "seconds": 5.6,
+   "fps": 30,
+   "loop": false,
+   "forward_m": 3.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     24,
+     69
+    ],
+    "foot_R": [
+     34,
+     83
+    ]
+   }
+  },
+  {
+   "name": "death",
+   "frames": 172,
+   "seconds": 5.733,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -2.9,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     87
+    ],
+    "foot_R": [
+     91
+    ]
+   }
+  },
+  {
+   "name": "land",
+   "frames": 96,
+   "seconds": 3.2,
+   "fps": 30,
+   "loop": false,
+   "forward_m": -0.0,
+   "side_m": 0.0,
+   "turn_left_deg": 0.0,
+   "events": {
+    "foot_L": [
+     8,
+     65
+    ],
+    "foot_R": [
+     10,
+     81
+    ]
+   }
+  }
+ ]
+}

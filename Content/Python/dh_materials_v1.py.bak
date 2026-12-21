@@ -1,0 +1,581 @@
+"""Painterly Dragon's Heaven materials: weather collection, sand, rock, industrial, mech, sky, post-process."""
+import unreal
+from dhkit import *
+
+MAT = ROOT + '/Materials'
+TEX = ROOT + '/Textures'
+ST = unreal.MaterialSamplerType
+MEL = unreal.MaterialEditingLibrary
+MP = unreal.MaterialProperty
+
+
+def lin(hexs, a=1.0):
+    h = hexs.lstrip('#')
+    c = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    return tuple((x / 12.92) if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (a,)
+
+
+PAL = dict(
+    SandA='#E4BC5C', SandB='#ECC96E', SandSlip='#DDAE4E', Crest='#F5E3A8', PanCol='#E6D3A0', CrackCol='#A98450',
+    LineCol='#B98A3C', StreakCol='#F8EBC0',
+    RockA='#CF9550', RockB='#B06F3C', RockC='#E6BE78', RockLine='#5E3A24',
+    Rust='#8E4E2C', Under='#5C4A40',
+)
+
+SCALARS = [('WindStrength', 0.35), ('WindTime', 0.0), ('Storm', 0.0), ('HazeDensity', 0.00030), ('HazeMax', 0.96),
+           ('LineStrength', 0.9), ('HatchStrength', 0.55), ('LitThreshold', 0.22), ('SunRef', 1.0), ('Exposure', 1.0),
+           ('DebugMode', 0.0), ('Gust', 0.5)]
+VECTORS = [('WindDir', (0.26, 0.9656, 0.0, 0.0)), ('SunDir', (-0.35, -0.85, 0.40, 0.0)),
+           ('LitTint', (1.0, 1.0, 1.0, 1.0)), ('ShadowTint', (0.56, 0.49, 0.60, 1.0)),
+           ('HazeColor', lin('#E9E1BC')), ('HazeSunColor', lin('#F6EBC2')),
+           ('SkyZenith', lin('#2C74BC')), ('SkyMid', lin('#6FB2DA')), ('SkyHorizon', lin('#E3E6CB')),
+           ('InkColor', lin('#3A2418')), ('StormSkyA', lin('#D2A46C')), ('StormSkyB', lin('#8C6E93')),
+           ('SunGlow', lin('#FFE9B0')), ('DustColor', lin('#EBD49A'))]
+
+
+def make_mpc():
+    path = MAT + '/MPC_DH_Weather'
+    if eal.does_asset_exist(path):
+        return load(path)
+    mpc = at.create_asset('MPC_DH_Weather', MAT, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    sc = []
+    for n, v in SCALARS:
+        p = unreal.CollectionScalarParameter()
+        p.set_editor_property('parameter_name', n)
+        p.set_editor_property('default_value', v)
+        sc.append(p)
+    vc = []
+    for n, v in VECTORS:
+        p = unreal.CollectionVectorParameter()
+        p.set_editor_property('parameter_name', n)
+        p.set_editor_property('default_value', unreal.LinearColor(*v))
+        vc.append(p)
+    mpc.set_editor_property('scalar_parameters', sc)
+    mpc.set_editor_property('vector_parameters', vc)
+    eal.save_loaded_asset(mpc)
+    return mpc
+
+
+MPC = None
+
+
+def tex(name):
+    return load(TEX + '/' + name)
+
+
+class M(G):
+    """Material builder with shortcuts for this project."""
+
+    def mpc(self, name):
+        e = self.node(unreal.MaterialExpressionCollectionParameter)
+        e.set_editor_property('collection', MPC)
+        e.set_editor_property('parameter_name', name)
+        return e
+
+    def tobj(self, tname, stype=ST.SAMPLERTYPE_MASKS):
+        return self.node(unreal.MaterialExpressionTextureObject, texture=tex(tname), sampler_type=stype)
+
+    def wp(self):
+        return self.node(unreal.MaterialExpressionWorldPosition)
+
+    def cam(self):
+        return self.node(unreal.MaterialExpressionCameraPositionWS)
+
+    def objpos(self):
+        return self.node(unreal.MaterialExpressionObjectPositionWS)
+
+    def vnorm(self):
+        return self.node(unreal.MaterialExpressionVertexNormalWS)
+
+    def uv(self, idx):
+        return self.node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=idx)
+
+    def col(self, name, key=None, group='Colours'):
+        return self.vp(name, lin(PAL[key or name]), group)
+
+    def flat_pbr(self):
+        self.out(self.const(1.0), MP.MP_ROUGHNESS)
+        self.out(self.const(0.0), MP.MP_SPECULAR)
+        self.out(self.const(0.0), MP.MP_METALLIC)
+
+
+# ------------------------------------------------------------------ sand
+SAND_CODE = r'''
+float2 p = WP.xy * 0.01;
+float2 wd = normalize(WindDir.xy + 1e-5);
+float2 wq = float2(wd.y, -wd.x);
+float along = dot(p, wd);
+float across = dot(p, wq);
+float dist = length(WP - CamPos) * 0.01;
+float slip = UV1.x, crest = UV1.y, pan = UV2.x, windward = UV2.y;
+float4 n1 = Texture2DSample(PaintTex, PaintTexSampler, p / 37.0);
+float4 n2 = Texture2DSample(PaintTex, PaintTexSampler, p / 9.0 + 0.31);
+float4 n3 = Texture2DSample(PaintTex, PaintTexSampler, p / 240.0 + 0.11);
+float3 c = lerp(SandA.rgb, SandB.rgb, smoothstep(0.35, 0.65, n3.r));
+c = lerp(c, SandSlip.rgb, slip * 0.85);
+c *= lerp(0.955, 1.045, n1.g);
+c *= lerp(0.985, 1.015, n2.b);
+c = lerp(c, Crest.rgb, smoothstep(0.5, 0.9, crest) * (1 - slip) * 0.75);
+float2 rb = float2(across, along);
+float4 rN = Texture2DSample(RippleTex, RippleTexSampler, rb / 3.4);
+float4 rF = Texture2DSample(RippleTex, RippleTexSampler, rb / 34.0);
+float patch = smoothstep(0.55, 0.8, n1.r);
+float lineN = rN.r * (1 - smoothstep(25.0, 70.0, dist)) * patch;
+float lineF = rF.r * smoothstep(20.0, 60.0, dist) * (1 - smoothstep(350.0, 900.0, dist)) * smoothstep(0.4, 0.6, n3.g);
+float lines = saturate(lineN + lineF * 0.8) * (1 - pan) * (0.35 + 0.65 * windward) * (1 - slip);
+c = lerp(c, LineCol.rgb, lines * 0.38);
+c = lerp(c, LineCol.rgb, n2.a * 0.30 * (1 - smoothstep(20.0, 60.0, dist)));
+float4 ck = Texture2DSample(CrackTex, CrackTexSampler, p / 7.0);
+float3 pc = PanCol.rgb * lerp(0.93, 1.05, ck.g) * lerp(0.97, 1.03, n1.g);
+pc = lerp(pc, CrackCol.rgb, ck.r * (1 - smoothstep(40.0, 140.0, dist)) * 0.85);
+float panMask = smoothstep(0.35, 0.75, pan + (n1.r - 0.5) * 0.5);
+c = lerp(c, pc, panMask);
+float2 suv = float2(along / 46.0 - WindTime * 0.11, across / 9.0);
+float2 suv2 = float2(along / 19.0 - WindTime * 0.21, across / 4.3 + 0.37);
+float4 s1 = Texture2DSample(StreakTex, StreakTexSampler, suv);
+float4 s2 = Texture2DSample(StreakTex, StreakTexSampler, suv2);
+float gust = Texture2DSample(StreakTex, StreakTexSampler, float2(along / 420.0 - WindTime * 0.035, across / 300.0)).a;
+float gustF = smoothstep(0.35, 0.75, gust);
+float streak = saturate(s1.r * 0.9 + s2.g * 0.6);
+float sAmt = saturate(WindStrength * (0.25 + 0.9 * gustF) * (0.35 + 0.5 * windward + 1.2 * crest + 0.4 * pan) + Storm * 0.6);
+streak = saturate(streak * sAmt * 1.4) * (1 - smoothstep(250.0, 700.0, dist));
+c = lerp(c, StreakCol.rgb, streak * 0.75);
+return c;
+'''
+
+SAND_NORMAL = r'''
+float2 p = WP.xy * 0.01;
+float2 wd = normalize(WindDir.xy + 1e-5);
+float2 wq = float2(wd.y, -wd.x);
+float dist = length(WP - CamPos) * 0.01;
+float4 rN = Texture2DSample(RippleTex, RippleTexSampler, float2(dot(p, wq), dot(p, wd)) / 3.4);
+float fade = (1 - smoothstep(15.0, 60.0, dist)) * (1 - UV2.x) * Strength;
+float2 nxy = (rN.gb * 2 - 1) * fade;
+float2 w = wq * nxy.x + wd * nxy.y;
+return normalize(float3(w.x, -w.y, 1));
+'''
+
+
+def make_sand():
+    m = new_material('M_DH_Sand')
+    g = M(m)
+    wp, cam = g.wp(), g.cam()
+    ins = [('WP', wp), ('CamPos', cam), ('UV1', g.uv(1)), ('UV2', g.uv(2)),
+           ('WindDir', g.mpc('WindDir')), ('WindStrength', g.mpc('WindStrength')), ('WindTime', g.mpc('WindTime')), ('Storm', g.mpc('Storm')),
+           ('PaintTex', g.tobj('T_DH_PaintNoise')), ('RippleTex', g.tobj('T_DH_Ripple')), ('CrackTex', g.tobj('T_DH_Crack')),
+           ('StreakTex', g.tobj('T_DH_WindStreak'))]
+    for k in ('SandA', 'SandB', 'SandSlip', 'Crest', 'PanCol', 'CrackCol', 'LineCol', 'StreakCol'):
+        ins.append((k, g.col(k)))
+    c = g.custom(SAND_CODE, ins, desc='DH Sand Colour')
+    g.out(c, MP.MP_BASE_COLOR)
+    n = g.custom(SAND_NORMAL, [('WP', wp), ('CamPos', cam), ('UV2', g.uv(2)), ('WindDir', g.mpc('WindDir')),
+                               ('RippleTex', g.tobj('T_DH_Ripple')), ('Strength', g.sp('RippleNormal', 0.20))], desc='DH Sand Normal')
+    g.out(n, MP.MP_NORMAL)
+    g.flat_pbr()
+    return g.done()
+
+
+# ------------------------------------------------------------------ rock
+ROCK_CODE = r'''
+float z = WP.z * 0.01;
+float3 an = abs(N);
+float2 side = ((an.x > an.y) ? float2(WP.y, WP.z) : float2(WP.x, WP.z)) * 0.01;
+float dist = length(WP - CamPos) * 0.01;
+float LocalZ = (WP.z - ObjPos.z) * 0.01;
+float4 st = Texture2DSample(StrataTex, StrataTexSampler, float2(side.x / (28.0 * Scale), -z / (20.0 * Scale)));
+float4 n1 = Texture2DSample(PaintTex, PaintTexSampler, side / (11.0 * Scale));
+float band = saturate(st.r * 0.6 + UV1.x * 0.4);
+float3 c = lerp(RockA.rgb, RockB.rgb, smoothstep(0.3, 0.5, band));
+c = lerp(c, RockC.rgb, smoothstep(0.68, 0.8, band));
+c *= lerp(0.93, 1.06, n1.g);
+c *= lerp(0.90, 1.0, saturate(UV1.y));
+c = lerp(c, RockLine.rgb, saturate(st.g * 0.7 + st.b * 0.6) * (1 - smoothstep(150.0 * Scale, 500.0 * Scale, dist)) * 0.8);
+float top = smoothstep(0.55, 0.85, N.z);
+float skirt = 1 - smoothstep(0.3 * Scale, (2.2 + n1.r * 2.5) * Scale, LocalZ);
+float sand = saturate(top * (0.55 + 0.45 * n1.r) + skirt);
+c = lerp(c, SandCol.rgb * lerp(0.96, 1.04, n1.g), sand);
+return c;
+'''
+
+
+def make_rock():
+    m = new_material('M_DH_Rock')
+    g = M(m)
+    ins = [('WP', g.wp()), ('CamPos', g.cam()), ('ObjPos', g.objpos()), ('N', g.vnorm()), ('UV1', g.uv(1)),
+           ('StrataTex', g.tobj('T_DH_Strata')), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('Scale', g.sp('Scale', 1.0)),
+           ('RockA', g.col('RockA')), ('RockB', g.col('RockB')), ('RockC', g.col('RockC')), ('RockLine', g.col('RockLine')),
+           ('SandCol', g.col('SandCol', 'SandA'))]
+    g.out(g.custom(ROCK_CODE, ins, desc='DH Rock Colour'), MP.MP_BASE_COLOR)
+    g.flat_pbr()
+    return g.done()
+
+
+# ------------------------------------------------------------------ industrial
+IND_CODE = r'''
+float3 an = abs(N);
+float2 uvs = ((an.z > 0.7) ? WP.xy : ((an.x > an.y) ? WP.yz : WP.xz)) * 0.01;
+float dist = length(WP - CamPos) * 0.01;
+float LocalZ = (WP.z - ObjPos.z) * 0.01;
+float4 g = Texture2DSample(GrungeTex, GrungeTexSampler, uvs / TexScale * float2(1, -1));
+float4 n1 = Texture2DSample(PaintTex, PaintTexSampler, uvs / (TexScale * 1.7));
+float3 c = Paint.rgb * lerp(0.90, 1.07, g.a);
+c = lerp(c, c * 1.10 + 0.02, smoothstep(0.3, 0.9, N.z) * 0.5);
+float vert = 1 - an.z;
+c = lerp(c, Rust.rgb, g.r * vert * Wear);
+c = lerp(c, Under.rgb, g.g * Wear * 0.9);
+c = lerp(c, c * 0.55, g.b * 0.8 * (1 - smoothstep(13.0 * TexScale, 50.0 * TexScale, dist)));
+float skirt = 1 - smoothstep(0.2 * SkirtScale, (1.4 + n1.r * 2.0) * SkirtScale, LocalZ);
+float dust = saturate(smoothstep(0.6, 0.95, N.z) * n1.r * 0.9 + skirt) * SandAmt;
+c = lerp(c, SandCol.rgb, dust);
+return c;
+'''
+
+
+def make_industrial():
+    m = new_material('M_DH_Industrial')
+    g = M(m)
+    ins = [('WP', g.wp()), ('CamPos', g.cam()), ('ObjPos', g.objpos()), ('N', g.vnorm()),
+           ('GrungeTex', g.tobj('T_DH_Grunge')), ('PaintTex', g.tobj('T_DH_PaintNoise')),
+           ('Paint', g.vp('Paint', lin('#E4DCC4'), 'Colours')), ('Rust', g.col('Rust')), ('Under', g.col('Under')),
+           ('SandCol', g.col('SandCol', 'SandA')), ('Wear', g.sp('Wear', 0.8)), ('TexScale', g.sp('TexScale', 6.0)),
+           ('SandAmt', g.sp('SandAmt', 0.85)), ('SkirtScale', g.sp('SkirtScale', 1.0))]
+    g.out(g.custom(IND_CODE, ins, desc='DH Industrial Colour'), MP.MP_BASE_COLOR)
+    g.flat_pbr()
+    return g.done()
+
+
+PAINTS = dict(DH_Ivory='#E6DEC6', DH_Red='#B7573F', DH_Blue='#6F90A6', DH_Green='#7F875A', DH_Bronze='#93804E',
+              DH_Gray='#A1978A', DH_Charcoal='#4D4741', DH_Stone='#D6AC62', DH_Teal='#5FA59B')
+
+
+def make_paint_instances(parent):
+    out = {}
+    for name, hx in PAINTS.items():
+        city = name in ('DH_Stone', 'DH_Teal')
+        p = ROOT + '/Meshes/' + name
+        folder = ROOT + '/Meshes' if eal.does_asset_exist(p) else MAT
+        out[name] = mi(name, parent, folder, scalars=dict(Wear=0.55 if city else 0.85), vectors=dict(Paint=lin(hx)))
+    # large-scale variants for the far city
+    for name in ('DH_Stone', 'DH_Teal', 'DH_Ivory', 'DH_Red', 'DH_Bronze', 'DH_Charcoal', 'DH_Green'):
+        out[name + '_City'] = mi(name + '_City', parent, MAT, scalars=dict(Wear=0.5, TexScale=70.0, SandAmt=0.5, SkirtScale=14.0),
+                                 vectors=dict(Paint=lin(PAINTS[name])))
+    return out
+
+
+# ------------------------------------------------------------------ mech
+MECH_CODE = r'''
+float LocalZ = (WP.z - ObjPos.z) * 0.01;
+float3 c = Base.rgb * lerp(0.72, 1.0, ORM.r);
+c = lerp(c, c * 0.85 + 0.05, ORM.b * 0.6);
+float4 n1 = Texture2DSample(PaintTex, PaintTexSampler, WP.xy * 0.01 / 3.0);
+float skirt = 1 - smoothstep(0.1, 1.3 + n1.r * 1.2, LocalZ);
+c = lerp(c, SandCol.rgb, skirt * 0.55);
+return c;
+'''
+
+
+def make_mech():
+    m = new_material('M_DH_Mech')
+    g = M(m)
+    wp = g.wp()
+    MT = ROOT + '/Mech/Mech01_Tollkeeper_LOD1/Textures/Mech01_Tollkeeper_LOD1_A_'
+
+    def tparam(pname, suffix):
+        t = load(MT + suffix)
+        cs = t.get_editor_property('compression_settings')
+        if cs == unreal.TextureCompressionSettings.TC_NORMALMAP:
+            stype = ST.SAMPLERTYPE_NORMAL
+        elif cs == unreal.TextureCompressionSettings.TC_MASKS:
+            stype = ST.SAMPLERTYPE_MASKS
+        else:
+            stype = ST.SAMPLERTYPE_COLOR if t.get_editor_property('srgb') else ST.SAMPLERTYPE_LINEAR_COLOR
+        return g.node(unreal.MaterialExpressionTextureSampleParameter2D, parameter_name=pname, texture=t, sampler_type=stype)
+
+    base = tparam('BaseColorTex', 'BaseColor')
+    orm = tparam('ORMTex', 'ORM')
+    nrm = tparam('NormalTex', 'Normal')
+    c = g.custom(MECH_CODE, [('WP', wp), ('ObjPos', g.objpos()), ('Base', base), ('ORM', orm),
+                             ('PaintTex', g.tobj('T_DH_PaintNoise')), ('SandCol', g.col('SandCol', 'SandA'))], desc='DH Mech Colour')
+    g.out(c, MP.MP_BASE_COLOR)
+    # keep only a hint of the baked normal detail so the ink pass draws form edges, not every rivet
+    nn = g.custom('return normalize(lerp(float3(0, 0, 1), N.xyz, Amount));', [('N', nrm), ('Amount', g.sp('NormalAmount', 0.22))], desc='soft normal')
+    g.out(nn, MP.MP_NORMAL)
+    g.flat_pbr()
+    MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+    return g.done(), base, orm, nrm
+
+
+# ------------------------------------------------------------------ sky
+SKY_CODE = r'''
+float3 d = normalize(WP - CamPos);
+float e = asin(clamp(d.z, -1.0, 1.0));
+float az = atan2(d.y, d.x);
+float t = saturate(e / 1.5708);
+float3 sky = lerp(SkyHorizon.rgb, SkyMid.rgb, smoothstep(0.0, 0.20, t));
+sky = lerp(sky, SkyZenith.rgb, smoothstep(0.12, 0.70, t));
+float3 sd = normalize(SunDir.xyz);
+float sa = saturate(dot(d, sd));
+sky += SunGlow.rgb * (pow(sa, 5.0) * 0.22 + pow(sa, 60.0) * 0.25) * (1 - Storm);
+float v = 1 - saturate(e / 0.60);
+float u = az / 6.2831853 + WindTime * 0.00035;
+float4 cl = Texture2DSampleLevel(CloudTex, CloudTexSampler, float2(u, v * 0.999), 0);
+float ca = cl.a * smoothstep(0.0, 0.012, e);
+float3 cc = lerp(cl.rgb, HazeColor.rgb, (1 - smoothstep(0.0, 0.10, t)) * 0.5);
+sky = lerp(sky, cc, ca * (1 - Storm * 0.6));
+float disc = smoothstep(0.99930, 0.99950, sa);
+float halo = smoothstep(0.9958, 0.9962, sa) * 0.30;
+sky = lerp(sky, float3(1.0, 0.965, 0.82), saturate(disc + halo) * (1 - Storm * 0.9) * (1 - ca * 0.9));
+// storm: long veils of sand sweeping across the sky, painted in a few flat violet and ochre tones
+float azt = az / 6.2831853;  // whole turns, so every multiplier below is an integer and the wrap at +-180 degrees has no seam
+float2 vuv = float2(azt * 3.0 + e * 0.9 + WindTime * 0.006, e * 2.6 - azt * 2.0 - WindTime * 0.0015);
+float4 sv = Texture2DSampleLevel(StreakTex, StreakTexSampler, vuv, 0);
+float4 sv2 = Texture2DSampleLevel(StreakTex, StreakTexSampler, vuv * float2(2.0, 1.5) + float2(WindTime * 0.011, 0.31), 0);
+float4 sv3 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(azt * 2.0 + WindTime * 0.003, e * 1.1), 0);
+float swirl = saturate(sv.r * 0.75 + sv2.g * 0.45 + sv3.b * 0.45 - 0.25 + t * 0.55);
+swirl = floor(swirl * 3.0 + 0.5) / 3.0;
+float3 stormc = lerp(StormSkyA.rgb, lerp(StormSkyA.rgb * 0.82, StormSkyB.rgb, 0.55), swirl);
+sky = lerp(sky, stormc, Storm * (0.80 + 0.20 * sv3.b));
+float hb = lerp(0.03, 0.42, Storm);
+sky = lerp(HazeColor.rgb, sky, smoothstep(-0.015, hb, e));
+return sky;
+'''
+
+
+def make_sky():
+    m = new_material('M_DH_Sky', shading=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+    g = M(m)
+    ins = [('WP', g.wp()), ('CamPos', g.cam()), ('CloudTex', g.tobj('T_DH_Clouds', ST.SAMPLERTYPE_COLOR)),
+           ('StreakTex', g.tobj('T_DH_WindStreak'))]
+    for k in ('SunDir', 'SkyZenith', 'SkyMid', 'SkyHorizon', 'HazeColor', 'SunGlow', 'StormSkyA', 'StormSkyB', 'Storm', 'WindTime'):
+        ins.append((k, g.mpc(k)))
+    g.out(g.custom(SKY_CODE, ins, desc='DH Sky'), MP.MP_EMISSIVE_COLOR)
+    return g.done()
+
+
+# ------------------------------------------------------------------ post process
+PP_CODE = r'''
+float3 scene = SceneColor.rgb;
+float depth = Depth.r;
+if (length(WP - CamPos) > 1100000.0) return scene;
+float2 uv = GetDefaultSceneTextureUV(Parameters, 1);
+float2 px = GetSceneTextureViewSize(1).zw;
+float3 Nn = normalize(Normal.xyz);
+float3 Vd = normalize(WP - CamPos);
+float distM = length(WP - CamPos) * 0.01;
+float sten = Stencil.r;
+// world projected paint noise and hatching (stable under camera moves)
+float3 an = abs(Nn);
+float2 wuv = ((an.z > 0.6) ? WP.xy : ((an.x > an.y) ? WP.yz : WP.xz)) * 0.01;
+float4 nz1 = Texture2DSampleLevel(PaintTex, PaintTexSampler, wuv / 14.0, 0);
+float4 nz2 = Texture2DSampleLevel(PaintTex, PaintTexSampler, wuv / 3.1 + 0.37, 0);
+float4 hN = Texture2DSampleLevel(HatchTex, HatchTexSampler, wuv / 2.6, 0);
+float4 hF = Texture2DSampleLevel(HatchTex, HatchTexSampler, wuv / 21.0, 0);
+float4 hFF = Texture2DSampleLevel(HatchTex, HatchTexSampler, wuv / 160.0, 0);
+float nearW = 1 - smoothstep(18.0, 55.0, distM);
+float farW = smoothstep(280.0, 700.0, distM);
+float4 hat = lerp(lerp(hF, hFF, farW), hN, nearW);
+// ---- light term: how much sun reaches this pixel (albedo divided out)
+float lb = dot(BaseColor.rgb, float3(0.30, 0.59, 0.11));
+float ls = dot(scene, float3(0.30, 0.59, 0.11));
+float L = ls / (max(lb, 0.02) * SunRef);
+float wob = (nz1.g - 0.5) * 0.14 + (nz2.b - 0.5) * 0.05;
+float lit = smoothstep(LitThreshold - 0.02, LitThreshold + 0.02, L + wob);
+float hi = smoothstep(0.80, 0.84, L + wob * 0.6);
+float3 tone = lerp(ShadowTint.rgb, LitTint.rgb, lit);
+tone *= 1.0 + hi * 0.075;
+float3 col = BaseColor.rgb * tone;
+if (lb < 0.004) col = scene;
+// ---- pen hatching inside shadow shapes, selective by surface class
+float isRock = step(0.5, sten) * step(sten, 1.5);
+float isMech = step(1.5, sten) * step(sten, 2.5);
+float isCity = step(2.5, sten);
+float classH = lerp(0.30, 0.85, isRock) + isMech * 0.35 + isCity * 0.4;
+float hm = hat.r * (1 - lit) * HatchStrength * classH;
+hm = max(hm, hat.b * lit * isRock * 0.35 * HatchStrength);
+col = lerp(col, col * float3(0.60, 0.55, 0.62), saturate(hm));
+// ---- ink outlines: depth silhouettes everywhere, creases only on rocks and machines
+float w = lerp(1.25, 0.9, saturate(distM / 400.0)) * (0.8 + 0.45 * nz2.g) * LineWidth;
+float2 o = px * w;
+float i0 = 1.0 / depth;
+float iL = 1.0 / SceneTextureLookup(uv + float2(-o.x, 0), 1, false).r;
+float iR = 1.0 / SceneTextureLookup(uv + float2(o.x, 0), 1, false).r;
+float iU = 1.0 / SceneTextureLookup(uv + float2(0, -o.y), 1, false).r;
+float iD = 1.0 / SceneTextureLookup(uv + float2(0, o.y), 1, false).r;
+float lap = (max(iL + iR - 2 * i0, 0) + max(iU + iD - 2 * i0, 0)) * depth;
+float eD = smoothstep(0.010, 0.030, lap);
+float3 nL = SceneTextureLookup(uv + float2(-o.x, 0), 8, false).xyz;
+float3 nR = SceneTextureLookup(uv + float2(o.x, 0), 8, false).xyz;
+float3 nU = SceneTextureLookup(uv + float2(0, -o.y), 8, false).xyz;
+float3 nD = SceneTextureLookup(uv + float2(0, o.y), 8, false).xyz;
+float nd = max(1 - dot(nL, nR), 1 - dot(nU, nD));
+float eN = smoothstep(0.22, 0.55, nd) * saturate(isRock * 0.8 * (1 - smoothstep(120.0, 420.0, distM)) + isCity * 0.7 * (1 - smoothstep(1200.0, 2600.0, distM)));
+eN = max(eN, smoothstep(0.55, 0.95, nd) * isMech * (1 - smoothstep(120.0, 420.0, distM)));
+float sL = SceneTextureLookup(uv + float2(-o.x, 0), 25, false).r;
+float sR = SceneTextureLookup(uv + float2(o.x, 0), 25, false).r;
+float sU = SceneTextureLookup(uv + float2(0, -o.y), 25, false).r;
+float sD = SceneTextureLookup(uv + float2(0, o.y), 25, false).r;
+float eS = saturate(abs(sL - sR) + abs(sU - sD));
+float ink = saturate(max(max(eD, eN), eS * 0.85)) * LineStrength;
+ink *= lerp(1.0, 0.45, saturate(distM / 1800.0));
+col = lerp(col, InkColor.rgb, ink);
+// ---- painted atmospheric perspective
+float hz = WP.z * 0.01;
+float kf = lerp(1.0, 0.30, saturate(hz / 280.0));
+float fog = 1 - exp(-distM * HazeDensity * kf);
+float2 puv = float2(atan2(Vd.y, Vd.x) / 6.2831853 * 9.0 + WindTime * 0.02, Vd.z * 2.4 - WindTime * 0.004);
+float puff = Texture2DSampleLevel(StreakTex, StreakTexSampler, puv, 0).b;
+fog = saturate(fog * lerp(1.0, 0.55 + 0.9 * puff, Storm)) * HazeMax;
+float sunA = pow(saturate(dot(Vd, normalize(SunDir.xyz))), 5.0);
+float3 hc = lerp(HazeColor.rgb, HazeSunColor.rgb, sunA * 0.8);
+col = lerp(col, hc, fog);
+if (DebugMode > 0.5) col = float3(L, lit, ink);
+return col;
+'''
+
+PP_GRAIN = r'''
+float2 suv = ScreenUV * float2(1.78, 1.0) * 2.3;
+float4 g = Texture2DSampleLevel(PaintTex, PaintTexSampler, suv, 0);
+float3 c = Col * (1.0 + (g.b - 0.5) * 0.07 + (g.g - 0.5) * 0.05);
+return c;
+'''
+
+
+def make_pp():
+    m = new_material('PP_DH_Paint', domain=unreal.MaterialDomain.MD_POST_PROCESS)
+    m.set_editor_property('blendable_location', unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
+    g = M(m)
+
+    def st(sid):
+        return g.node(unreal.MaterialExpressionSceneTexture, scene_texture_id=sid)
+
+    S = unreal.SceneTextureId
+    ins = [('SceneColor', st(S.PPI_POST_PROCESS_INPUT0)), ('BaseColor', st(S.PPI_BASE_COLOR)), ('Normal', st(S.PPI_WORLD_NORMAL)),
+           ('Depth', st(S.PPI_SCENE_DEPTH)), ('Stencil', st(S.PPI_CUSTOM_STENCIL)), ('WP', g.wp()), ('CamPos', g.cam()),
+           ('PaintTex', g.tobj('T_DH_PaintNoise')), ('HatchTex', g.tobj('T_DH_Hatch')), ('StreakTex', g.tobj('T_DH_WindStreak')),
+           ('LineWidth', g.sp('LineWidth', 0.85))]
+    for k in ('LitTint', 'ShadowTint', 'HazeColor', 'HazeSunColor', 'SunDir', 'InkColor', 'HazeDensity', 'HazeMax', 'Storm',
+              'WindTime', 'LineStrength', 'HatchStrength', 'LitThreshold', 'SunRef', 'DebugMode'):
+        ins.append((k, g.mpc(k)))
+    c = g.custom(PP_CODE, ins, desc='DH Paint')
+    sp = g.node(unreal.MaterialExpressionScreenPosition)
+    c2 = g.custom(PP_GRAIN, [('Col', c), ('ScreenUV', sp), ('PaintTex', g.tobj('T_DH_PaintNoise'))], desc='DH Grain')
+    g.out(c2, MP.MP_EMISSIVE_COLOR)
+    g.done()
+
+    m2 = new_material('PP_DH_Display', domain=unreal.MaterialDomain.MD_POST_PROCESS)
+    m2.set_editor_property('blendable_location', unreal.BlendableLocation.BL_REPLACING_TONEMAPPER)
+    g2 = M(m2)
+    sc = g2.node(unreal.MaterialExpressionSceneTexture, scene_texture_id=S.PPI_POST_PROCESS_INPUT0)
+    c3 = g2.custom('return saturate(SceneColor.rgb * Exposure);', [('SceneColor', sc), ('Exposure', g2.mpc('Exposure'))], desc='DH Display')
+    g2.out(c3, MP.MP_EMISSIVE_COLOR)
+    g2.done()
+    return m, m2
+
+
+# ------------------------------------------------------------------ particles and decals
+def make_fx_materials():
+    BM = unreal.BlendMode
+    out = {}
+    for name, tname in (('M_DH_Dust', 'T_DH_Puff'), ('M_DH_Streak', 'T_DH_StreakSprite')):
+        m = new_material(name, folder=ROOT + '/FX', blend=BM.BLEND_TRANSLUCENT, shading=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+        m.set_editor_property('translucency_pass', unreal.MaterialTranslucencyPass.MTP_AFTER_DOF)
+        g = M(m)
+        t = g.node(unreal.MaterialExpressionTextureSample, texture=tex(tname), sampler_type=ST.SAMPLERTYPE_LINEAR_COLOR)
+        if name == 'M_DH_Streak':
+            # velocity aligned sprites point their V axis along the motion; the streak texture runs along U
+            sw = g.custom('return UV.yx;', [('UV', g.uv(0))], out_type=unreal.CustomMaterialOutputType.CMOT_FLOAT2, desc='swap uv')
+            g.link(sw, t, 'UVs')
+        pc = g.node(unreal.MaterialExpressionParticleColor)
+        df = g.node(unreal.MaterialExpressionDepthFade, fade_distance_default=60.0)
+        code_c = 'return PC.rgb * lerp(0.80, 1.06, Tex.r) * lerp(float3(1,1,1), float3(0.94, 0.80, 0.64), Storm);'
+        c = g.custom(code_c, [('PC', pc), ('Tex', (t, 'RGBA')), ('Storm', g.mpc('Storm'))], desc='FX colour')
+        g.out(c, MP.MP_EMISSIVE_COLOR)
+        a = g.custom('return saturate(Tex.a * PCA) * DF;', [('Tex', (t, 'RGBA')), ('PCA', (pc, 'A')), ('DF', df)],
+                     out_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, desc='FX alpha')
+        g.out(a, MP.MP_OPACITY)
+        MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_NIAGARA_SPRITES)
+        out[name] = g.done()
+    # cel-shaded dust for footsteps, impacts and spindrift: hard scalloped edge, two flat tones, a darker rim line
+    m = new_material('M_DH_DustCel', folder=ROOT + '/FX', blend=BM.BLEND_TRANSLUCENT, shading=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+    m.set_editor_property('translucency_pass', unreal.MaterialTranslucencyPass.MTP_AFTER_DOF)
+    g = M(m)
+    t = g.node(unreal.MaterialExpressionTextureSample, texture=tex('T_DH_Puff'), sampler_type=ST.SAMPLERTYPE_LINEAR_COLOR)
+    pc = g.node(unreal.MaterialExpressionParticleColor)
+    df = g.node(unreal.MaterialExpressionDepthFade, fade_distance_default=25.0)
+    cel = r'''
+float A = Tex.a * saturate(PCA * 1.9);
+float3 lit = PC.rgb * 1.04;
+float3 shd = PC.rgb * float3(0.80, 0.72, 0.66);
+float3 c = lerp(shd, lit, smoothstep(0.42, 0.48, Tex.r));
+float rim = 1 - smoothstep(0.22, 0.30, A);
+c = lerp(c, PC.rgb * float3(0.60, 0.50, 0.44), rim * 0.85);
+return c * lerp(float3(1,1,1), float3(0.86, 0.70, 0.52), Storm);
+'''
+    g.out(g.custom(cel, [('PC', pc), ('PCA', (pc, 'A')), ('Tex', (t, 'RGBA')), ('Storm', g.mpc('Storm'))], desc='cel dust colour'), MP.MP_EMISSIVE_COLOR)
+    a = g.custom('float A = Tex.a * saturate(PCA * 1.9); return smoothstep(0.17, 0.22, A) * 0.92 * DF;', [('Tex', (t, 'RGBA')), ('PCA', (pc, 'A')), ('DF', df)],
+                 out_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, desc='cel dust alpha')
+    g.out(a, MP.MP_OPACITY)
+    MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_NIAGARA_SPRITES)
+    out['M_DH_DustCel'] = g.done()
+    # footprint decal: pressed-in sole with a raised rim, fades over its lifetime
+    m = new_material('M_DH_Footprint', folder=ROOT + '/FX', domain=unreal.MaterialDomain.MD_DEFERRED_DECAL, blend=BM.BLEND_TRANSLUCENT)
+    g = M(m)
+    t = g.node(unreal.MaterialExpressionTextureSample, texture=tex('T_DH_Footprint'), sampler_type=ST.SAMPLERTYPE_MASKS)
+    life = g.node(unreal.MaterialExpressionDecalLifetimeOpacity)
+    c = g.custom('return lerp(Rim.rgb, Deep.rgb, smoothstep(0.15, 0.6, Tex.b));',
+                 [('Tex', (t, 'RGBA')), ('Rim', g.vp('Rim', lin('#F0D488'))), ('Deep', g.vp('Deep', lin('#B98C40')))], desc='print colour')
+    g.out(c, MP.MP_BASE_COLOR)
+    n = g.custom('float2 n = (Tex.rg * 2 - 1) * 1.6; return normalize(float3(n, 1));', [('Tex', (t, 'RGBA'))], desc='print normal')
+    g.out(n, MP.MP_NORMAL)
+    a = g.custom('return saturate(Tex.a * Life * Strength);', [('Tex', (t, 'RGBA')), ('Life', life), ('Strength', g.sp('Strength', 0.95))],
+                 out_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, desc='print alpha')
+    g.out(a, MP.MP_OPACITY)
+    g.out(g.const(1.0), MP.MP_ROUGHNESS)
+    out['M_DH_Footprint'] = g.done()
+    return out
+
+
+def build_all():
+    global MPC
+    MPC = make_mpc()
+    res = {}
+    res['sand'] = make_sand()
+    res['rock'] = make_rock()
+    res['ind'] = make_industrial()
+    res['paints'] = make_paint_instances(res['ind'])
+    res['mech'] = make_mech()[0]
+    res['sky'] = make_sky()
+    res['pp'] = make_pp()
+    res['fx'] = make_fx_materials()
+    return res
+
+
+def set_w(**kw):
+    """Set weather collection values on the editor world (preview) -- scalars or 3/4-tuples."""
+    w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    mpc = load(MAT + '/MPC_DH_Weather')
+    for k, v in kw.items():
+        if isinstance(v, (int, float)):
+            unreal.MaterialLibrary.set_scalar_parameter_value(w, mpc, k, float(v))
+        else:
+            v = tuple(v) + (1.0,) * (4 - len(v))
+            unreal.MaterialLibrary.set_vector_parameter_value(w, mpc, k, unreal.LinearColor(*v))
+
+
+def set_default(**kw):
+    """Change the stored defaults of the weather collection (keeps parameter ids)."""
+    mpc = load(MAT + '/MPC_DH_Weather')
+    sc = list(mpc.get_editor_property('scalar_parameters'))
+    vc = list(mpc.get_editor_property('vector_parameters'))
+    for p in sc:
+        n = str(p.get_editor_property('parameter_name'))
+        if n in kw:
+            p.set_editor_property('default_value', float(kw[n]))
+    for p in vc:
+        n = str(p.get_editor_property('parameter_name'))
+        if n in kw:
+            v = tuple(kw[n]) + (1.0,) * (4 - len(kw[n]))
+            p.set_editor_property('default_value', unreal.LinearColor(*v))
+    mpc.set_editor_property('scalar_parameters', sc)
+    mpc.set_editor_property('vector_parameters', vc)
+    eal.save_loaded_asset(mpc)

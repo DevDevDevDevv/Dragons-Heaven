@@ -1,0 +1,562 @@
+#include "DHAvocetAnimInstance.h"
+
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimationPoseData.h"
+#include "Animation/AttributesRuntime.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+static FDHSpringChain Chain(std::initializer_list<const TCHAR*> Bones, float Stiffness, float Damping, float Gravity, float Air, float Radius, float Limit, bool bWhenSeated, float Catch = 0.f, float Lift = 1.f)
+{
+	FDHSpringChain C;
+	for (const TCHAR* B : Bones)
+	{
+		C.Bones.Add(B);
+	}
+	C.Stiffness = Stiffness;
+	C.Damping = Damping;
+	C.Gravity = Gravity;
+	C.Air = Air;
+	C.Radius = Radius;
+	C.Limit = Limit;
+	C.bWhenSeated = bWhenSeated;
+	C.Catch = Catch;
+	C.Lift = Lift;
+	return C;
+}
+
+UDHAvocetAnimInstance::UDHAvocetAnimInstance()
+{
+	Chains.Add(Chain({TEXT("hair_bl1"), TEXT("hair_bl2")}, 260.f, 7.f, 0.12f, 1.3f, 0.f, 42.f, true));
+	Chains.Add(Chain({TEXT("hair_bc1"), TEXT("hair_bc2")}, 240.f, 7.f, 0.12f, 1.4f, 0.f, 42.f, true));
+	Chains.Add(Chain({TEXT("hair_br1"), TEXT("hair_br2")}, 260.f, 7.f, 0.12f, 1.3f, 0.f, 42.f, true));
+	Chains.Add(Chain({TEXT("hair_sl1")}, 320.f, 8.f, 0.1f, 1.1f, 0.f, 24.f, true));
+	Chains.Add(Chain({TEXT("hair_sr1")}, 320.f, 8.f, 0.1f, 1.1f, 0.f, 24.f, true));
+	// the scarf hangs in a breeze and streams out behind her at a run; the coat tails are heavier and only trail
+	Chains.Add(Chain({TEXT("scarf_01"), TEXT("scarf_02"), TEXT("scarf_03"), TEXT("scarf_04")}, 9.f, 2.4f, 1.f, 2.f, 2.5f, 155.f, true, 0.29f, 0.3f));
+	Chains.Add(Chain({TEXT("tail_l_01"), TEXT("tail_l_02"), TEXT("tail_l_03")}, 22.f, 3.f, 1.f, 1.2f, 3.f, 80.f, false, 0.12f, 0.5f));
+	Chains.Add(Chain({TEXT("tail_r_01"), TEXT("tail_r_02"), TEXT("tail_r_03")}, 22.f, 3.f, 1.f, 1.2f, 3.f, 80.f, false, 0.12f, 0.5f));
+	Chains.Add(Chain({TEXT("tabard_01"), TEXT("tabard_02"), TEXT("tabard_03")}, 22.f, 3.2f, 1.f, 1.0f, 2.5f, 80.f, false));
+}
+
+static float Cycle(float T, const UAnimSequence* A)
+{
+	return A ? FMath::Fmod(T, A->GetPlayLength()) : 0.f;
+}
+
+void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
+{
+	Super::NativeUpdateAnimation(Dt);
+	State.Idle = Idle;
+	State.Look = IdleInstruments;
+	State.Walk = Walk;
+	State.Run = Run;
+	State.Jump = Jump;
+	State.Fall = Fall;
+	State.Land = Land;
+	State.Sit = Sit;
+	State.SitLeft = SitLeft;
+	State.SitRight = SitRight;
+	State.bSeated = bSeated;
+	Clock += Dt;
+	State.Wind = Wind * (1.f + 0.55f * FMath::PerlinNoise1D(Clock * 0.7f) + 0.35f * FMath::PerlinNoise1D(Clock * 2.9f + 40.f));
+	if (bSeated)
+	{
+		// behind the windscreen: half of the wind of the ride
+		State.Wind *= 0.5f;
+		if (const AActor* Seat = GetOwningActor())
+		{
+			State.Wind += Seat->GetVelocity() * 0.5f;
+		}
+		State.SitTime = Cycle(State.SitTime + Dt, Sit);
+		State.Steer = FMath::FInterpTo(State.Steer, FMath::Clamp(Steer, -1.f, 1.f), Dt, 10.f);
+		State.Head = FMath::RInterpTo(State.Head, FRotator(0, 10.f * Steer, 0), Dt, 4.f);
+		State.Lean = State.FootWeight = 0.f;
+		Face(Dt);
+		return;
+	}
+	const APawn* Pawn = TryGetPawnOwner();
+	const ACharacter* Body = Cast<ACharacter>(Pawn);
+	const FVector V = Pawn ? Pawn->GetVelocity() : FVector::ZeroVector;
+	const float Speed = V.Size2D();
+	const bool bGrounded = !Body || !Body->GetCharacterMovement() || Body->GetCharacterMovement()->IsMovingOnGround();
+
+	// ---- on the ground: step length grows from the walk's to the run's, so the feet keep up with the sand
+	State.IdleTime = Cycle(State.IdleTime + Dt, Idle);
+	State.MoveWeight = FMath::FInterpTo(State.MoveWeight, FMath::Clamp(Speed / (WalkSpeed * 0.8f), 0.f, 1.f), Dt, 12.f);
+	State.RunWeight = FMath::FInterpTo(State.RunWeight, FMath::Clamp((Speed - WalkSpeed * 1.15f) / (RunSpeed * 0.85f - WalkSpeed * 1.15f), 0.f, 1.f), Dt, 10.f);
+	const float WalkStep = WalkSpeed * (Walk ? Walk->GetPlayLength() : 1.f), RunStep = RunSpeed * (Run ? Run->GetPlayLength() : 1.f);
+	const float Step = FMath::Lerp(WalkStep, RunStep, State.RunWeight) * FMath::Max(State.MoveWeight, 0.5f);
+	State.Stride = FMath::Frac(State.Stride + (bGrounded ? Dt * Speed / FMath::Max(Step, 1.f) : Dt * 0.3f));
+
+	StillFor = Speed < 5.f && bGrounded ? StillFor + Dt : 0.f;
+	if (StillFor > LookEvery && State.LookTime <= 0.f)
+	{
+		State.LookTime = KINDA_SMALL_NUMBER;
+	}
+	if (State.LookTime > 0.f)
+	{
+		State.LookTime += Dt;
+		if (!IdleInstruments || State.LookTime >= IdleInstruments->GetPlayLength() || StillFor <= 0.f)
+		{
+			State.LookTime = 0.f;
+			StillFor = 0.f;
+		}
+	}
+	State.LookWeight = FMath::FInterpTo(State.LookWeight, State.LookTime > 0.f ? 1.f : 0.f, Dt, 6.f);
+
+	// ---- in the air
+	if (!bGrounded)
+	{
+		if (AirFor == 0.f)
+		{
+			State.JumpTime = V.Z > 100.f ? 0.12f : 10.f;
+			State.FallWeight = V.Z > 100.f ? 0.f : 1.f;
+		}
+		AirFor += Dt;
+		State.JumpTime += Dt;
+	}
+	else if (AirFor > 0.f)
+	{
+		State.LandWeight = AirFor > 0.25f ? FMath::Clamp(AirFor * 1.1f, 0.35f, 1.f) * (Speed > 200.f ? 0.4f : 1.f) : 0.f;
+		State.LandTime = 0.06f;
+		AirFor = 0.f;
+	}
+	State.FallTime = Cycle(State.FallTime + Dt, Fall);
+	State.FallWeight = FMath::FInterpTo(State.FallWeight, V.Z < 60.f ? 1.f : 0.f, Dt, 7.f);
+	// a step over a ripple in the sand is not a jump
+	const bool bAloft = !bGrounded && (AirFor > 0.12f || State.JumpTime < 0.4f);
+	State.AirWeight = FMath::FInterpTo(State.AirWeight, bAloft ? 1.f : 0.f, Dt, bGrounded ? 18.f : 14.f);
+	if (State.LandWeight > 0.f && bGrounded)
+	{
+		State.LandTime += Dt;
+		if (!Land || State.LandTime >= Land->GetPlayLength())
+		{
+			State.LandWeight = 0.f;
+		}
+	}
+
+	// ---- lean into turns
+	const float Yaw = Pawn ? Pawn->GetActorRotation().Yaw : 0.f;
+	const float Turn = Dt > 0.f ? FMath::FindDeltaAngleDegrees(LastYaw, Yaw) / Dt : 0.f;
+	LastYaw = Yaw;
+	State.Lean = FMath::FInterpTo(State.Lean, FMath::Clamp(Turn * Speed * 0.00013f, -13.f, 13.f), Dt, 6.f);
+
+	// ---- the head follows the player's view
+	FRotator Want = FRotator::ZeroRotator;
+	if (Pawn && Pawn->GetController())
+	{
+		const FRotator D = (Pawn->GetControlRotation() - Pawn->GetActorRotation()).GetNormalized();
+		const float Fade = 1.f - FMath::Clamp((FMath::Abs(D.Yaw) - 95.f) / 45.f, 0.f, 1.f);
+		Want = FRotator(FMath::Clamp(D.Pitch + 8.f, -28.f, 28.f) * 0.7f, FMath::Clamp(D.Yaw, -62.f, 62.f), 0.f) * Fade * (1.f - State.LookWeight);
+	}
+	State.Head = FMath::RInterpTo(State.Head, Want, Dt, 5.f);
+	Feet(Dt, bGrounded);
+	Face(Dt);
+}
+
+void UDHAvocetAnimInstance::Feet(float Dt, bool bGrounded)
+{
+	const USkeletalMeshComponent* M = GetSkelMeshComponent();
+	const ACharacter* Body = Cast<ACharacter>(TryGetPawnOwner());
+	State.FootWeight = FMath::FInterpTo(State.FootWeight, Body && bGrounded ? 1.f : 0.f, Dt, 10.f);
+	if (!Body || !M || !bGrounded || !M->IsVisible())
+	{
+		return;
+	}
+	const float Floor = M->GetComponentLocation().Z;
+	static const FName Bones[2] = {TEXT("foot_l"), TEXT("foot_r")};
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FVector P = M->GetSocketLocation(Bones[i]) + M->GetForwardVector() * 5.f;
+		FHitResult H;
+		const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHFeet), false, Body);
+		float Lift = 0.f;
+		FVector N = FVector::UpVector;
+		if (GetWorld()->LineTraceSingleByChannel(H, FVector(P.X, P.Y, Floor + 55.f), FVector(P.X, P.Y, Floor - 60.f), ECC_Visibility, Q))
+		{
+			Lift = FMath::Clamp(H.ImpactPoint.Z - Floor, -38.f, 38.f);
+			N = H.ImpactNormal;
+		}
+		State.FootLift[i] = FMath::FInterpTo(State.FootLift[i], Lift, Dt, 16.f);
+		State.FootNormal[i] = FMath::VInterpTo(State.FootNormal[i], M->GetComponentTransform().InverseTransformVectorNoScale(N), Dt, 12.f).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	}
+}
+
+void UDHAvocetAnimInstance::Face(float Dt)
+{
+	// blinks, and the small jumps that keep eyes alive
+	if ((NextBlink -= Dt) < 0.f)
+	{
+		NextBlink = FMath::FRandRange(1.8f, 5.5f);
+		Blink = 1.f;
+	}
+	Blink = FMath::Max(Blink - Dt / 0.17f, 0.f);
+	if ((NextDart -= Dt) < 0.f)
+	{
+		NextDart = FMath::FRandRange(0.5f, 2.6f);
+		Dart = FRotator(FMath::FRandRange(-2.5f, 2.5f), FMath::FRandRange(-6.f, 6.f), 0.f);
+	}
+	State.Eyes = FMath::RInterpTo(State.Eyes, Dart + FRotator(0, FMath::Clamp(State.Head.Yaw * 0.12f, -6.f, 6.f), 0), Dt, 22.f);
+	if (USkeletalMeshComponent* M = GetSkelMeshComponent())
+	{
+		static const FName BlinkName(TEXT("blink")), BrowName(TEXT("brow")), OpenName(TEXT("open"));
+		static const FName LookLeft(TEXT("look_l")), LookRight(TEXT("look_r")), LookUp(TEXT("look_u")), LookDown(TEXT("look_d"));
+		// The gaze is four shapes that lay the iris on the face anew. A bone turning the iris sank it under the white of the eye,
+		// because the face is not round there.
+		const float Side = FMath::Clamp(State.Eyes.Yaw / 12.f, -1.f, 1.f), Rise = FMath::Clamp(State.Eyes.Pitch / 5.f, -1.f, 1.f);
+		M->SetMorphTarget(LookRight, FMath::Max(Side, 0.f));
+		M->SetMorphTarget(LookLeft, FMath::Max(-Side, 0.f));
+		M->SetMorphTarget(LookUp, FMath::Max(Rise, 0.f));
+		M->SetMorphTarget(LookDown, FMath::Max(-Rise, 0.f));
+		const float Effort = State.RunWeight * State.MoveWeight;
+		M->SetMorphTarget(BlinkName, FMath::Sin(Blink * UE_PI));
+		M->SetMorphTarget(BrowName, bSeated ? 0.7f : Effort);
+		M->SetMorphTarget(OpenName, bSeated ? 0.f : 0.14f * Effort * (0.6f + 0.4f * FMath::Sin(Clock * 9.f)));
+	}
+}
+
+void FDHAvocetProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
+{
+	FAnimInstanceProxy::PreUpdate(InAnimInstance, DeltaSeconds);
+	if (const UDHAvocetAnimInstance* A = Cast<UDHAvocetAnimInstance>(InAnimInstance))
+	{
+		S = A->State;
+		Chains = A->Chains;
+		Elapsed += DeltaSeconds;
+	}
+}
+
+/** Turns about a point. */
+static FTransform About(const FVector& P, const FQuat& Q)
+{
+	return FTransform(Q, P - Q.RotateVector(P));
+}
+
+bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
+{
+	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+	const int32 N = Output.Pose.GetNumBones();
+	Output.ResetToRefPose();
+	if (!S.Idle && !S.Sit)
+	{
+		return true;
+	}
+
+	const auto Sample = [&](const UAnimSequence* Clip, float Time, bool bLoop, FCompactPose& P)
+	{
+		P.SetBoneContainer(&Bones);
+		P.ResetToRefPose();
+		if (Clip)
+		{
+			FBlendedCurve Curve;
+			Curve.InitFrom(Bones);
+			UE::Anim::FStackAttributeContainer Attributes;
+			FAnimationPoseData Data(P, Curve, Attributes);
+			Clip->GetAnimationPose(Data, FAnimExtractContext(static_cast<double>(FMath::Clamp(Time, 0.f, Clip->GetPlayLength())), false, FDeltaTimeRecord(), bLoop));
+		}
+	};
+	const auto Mix = [&](FCompactPose& To, const FCompactPose& With, float K)
+	{
+		if (K > 0.001f)
+		{
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FCompactPoseBoneIndex I(i);
+				FTransform T;
+				T.Blend(To[I], With[I], FMath::Min(K, 1.f));
+				To[I] = T;
+			}
+		}
+	};
+	FCompactPose A, B;
+	if (S.bSeated)
+	{
+		Sample(S.Sit, S.SitTime, true, A);
+		if (FMath::Abs(S.Steer) > 0.002f)
+		{
+			Sample(S.Steer < 0.f ? S.SitLeft : S.SitRight, S.SitTime, true, B);
+			Mix(A, B, FMath::Abs(S.Steer));
+		}
+	}
+	else
+	{
+		Sample(S.Idle, S.IdleTime, true, A);
+		if (S.LookWeight > 0.001f)
+		{
+			Sample(S.Look, S.LookTime, false, B);
+			Mix(A, B, S.LookWeight);
+		}
+		if (S.MoveWeight > 0.001f && S.Walk && S.Run)
+		{
+			Sample(S.Walk, S.Stride * S.Walk->GetPlayLength(), true, B);
+			if (S.RunWeight > 0.001f)
+			{
+				FCompactPose C;
+				Sample(S.Run, S.Stride * S.Run->GetPlayLength(), true, C);
+				Mix(B, C, S.RunWeight);
+			}
+			Mix(A, B, S.MoveWeight);
+		}
+		if (S.LandWeight > 0.f && S.Land)
+		{
+			const float T = S.LandTime / S.Land->GetPlayLength();
+			Sample(S.Land, S.LandTime, false, B);
+			Mix(A, B, S.LandWeight * FMath::Min(T * 8.f, 1.f) * FMath::Clamp((1.f - T) * 2.5f, 0.f, 1.f));
+		}
+		if (S.AirWeight > 0.001f)
+		{
+			FCompactPose C;
+			Sample(S.Jump, S.JumpTime, false, B);
+			Sample(S.Fall, S.FallTime, true, C);
+			Mix(B, C, S.FallWeight);
+			Mix(A, B, S.AirWeight);
+		}
+	}
+
+	// ---- from here on in the mesh's space: Rest is the clip's pose, Delta what is added to it
+	TArray<FTransform, TInlineAllocator<128>> Rest, Delta;
+	TArray<bool, TInlineAllocator<128>> Swinging;
+	Rest.SetNum(N);
+	Delta.SetNum(N);
+	Swinging.Init(false, N);
+	TMap<FName, int32> Index;
+	Index.Reserve(N);
+	const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FCompactPoseBoneIndex I(i), P = Bones.GetParentBoneIndex(I);
+		Index.Add(Ref.GetBoneName(Bones.MakeMeshPoseIndex(I).GetInt()), i);
+		Rest[i] = P.IsValid() ? A[I] * Rest[P.GetInt()] : A[I];
+	}
+	const auto Find = [&](const TCHAR* Name) { const int32* I = Index.Find(FName(Name)); return I ? *I : INDEX_NONE; };
+	for (const FDHSpringChain& C : Chains)
+	{
+		for (const FName& Name : C.Bones)
+		{
+			if (const int32* I = Index.Find(Name))
+			{
+				Swinging[*I] = true;
+			}
+		}
+	}
+
+	// ---- how far each leg has to reach, and how low the hips must come for both to get there
+	const int32 Pelvis = Find(TEXT("pelvis"));
+	const int32 Thigh[2] = {Find(TEXT("thigh_l")), Find(TEXT("thigh_r"))}, Calf[2] = {Find(TEXT("calf_l")), Find(TEXT("calf_r"))}, Foot[2] = {Find(TEXT("foot_l")), Find(TEXT("foot_r"))};
+	const int32 Neck = Find(TEXT("neck_01")), HeadBone = Find(TEXT("head"));
+	const float Plant = S.bSeated ? 0.f : S.FootWeight;
+	const float Drop = FMath::Min(FMath::Min(S.FootLift[0], S.FootLift[1]), 0.f) * Plant;
+	FQuat KneeTurn[2] = {FQuat::Identity, FQuat::Identity};
+
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FCompactPoseBoneIndex P = Bones.GetParentBoneIndex(FCompactPoseBoneIndex(i));
+		Delta[i] = P.IsValid() ? Delta[P.GetInt()] : FTransform::Identity;
+		if (Swinging[i])
+		{
+			continue;
+		}
+		const FVector H = Delta[i].TransformPosition(Rest[i].GetLocation());
+		if (i == Pelvis)
+		{
+			if (FMath::Abs(S.Lean) > 0.01f)
+			{
+				Delta[i] = Delta[i] * About(FVector::ZeroVector, FRotator(0, 0, S.Lean).Quaternion());
+			}
+			Delta[i].AddToTranslation(FVector(0, 0, Drop));
+		}
+		else if (i == Neck || i == HeadBone)
+		{
+			const float K = i == Neck ? 0.4f : 0.6f;
+			Delta[i] = Delta[i] * About(H, FRotator(S.Head.Pitch * K, S.Head.Yaw * K, 0).Quaternion());
+		}
+		for (int32 L = 0; L < 2 && Plant > 0.01f; ++L)
+		{
+			if (Thigh[L] == INDEX_NONE || Calf[L] == INDEX_NONE || Foot[L] == INDEX_NONE)
+			{
+				continue;
+			}
+			if (i == Thigh[L])
+			{
+				const FVector K0 = Delta[i].TransformPosition(Rest[Calf[L]].GetLocation()), A0 = Delta[i].TransformPosition(Rest[Foot[L]].GetLocation());
+				const FVector To = Rest[Foot[L]].GetLocation() + FVector(0, 0, S.FootLift[L] * Plant);
+				const float La = FVector::Dist(H, K0), Lb = FVector::Dist(K0, A0);
+				const float D = FMath::Clamp(FVector::Dist(H, To), FMath::Abs(La - Lb) * 1.1f, (La + Lb) * 0.998f);
+				const FVector Dir = (To - H).GetSafeNormal();
+				// swing the whole leg onto the new line, then open or close the knee in its own plane
+				const FQuat Swing = FQuat::FindBetweenNormals((A0 - H).GetSafeNormal(), Dir);
+				const FVector K1 = H + Swing.RotateVector(K0 - H);
+				FVector Bend = FVector::VectorPlaneProject(K1 - H, Dir).GetSafeNormal();
+				Bend = Bend.IsNearlyZero() ? FVector::ForwardVector : Bend;
+				const float Ca = FMath::Clamp((La * La + D * D - Lb * Lb) / (2.f * La * D), -1.f, 1.f);
+				const FVector K2 = H + (Dir * Ca + Bend * FMath::Sqrt(1.f - Ca * Ca)) * La, A2 = H + Dir * D;
+				const FQuat LegTurn = FQuat::FindBetweenNormals((K1 - H).GetSafeNormal(), (K2 - H).GetSafeNormal()) * Swing;
+				KneeTurn[L] = FQuat::FindBetweenNormals(LegTurn.RotateVector(A0 - K0).GetSafeNormal(), (A2 - K2).GetSafeNormal());
+				Delta[i] = Delta[i] * About(H, LegTurn);
+			}
+			else if (i == Calf[L])
+			{
+				Delta[i] = Delta[i] * About(H, KneeTurn[L]);
+			}
+			else if (i == Foot[L])
+			{
+				// the sole keeps the clip's angle, tilted with the sand while it is near the ground
+				const float Near = 1.f - FMath::Clamp((Rest[i].GetLocation().Z - 10.f) / 14.f, 0.f, 1.f);
+				const FQuat Flat = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(FVector::UpVector, S.FootNormal[L]), Near);
+				const FQuat Tilt = FQuat::Slerp(Delta[i].GetRotation(), Flat, Plant);
+				Delta[i] = FTransform(Tilt, H - Tilt.RotateVector(Rest[i].GetLocation()));
+			}
+		}
+	}
+
+	// ---- hair and cloth
+	struct FLimb { FVector A, B; float R; };
+	TArray<FLimb, TInlineAllocator<8>> Limbs;
+	const FTransform& World = GetComponentTransform();
+	const auto Place = [&](int32 I) { return World.TransformPosition(Delta[I].TransformPosition(Rest[I].GetLocation())); };
+	const auto Limb = [&](int32 From, int32 To, float R)
+	{
+		if (From != INDEX_NONE && To != INDEX_NONE)
+		{
+			Limbs.Add({Place(From), Place(To), R});
+		}
+	};
+	for (int32 L = 0; L < 2; ++L)
+	{
+		Limb(Thigh[L], Calf[L], 9.f);
+		Limb(Calf[L], Foot[L], 7.f);
+	}
+	const int32 Spine = Find(TEXT("spine_02"));
+	Limb(Pelvis, Spine, 12.f);
+	Limb(Spine, Neck, 12.5f);
+
+	const float Dt = FMath::Min(Elapsed, 0.1f);
+	Elapsed = 0.f;
+	const int32 Steps = Dt > 0.f ? FMath::Clamp(FMath::CeilToInt(Dt * 90.f), 1, 9) : 0;
+	const float h = Steps ? Dt / Steps : 0.f;
+	Swings.SetNum(Chains.Num());
+	for (int32 c = 0; c < Chains.Num(); ++c)
+	{
+		const FDHSpringChain& C = Chains[c];
+		FSwing& W = Swings[c];
+		TArray<int32, TInlineAllocator<8>> Id;
+		for (const FName& Name : C.Bones)
+		{
+			if (const int32* I = Index.Find(Name))
+			{
+				Id.Add(*I);
+			}
+		}
+		if (!Id.Num())
+		{
+			continue;
+		}
+		const int32 Count = Id.Num();
+		const FTransform Carry = Delta[Bones.GetParentBoneIndex(FCompactPoseBoneIndex(Id[0])).GetInt()];
+		if (S.bSeated && !C.bWhenSeated)
+		{
+			for (int32 k = 0; k < Count; ++k)
+			{
+				Delta[Id[k]] = Carry;
+			}
+			W.bLive = false;
+			continue;
+		}
+		// the clip's own line through the chain, in the world
+		TArray<FVector, TInlineAllocator<9>> Line;
+		for (int32 k = 0; k < Count; ++k)
+		{
+			Line.Add(World.TransformPosition(Carry.TransformPosition(Rest[Id[k]].GetLocation())));
+		}
+		const FVector Last = Count > 1 ? Line[Count - 1] - Line[Count - 2] : World.TransformVectorNoScale(Carry.TransformVectorNoScale(FVector(0, 0, -10)));
+		Line.Add(Line[Count - 1] + Last);
+		if (!W.bLive || W.Links.Num() != Count || FVector::DistSquared(W.Root, Line[0]) > FMath::Square(250.f + 12000.f * Dt))
+		{
+			W.Links.SetNum(Count);
+			for (int32 k = 0; k < Count; ++k)
+			{
+				W.Links[k].At = W.Links[k].Was = Line[k + 1];
+			}
+			W.Root = Line[0];
+			W.bLive = true;
+		}
+		const FVector From = W.Root;
+		const float MaxCos = FMath::Cos(FMath::DegreesToRadians(C.Limit)), Keep = FMath::Exp(-C.Damping * h);
+		for (int32 s = 1; s <= Steps; ++s)
+		{
+			FVector Up = FMath::Lerp(From, Line[0], static_cast<double>(s) / Steps);
+			const FVector Shift = Up - Line[0];
+			for (int32 k = 0; k < Count; ++k)
+			{
+				FLink& X = W.Links[k];
+				const FVector Aim = Line[k + 1] - Line[k];
+				const float Len = Aim.Size();
+				const FVector Dir = Aim / FMath::Max(Len, 0.01f);
+				const FVector Speed = (X.At - X.Was) / h;
+				FVector Flow = S.Wind - Speed;
+				if (Flow.Z > 0.f)
+				{
+					// only the push from below is cut: cloth moving up through the air is still braked in full, or a jump would fling it over her head
+					Flow.Z *= C.Lift;
+				}
+				const float Hold = C.Air * (1.f + C.Catch * FMath::Min(Flow.Size(), 1500.f) * 0.01f);
+				const FVector Pull = FVector(0, 0, -980.f * C.Gravity) + Flow * Hold + (Up + Aim - X.At) * C.Stiffness;
+				FVector Old = X.At;
+				// the swing dies down relative to the body, not to the desert
+				const FVector Carried = (Line[0] - From) / FMath::Max(Dt, 0.001f);
+				X.At += (Carried + (Speed - Carried) * Keep) * h + Pull * h * h;
+				if (C.Radius > 0.f)
+				{
+					for (const FLimb& Q : Limbs)
+					{
+						const FVector On = FMath::ClosestPointOnSegment(X.At, Q.A + Shift, Q.B + Shift), O = X.At - On;
+						const float D = O.Size(), R = Q.R + C.Radius;
+						if (D < R && D > 0.01f)
+						{
+							// a limb shoves cloth aside, it does not bat it away: most of the shove is taken out of the cloth's speed again,
+							// or every stride would throw the coat tails out level and the scarf over her head
+							const FVector Out = O * (R / D - 1.f);
+							X.At += Out;
+							Old += Out * 0.85f;
+						}
+					}
+				}
+				FVector Now = (X.At - Up).GetSafeNormal(UE_SMALL_NUMBER, Dir);
+				if ((Now | Dir) < MaxCos)
+				{
+					const FVector Side = FVector::VectorPlaneProject(Now, Dir).GetSafeNormal();
+					Now = Dir * MaxCos + Side * FMath::Sqrt(1.f - MaxCos * MaxCos);
+				}
+				X.At = Up + Now * Len;
+				X.Was = Old;
+				Up = X.At;
+			}
+		}
+		W.Root = Line[0];
+		// turn the bones onto the swinging line
+		FTransform D = Carry;
+		FVector Up = Line[0];
+		for (int32 k = 0; k < Count; ++k)
+		{
+			const FVector At = D.TransformPosition(Rest[Id[k]].GetLocation());
+			const FVector Still = World.InverseTransformVectorNoScale(Line[k + 1] - Line[k]).GetSafeNormal();
+			const FVector Was = (D.GetRotation() * Carry.GetRotation().Inverse()).RotateVector(Still);
+			const FVector Now = World.InverseTransformVectorNoScale(W.Links[k].At - Up).GetSafeNormal();
+			D = D * About(At, FQuat::FindBetweenNormals(Was, Now));
+			Delta[Id[k]] = D;
+			Up = W.Links[k].At;
+		}
+	}
+
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FCompactPoseBoneIndex I(i), P = Bones.GetParentBoneIndex(I);
+		const FTransform Now = Rest[i] * Delta[i];
+		Output.Pose[I] = P.IsValid() ? Now.GetRelativeTransform(Rest[P.GetInt()] * Delta[P.GetInt()]) : Now;
+		Output.Pose[I].NormalizeRotation();
+	}
+	return true;
+}

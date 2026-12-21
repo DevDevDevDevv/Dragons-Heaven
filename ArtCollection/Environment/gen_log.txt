@@ -1,0 +1,4 @@
+exported SM_DH_Ring_W.fbx 1533116
+exported SM_DH_Ring_E.fbx 1495228
+exported SM_DH_Ring_N.fbx 1013100
+exported SM_DH_Ring_S.fbx 1030732
