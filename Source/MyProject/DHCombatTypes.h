@@ -1,0 +1,126 @@
+// What a hit is, for people on foot: one description shared by guns, blades, fists and blasts.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/DamageType.h"
+#include "DHCombatTypes.generated.h"
+
+class AActor;
+class AController;
+
+UENUM(BlueprintType)
+enum class EDHHitKind : uint8
+{
+	Light,
+	Heavy,
+	Bullet,
+	Energy,
+	Blast,
+	Other
+};
+
+UENUM(BlueprintType)
+enum class EDHBodyPart : uint8
+{
+	Unknown,
+	Body,
+	Head,
+	Arm,
+	Leg
+};
+
+/** How hard the one who was hit is thrown off what they were doing. */
+UENUM(BlueprintType)
+enum class EDHReaction : uint8
+{
+	None,
+	Flinch,
+	Stagger,
+	Knockdown
+};
+
+USTRUCT(BlueprintType)
+struct FDHHit
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") float Damage = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") EDHHitKind Kind = EDHHitKind::Other;
+	/** The way the blow or the shot was travelling, in the world. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") FVector Direction = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") FVector Point = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") FName Bone;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") EDHBodyPart Part = EDHBodyPart::Unknown;
+	/** 0 is not felt, 1 staggers someone of ordinary poise, 2 knocks them down. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") float Stagger = 0.f;
+	/** Speed given along Direction, in cm/s. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") float Push = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") bool bBlockable = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") float HeadScale = 1.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") float LimbScale = 0.8f;
+	UPROPERTY(BlueprintReadWrite, Category = "Hit") TObjectPtr<AActor> Causer = nullptr;
+	UPROPERTY(BlueprintReadWrite, Category = "Hit") TObjectPtr<AController> By = nullptr;
+	/** Set by the one who was hit: the blow landed on a guard. */
+	UPROPERTY(BlueprintReadWrite, Category = "Hit") bool bBlocked = false;
+};
+
+/**
+ * A kind of damage to people. Weapons name one of these when they deal engine damage, and the vitals of whoever is hit read
+ * the rest of the hit from it. A new kind is a new child of this class, in C++ or as a Blueprint.
+ */
+UCLASS(Blueprintable)
+class MYPROJECT_API UDHDamageType : public UDamageType
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Damage") EDHHitKind Kind = EDHHitKind::Other;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Damage") float Stagger = 0.5f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Damage") float Push = 0.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Damage") bool bBlockable = true;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Damage") float HeadScale = 1.6f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Damage") float LimbScale = 0.8f;
+};
+
+/** A jab, a quick cut. */
+UCLASS()
+class MYPROJECT_API UDHDamageLight : public UDHDamageType
+{
+	GENERATED_BODY()
+public:
+	UDHDamageLight() { Kind = EDHHitKind::Light; Stagger = 0.6f; Push = 120.f; HeadScale = 1.3f; LimbScale = 0.9f; }
+};
+
+/** A full swing with the body behind it. */
+UCLASS()
+class MYPROJECT_API UDHDamageHeavy : public UDHDamageType
+{
+	GENERATED_BODY()
+public:
+	UDHDamageHeavy() { Kind = EDHHitKind::Heavy; Stagger = 1.6f; Push = 420.f; HeadScale = 1.4f; LimbScale = 0.9f; }
+};
+
+UCLASS()
+class MYPROJECT_API UDHDamageBullet : public UDHDamageType
+{
+	GENERATED_BODY()
+public:
+	UDHDamageBullet() { Kind = EDHHitKind::Bullet; Stagger = 0.5f; Push = 60.f; bBlockable = false; HeadScale = 2.f; LimbScale = 0.7f; }
+};
+
+UCLASS()
+class MYPROJECT_API UDHDamageEnergy : public UDHDamageType
+{
+	GENERATED_BODY()
+public:
+	UDHDamageEnergy() { Kind = EDHHitKind::Energy; Stagger = 1.2f; Push = 260.f; bBlockable = false; HeadScale = 1.5f; LimbScale = 0.85f; }
+};
+
+UCLASS()
+class MYPROJECT_API UDHDamageBlast : public UDHDamageType
+{
+	GENERATED_BODY()
+public:
+	UDHDamageBlast() { Kind = EDHHitKind::Blast; Stagger = 2.2f; Push = 700.f; bBlockable = false; HeadScale = 1.f; LimbScale = 1.f; }
+};

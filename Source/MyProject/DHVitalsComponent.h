@@ -1,0 +1,71 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "DHCombatTypes.h"
+#include "DHVitalsComponent.generated.h"
+
+class UPrimitiveComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDHVitalsHit, const FDHHit&, Hit, EDHReaction, Reaction);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDHVitalsChanged, float, Health, float, Change);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDHVitalsDied, const FDHHit&, Hit);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDHVitalsRevived);
+/** Lets whoever owns the body change a hit before it lands: a raised guard, a dodge. */
+DECLARE_DELEGATE_OneParam(FDHHitFilter, FDHHit&);
+
+/**
+ * Health for a person. Takes hits from anything that deals engine damage or calls ApplyHit, works out which part of the body
+ * was struck, and says how hard the blow throws them. Machines keep UDHHealthComponent.
+ */
+UCLASS(ClassGroup = (DragonsHeaven), meta = (BlueprintSpawnableComponent))
+class MYPROJECT_API UDHVitalsComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float MaxHealth = 100.f;
+	/** Blows are divided by this before they stagger: 1 is ordinary, 2 takes twice the blow to move. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float Poise = 1.f;
+	/** 0 is the player's side. Lock-on and enemies only go for another side. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") uint8 Team = 0;
+	/** Feels every hit and loses no health. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") bool bInvulnerable = false;
+	UPROPERTY(BlueprintReadOnly, Category = "Vitals") float Health = 0.f;
+
+	UPROPERTY(BlueprintAssignable, Category = "Vitals") FDHVitalsHit OnHit;
+	UPROPERTY(BlueprintAssignable, Category = "Vitals") FDHVitalsChanged OnHealthChanged;
+	UPROPERTY(BlueprintAssignable, Category = "Vitals") FDHVitalsDied OnDied;
+	UPROPERTY(BlueprintAssignable, Category = "Vitals") FDHVitalsRevived OnRevived;
+	FDHHitFilter Filter;
+
+	UFUNCTION(BlueprintPure, Category = "Vitals") bool IsAlive() const { return Health > 0.f; }
+	UFUNCTION(BlueprintPure, Category = "Vitals") float GetFraction() const { return MaxHealth > 0.f ? FMath::Clamp(Health / MaxHealth, 0.f, 1.f) : 0.f; }
+	/** Seconds since the last hit that was felt. */
+	UFUNCTION(BlueprintPure, Category = "Vitals") float SinceHit() const;
+
+	/** The one way in. Returns the health lost. */
+	UFUNCTION(BlueprintCallable, Category = "Vitals") float ApplyHit(FDHHit Hit);
+	UFUNCTION(BlueprintCallable, Category = "Vitals") void Heal(float Amount);
+	UFUNCTION(BlueprintCallable, Category = "Vitals") void SetMaxHealth(float NewMax, bool bFill = true);
+	UFUNCTION(BlueprintCallable, Category = "Vitals") void Revive();
+
+	/** Vitals of an actor, or null. */
+	static UDHVitalsComponent* Of(const AActor* Actor);
+	/** Which part of the owner a point or a bone belongs to. */
+	EDHBodyPart PartAt(const FVector& Point, FName Bone) const;
+
+protected:
+	virtual void BeginPlay() override;
+
+	UFUNCTION() void TookPoint(AActor* Actor, float Damage, AController* By, FVector At, UPrimitiveComponent* Component, FName Bone, FVector From, const UDamageType* Type, AActor* Causer);
+	UFUNCTION() void TookRadial(AActor* Actor, float Damage, const UDamageType* Type, FVector Origin, const FHitResult& Info, AController* By, AActor* Causer);
+	UFUNCTION() void TookAny(AActor* Actor, float Damage, const UDamageType* Type, AController* By, AActor* Causer);
+
+private:
+	FDHHit FromEngine(float Damage, const UDamageType* Type, AController* By, AActor* Causer) const;
+
+	/** The engine reports a point or a radial hit twice: once with its details and once as plain damage. */
+	bool bTold = false;
+	double LastHit = -100.0;
+};

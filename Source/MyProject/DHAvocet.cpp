@@ -4,6 +4,9 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "DHCombatComponent.h"
+#include "DHLockOnComponent.h"
+#include "DHVitalsComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -42,7 +45,7 @@ ADHAvocet::ADHAvocet()
 	Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Arm"));
 	Arm->SetupAttachment(RootComponent);
 	Arm->SetRelativeLocation(FVector(0, 0, 34.f));
-	Arm->TargetArmLength = 400.f;
+	Arm->TargetArmLength = ArmLength;
 	Arm->SocketOffset = FVector(0, 34.f, 10.f);
 	Arm->bUsePawnControlRotation = true;
 	Arm->bEnableCameraLag = true;
@@ -63,30 +66,39 @@ ADHAvocet::ADHAvocet()
 	GroundShadow->SetCastShadow(false);
 	GroundShadow->bReceivesDecals = false;
 	// its flat mesh and its paint are set in the Blueprint, like the body's mesh
+
+	Vitals = CreateDefaultSubobject<UDHVitalsComponent>(TEXT("Vitals"));
+	Combat = CreateDefaultSubobject<UDHCombatComponent>(TEXT("Combat"));
+	Combat->bRespawns = true;
+	LockOn = CreateDefaultSubobject<UDHLockOnComponent>(TEXT("LockOn"));
 }
 
-void ADHAvocet::Shade()
+void ADHAvocet::ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow)
 {
+	if (!Body || !Patch)
+	{
+		return;
+	}
 	FHitResult H;
-	const FVector From = GetActorLocation();
-	const float Feet = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShade), false, this);
-	const bool bShow = bShowGroundShadow && !IsHidden() && GetWorld()->LineTraceSingleByChannel(H, From, From - FVector(0, 0, Feet + 450.f), ECC_Visibility, Q);
-	GroundShadow->SetVisibility(bShow);
+	const FVector From = Body->GetActorLocation();
+	const float Feet = Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShade), false, Body);
+	bShow = bShow && !Body->IsHidden() && Body->GetWorld()->LineTraceSingleByChannel(H, From, From - FVector(0, 0, Feet + 450.f), ECC_Visibility, Q);
+	Patch->SetVisibility(bShow);
 	if (bShow)
 	{
 		const float Up = FMath::Max(From.Z - Feet - H.ImpactPoint.Z, 0.f);
 		const float Size = 1.f - 0.55f * FMath::Clamp(Up / 220.f, 0.f, 1.f);
-		const FVector Ahead = FVector::VectorPlaneProject(GetActorForwardVector(), H.ImpactNormal).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
-		GroundShadow->SetWorldLocationAndRotation(H.ImpactPoint + H.ImpactNormal * 1.5f, FRotationMatrix::MakeFromZX(H.ImpactNormal, Ahead).Rotator());
-		GroundShadow->SetWorldScale3D(FVector(0.62f, 0.80f, 1.f) * Size);
+		const FVector Ahead = FVector::VectorPlaneProject(Body->GetActorForwardVector(), H.ImpactNormal).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+		Patch->SetWorldLocationAndRotation(H.ImpactPoint + H.ImpactNormal * 1.5f, FRotationMatrix::MakeFromZX(H.ImpactNormal, Ahead).Rotator());
+		Patch->SetWorldScale3D(FVector(0.62f, 0.80f, 1.f) * Size);
 	}
 }
 
 void ADHAvocet::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	Shade();
+	ShadeUnder(this, GroundShadow, bShowGroundShadow);
 	APlayerController* P = Cast<APlayerController>(GetController());
 	if (!P)
 	{
@@ -99,11 +111,33 @@ void ADHAvocet::Tick(float DeltaTime)
 
 	float Mx = 0.f, My = 0.f;
 	P->GetInputMouseDelta(Mx, My);
+	const FVector2D Look(Mx * 1.1f + Stick(EKeys::Gamepad_RightX) * 140.f * DeltaTime, My * 1.1f + Stick(EKeys::Gamepad_RightY) * 90.f * DeltaTime);
+	if (P->WasInputKeyJustPressed(EKeys::T) || P->WasInputKeyJustPressed(EKeys::MiddleMouseButton) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick))
+	{
+		LockOn->Toggle();
+	}
+	if (P->WasInputKeyJustPressed(EKeys::MouseScrollUp))
+	{
+		LockOn->Switch(1);
+	}
+	else if (P->WasInputKeyJustPressed(EKeys::MouseScrollDown))
+	{
+		LockOn->Switch(-1);
+	}
 	FRotator R = P->GetControlRotation();
-	R.Yaw += Mx * 1.1f + Stick(EKeys::Gamepad_RightX) * 140.f * DeltaTime;
-	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + My * 1.1f + Stick(EKeys::Gamepad_RightY) * 90.f * DeltaTime, -62.f, 48.f);
-	R.Roll = 0.f;
-	P->SetControlRotation(R);
+	// an enemy held by the lock steers the view; otherwise it is the player's
+	if (LockOn->Steer(P, Look, DeltaTime))
+	{
+		R = P->GetControlRotation();
+	}
+	else
+	{
+		R.Yaw += Look.X;
+		R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + Look.Y, -62.f, 48.f);
+		R.Roll = 0.f;
+		P->SetControlRotation(R);
+	}
+	Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, LockOn->WantedArm(ArmLength), DeltaTime, 4.f);
 
 	const bool bSprint = P->IsInputKeyDown(EKeys::LeftShift) || P->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
 	const bool bWalk = P->IsInputKeyDown(EKeys::LeftControl);
@@ -112,11 +146,13 @@ void ADHAvocet::Tick(float DeltaTime)
 
 	const FRotator Flat(0, R.Yaw, 0);
 	const FVector Move = (Flat.RotateVector(FVector::ForwardVector) * Fwd + Flat.RotateVector(FVector::RightVector) * Side).GetClampedToMaxSize(1.f);
-	if (!Move.IsNearlyZero())
+	// thrown off her feet, down or dead, her legs are not hers to command
+	const bool bHers = Combat->CanMove();
+	if (bHers && !Move.IsNearlyZero())
 	{
 		AddMovementInput(Move);
 	}
-	if (P->WasInputKeyJustPressed(EKeys::SpaceBar) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom))
+	if (bHers && (P->WasInputKeyJustPressed(EKeys::SpaceBar) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)))
 	{
 		Jump();
 	}
@@ -126,4 +162,11 @@ void ADHAvocet::Tick(float DeltaTime)
 	}
 	const float Fov = FieldOfView * (1.f + 0.08f * FMath::Clamp((GetVelocity().Size2D() - RunSpeed) / 200.f, 0.f, 1.f));
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, 4.f));
+}
+
+void ADHAvocet::UnPossessed()
+{
+	Super::UnPossessed();
+	// climbing into a machine lets go of whoever she was watching
+	LockOn->Clear();
 }

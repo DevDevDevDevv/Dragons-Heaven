@@ -7,10 +7,14 @@
 class UCameraComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
+class UDHCombatComponent;
+class UDHLockOnComponent;
+class UDHVitalsComponent;
 
 /**
  * The Avocet: a desert runner on foot. W A S D moves, the mouse looks, Space jumps, Shift sprints, Ctrl walks, F climbs into
- * a machine nearby.
+ * a machine nearby. T, the middle mouse button or a click of the right stick locks the view onto an enemy; the mouse wheel, or a
+ * quick sideways sweep of the mouse or the stick, moves to the next one.
  */
 UCLASS(Blueprintable)
 class MYPROJECT_API ADHAvocet : public ACharacter
@@ -20,6 +24,7 @@ class MYPROJECT_API ADHAvocet : public ACharacter
 public:
 	ADHAvocet();
 	virtual void Tick(float DeltaTime) override;
+	virtual void UnPossessed() override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<USpringArmComponent> Arm;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UCameraComponent> Camera;
@@ -28,12 +33,17 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UStaticMeshComponent> GroundShadow;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") bool bShowGroundShadow = true;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHVitalsComponent> Vitals;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHCombatComponent> Combat;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHLockOnComponent> LockOn;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float WalkSpeed = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float RunSpeed = 470.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float SprintSpeed = 680.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float FieldOfView = 74.f;
+	/** Length of the camera arm when no enemy is locked, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float ArmLength = 400.f;
 
-private:
-	/** Lays the patch on the ground below her; it shrinks as she leaves the ground. */
-	void Shade();
+	/** Lays a ground patch under any figure on foot; it shrinks as they leave the ground. Enemies use it too. */
+	static void ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow);
 };

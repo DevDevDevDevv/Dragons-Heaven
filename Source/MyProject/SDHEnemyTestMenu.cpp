@@ -1,0 +1,261 @@
+#include "SDHEnemyTestMenu.h"
+
+#include "DHCombatTestSubsystem.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Brushes/SlateNoResource.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+
+#define LOCTEXT_NAMESPACE "DHEnemyTest"
+
+// the settings sheet's paper and ink; its own names stay in its file, as the unity build puts the files together
+namespace DHTestInk
+{
+	static FLinearColor Hex(const TCHAR* H) { return FLinearColor::FromSRGBColor(FColor::FromHex(H)); }
+	static FLinearColor Paper() { return Hex(TEXT("E4D6B4")); }
+	static FLinearColor Wash() { return Hex(TEXT("D3BF93")); }
+	static FLinearColor Ink() { return Hex(TEXT("2B211B")); }
+	static FLinearColor Soft() { return Hex(TEXT("6A5743")); }
+	static FLinearColor Red() { return Hex(TEXT("9A3F2C")); }
+
+	static const FSlateBrush* Flat()
+	{
+		static const FSlateColorBrush B(FLinearColor::White);
+		return &B;
+	}
+
+	static FSlateFontInfo Font(const ANSICHAR* Face, int32 Size) { return FCoreStyle::GetDefaultFontStyle(FName(Face), Size); }
+
+	static const FButtonStyle* Bare()
+	{
+		static const FButtonStyle S = FButtonStyle().SetNormal(FSlateNoResource()).SetHovered(FSlateNoResource()).SetPressed(FSlateNoResource())
+			.SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0, 1, 0, 0));
+		return &S;
+	}
+
+	static FText OnOff(bool bOn) { return bOn ? LOCTEXT("On", "On") : LOCTEXT("Off", "Off"); }
+
+	static FText Blow(int32 Strength)
+	{
+		return Strength <= 0 ? LOCTEXT("Light", "Light") : Strength == 1 ? LOCTEXT("Heavy", "Heavy") : LOCTEXT("Lethal", "Lethal");
+	}
+}
+
+void SDHEnemyTestMenu::Construct(const FArguments& InArgs)
+{
+	Owner = InArgs._Owner;
+	using namespace DHTestInk;
+	const TWeakObjectPtr<UDHCombatTestSubsystem> S = Owner;
+	static const float Healths[] = {25.f, 50.f, 100.f, 200.f, 400.f, 1000.f, 5000.f};
+
+	Lines.Add({LOCTEXT("Type", "Enemy type"),
+		[this, S] { const TArray<FText> N = S.IsValid() ? S->TypeNames() : TArray<FText>(); return N.IsValidIndex(Type) ? N[Type] : FText::GetEmpty(); },
+		[this, S](int32 D) { const int32 N = S.IsValid() ? S->TypeNames().Num() : 1; Type = (Type + D + N) % FMath::Max(N, 1); }, nullptr});
+	Lines.Add({LOCTEXT("Count", "How many"), [this] { return FText::AsNumber(Count); }, [this](int32 D) { Count = FMath::Clamp(Count + D, 1, 12); }, nullptr});
+	Lines.Add({LOCTEXT("Health", "Enemy health"), [S] { return FText::AsNumber(S.IsValid() ? FMath::RoundToInt(S->EnemyHealth) : 0); },
+		[S](int32 D)
+		{
+			if (S.IsValid())
+			{
+				int32 At = 0;
+				for (int32 i = 0; i < UE_ARRAY_COUNT(Healths); ++i)
+				{
+					At = FMath::Abs(Healths[i] - S->EnemyHealth) < FMath::Abs(Healths[At] - S->EnemyHealth) ? i : At;
+				}
+				S->SetEnemyHealth(Healths[FMath::Clamp(At + D, 0, static_cast<int32>(UE_ARRAY_COUNT(Healths)) - 1)]);
+			}
+		}, nullptr});
+	Lines.Add({LOCTEXT("Spawn", "Spawn"), [S] { return FText::Format(LOCTEXT("Standing", "{0} standing"), FText::AsNumber(S.IsValid() ? S->CountAlive() : 0)); }, nullptr,
+		[this, S] { if (S.IsValid()) { S->Spawn(Type, Count); } }});
+	Lines.Add({LOCTEXT("Remove", "Remove all"), nullptr, nullptr, [S] { if (S.IsValid()) { S->RemoveAll(); } }});
+	Lines.Add({LOCTEXT("Reset", "Reset the encounter"), nullptr, nullptr, [S] { if (S.IsValid()) { S->ResetEncounter(); } }});
+	Lines.Add({LOCTEXT("AI", "Enemies think"), [S] { return OnOff(S.IsValid() && S->bAI); }, [S](int32) { if (S.IsValid()) { S->SetAI(!S->bAI); } },
+		[S] { if (S.IsValid()) { S->SetAI(!S->bAI); } }});
+	Lines.Add({LOCTEXT("Unhurt", "Enemies cannot be hurt"), [S] { return OnOff(S.IsValid() && S->bInvulnerable); }, [S](int32) { if (S.IsValid()) { S->SetInvulnerable(!S->bInvulnerable); } },
+		[S] { if (S.IsValid()) { S->SetInvulnerable(!S->bInvulnerable); } }});
+	Lines.Add({LOCTEXT("Bars", "Show enemy health"), [S] { return OnOff(S.IsValid() && S->bShowHealth); }, [S](int32) { if (S.IsValid()) { S->bShowHealth = !S->bShowHealth; } },
+		[S] { if (S.IsValid()) { S->bShowHealth = !S->bShowHealth; } }});
+	Lines.Add({LOCTEXT("BlowEnemy", "Test blow to the enemy"), [this] { return Blow(BlowToEnemy); }, [this](int32 D) { BlowToEnemy = (BlowToEnemy + D + 3) % 3; },
+		[this, S] { if (S.IsValid()) { S->Strike(false, BlowToEnemy); } }});
+	Lines.Add({LOCTEXT("BlowPlayer", "Test blow to Avocet"), [this] { return Blow(BlowToPlayer); }, [this](int32 D) { BlowToPlayer = (BlowToPlayer + D + 3) % 3; },
+		[this, S] { if (S.IsValid()) { S->Strike(true, BlowToPlayer); } }});
+
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	for (int32 i = 0; i < Lines.Num(); ++i)
+	{
+		List->AddSlot().AutoHeight().Padding(0, i == 3 || i == 6 || i == 9 ? 12 : 2, 0, 0)[Row(i)];
+	}
+
+	ChildSlot.HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+	[
+		// laid out for a 900 pixel tall window and scaled to whatever the window is
+		SNew(SScaleBox).Stretch(EStretch::UserSpecified).UserSpecifiedScale_Lambda([this]
+		{
+			return FMath::Max(GetCachedGeometry().GetLocalSize().Y / 900.f, 0.5f);
+		})
+		.HAlign(HAlign_Left).VAlign(VAlign_Center)
+		[
+			SNew(SBox).Padding(FMargin(36, 0, 0, 0))
+			[
+				SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Ink()).Padding(4)
+				[
+					SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Paper()).Padding(FMargin(26, 22, 26, 20))
+					[
+						SNew(SBox).WidthOverride(430)
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(STextBlock).Font(Font("Black", 24)).ColorAndOpacity(Ink()).Text(LOCTEXT("Title", "Combat test"))
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 14)
+							[
+								SNew(STextBlock).Font(Font("Regular", 12)).ColorAndOpacity(Red()).Text(LOCTEXT("Sub", "Developer's bench. Not part of the game."))
+							]
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								List
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 18, 0, 0)
+							[
+								SNew(STextBlock).Font(Font("Regular", 11)).ColorAndOpacity(Soft()).AutoWrapText(true)
+									.Text(LOCTEXT("Keys", "W S to choose.  A D to change.  Enter to do it.  F6 or Esc closes.  Blows go to the locked enemy, or the nearest."))
+							]
+						]
+					]
+				]
+			]
+		]
+	];
+}
+
+TSharedRef<SWidget> SDHEnemyTestMenu::Row(int32 Index)
+{
+	using namespace DHTestInk;
+	const FLine& L = Lines[Index];
+	const bool bDoes = static_cast<bool>(L.Do), bSteps = static_cast<bool>(L.Step);
+	TSharedRef<SButton> B = SNew(SButton).ButtonStyle(Bare()).ContentPadding(0).IsFocusable(false).Cursor(EMouseCursor::Hand)
+		.OnClicked_Lambda([this, Index]
+		{
+			Cursor = Index;
+			if (Lines[Index].Do)
+			{
+				Do(Index);
+			}
+			else
+			{
+				Step(Index, 1);
+			}
+			return FReply::Handled();
+		});
+	B->SetContent(
+		SNew(SBorder).BorderImage(Flat()).Padding(FMargin(10, 6))
+			.BorderBackgroundColor_Lambda([this, Index] { return FSlateColor(Cursor == Index ? Wash() : FLinearColor::Transparent); })
+			.OnMouseMove_Lambda([this, Index](const FGeometry&, const FPointerEvent&) { Cursor = Index; return FReply::Unhandled(); })
+		[
+			SNew(SHorizontalBox)
+			// a red tick in the margin marks the chosen line
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Fill).Padding(0, 1, 10, 1)
+			[
+				SNew(SBox).WidthOverride(4)
+				[
+					SNew(SImage).Image(Flat()).ColorAndOpacity_Lambda([this, Index] { return FSlateColor(Cursor == Index ? Red() : FLinearColor::Transparent); })
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				// lines that do something are set heavier than lines that only hold a value
+				SNew(STextBlock).Font(Font(bDoes && !bSteps ? "Bold" : "Regular", 15)).Text(L.Name)
+					.ColorAndOpacity_Lambda([this, Index] { return FSlateColor(Cursor == Index ? Ink() : Soft()); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(Font("Bold", 15)).ColorAndOpacity(Ink())
+					.Text_Lambda([this, Index, bSteps]
+					{
+						const FText V = Lines[Index].Value ? Lines[Index].Value() : FText::GetEmpty();
+						return bSteps ? FText::Format(LOCTEXT("Stepped", "<  {0}  >"), V) : V;
+					})
+			]
+		]);
+	return B;
+}
+
+void SDHEnemyTestMenu::Step(int32 Index, int32 Direction)
+{
+	if (Lines.IsValidIndex(Index) && Lines[Index].Step)
+	{
+		Lines[Index].Step(Direction);
+	}
+}
+
+void SDHEnemyTestMenu::Do(int32 Index)
+{
+	if (Lines.IsValidIndex(Index) && Lines[Index].Do)
+	{
+		Lines[Index].Do();
+	}
+}
+
+FReply SDHEnemyTestMenu::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
+{
+	const FKey K = Event.GetKey();
+	const int32 N = Lines.Num();
+	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up)
+	{
+		Cursor = (Cursor + N - 1) % N;
+	}
+	else if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down)
+	{
+		Cursor = (Cursor + 1) % N;
+	}
+	else if (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left)
+	{
+		Step(Cursor, -1);
+	}
+	else if (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right)
+	{
+		Step(Cursor, 1);
+	}
+	else if (Event.IsRepeat())
+	{
+		return FReply::Handled();
+	}
+	else if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom)
+	{
+		if (Lines[Cursor].Do)
+		{
+			Do(Cursor);
+		}
+		else
+		{
+			Step(Cursor, 1);
+		}
+	}
+	else if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right)
+	{
+		if (UDHCombatTestSubsystem* S = Owner.Get())
+		{
+			const TSharedRef<SWidget> Keep = AsShared();		// closing lets go of the card while it is still handling the press
+			S->ToggleMenu();
+		}
+	}
+	else
+	{
+		return SCompoundWidget::OnKeyDown(Geo, Event);
+	}
+	return FReply::Handled();
+}
+
+FReply SDHEnemyTestMenu::OnMouseButtonDown(const FGeometry&, const FPointerEvent&)
+{
+	return FReply::Handled().SetUserFocus(SharedThis(this));		// a click beside a line must not take the keys away
+}
+
+#undef LOCTEXT_NAMESPACE

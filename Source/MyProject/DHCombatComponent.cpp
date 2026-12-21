@@ -1,0 +1,190 @@
+#include "DHCombatComponent.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
+#include "DHCombatDraw.h"
+#include "DHVitalsComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+
+UDHCombatComponent::UDHCombatComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+}
+
+void UDHCombatComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	Vitals = UDHVitalsComponent::Of(GetOwner());
+	if (Vitals)
+	{
+		Vitals->OnHit.AddDynamic(this, &UDHCombatComponent::Struck);
+		Vitals->OnDied.AddDynamic(this, &UDHCombatComponent::Died);
+		Vitals->OnRevived.AddDynamic(this, &UDHCombatComponent::Revived);
+	}
+	SafeSpot = GetOwner()->GetActorLocation();
+	if (!IsRunningDedicatedServer())
+	{
+		HudHandle = AHUD::OnHUDPostRender.AddUObject(this, &UDHCombatComponent::OnHud);
+	}
+}
+
+void UDHCombatComponent::EndPlay(const EEndPlayReason::Type Reason)
+{
+	AHUD::OnHUDPostRender.Remove(HudHandle);
+	Super::EndPlay(Reason);
+}
+
+void UDHCombatComponent::Enter(EDHCombatState NewState, float Seconds)
+{
+	const EDHCombatState Before = State;
+	State = NewState;
+	StateTime = 0.f;
+	StateLength = Seconds;
+	if (Before != NewState)
+	{
+		OnStateChanged.Broadcast(NewState, Before);
+	}
+}
+
+void UDHCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	StateTime += DeltaTime;
+	ACharacter* C = Cast<ACharacter>(GetOwner());
+	if (State == EDHCombatState::Dead)
+	{
+		if (bRespawns)
+		{
+			APlayerController* P = C ? Cast<APlayerController>(C->GetController()) : nullptr;
+			if (!bFaded && StateTime > RespawnDelay - 0.7f && P && P->PlayerCameraManager)
+			{
+				bFaded = true;
+				P->PlayerCameraManager->StartCameraFade(0.f, 1.f, 0.6f, FLinearColor(0.03f, 0.02f, 0.015f), false, true);
+			}
+			if (StateTime > RespawnDelay)
+			{
+				Respawn();
+			}
+		}
+		return;
+	}
+	if (StateLength > 0.f && StateTime >= StateLength)
+	{
+		Enter(EDHCombatState::Free);
+	}
+	// remember firm ground to come back to
+	if (C && State == EDHCombatState::Free && C->GetCharacterMovement()->IsMovingOnGround())
+	{
+		SafeFor += DeltaTime;
+		if (SafeFor > 0.6f)
+		{
+			SafeFor = 0.f;
+			SafeSpot = C->GetActorLocation();
+		}
+	}
+	else
+	{
+		SafeFor = 0.f;
+	}
+}
+
+void UDHCombatComponent::Struck(const FDHHit& Hit, EDHReaction Reaction)
+{
+	LastHit = Hit;
+	LastReaction = Reaction;
+	ACharacter* C = Cast<ACharacter>(GetOwner());
+	if (!C || State == EDHCombatState::Dead)
+	{
+		return;
+	}
+	const FVector Way = Hit.Direction.GetSafeNormal2D();
+	const float Push = Hit.Push * (Hit.bBlocked ? 0.5f : 1.f);
+	if (Reaction == EDHReaction::Knockdown)
+	{
+		C->LaunchCharacter(Way * Push + FVector(0, 0, 240.f), true, true);
+		if (Vitals && Vitals->IsAlive())
+		{
+			Enter(EDHCombatState::Down, DownTime);
+		}
+		return;
+	}
+	if (Push > 0.f && !Way.IsNearlyZero())
+	{
+		// a shove along the ground, which her own footing then brakes
+		C->GetCharacterMovement()->AddImpulse(Way * Push, true);
+	}
+	if (Reaction == EDHReaction::Stagger)
+	{
+		Enter(EDHCombatState::Hit, StaggerTime);
+	}
+}
+
+void UDHCombatComponent::Died(const FDHHit& Hit)
+{
+	Enter(EDHCombatState::Dead);
+	bFaded = false;
+	if (ACharacter* C = Cast<ACharacter>(GetOwner()))
+	{
+		// the living walk past a body, they are not stopped by it
+		C->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		if (!bRespawns)
+		{
+			C->SetLifeSpan(BodyTime);
+		}
+	}
+}
+
+void UDHCombatComponent::Revived()
+{
+	if (ACharacter* C = Cast<ACharacter>(GetOwner()))
+	{
+		C->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		C->SetLifeSpan(0.f);
+		APlayerController* P = Cast<APlayerController>(C->GetController());
+		if (bFaded && P && P->PlayerCameraManager)
+		{
+			P->PlayerCameraManager->StartCameraFade(1.f, 0.f, 0.8f, FLinearColor(0.03f, 0.02f, 0.015f), false, false);
+		}
+	}
+	bFaded = false;
+	Enter(EDHCombatState::Free);
+}
+
+void UDHCombatComponent::Respawn()
+{
+	ACharacter* C = Cast<ACharacter>(GetOwner());
+	if (!C || !Vitals)
+	{
+		return;
+	}
+	C->GetCharacterMovement()->StopMovementImmediately();
+	C->SetActorLocation(SafeSpot, false, nullptr, ETeleportType::TeleportPhysics);
+	Vitals->Revive();
+}
+
+void UDHCombatComponent::OnHud(AHUD* Hud, UCanvas* Canvas)
+{
+	const APawn* Me = Cast<APawn>(GetOwner());
+	if (!bShowHealth || !Hud || !Canvas || !Vitals || !Me || Hud->GetWorld() != GetWorld() || Hud->GetOwningPlayerController() != Me->GetController())
+	{
+		return;
+	}
+	const float Scale = Canvas->SizeY / 900.f;
+	const FVector2D At(48.f * Scale, Canvas->SizeY - 58.f * Scale), Size(250.f * Scale, 11.f * Scale);
+	DHCombatDraw::Bar(Canvas, At, Size, Vitals->GetFraction());
+	// a blow shows as a pale flash over the strip
+	const float Flash = 1.f - FMath::Clamp(Vitals->SinceHit() / 0.3f, 0.f, 1.f);
+	if (Flash > 0.f)
+	{
+		DHCombatDraw::Box(Canvas, At, Size, FLinearColor(1.f, 0.95f, 0.85f, 0.7f * Flash));
+	}
+	FCanvasTextItem T(At - FVector2D(0, 24.f * Scale), FText::FromString(FString::Printf(TEXT("%d"), FMath::CeilToInt(Vitals->Health))), GEngine->GetMediumFont(), DHCombatDraw::Paper(0.95f));
+	T.Scale = FVector2D(1.1f * Scale);
+	T.EnableShadow(DHCombatDraw::Ink(0.8f));
+	Canvas->DrawItem(T);
+}

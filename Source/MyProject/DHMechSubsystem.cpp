@@ -3,6 +3,7 @@
 #include "CanvasItem.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHAvocet.h"
+#include "DHCombatTestSubsystem.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
 #include "Engine/Canvas.h"
@@ -210,8 +211,9 @@ bool UDHMechSubsystem::HandleUseKey()
 		return true;
 	}
 	const UDHGraphicsSubsystem* Settings = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
+	const UDHCombatTestSubsystem* Bench = GetWorld()->GetSubsystem<UDHCombatTestSubsystem>();
 	APlayerController* PC = Player();
-	if (!PC || !GameHasFocus() || (Settings && Settings->IsMenuOpen()) || GetWorld()->GetRealTimeSeconds() - LastSwap < 0.4)
+	if (!PC || !GameHasFocus() || (Settings && Settings->IsMenuOpen()) || (Bench && Bench->IsMenuOpen()) || GetWorld()->GetRealTimeSeconds() - LastSwap < 0.4)
 	{
 		return false;
 	}
