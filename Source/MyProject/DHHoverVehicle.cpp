@@ -19,7 +19,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 
-static const FLinearColor Cream(0.95f, 0.86f, 0.68f, 0.95f), Ink(0.05f, 0.04f, 0.035f, 0.75f);
+static const FLinearColor HudCream(0.95f, 0.86f, 0.68f, 0.95f), HudInk(0.05f, 0.04f, 0.035f, 0.75f);
 
 ADHHoverVehicle::ADHHoverVehicle()
 {
@@ -333,7 +333,7 @@ void ADHHoverVehicle::Mark(UCanvas* Canvas, FVector2D At, float Size, const FLin
 		for (int32 i = 0; i < 2; ++i)
 		{
 			FCanvasLineItem L(At + A * Size, At + B * Size);
-			L.SetColor(i ? Colour : Ink);
+			L.SetColor(i ? Colour : HudInk);
 			L.LineThickness = i ? Width : Width + 3.f;
 			L.BlendMode = SE_BLEND_Translucent;
 			Canvas->DrawItem(L);
@@ -361,19 +361,19 @@ void ADHHoverVehicle::DrawSight(AHUD* Hud, UCanvas* Canvas, float Scale)
 	const FString T = FString::Printf(TEXT("%d km/h"), FMath::RoundToInt(FMath::Abs(Hover->GetForwardSpeed()) * 0.036f));
 	const FVector2D At(48.f * Scale, Canvas->SizeY - 92.f * Scale);
 	const float S = 1.7f * Scale;
-	FCanvasTextItem Name(At, DisplayName, GEngine->GetMediumFont(), Cream);
+	FCanvasTextItem Name(At, DisplayName, GEngine->GetMediumFont(), HudCream);
 	Name.Scale = FVector2D(S * 0.72f);
-	Name.EnableShadow(Ink);
+	Name.EnableShadow(HudInk);
 	Canvas->DrawItem(Name);
-	FCanvasTextItem Text(At + FVector2D(0, 22.f * Scale), FText::FromString(T), GEngine->GetMediumFont(), Cream);
+	FCanvasTextItem Text(At + FVector2D(0, 22.f * Scale), FText::FromString(T), GEngine->GetMediumFont(), HudCream);
 	Text.Scale = FVector2D(S);
-	Text.EnableShadow(Ink);
+	Text.EnableShadow(HudInk);
 	Canvas->DrawItem(Text);
 	const float W = 190.f * Scale, K = Health->Health / FMath::Max(Health->MaxHealth, 1.f);
-	FCanvasTileItem Back(At + FVector2D(0, 58.f * Scale), FVector2D(W, 6.f * Scale), Ink);
+	FCanvasTileItem Back(At + FVector2D(0, 58.f * Scale), FVector2D(W, 6.f * Scale), HudInk);
 	Back.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Back);
-	FCanvasTileItem Bar(At + FVector2D(0, 58.f * Scale), FVector2D(W * K, 6.f * Scale), K > 0.35f ? Cream : FLinearColor(0.75f, 0.16f, 0.08f));
+	FCanvasTileItem Bar(At + FVector2D(0, 58.f * Scale), FVector2D(W * K, 6.f * Scale), K > 0.35f ? HudCream : FLinearColor(0.75f, 0.16f, 0.08f));
 	Bar.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Bar);
 }
@@ -392,10 +392,10 @@ void ADHHoverVehicle::OnHud(AHUD* Hud, UCanvas* Canvas)
 	}
 	else if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
 	{
-		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::FromString(FString::Printf(TEXT("F   Board the %s"), *DisplayName.ToString())), GEngine->GetMediumFont(), Cream);
+		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::FromString(FString::Printf(TEXT("F   Board the %s"), *DisplayName.ToString())), GEngine->GetMediumFont(), HudCream);
 		T.Scale = FVector2D(1.6f * Scale);
 		T.bCentreX = true;
-		T.EnableShadow(Ink);
+		T.EnableShadow(HudInk);
 		Canvas->DrawItem(T);
 	}
 }
