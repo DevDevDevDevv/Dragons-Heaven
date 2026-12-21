@@ -2,12 +2,14 @@
 
 #include "DHArmsComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DHCombatComponent.h"
 #include "DHFightComponent.h"
 #include "DHFootMovement.h"
+#include "DHGunComponent.h"
 #include "DHLockOnComponent.h"
 #include "DHVitalsComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -77,6 +79,7 @@ ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
 	Fight = CreateDefaultSubobject<UDHFightComponent>(TEXT("Fight"));
 	LockOn = CreateDefaultSubobject<UDHLockOnComponent>(TEXT("LockOn"));
 	Arms = CreateDefaultSubobject<UDHArmsComponent>(TEXT("Arms"));
+	Gun = CreateDefaultSubobject<UDHGunComponent>(TEXT("Gun"));
 }
 
 void ADHAvocet::ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow)
@@ -117,7 +120,9 @@ void ADHAvocet::Tick(float DeltaTime)
 
 	float Mx = 0.f, My = 0.f;
 	P->GetInputMouseDelta(Mx, My);
-	const FVector2D Look(Mx * 1.1f + Stick(EKeys::Gamepad_RightX) * 140.f * DeltaTime, My * 1.1f + Stick(EKeys::Gamepad_RightY) * 90.f * DeltaTime);
+	// sighting along a gun, the view turns slower: the same sweep of the hand moves the mark less
+	const bool bSighting = Gun->IsAiming();
+	const FVector2D Look = FVector2D(Mx * 1.1f + Stick(EKeys::Gamepad_RightX) * 140.f * DeltaTime, My * 1.1f + Stick(EKeys::Gamepad_RightY) * 90.f * DeltaTime) * (bSighting ? AimLook : 1.f);
 	if (P->WasInputKeyJustPressed(EKeys::T) || P->WasInputKeyJustPressed(EKeys::MiddleMouseButton) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick))
 	{
 		LockOn->Toggle();
@@ -143,7 +148,13 @@ void ADHAvocet::Tick(float DeltaTime)
 		R.Roll = 0.f;
 		P->SetControlRotation(R);
 	}
-	Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, LockOn->WantedArm(ArmLength), DeltaTime, 4.f);
+	if (!bEaseOffset)
+	{
+		bEaseOffset = true;
+		EaseOffset = Arm->SocketOffset;
+	}
+	Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bSighting ? AimArmLength : LockOn->WantedArm(ArmLength), DeltaTime, bSighting ? 9.f : 4.f);
+	Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, bSighting ? AimOffset : EaseOffset, DeltaTime, bSighting ? 9.f : 5.f);
 
 	const bool bSprint = P->IsInputKeyDown(EKeys::LeftShift) || P->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
 	const bool bWalk = P->IsInputKeyDown(EKeys::LeftControl);
@@ -183,10 +194,29 @@ void ADHAvocet::Tick(float DeltaTime)
 	// ---- the fight: what she is told to do, and who she is watching
 	Fight->SetTarget(LockOn->GetTarget());
 	Fight->SetIntent(Move, bSprint);
-	Fight->SetBlock(P->IsInputKeyDown(EKeys::RightMouseButton) || P->IsInputKeyDown(EKeys::Gamepad_LeftTrigger));
+	// A gun in hand is sighted where another weapon is raised to guard, and fired where another strikes
+	const bool bGun = Gun->GetGun() != nullptr;
+	const bool bRaise = P->IsInputKeyDown(EKeys::RightMouseButton) || P->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+	Fight->SetBlock(bRaise && !bGun);
+	Gun->SetAim(bRaise && bGun);
+	if (const APlayerCameraManager* View = P->PlayerCameraManager)
+	{
+		Gun->SetView(View->GetCameraLocation(), View->GetCameraRotation().Vector(), LockOn->GetTarget());
+	}
 	if (P->WasInputKeyJustPressed(EKeys::LeftMouseButton) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
 	{
-		Fight->Press(EDHFightInput::Light);
+		if (bGun)
+		{
+			Gun->Trigger();
+		}
+		else
+		{
+			Fight->Press(EDHFightInput::Light);
+		}
+	}
+	if (P->WasInputKeyJustPressed(EKeys::R) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left))
+	{
+		Gun->Reload();
 	}
 	if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightTrigger))
 	{
@@ -210,8 +240,8 @@ void ADHAvocet::Tick(float DeltaTime)
 	{
 		StopJumping();
 	}
-	const float Fov = FieldOfView * (1.f + 0.08f * FMath::Clamp((GetVelocity().Size2D() - RunSpeed) / 200.f, 0.f, 1.f));
-	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, 4.f));
+	const float Fov = bSighting ? AimFieldOfView : FieldOfView * (1.f + 0.08f * FMath::Clamp((GetVelocity().Size2D() - RunSpeed) / 200.f, 0.f, 1.f));
+	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, bSighting ? 9.f : 4.f));
 }
 
 void ADHAvocet::UnPossessed()

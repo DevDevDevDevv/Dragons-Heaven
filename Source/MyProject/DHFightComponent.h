@@ -60,6 +60,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") TObjectPtr<UDHMoveSet> Moves;
 	/** Ground speed while holding an enemy in view, and with the guard up, in cm per second. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float LockSpeed = 190.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float AimSpeed = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BlockSpeed = 105.f;
 	/** Degrees per second the body turns onto its target while winding up. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float TurnRate = 900.f;
@@ -95,6 +96,8 @@ public:
 	/** Which weapon's moves are used: the letters those moves carry before their name, or none for bare hands. */
 	UFUNCTION(BlueprintCallable, Category = "Fight") void SetStyle(FName Prefix) { Style = Prefix; }
 	UFUNCTION(BlueprintPure, Category = "Fight") FName GetStyle() const { return Style; }
+	/** Sighting along a gun: she stands in the stance, steps without turning from where she aims, and turns to face that way. */
+	void SetAim(bool bOn, const FVector& Way = FVector::ZeroVector) { bSight = bOn; SightWay = Way.GetSafeNormal2D(); }
 	/** Someone lying beaten within reach, whom a heavy blow would finish; or none. */
 	UFUNCTION(BlueprintPure, Category = "Fight") AActor* Beaten() const;
 
@@ -157,7 +160,8 @@ private:
 	TWeakObjectPtr<AActor> Target, Aim, Victim;
 	FName Style;
 	FVector Intent = FVector::ZeroVector, AimWay = FVector::ZeroVector;
-	bool bSprint = false, bBlock = false;
+	bool bSprint = false, bBlock = false, bSight = false;
+	FVector SightWay = FVector::ZeroVector;
 	EDHFightInput Held = EDHFightInput::None;
 	float HeldFor = 0.f;
 	float Heat = 0.f, RiseAt = 0.f;

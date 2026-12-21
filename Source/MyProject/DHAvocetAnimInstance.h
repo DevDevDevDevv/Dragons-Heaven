@@ -74,6 +74,19 @@ struct FDHAvocetState
 	/** How the weapon is carried while she walks, runs and stands at ease: only the arm that holds it is taken from this. */
 	const UAnimSequence* Carry = nullptr;
 	float Armed = 0;
+	/** A clip laid over part of the body while the rest goes on: a hand reaching for a weapon, a gun being loaded. The one being
+	 *  played, and the one it took over from. */
+	struct FOver
+	{
+		const UAnimSequence* Clip = nullptr;
+		float Time = 0, Weight = 0;
+		FName Bone;
+	};
+	FOver Over[2];
+	/** Sighting along a gun: pointing down, level and up, mixed by how high she aims, and the kick of a shot added to it. */
+	const UAnimSequence* Aim[3] = {nullptr, nullptr, nullptr};
+	const UAnimSequence* Fire = nullptr;
+	float AimWeight = 0, AimPitch = 0, AimTime = 0, FireTime = 100;
 	float GuardTime = 0, GuardWeight = 0, StepPhase = 0, StepWeight[4] = {0, 0, 0, 0}, Strafe = 0, BlockTime = 0, BlockWeight = 0;
 	/** The limb that strikes may not pass Stop cm ahead of her: 0 and 1 the hands, 2 and 3 the feet. */
 	int32 StrikeLimb = -1;
@@ -156,6 +169,8 @@ private:
 	float LastYaw = 0.f;
 	void Fight(float DeltaSeconds, const FVector& Velocity);
 	TWeakObjectPtr<const class UDHFightComponent> Fighting;
+	TWeakObjectPtr<const class UDHArmsComponent> Armory;
+	TWeakObjectPtr<const class UDHGunComponent> Gunnery;
 	float StepSpeed = 125.f;
 	FName Styled;
 };

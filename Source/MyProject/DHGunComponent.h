@@ -1,0 +1,115 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "DHGunComponent.generated.h"
+
+class ACharacter;
+class AHUD;
+class UCanvas;
+class UDHArmsComponent;
+class UDHCombatComponent;
+class UDHFightComponent;
+class UDHWeaponData;
+class UStaticMeshComponent;
+
+/**
+ * Shooting with whatever gun is in hand: raises it, lets the shot go when the sights are on, sends a shot that takes time to
+ * arrive and drops on the way, counts what is loaded and what is left, and reloads. It owns the parts of a gun that move, the
+ * barrel that drops open and the shell that goes into it. Whoever drives the body says only what it wants: SetAim, Trigger,
+ * Reload, and where it is looking.
+ */
+UCLASS(ClassGroup = (DragonsHeaven), meta = (BlueprintSpawnableComponent))
+class MYPROJECT_API UDHGunComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UDHGunComponent();
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	/** Seconds to bring the gun up onto the mark, and to let it down again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float RaiseTime = 0.2f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float LowerTime = 0.3f;
+	/** Seconds the gun stays up after a shot fired without holding aim. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float StayUp = 0.9f;
+	/** Seconds after an emptying shot before she reloads by herself. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float ReloadAfter = 0.45f;
+	/** Seconds a pull of the trigger is remembered while the gun comes up. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float BufferTime = 0.6f;
+	/** Half the thickness of a body to a shot, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float BodyRadius = 17.f;
+	/** Draws the mark and what is loaded on the screen while a player drives the owner. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") bool bShowSights = true;
+
+	/** Held: the gun comes up and stays up. */
+	UFUNCTION(BlueprintCallable, Category = "Gun") void SetAim(bool bHeld) { bHold = bHeld; }
+	UFUNCTION(BlueprintCallable, Category = "Gun") void Trigger() { Pulled = BufferTime; }
+	UFUNCTION(BlueprintCallable, Category = "Gun") bool Reload();
+	/** Where the owner looks from and along, and whoever the lock holds: with someone held the shot goes to them. */
+	void SetView(const FVector& From, const FVector& Along, AActor* Held);
+	/** Fills the pouch again. */
+	UFUNCTION(BlueprintCallable, Category = "Gun") void Refill();
+
+	/** The gun in hand, or none. */
+	UFUNCTION(BlueprintPure, Category = "Gun") const UDHWeaponData* GetGun() const;
+	/** Sighting on purpose: the view comes in over the shoulder. */
+	UFUNCTION(BlueprintPure, Category = "Gun") bool IsAiming() const { return bHold && GetGun() != nullptr; }
+	UFUNCTION(BlueprintPure, Category = "Gun") int32 GetLoaded() const;
+	UFUNCTION(BlueprintPure, Category = "Gun") int32 GetSpare() const;
+	UFUNCTION(BlueprintPure, Category = "Gun") bool IsReloading() const;
+
+	/** For whoever poses the body: how far the gun is up, how many degrees above level it points, and seconds since the last
+	 *  shot (large when there was none). */
+	float GetRaise() const { return Raise; }
+	float GetPitch() const { return Pitch; }
+	float GetSinceShot() const { return SinceShot; }
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+private:
+	struct FStock
+	{
+		int32 Loaded = 0, Spare = 0;
+		bool bFilled = false, bBreech = true;
+		TWeakObjectPtr<UStaticMeshComponent> Barrel, Shell;
+	};
+	struct FShot
+	{
+		FVector At, Speed;
+		float Gone = 0.f;
+		TWeakObjectPtr<const UDHWeaponData> Gun;
+	};
+	struct FCase
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Mesh;
+		FVector Speed, Spin;
+		float Age = 0.f;
+		int32 Bounces = 0;
+	};
+
+	FStock* Stock(int32 Slot);
+	const FStock* Stock(int32 Slot) const { return const_cast<UDHGunComponent*>(this)->Stock(Slot); }
+	void Parts(float DeltaTime);
+	FVector Mark(const UDHWeaponData& Gun) const;
+	void Fire(const UDHWeaponData& Gun, FStock& S);
+	void Fly(float DeltaTime);
+	void Eject(const UDHWeaponData& Gun, FStock& S);
+	void OnHud(AHUD* Hud, UCanvas* Canvas);
+
+	UPROPERTY(Transient) TObjectPtr<ACharacter> Body;
+	UPROPERTY(Transient) TObjectPtr<UDHArmsComponent> Arms;
+	UPROPERTY(Transient) TObjectPtr<UDHFightComponent> Fight;
+	UPROPERTY(Transient) TObjectPtr<UDHCombatComponent> Combat;
+
+	TArray<FStock> Stocks;
+	TArray<FShot> Shots;
+	TArray<FCase> Cases;
+	FVector ViewFrom = FVector::ZeroVector, ViewAlong = FVector::ForwardVector;
+	TWeakObjectPtr<AActor> Locked;
+	bool bHold = false, bView = false;
+	float Pulled = 0.f, Raise = 0.f, Pitch = 0.f, SinceShot = 100.f, Up = 0.f, LastReload = -1.f;
+	FDelegateHandle HudHandle;
+};

@@ -13,7 +13,13 @@ from dhkit import *
 SRC = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'ArtCollection/Weapons/'
 DIR = ROOT + '/Weapons'
 # short name: the name of its paint, what the player reads, and the material of each slot of the mesh
-WEAPONS = dict(SalvageHook=('Weapon01_SalvageHook', 'Salvage Hook', dict(Head='A', Shaft='B')))
+WEAPONS = dict(SalvageHook=('Weapon01_SalvageHook', 'Salvage Hook', dict(Head='A', Shaft='B')),
+               SignalPistol=('Weapon02_SignalPistol', 'Signal Pistol', dict(Metal='A', Stock='B')))
+# a gun has pieces of its own that move: each is a mesh beside the main one
+PIECES = dict(SignalPistol=('Barrel', 'Shell'))
+# what a gun does, where it differs from what the code assumes
+GUNS = dict(SignalPistol=dict(capacity=1, spare=12, damage=55., stagger=1.7, push=380., shot_speed=15000., shot_gravity=.5, flash=.35,
+                              muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall'))
 
 
 def mesh(short):
@@ -29,17 +35,20 @@ def mesh(short):
     for k, v in dict(normal_import_method=unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS, combine_meshes=True, auto_generate_collision=False,
                      generate_lightmap_u_vs=False, remove_degenerates=True).items():
         d.set_editor_property(k, v)
-    m = dv.task('%sExports/SM_%s.fbx' % (SRC, short), folder, 'SM_' + short, ui)
-    out = []
-    for s in m.get_editor_property('static_materials'):
-        n = str(s.material_slot_name)
-        s.set_editor_property('material_interface', mats[slots.get(n, sorted(mats)[0])])
-        out.append(s)
-    m.set_editor_property('static_materials', out)
-    dv.eal.save_loaded_asset(m, False)
-    b = m.get_bounds()
-    print('SM_' + short, [(str(s.material_slot_name), s.material_interface.get_name()) for s in m.static_materials], 'box', b.origin, b.box_extent)
-    return m
+    first = None
+    for part in ('',) + tuple('_' + p for p in PIECES.get(short, ())):
+        m = dv.task('%sExports/SM_%s%s.fbx' % (SRC, short, part), folder, 'SM_' + short + part, ui)
+        out = []
+        for s in m.get_editor_property('static_materials'):
+            n = str(s.material_slot_name)
+            s.set_editor_property('material_interface', mats[slots.get(n, sorted(mats)[0])])
+            out.append(s)
+        m.set_editor_property('static_materials', out)
+        dv.eal.save_loaded_asset(m, False)
+        b = m.get_bounds()
+        print('SM_' + short + part, [(str(s.material_slot_name), s.material_interface.get_name()) for s in m.static_materials], 'box', b.origin, b.box_extent)
+        first = first or m
+    return first
 
 
 def seat(s):
@@ -62,12 +71,20 @@ def data(short):
     for k, v in dict(display_name=label, mesh=unreal.load_asset('%s/SM_%s' % (folder, short)), prefix=s['prefix'], hand_bone=s['hand']['bone'], hand=seat(s['hand']),      # InHand: Unreal's Python drops the In
                      back_bone=s['back']['bone'], on_back=seat(s['back'])).items():
         w.set_editor_property(k, v)
+    if short in GUNS:
+        g = dict(GUNS[short])
+        for k in ('muzzle_effect', 'hit_effect'):
+            g[k] = unreal.load_asset('%s/FX/%s' % (ROOT, g[k]))
+        g.update(gun=True, muzzle=seat(s['muzzle']), barrel_mesh=unreal.load_asset('%s/SM_%s_Barrel' % (folder, short)), barrel=seat(s['barrel']), open_angle=s['open'],
+                 shell_mesh=unreal.load_asset('%s/SM_%s_Shell' % (folder, short)), chamber=seat(s['chamber']), feed_bone=s['shell_hand']['bone'], shell_in_hand=seat(s['shell_hand']))
+        for k, v in g.items():
+            w.set_editor_property(k, v)
     dv.eal.save_loaded_asset(w, False)
     print('DA_' + short, w.get_editor_property('prefix'), w.get_editor_property('hand'))
     return w
 
 
-def carry(shorts=('SalvageHook',)):
+def carry(shorts=('SalvageHook', 'SignalPistol')):
     """what the Avocet sets out with, in the order of its slots"""
     bp = unreal.load_asset(dc.DIR + '/BP_DH_Avocet')
     arms = unreal.get_default_object(bp.generated_class()).get_editor_property('arms')

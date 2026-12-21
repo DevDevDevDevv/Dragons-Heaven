@@ -61,6 +61,18 @@ struct FDHMove
 	/** The blow that follows this one when the same button is pressed again in time. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") FName Next;
 
+	/** A clip that is played over the rest of the body rather than instead of it takes the figure from this bone down: an arm, or
+	 *  everything above the hips. None is the whole body. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move") FName Branch;
+	/** Moments of the clip that mean something to whoever plays it, in seconds: when the hand has the weapon, when a barrel drops. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Move") TMap<FName, float> Marks;
+
+	float Mark(FName Moment, float Otherwise = 0.f) const
+	{
+		const float* V = Marks.Find(Moment);
+		return V ? *V : Otherwise;
+	}
+
 	bool Strikes() const { return HitEnd > HitStart && !Limb.IsNone() && Kill <= 0.f; }
 	bool HasTool() const { return Path2.Num() > 0 && Path2.Num() == Path.Num(); }
 	FVector2D TravelAt(float Seconds) const

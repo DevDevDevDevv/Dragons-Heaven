@@ -4,7 +4,9 @@
 #include "Animation/AnimationPoseData.h"
 #include "Animation/AttributesRuntime.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "DHArmsComponent.h"
 #include "DHFightComponent.h"
+#include "DHGunComponent.h"
 #include "DHMoveSet.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -156,7 +158,7 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 		const FRotator D = (Pawn->GetControlRotation() - Pawn->GetActorRotation()).GetNormalized();
 		const float Fade = 1.f - FMath::Clamp((FMath::Abs(D.Yaw) - 95.f) / 45.f, 0.f, 1.f);
 		// a move has its own look: a blow is watched home, a fall takes the head with it
-		Want = FRotator(FMath::Clamp(D.Pitch + 8.f, -28.f, 28.f) * 0.7f, FMath::Clamp(D.Yaw, -62.f, 62.f), 0.f) * Fade * (1.f - State.LookWeight) * (1.f - State.ActWeight);
+		Want = FRotator(FMath::Clamp(D.Pitch + 8.f, -28.f, 28.f) * 0.7f, FMath::Clamp(D.Yaw, -62.f, 62.f), 0.f) * Fade * (1.f - State.LookWeight) * (1.f - State.ActWeight) * (1.f - State.AimWeight);
 	}
 	State.Head = FMath::RInterpTo(State.Head, Want, Dt, 5.f);
 	Feet(Dt, bGrounded);
@@ -176,6 +178,7 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 	if (!F || !Moves)
 	{
 		State.ActWeight = State.GuardWeight = State.BlockWeight = State.StopWeight = State.Strafe = 0.f;
+		State.AimWeight = State.Over[0].Weight = State.Over[1].Weight = 0.f;
 		return;
 	}
 	const FName Style = F->GetStyle();
@@ -198,6 +201,13 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 		{
 			const FDHMove* M = Moves->Find(FName(*(Style.ToString() + TEXT("Carry"))));
 			State.Carry = M ? M->Clip.Get() : nullptr;
+			static const TCHAR* Sights[3] = {TEXT("Aim_Down"), TEXT("Aim"), TEXT("Aim_Up")};
+			const auto Own = [&](const TCHAR* Name) -> const UAnimSequence* { const FDHMove* Mine = Moves->Find(FName(*(Style.ToString() + Name))); return Mine ? Mine->Clip.Get() : nullptr; };
+			for (int32 k = 0; k < 3; ++k)
+			{
+				State.Aim[k] = Own(Sights[k]);
+			}
+			State.Fire = Own(TEXT("Fire"));
 		}
 		if (const FDHMove* M = Moves->Find(TEXT("Guard_F")))
 		{
@@ -224,6 +234,27 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 	State.StopWeight = P.StopWeight;
 	State.GuardTime = Cycle(State.GuardTime + Dt, State.Guard[0]);
 	State.BlockTime = Cycle(State.BlockTime + Dt, State.Block[0]);
+
+	// ---- what her hands are doing with what she carries
+	if (!Armory.IsValid())
+	{
+		Armory = Pawn->FindComponentByClass<UDHArmsComponent>();
+		Gunnery = Pawn->FindComponentByClass<UDHGunComponent>();
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		FDHAvocetState::FOver& O = State.Over[i];
+		const FDHUpperPose* U = Armory.IsValid() ? &Armory->GetUpper(i) : nullptr;
+		O.Clip = U && U->Move ? U->Move->Clip.Get() : nullptr;
+		O.Time = U ? U->Time : 0.f;
+		O.Weight = U ? U->Weight : 0.f;
+		O.Bone = U && U->Move ? U->Move->Branch : NAME_None;
+	}
+	const UDHGunComponent* G = Gunnery.Get();
+	State.AimWeight = G ? G->GetRaise() : 0.f;
+	State.AimPitch = G ? G->GetPitch() : 0.f;
+	State.FireTime = G ? G->GetSinceShot() : 100.f;
+	State.AimTime = Cycle(State.AimTime + Dt, State.Aim[1]);
 
 	// ---- stepping in the stance: the four ways are mixed by where she is going, seen from where she faces
 	State.Strafe = FMath::FInterpTo(State.Strafe, P.bStrafe ? 1.f : 0.f, Dt, 9.f);
@@ -483,6 +514,42 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			// the guard is carried by the trunk and the arms; the legs go on stepping under it
 			Sample(Raised, S.BlockTime, true, B);
 			Branch(B, Find(TEXT("spine_01")), S.BlockWeight);
+		}
+		if (S.AimWeight > 0.001f && S.Aim[1])
+		{
+			// sighting: the trunk, the arms and the head are the gun's, mixed from three poses by how high she aims; the legs stand or step
+			Sample(S.Aim[1], S.AimTime, true, B);
+			const UAnimSequence* Other = S.AimPitch >= 0.f ? S.Aim[2] : S.Aim[0];
+			if (Other && FMath::Abs(S.AimPitch) > 0.5f)
+			{
+				FCompactPose C;
+				Sample(Other, S.AimTime, true, C);
+				Mix(B, C, FMath::Abs(S.AimPitch) / 50.f);
+			}
+			if (S.Fire && S.FireTime < S.Fire->GetPlayLength())
+			{
+				// The kick of a shot was drawn on the level pose. What it changes there, bone by bone, is added to wherever she is aiming
+				FCompactPose Still, Kick;
+				Sample(S.Fire, 0.f, false, Still);
+				Sample(S.Fire, S.FireTime, false, Kick);
+				for (int32 i = 0; i < N; ++i)
+				{
+					const FCompactPoseBoneIndex I(i);
+					B[I].SetRotation((Kick[I].GetRotation() * Still[I].GetRotation().Inverse() * B[I].GetRotation()).GetNormalized());
+					B[I].AddToTranslation(Kick[I].GetTranslation() - Still[I].GetTranslation());
+				}
+			}
+			Branch(B, Find(TEXT("spine_01")), FMath::SmoothStep(0.f, 1.f, S.AimWeight));
+		}
+		for (int32 k = 1; k >= 0; --k)
+		{
+			if (S.Over[k].Clip && S.Over[k].Weight > 0.001f)
+			{
+				// reaching for a weapon, putting it away, loading it: the clip has the arm or the whole upper body, the legs go on
+				const int32* From = Index.Find(S.Over[k].Bone);
+				Sample(S.Over[k].Clip, S.Over[k].Time, false, B);
+				Branch(B, From ? *From : Find(TEXT("spine_01")), FMath::SmoothStep(0.f, 1.f, S.Over[k].Weight));
+			}
 		}
 		if (S.ActWeight > 0.001f && S.Act[0].Clip)
 		{

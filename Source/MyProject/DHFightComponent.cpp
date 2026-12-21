@@ -107,7 +107,7 @@ float UDHFightComponent::LimitSpeed(float Wanted) const
 	{
 		return Wanted;
 	}
-	return Combat && Combat->GetState() == EDHCombatState::Block ? BlockSpeed : LockSpeed;
+	return Combat && Combat->GetState() == EDHCombatState::Block ? BlockSpeed : bSight ? AimSpeed : LockSpeed;
 }
 
 bool UDHFightComponent::CanStep() const
@@ -739,8 +739,13 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	// ---- how she stands and steps between moves
 	AActor* T = Target.Get();
 	const bool bCalm = State == EDHCombatState::Free || State == EDHCombatState::Block;
-	Pose.bStrafe = bGround && bCalm && ((T && !bSprint) || State == EDHCombatState::Block);
-	if (Pose.bStrafe && T && CanStep())
+	Pose.bStrafe = bGround && bCalm && ((T && !bSprint) || State == EDHCombatState::Block || bSight);
+	if (bSight && bCalm && CanStep() && !SightWay.IsNearlyZero())
+	{
+		// where the gun points is where she faces, on the ground or off it
+		Body->SetActorRotation(FMath::RInterpConstantTo(Facing, SightWay.Rotation(), DeltaTime, TurnRate * 0.8f));
+	}
+	else if (Pose.bStrafe && T && CanStep())
 	{
 		const FVector Way = (T->GetActorLocation() - Body->GetActorLocation()).GetSafeNormal2D();
 		if (!Way.IsNearlyZero())
@@ -748,8 +753,8 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 			Body->SetActorRotation(FMath::RInterpConstantTo(Facing, Way.Rotation(), DeltaTime, TurnRate * 0.6f));
 		}
 	}
-	Mv->bOrientRotationToMovement = bCalm && !Pose.bStrafe;
-	if (Now.Move || T || State != EDHCombatState::Free)
+	Mv->bOrientRotationToMovement = bCalm && !Pose.bStrafe && !bSight;
+	if (Now.Move || T || State != EDHCombatState::Free || bSight)
 	{
 		Heat = FightMemory;
 	}

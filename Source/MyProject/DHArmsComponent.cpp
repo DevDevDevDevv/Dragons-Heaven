@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "DHCombatComponent.h"
 #include "DHFightComponent.h"
+#include "DHMoveSet.h"
 #include "DHWeaponData.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -12,7 +13,8 @@
 
 UDHArmsComponent::UDHArmsComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;
 }
 
 void UDHArmsComponent::BeginPlay()
@@ -24,6 +26,7 @@ void UDHArmsComponent::BeginPlay()
 		return;
 	}
 	Parts.SetNum(Carried.Num());
+	Settling.SetNum(Carried.Num());
 	for (int32 i = 0; i < Carried.Num(); ++i)
 	{
 		const UDHWeaponData* W = Carried[i];
@@ -42,11 +45,11 @@ void UDHArmsComponent::BeginPlay()
 		C->SetupAttachment(Body->GetMesh());
 		C->RegisterComponent();
 		Parts[i] = C;
-		Place(i, false);
+		Place(i, false, false);
 	}
 }
 
-void UDHArmsComponent::Place(int32 Slot, bool bInHand)
+void UDHArmsComponent::Place(int32 Slot, bool bInHand, bool bSettle)
 {
 	UStaticMeshComponent* C = Parts.IsValidIndex(Slot) ? Parts[Slot].Get() : nullptr;
 	const UDHWeaponData* W = Carried.IsValidIndex(Slot) ? Carried[Slot].Get() : nullptr;
@@ -61,8 +64,20 @@ void UDHArmsComponent::Place(int32 Slot, bool bInHand)
 	// the place is written for the figure at rest: taken into the bone's own space, it goes wherever the bone goes
 	const FTransform AtRest = bInHand ? W->InHand : W->OnBack;
 	const FTransform Rel = Index != INDEX_NONE ? AtRest.GetRelativeTransform(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Index)) : AtRest;
+	const FTransform Was = C->GetComponentTransform();
 	C->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Index != INDEX_NONE ? Bone : NAME_None);
-	C->SetRelativeTransform(Rel);
+	FSettle& S = Settling[Slot];
+	S.To = Rel;
+	S.Share = 1.f;
+	if (bSettle && SettleTime > 0.f)
+	{
+		// The hand closes on it where the clip was drawn to find it, and the body may be a little elsewhere: a leg in mid stride
+		// carries the holster with it. It goes the rest of the way in a moment rather than at once
+		S.From = Was.GetRelativeTransform(Mesh->GetSocketTransform(Index != INDEX_NONE ? Bone : NAME_None));
+		S.From.SetScale3D(Rel.GetScale3D());
+		S.Share = 0.f;
+	}
+	C->SetRelativeTransform(S.Share < 1.f ? S.From : Rel);
 }
 
 const UDHWeaponData* UDHArmsComponent::GetWeapon() const
@@ -83,28 +98,171 @@ bool UDHArmsComponent::Draw(int32 Slot)
 	{
 		return false;
 	}
-	if (Slot == Drawn)
-	{
-		return true;
-	}
-	if (!CanChange())
-	{
-		return false;
-	}
-	Place(Drawn, false);
-	Drawn = Slot;
-	Place(Drawn, true);
-	const UDHWeaponData* W = GetWeapon();
-	if (UDHFightComponent* Fight = GetOwner()->FindComponentByClass<UDHFightComponent>())
-	{
-		Fight->SetStyle(W ? W->Prefix : NAME_None);
-	}
-	OnDrawn.Broadcast(Drawn, W);
+	Want = Slot;
 	return true;
 }
 
 bool UDHArmsComponent::Cycle(int32 Step)
 {
 	const int32 Count = Carried.Num() + 1;
-	return Draw(((Drawn + 1 + Step) % Count + Count) % Count - 1);
+	return Draw(((Want + 1 + Step) % Count + Count) % Count - 1);
+}
+
+// ---------------------------------------------------------------------------------------------- clips over the upper body
+bool UDHArmsComponent::Play(const UDHWeaponData* Weapon, const TCHAR* Name, float Blend)
+{
+	const UDHFightComponent* Fight = GetOwner() ? GetOwner()->FindComponentByClass<UDHFightComponent>() : nullptr;
+	const UDHMoveSet* Set = Fight ? Fight->GetMoves() : nullptr;
+	const FDHMove* M = Set && Weapon ? Set->Find(FName(*(Weapon->Prefix.ToString() + Name))) : nullptr;
+	if (!M || !M->Clip)
+	{
+		return false;
+	}
+	Upper[1] = Upper[0];
+	Upper[0] = FDHUpperPose();
+	Upper[0].Move = M;
+	InRate = 1.f / FMath::Max(Blend, 0.01f);
+	bOut = false;
+	Acting = FName(Name);
+	return true;
+}
+
+bool UDHArmsComponent::Act(FName Name, float Blend)
+{
+	if (Phase != EPhase::None || !GetWeapon() || !Play(GetWeapon(), *Name.ToString(), Blend))
+	{
+		return false;
+	}
+	bTransit = false;
+	return true;
+}
+
+void UDHArmsComponent::StopAct(float Blend)
+{
+	if (Upper[0].Move && !bOut)
+	{
+		bOut = true;
+		OutRate = 1.f / FMath::Max(Blend, 0.01f);
+	}
+}
+
+float UDHArmsComponent::ActTime(FName Name) const
+{
+	return Upper[0].Move && !bOut && Acting == Name ? Upper[0].Time : -1.f;
+}
+
+// ---------------------------------------------------------------------------------------------- from its place into the hand, and back
+void UDHArmsComponent::Hold(int32 Slot)
+{
+	Drawn = Slot;
+	const UDHWeaponData* W = GetWeapon();
+	if (UDHFightComponent* Fight = GetOwner()->FindComponentByClass<UDHFightComponent>())
+	{
+		Fight->SetStyle(W ? W->Prefix : NAME_None);
+	}
+	OnDrawn.Broadcast(Drawn, W);
+}
+
+void UDHArmsComponent::Reach()
+{
+	if (Drawn != INDEX_NONE)
+	{
+		Phase = EPhase::Away;
+		bTransit = Play(Carried[Drawn], TEXT("Holster"), 0.1f);
+	}
+	else
+	{
+		Moving = Want;
+		Phase = EPhase::Take;
+		bTransit = Play(Carried[Moving], TEXT("Draw"), 0.12f);
+	}
+}
+
+void UDHArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	for (int32 i = 0; i < Settling.Num(); ++i)
+	{
+		FSettle& S = Settling[i];
+		if (S.Share < 1.f && Parts[i])
+		{
+			S.Share = FMath::Min(S.Share + DeltaTime / FMath::Max(SettleTime, 0.01f), 1.f);
+			FTransform T;
+			T.Blend(S.From, S.To, FMath::SmoothStep(0.f, 1.f, S.Share));
+			Parts[i]->SetRelativeTransform(T);
+		}
+	}
+	if (Upper[1].Move)
+	{
+		Upper[1].Time = FMath::Min(Upper[1].Time + DeltaTime, Upper[1].Move->Length);
+		Upper[1].Weight -= DeltaTime * InRate;
+		if (Upper[1].Weight <= 0.f)
+		{
+			Upper[1] = FDHUpperPose();
+		}
+	}
+	if (Upper[0].Move)
+	{
+		Upper[0].Time = FMath::Min(Upper[0].Time + DeltaTime, Upper[0].Move->Length);
+		if (bOut)
+		{
+			Upper[0].Weight -= DeltaTime * OutRate;
+			if (Upper[0].Weight <= 0.f)
+			{
+				Upper[0] = FDHUpperPose();
+				Acting = NAME_None;
+				bOut = false;
+			}
+		}
+		else
+		{
+			Upper[0].Weight = FMath::Min(Upper[0].Weight + DeltaTime * InRate, 1.f);
+			if (Upper[0].Time >= Upper[0].Move->Length - 0.14f)
+			{
+				// the clip ends as she carries the weapon: the last of it gives way to that
+				StopAct(0.16f);
+			}
+		}
+	}
+
+	const bool bFree = CanChange();
+	if (Phase == EPhase::None)
+	{
+		if (Want != Drawn && bFree)
+		{
+			Reach();
+		}
+		return;
+	}
+	// The weapon changes hands at the moment the clip says the hand has it. Thrown off her feet in the middle of it, or with no
+	// clip drawn for it, it is where it was going at once
+	const bool bWaiting = bTransit && Upper[0].Move && !bOut;
+	if (bFree && bWaiting && Upper[0].Time < Upper[0].Move->Mark(TEXT("take")))
+	{
+		return;
+	}
+	if (Phase == EPhase::Away)
+	{
+		Place(Drawn, false, bFree);
+		Hold(INDEX_NONE);
+		if (!bFree)
+		{
+			Want = INDEX_NONE;
+		}
+	}
+	else
+	{
+		Place(Moving, true, bFree);
+		Hold(Moving);
+		if (!bFree)
+		{
+			Want = Moving;
+		}
+	}
+	Phase = EPhase::None;
+	bTransit = false;
+	if (!bFree)
+	{
+		StopAct(0.1f);
+	}
 }

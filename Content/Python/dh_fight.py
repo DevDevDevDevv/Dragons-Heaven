@@ -64,7 +64,7 @@ def moves():
                     safe_start=mk.get('safe0', 0.), safe_end=mk.get('safe1', 0.),
                     limb=b.get('limb', 'None'), reach=b.get('reach', 0.) * 100., height=b.get('height', 0.) * 100.,
                     path=[unreal.Vector(*q) for q in b.get('path', [])], path2=[unreal.Vector(*q) for q in b.get('path2', [])],
-                    radius=b.get('radius', 0.) * 100., kill=mk.get('kill', 0.))
+                    radius=b.get('radius', 0.) * 100., kill=mk.get('kill', 0.), branch=b.get('branch', 'None'), marks={k: float(v) for k, v in mk.items()})
         if n in BLOWS:
             d, kind, st, push, stop, shake, nxt = BLOWS[n]
             vals.update(damage=d, kind=kind, stagger=st, push=push, hit_stop=stop, shake=shake, next=nxt or 'None')
