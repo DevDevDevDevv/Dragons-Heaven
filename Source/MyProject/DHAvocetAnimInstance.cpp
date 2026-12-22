@@ -705,8 +705,10 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			if (i == UpperArm[L])
 			{
 				const FVector K0 = Delta[i].TransformPosition(Rest[ForeArm[L]].GetLocation()), A0 = Delta[i].TransformPosition(Rest[Hand[L]].GetLocation());
+				// the palm goes to the handle, and the wrist stays short of it
+				const FVector Handle = S.GripAt[L] - (S.GripAt[L] - H).GetSafeNormal() * 8.5f;
 				FQuat ArmTurn;
-				Reach(H, K0, A0, FMath::Lerp(A0, S.GripAt[L], S.GripWeight), FVector(-0.4f, L == 0 ? -0.6f : 0.6f, -0.7f), ArmTurn, ElbowTurn[L]);
+				Reach(H, K0, A0, FMath::Lerp(A0, Handle, S.GripWeight), FVector(-0.4f, L == 0 ? -0.6f : 0.6f, -0.7f), ArmTurn, ElbowTurn[L]);
 				Delta[i] = Delta[i] * About(H, ArmTurn);
 			}
 			else if (i == ForeArm[L])

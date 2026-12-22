@@ -12,6 +12,7 @@
 #include "DHCombatTypes.h"
 #include "DHDragonsFire.h"
 #include "DHHealthComponent.h"
+#include "DHCombatTestSubsystem.h"
 #include "DHHoverVehicle.h"
 #include "DHMechBrain.h"
 #include "DHMechWeapon.h"
@@ -490,7 +491,8 @@ void ADHMech::Drive(float DeltaTime)
 	{
 		const float G = -GetWorld()->GetGravityZ() * M->GravityScale;
 		// against a fall it burns harder than into a climb
-		M->Velocity.Z = FMath::Min(M->Velocity.Z + (G + HoverThrust * (M->Velocity.Z < 0.f ? 1.5f : 0.6f)) * DeltaTime, static_cast<double>(ClimbSpeed));
+		const float Room = FMath::Clamp((HoverCeiling - HeightAbove) / 1000.f, 0.f, 1.f), Coasting = M->Velocity.Z - G * DeltaTime;
+		M->Velocity.Z = FMath::Min(M->Velocity.Z + (G + HoverThrust * (M->Velocity.Z < 0.f ? 1.5f : 0.6f)) * DeltaTime, FMath::Max(static_cast<double>(ClimbSpeed * Room), static_cast<double>(Coasting)));
 		Energy -= HoverCost * DeltaTime;
 	}
 	if (!bBoosting && !bHovering && DodgeLeft <= 0.f && SinceDodge > 0.45f)
@@ -705,7 +707,8 @@ void ADHMech::Recoil(const FVector& Way, float Speed, float Heavy)
 float ADHMech::TakeDamage(float Damage, const FDamageEvent& Event, AController* By, AActor* Causer)
 {
 	const float Before = Health->Health;
-	const float Taken = Super::TakeDamage(Damage, Event, By, Causer);
+	const float Share = GetController() && GetController()->IsPlayerController() && Causer != this ? PlayerShare : 1.f;
+	const float Taken = Super::TakeDamage(Damage * Share, Event, By, Causer);
 	const float Lost = Before - Health->Health;
 	if (Lost <= 0.f || bWrecked)
 	{
@@ -813,8 +816,9 @@ void ADHMech::Effects(float DeltaTime)
 	const FVector V = GetVelocity();
 	FVector G, N;
 	const FVector Feet = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight());
-	const bool bNear = FDHStock::Ground(GetWorld(), Feet, G, N, 300.f, 1400.f);
+	const bool bNear = FDHStock::Ground(GetWorld(), Feet, G, N, 300.f, 6000.f);
 	const float High = bNear ? Feet.Z - G.Z : 9999.f;
+	HeightAbove = FMath::Max(High, 0.f);
 	const float Slide = bGround ? FMath::Clamp((V.Size2D() - MarchSpeed * 1.05f) / FMath::Max(BoostSpeed - MarchSpeed, 1.f), 0.f, 1.5f) : Burn * FMath::Clamp(1.f - High / 1300.f, 0.f, 1.f);
 	for (int32 i = 0; i < Skids.Num(); ++i)
 	{
@@ -877,7 +881,7 @@ void ADHMech::View(APlayerController* P, float DeltaTime)
 		Times *= BeholdNow;
 		Offset.Z += ArmOffset.Z * 0.6f * (BeholdNow - 1.f);
 		Offset.Y *= FMath::Max(2.f - BeholdNow, 0.f);
-		Fov += 6.f * FMath::Min(BeholdNow - 1.f, 1.f);
+		Fov += 13.f * FMath::Min(BeholdNow - 1.f, 1.f);
 	}
 	Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, ArmLength * Times, DeltaTime, Quick) + Pullback.X * DeltaTime * 6.f;
 	Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, Offset, DeltaTime, Quick);
@@ -1132,11 +1136,12 @@ void ADHMech::OnHud(AHUD* Hud, UCanvas* Canvas)
 	}
 	const float Scale = Canvas->SizeY / 900.f;
 	APlayerController* P = Hud->GetOwningPlayerController();
-	if (P && P == GetController())
+	const UDHCombatTestSubsystem* Bench = GetWorld()->GetSubsystem<UDHCombatTestSubsystem>();
+	if (P && P == GetController() && !(Bench && Bench->IsMenuOpen()))
 	{
 		DrawPanel(Canvas, P, Scale);
 	}
-	else if (P && !bAIEnabled && NearestToPlayer(P->GetPawn()))
+	else if (P && P != GetController() && !bAIEnabled && NearestToPlayer(P->GetPawn()))
 	{
 		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::Format(NSLOCTEXT("DH", "BoardMech", "F   Climb into {0}"), DisplayName), GEngine->GetMediumFont(), DHCombatDraw::Paper(0.95f));
 		T.Scale = FVector2D(1.6f * Scale);
@@ -1162,7 +1167,8 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 		FCanvasTextItem T(Where, Words, Font, C);
 		T.Scale = FVector2D(Size * Scale);
 		T.bCentreX = bCentre;
-		T.EnableShadow(Ink(0.85f));
+		T.bOutlined = true;
+		T.OutlineColor = Ink(0.9f);
 		Canvas->DrawItem(T);
 	};
 	const auto Strip = [&](const FVector2D& At, float W, float H, float K, const FLinearColor& C)
@@ -1173,6 +1179,7 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 	// ---- the machine, bottom left
 	const float Hp = Health->Health / FMath::Max(Health->MaxHealth, 1.f);
 	FVector2D At(48.f * Scale, Canvas->SizeY - 142.f * Scale);
+	Box(Canvas, At - FVector2D(16, 12) * Scale, FVector2D(400.f, 128.f) * Scale, Ink(0.5f));
 	Say(At, DisplayName, 1.25f, Paper(0.95f));
 	Say(At + FVector2D(300.f * Scale, 0), FText::FromString(FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(GetVelocity().Size2D() * 0.036))), 1.25f, Paper(0.95f), false, true);
 	At.Y += 30.f * Scale;
@@ -1195,6 +1202,8 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 		Strip(W + FVector2D(-190.f, 14.f) * Scale, 190.f * Scale, 4.f * Scale, Ready, Ready >= 1.f ? Paper(0.9f) : Hex(TEXT("D89A3C"), 0.9f));
 		W.Y -= 36.f * Scale;
 	};
+	const float Rows = 36.f * (Weapons.Num() + (Dragon ? 1 : 0));
+	Box(Canvas, W + FVector2D(-236.f, 30.f - Rows) * Scale, FVector2D(252.f, Rows) * Scale, Ink(0.5f));
 	if (Dragon)
 	{
 		Row(TEXT("X"), NSLOCTEXT("DH", "DragonsFire", "Dragon's Fire"), Dragon->GetReady(), TEXT(""), Dragon->GetCharge() > 0.f);

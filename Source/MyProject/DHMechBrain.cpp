@@ -81,7 +81,12 @@ void UDHMechBrain::Decide(ADHMech* M, const FVector& To, float Away)
 		Side = -Side;
 	}
 	const float Hurt = M->Health->Health / FMath::Max(M->Health->MaxHealth, 1.f);
-	if (FleeLeft <= 0.f && Hurt < Tactics.Retreat && FMath::FRand() < 0.5f)
+	// a badly hurt one breaks away, and once out of reach it turns and goes on shooting from there
+	if (Away > Tactics.Far * 1.25f)
+	{
+		FleeLeft = 0.f;
+	}
+	else if (FleeLeft <= 0.f && Hurt < Tactics.Retreat && FMath::FRand() < 0.35f)
 	{
 		FleeLeft = FMath::FRandRange(4.f, 8.f);
 	}
@@ -97,6 +102,10 @@ void UDHMechBrain::Decide(ADHMech* M, const FVector& To, float Away)
 		State = EMood::Close;
 		// comes on in slants, not down the barrel
 		Way = Dir + Round * Side * FMath::FRandRange(0.f, 0.55f) * Tactics.Circle;
+		if (bSees && Hurt < Tactics.Retreat && Away < Tactics.Far * 1.5f)
+		{
+			Way = Round * Side;
+		}
 		bBoost = Away > Tactics.Far * 1.4f ? FMath::FRand() < FMath::Max(Tactics.Boost, 0.6f) : bBoost;
 	}
 	else if (Away < Tactics.Near)
@@ -234,7 +243,8 @@ void UDHMechBrain::Fire(ADHMech* M, float DeltaTime, float Away)
 	const bool bHot = M->GetHeat() > 78.f;
 	const float Gap = Away - M->GetSimpleCollisionRadius() - Enemy->GetSimpleCollisionRadius();
 	bool* Triggers[4] = {&O.bMain, &O.bSecond, &O.bMissiles, &O.bMelee};
-	int32 Fired = 0;
+	int32 Fired = 0, Swung = 0;
+	Rest = FMath::Max(Rest - DeltaTime, 0.f);
 	for (int32 i = 0; i < M->Weapons.Num(); ++i)
 	{
 		const UDHMechWeapon* W = M->Weapons[i];
@@ -243,6 +253,7 @@ void UDHMechBrain::Fire(ADHMech* M, float DeltaTime, float Away)
 			continue;
 		}
 		Fired += W->GetCount();
+		Swung += W->IsMelee() ? W->GetCount() : 0;
 		const float D = W->IsMelee() ? Gap : Away;
 		if (D < W->NearRange || D > W->FarRange || (bHot && !W->IsMelee()) || (!bSees && !(Cast<UDHMechCannon>(W) && Cast<UDHMechCannon>(W)->bLobs) && !W->IsA<UDHMechSensors>()))
 		{
@@ -250,7 +261,7 @@ void UDHMechBrain::Fire(ADHMech* M, float DeltaTime, float Away)
 		}
 		if (W->IsMelee() || W->IsA<UDHMechSensors>())
 		{
-			*Triggers[i] = true;
+			*Triggers[i] = !W->IsMelee() || Rest <= 0.f;
 			continue;
 		}
 		if (W->Muzzles.Num())
@@ -278,6 +289,12 @@ void UDHMechBrain::Fire(ADHMech* M, float DeltaTime, float Away)
 			*Triggers[i] = W->Interval > 0.6f || FMath::Fmod(BurstClock, 2.4f) < 1.5f;
 		}
 	}
+	if (Swung > Swings)
+	{
+		// it draws back from a blow before the next one, and that is the moment to hit it
+		Rest = FMath::FRandRange(1.8f, 3.2f);
+	}
+	Swings = Swung;
 	ShotsHere += FMath::Max(Fired - LastCount, 0);
 	LastCount = Fired;
 }

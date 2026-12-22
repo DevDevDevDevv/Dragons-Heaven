@@ -3,6 +3,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "DHCombatDraw.h"
+#include "DHCombatTestSubsystem.h"
 #include "DHFightComponent.h"
 #include "DHPhysiqueComponent.h"
 #include "DHVitalsComponent.h"
@@ -187,6 +188,10 @@ void UDHCombatComponent::OnHud(AHUD* Hud, UCanvas* Canvas)
 	if (!bShowHealth || !Hud || !Canvas || !Vitals || !Me || Hud->GetWorld() != GetWorld() || Hud->GetOwningPlayerController() != Me->GetController())
 	{
 		return;
+	}
+	if (const UDHCombatTestSubsystem* Bench = GetWorld()->GetSubsystem<UDHCombatTestSubsystem>(); Bench && Bench->IsMenuOpen())
+	{
+		return;		// the menu lies over this corner
 	}
 	const float Scale = Canvas->SizeY / 900.f;
 	const FVector2D At(48.f * Scale, Canvas->SizeY - 58.f * Scale), Size(250.f * Scale, 11.f * Scale);

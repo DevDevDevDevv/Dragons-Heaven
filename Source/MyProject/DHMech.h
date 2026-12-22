@@ -104,6 +104,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Drive") float JumpWind = 0.16f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Drive") float ClimbSpeed = 1500.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Drive") float HoverThrust = 4200.f;
+	/** The burners push off the ground: above this height, in cm, they hold it but lift it no further. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Drive") float HoverCeiling = 3000.f;
 	/** Share of its ground acceleration it keeps in the air. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Drive") float AirGrip = 0.45f;
 	/** Fastest turn of the hips in degrees per second, and how quickly that turn builds up. */
@@ -221,7 +223,10 @@ protected:
 	/** Body springs: how far it is down in its knees, tipped forward, tipped sideways, thrown back by its own gun. */
 	FDHSpring Knees, Nod, Roll, Back;
 	float Burn = 0.f;
+	/** What part of a blow a machine with the player in it feels: one person against several needs the time to answer. */
+	UPROPERTY(EditAnywhere, Category = "Mech") float PlayerShare = 0.65f;
 	bool bBoosting = false, bHovering = false;
+	float HeightAbove = 0.f;
 
 private:
 	UFUNCTION() void Wreck(AActor* Killer);

@@ -65,7 +65,7 @@ def end():
 def throttle(on):
     """the editor slows down when it is not in front; off for tests, on again afterwards"""
     o = unreal.get_default_object(unreal.load_class(None, '/Script/UnrealEd.EditorPerformanceSettings'))
-    o.set_editor_property('throttle_cpu_when_not_foreground', on)
+    o.set_editor_property('bThrottleCPUWhenNotForeground', on)
 
 
 # ---------------------------------------------------------------- things a step can be

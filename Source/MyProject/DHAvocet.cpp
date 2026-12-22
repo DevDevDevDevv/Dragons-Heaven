@@ -171,7 +171,7 @@ void ADHAvocet::Tick(float DeltaTime)
 	{
 		// the gun is longer than two people: the view stands off to its side, draws in as it gathers, and falls far back to take in what it did
 		const float Charge = Dragon->GetCharge(), After = Dragon->GetSinceShot();
-		Behold = FMath::FInterpTo(Behold, After < 11.f ? 3.4f : 1.f, DeltaTime, After < 11.f ? 1.6f : 0.8f);
+		Behold = FMath::FInterpTo(Behold, After < 13.f ? 4.4f : 1.f, DeltaTime, After < 13.f ? 1.6f : 0.8f);
 		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, FMath::Lerp(520.f, 390.f, Charge) * Behold, DeltaTime, 4.f);
 		Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, FVector(0.f, FMath::Lerp(105.f, 140.f, Charge), 55.f + 90.f * (Behold - 1.f)), DeltaTime, 4.f);
 	}
@@ -277,7 +277,7 @@ void ADHAvocet::Tick(float DeltaTime)
 	{
 		StopJumping();
 	}
-	const float Fov = bSighting ? AimFieldOfView : FieldOfView * (1.f + 0.08f * FMath::Clamp((GetVelocity().Size2D() - RunSpeed) / 200.f, 0.f, 1.f));
+	const float Fov = bSighting ? AimFieldOfView : FieldOfView * (1.f + 0.07f * (Behold - 1.f)) * (1.f + 0.08f * FMath::Clamp((GetVelocity().Size2D() - RunSpeed) / 200.f, 0.f, 1.f));
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, bSighting ? 9.f : 4.f));
 }
 

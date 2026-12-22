@@ -65,6 +65,8 @@ private:
 
 	TWeakObjectPtr<AActor> Enemy;
 	EMood State = EMood::Watch;
+	float Rest = 0.f;
+	int32 Swings = 0;
 	float SinceChoice = 10.f, NextDecision = 0.f, FleeLeft = 0.f, Alarm = 0.f, Clock = 0.f, OnTarget = 0.f, Unseen = 0.f, HoverLeft = 0.f, BurstClock = 0.f, SincePath = 1.f;
 	float Side = 1.f, Bend = 0.f;
 	int32 ShotsHere = 0, LastCount = 0;

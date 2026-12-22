@@ -640,7 +640,14 @@ void UDHMechMelee::Shoot()
 
 void UDHMechMelee::Advance(float DeltaTime, bool bTrigger)
 {
-	Super::Advance(DeltaTime, bTrigger && At < 0.f);
+	// one swing at a time: the whole machine is in it
+	bool bFree = At < 0.f;
+	for (const UDHMechWeapon* X : Mech ? Mech->Weapons : TArray<TObjectPtr<UDHMechWeapon>>())
+	{
+		const UDHMechMelee* Other = Cast<UDHMechMelee>(X);
+		bFree &= !Other || Other->At < 0.f;
+	}
+	Super::Advance(DeltaTime, bTrigger && bFree);
 	if (!Mech || At < 0.f)
 	{
 		return;

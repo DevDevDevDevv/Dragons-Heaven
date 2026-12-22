@@ -47,6 +47,7 @@ ADHCarillon::ADHCarillon()
 	ClimbSpeed = 700.f;
 	HoverThrust = 2300.f;
 	HoverCost = 32.f;
+	HoverCeiling = 1700.f;
 	AirGrip = 0.22f;
 	TurnRate = 85.f;
 	TurnAccel = 340.f;
@@ -222,6 +223,7 @@ ADHCourser::ADHCourser()
 	ClimbSpeed = 2300.f;
 	HoverThrust = 6500.f;
 	HoverCost = 17.f;
+	HoverCeiling = 4400.f;
 	AirGrip = 0.75f;
 	EnergyRegen = 42.f;
 	TurnRate = 210.f;
@@ -407,6 +409,7 @@ ADHThresher::ADHThresher()
 	ClimbSpeed = 900.f;
 	HoverThrust = 3000.f;
 	HoverCost = 30.f;
+	HoverCeiling = 2600.f;
 	AirGrip = 0.4f;
 	TurnRate = 135.f;
 	TurnAccel = 700.f;
@@ -617,6 +620,7 @@ ADHTheodolite::ADHTheodolite()
 	ClimbSpeed = 1700.f;
 	HoverThrust = 5000.f;
 	HoverCost = 20.f;
+	HoverCeiling = 3700.f;
 	AirGrip = 0.6f;
 	EnergyRegen = 38.f;
 	TurnRate = 150.f;
