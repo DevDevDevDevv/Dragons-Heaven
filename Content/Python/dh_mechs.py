@@ -1,4 +1,4 @@
-"""Brings the four war machines and Dragon's Fire from ArtCollection into Unreal: textures, materials, skeletal meshes with three detail
+"""Brings the war machines and Dragon's Fire from ArtCollection into Unreal: textures, materials, skeletal meshes with three detail
 levels, and the Blueprints the F6 bench and the code look for.
 
     import dh_mechs; dh_mechs.mech('Carillon'); dh_mechs.dragon()
@@ -10,7 +10,8 @@ from dhkit import *
 from dh_materials import M, new_material, lin, MEL, MP
 
 ART = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'ArtCollection/'
-MECHS = dict(Carillon='Mech03_Carillon', Courser='Mech04_Courser', Thresher='Mech05_Thresher', Theodolite='Mech06_Theodolite')
+MECHS = dict(Carillon='Mech03_Carillon', Courser='Mech04_Courser', Thresher='Mech05_Thresher', Theodolite='Mech06_Theodolite', Castellan='Mech07_Castellan')
+WORN = dict(Castellan=('Curfew', 'Weapon04_Curfew'))            # what it carries: part of its mesh, with textures of its own
 
 
 def glass():
@@ -30,6 +31,20 @@ def glass():
     return g.done()
 
 
+def heat():
+    """the elements in a blade: dull iron, then red, orange and white"""
+    p = ROOT + '/Materials/M_DH_BladeHeat'
+    if eal.does_asset_exist(p):
+        return load(p)
+    m = new_material('M_DH_BladeHeat', shading=unreal.MaterialShadingModel.MSM_UNLIT)
+    g = M(m)
+    c = g.custom('float3 a = lerp(Cold.rgb, Red.rgb, smoothstep(0.03, 0.18, Glow)); a = lerp(a, Hot.rgb, smoothstep(0.22, 0.55, Glow)); return lerp(a, White.rgb, smoothstep(0.66, 0.95, Glow)) * (1.0 + 1.2 * Glow);',
+                 [('Glow', g.sp('Glow', 0.0)), ('Cold', g.vp('Cold', lin('#4A4038'))), ('Red', g.vp('Red', lin('#A8381B'))), ('Hot', g.vp('Hot', lin('#FF8A2E'))), ('White', g.vp('White', lin('#FFE9A8')))], desc='heat')
+    g.out(c, MP.MP_EMISSIVE_COLOR)
+    MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+    return g.done()
+
+
 def slots(m, by):
     out = []
     for s in m.get_editor_property('materials'):
@@ -42,12 +57,23 @@ def slots(m, by):
     print('slots', [(str(s.material_slot_name), s.material_interface.get_name()) for s in m.materials])
 
 
-def body(short, art, folder, src, sizes, sand):
-    tx = dv.textures(art, folder, src=src, small=('B',), grade=(1.25, 1.06))
+GRADE = dict(Castellan=(1.34, 1.08))      # brightness, saturation of the paint: his big flat plates turn dark in the shade sooner than the round ones of the others
+
+
+def body(short, art, folder, src, sizes, sand, worn=None):
+    tx = dv.textures(art, folder, src=src, small=('B',), grade=GRADE.get(short, (1.25, 1.06)))
     mats = [dv.instance('MI_DH_%s_%s' % (short, n), folder, tx, k) for n, k in (('Armour', 'A'), ('Machinery', 'B'))]
     m = dv.skeletal(short, folder, 3, src)
     dv.finish(m, mats, sizes)
-    slots(m, dict(Armour=mats[0], Machinery=mats[1], Glass=glass()))
+    by = {}
+    if worn:
+        n, art2 = worn
+        tx = dv.textures(art2, folder, src=ART + 'Weapons/', small=('A', 'B'), grade=(1.25, 1.06))
+        by = {n + '_Heat': heat()}
+        for s, k in (('Armour', 'A'), ('Machinery', 'B')):
+            by['%s_%s' % (n, s)] = dv.instance('MI_DH_%s_%s' % (n, s), folder, tx, k)
+        mats += [by[n + '_Armour'], by[n + '_Machinery']]
+    slots(m, dict(by, Armour=mats[0], Machinery=mats[1], Glass=glass()))
     if sand:
         dv.skirt(mats, m, sand)
     else:
@@ -73,7 +99,7 @@ def blueprint(short, folder, parent, m):
 
 def mech(short):
     folder = '%s/Mecha/%s' % (ROOT, short)
-    m = body(short, MECHS[short], folder, ART + 'Mecha/', (1.0, 0.34, 0.11), 1.5)
+    m = body(short, MECHS[short], folder, ART + 'Mecha/', (1.0, 0.34, 0.11), 1.5, WORN.get(short))
     return blueprint(short, folder, getattr(unreal, 'DH' + short), m)
 
 

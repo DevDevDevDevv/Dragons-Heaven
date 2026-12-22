@@ -42,7 +42,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") bool Strike(bool bPlayer, int32 Strength);
 	UFUNCTION(BlueprintPure, Category = "DH|Combat Test") int32 CountAlive() const;
 
-	/** War machines: 0 Carillon, 1 Courser, 2 Thresher, 3 Theodolite. As an enemy far ahead (1), a friend beside the player (2), or empty and waiting (0). */
+	/** War machines: 0 Carillon, 1 Courser, 2 Thresher, 3 Theodolite, 4 Castellan. As an enemy far ahead (1), a friend beside the player (2), or empty and waiting (0). */
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") ADHMech* SpawnMech(int32 Type, int32 Role);
 	/** Sets one down where the player is and puts them in it. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") ADHMech* BoardMech(int32 Type);
@@ -51,8 +51,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "DH|Combat Test") bool HasDragon() const;
 	/** Health, energy, rounds and Dragon's Fire back to full for the machine the player is in. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") void RefillMech();
-	/** All four against each other, two and two. */
-	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") void MechBattle();
+	/** The first four against each other, two and two; or all five, Castellan and Courser against the other three. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") void MechBattle(bool bFlagship = false);
 	UFUNCTION(BlueprintPure, Category = "DH|Combat Test") int32 CountMechs() const;
 	static TArray<FText> MechNames();
 	static UClass* MechClassOf(int32 Type);

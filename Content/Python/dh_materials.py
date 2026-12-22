@@ -414,21 +414,36 @@ float az = atan2(d.y, d.x);
 float t = saturate(e / 1.5708);
 float3 sky = lerp(SkyHorizon.rgb, SkyMid.rgb, smoothstep(0.0, 0.20, t));
 sky = lerp(sky, SkyZenith.rgb, smoothstep(0.12, 0.70, t));
+// a cool band between the haze and the blue, so that the sand glows against it
+float bandw = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(az / 6.2831853 * 2.0 + 0.2, 0.3), 0).a - 0.5;
+float eb = e + bandw * 0.05;
+sky = lerp(sky, SkyBand.rgb, smoothstep(0.03, 0.10, eb) * (1 - smoothstep(0.11, 0.27, eb)) * BandAmount * (1 - Storm));
 float3 sd = normalize(SunDir.xyz);
 float sa = saturate(dot(d, sd));
 sky += SunGlow.rgb * (pow(sa, 2.0) * 0.07 + pow(sa, 5.0) * 0.22 + pow(sa, 60.0) * 0.25) * (1 - Storm);
 // high thin wisps and a far row of small cumulus behind the main clouds
-float4 cw = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(az / 6.2831853 * 3.0 + 0.37 + WindTime * 0.0006, e * 1.9 + 0.13), 0);
-float4 cw2 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(az / 6.2831853 * 8.0 + WindTime * 0.0011, e * 4.3 + 0.41), 0);
+float4 cw = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(e * 1.30 + 0.13, az / 6.2831853 * 2.0 + 0.37 + WindTime * 0.0005), 0);
+float4 cw2 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(e * 3.10 + 0.41, az / 6.2831853 * 4.0 + WindTime * 0.0009), 0);
 float wisp = cw.b * 0.70 + cw2.b * 0.30;
 wisp = smoothstep(0.50, 0.58, wisp) * 0.55 + smoothstep(0.62, 0.68, wisp) * 0.45;       // brushed cirrus in two flat tones
 sky = lerp(sky, lerp(sky, float3(1.0, 0.98, 0.93), 0.40), wisp * smoothstep(0.30, 0.46, e) * (1 - smoothstep(0.75, 1.05, e)) * (1 - Storm));
+// long thin streaks lying level, higher up: a few flat strokes of a broad dry brush
+float4 st1 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(e * 0.52 + 0.27, az / 6.2831853 * 3.0 + 0.71 + WindTime * 0.0006), 0);
+float4 st2 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(e * 1.05 + 0.55, az / 6.2831853 * 5.0 + 0.11 + WindTime * 0.0009), 0);
+float strk = smoothstep(0.45, 0.62, st1.r) * smoothstep(0.42, 0.56, st1.a) + smoothstep(0.50, 0.66, st2.r) * smoothstep(0.50, 0.62, st2.a) * 0.45;
+strk *= smoothstep(0.34, 0.50, e) * (1 - smoothstep(0.95, 1.25, e));
+sky = lerp(sky, float3(0.93, 0.93, 0.92), saturate(strk) * StreakAmount * (1 - Storm));
 float4 cs = Texture2DSampleLevel(CloudTex, CloudTexSampler, float2(az / 6.2831853 * 2.0 + 0.61 + WindTime * 0.0002, 1 - saturate(e / 0.24)), 0);
+float lcs = dot(cs.rgb, float3(0.30, 0.59, 0.11));
+cs.rgb = lerp(cs.rgb, CloudUnder.rgb * (lcs / dot(CloudUnder.rgb, float3(0.30, 0.59, 0.11))), (1 - smoothstep(0.45, 0.85, lcs)) * UnderAmount);
 sky = lerp(sky, lerp(cs.rgb, DustColor.rgb, 0.35), cs.a * smoothstep(0.0, 0.01, e) * 0.85 * (1 - Storm * 0.6));
 float v = 1 - saturate(e / 0.60);
 float u = az / 6.2831853 + WindTime * 0.00035;
 float4 cl = Texture2DSampleLevel(CloudTex, CloudTexSampler, float2(u, v * 0.999), 0);
 float ca = cl.a * smoothstep(0.0, 0.012, e);
+// the shaded undersides lean to a soft blue violet; the lit tops stay cream
+float lcl = dot(cl.rgb, float3(0.30, 0.59, 0.11));
+cl.rgb = lerp(cl.rgb, CloudUnder.rgb * (lcl / dot(CloudUnder.rgb, float3(0.30, 0.59, 0.11))) * 1.04, (1 - smoothstep(0.45, 0.85, lcl)) * UnderAmount);
 float3 cc = lerp(cl.rgb, HazeColor.rgb, (1 - smoothstep(0.0, 0.10, t)) * 0.5);
 sky = lerp(sky, cc, ca * (1 - Storm * 0.6));
 float disc = smoothstep(0.99930, 0.99950, sa);
@@ -462,6 +477,8 @@ def make_sky():
            ('StreakTex', g.tobj('T_DH_WindStreak'))]
     for k in ('SunDir', 'SkyZenith', 'SkyMid', 'SkyHorizon', 'HazeColor', 'SunGlow', 'StormSkyA', 'StormSkyB', 'Storm', 'WindTime', 'DustColor'):
         ins.append((k, g.mpc(k)))
+    ins += [('SkyBand', g.vp('SkyBand', lin('#BCE3DF'))), ('CloudUnder', g.vp('CloudUnder', lin('#A6A4C2'))),
+            ('BandAmount', g.sp('BandAmount', 0.55)), ('StreakAmount', g.sp('StreakAmount', 0.34)), ('UnderAmount', g.sp('UnderAmount', 0.55))]
     g.out(g.custom(SKY_CODE, ins, desc='DH Sky'), MP.MP_EMISSIVE_COLOR)
     return g.done()
 

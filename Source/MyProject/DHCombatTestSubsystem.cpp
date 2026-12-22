@@ -274,13 +274,13 @@ void UDHCombatTestSubsystem::RemoveAll()
 // ---------------------------------------------------------------------------------------------- war machines
 TArray<FText> UDHCombatTestSubsystem::MechNames()
 {
-	return {NSLOCTEXT("DHCombatTest", "Carillon", "Carillon"), NSLOCTEXT("DHCombatTest", "Courser", "Courser"), NSLOCTEXT("DHCombatTest", "Thresher", "Thresher"), NSLOCTEXT("DHCombatTest", "Theodolite", "Theodolite")};
+	return {NSLOCTEXT("DHCombatTest", "Carillon", "Carillon"), NSLOCTEXT("DHCombatTest", "Courser", "Courser"), NSLOCTEXT("DHCombatTest", "Thresher", "Thresher"), NSLOCTEXT("DHCombatTest", "Theodolite", "Theodolite"), NSLOCTEXT("DHCombatTest", "Castellan", "Castellan")};
 }
 
 UClass* UDHCombatTestSubsystem::MechClassOf(int32 Type)
 {
-	static const TCHAR* Names[] = {TEXT("Carillon"), TEXT("Courser"), TEXT("Thresher"), TEXT("Theodolite")};
-	Type = FMath::Clamp(Type, 0, 3);
+	static const TCHAR* Names[] = {TEXT("Carillon"), TEXT("Courser"), TEXT("Thresher"), TEXT("Theodolite"), TEXT("Castellan")};
+	Type = FMath::Clamp(Type, 0, 4);
 	return LoadClass<ADHMech>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Mecha/%s/BP_DH_%s.BP_DH_%s_C"), Names[Type], Names[Type], Names[Type]));
 }
 
@@ -392,7 +392,7 @@ void UDHCombatTestSubsystem::RefillMech()
 	}
 }
 
-void UDHCombatTestSubsystem::MechBattle()
+void UDHCombatTestSubsystem::MechBattle(bool bFlagship)
 {
 	APlayerController* PC = Player();
 	const APawn* Me = PC ? PC->GetPawn() : nullptr;
@@ -402,6 +402,16 @@ void UDHCombatTestSubsystem::MechBattle()
 	}
 	const FRotator View(0, PC->GetControlRotation().Yaw, 0);
 	const FVector Ahead = View.RotateVector(FVector::ForwardVector), Right = View.RotateVector(FVector::RightVector), Middle = Me->GetActorLocation() + Ahead * 8500.f;
+	if (bFlagship)
+	{
+		static const FVector2D Spot[] = {{-900.f, 5200.f}, {-1200.f, -4200.f}, {1800.f, 3600.f}, {4200.f, 5400.f}, {1500.f, -4800.f}};	// ahead, to the right
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const bool bRight = Spot[i].Y > 0.f;
+			PutMech(i, Middle + Ahead * Spot[i].X + Right * Spot[i].Y, View.Yaw - (bRight ? 90.f : -90.f), bRight ? 1 : 2);
+		}
+		return;
+	}
 	for (int32 i = 0; i < 4; ++i)
 	{
 		const float Way = i % 2 ? 1.f : -1.f;

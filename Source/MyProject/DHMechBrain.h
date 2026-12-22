@@ -30,6 +30,8 @@ struct FDHMechTactics
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tactics") int32 MoveAfter = 0;
 	/** Seconds between one decision and the next. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tactics") float Patience = 1.1f;
+	/** How often it covers itself after a blow, if it has something to do it with. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tactics") float Guard = 0.f;
 	/** How far its aim wanders at 100 m, in cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tactics") float Wander = 260.f;
 };
@@ -65,7 +67,7 @@ private:
 
 	TWeakObjectPtr<AActor> Enemy;
 	EMood State = EMood::Watch;
-	float Rest = 0.f;
+	float Rest = 0.f, GuardFor = 0.f, CoverRest = 0.f;
 	int32 Swings = 0;
 	float SinceChoice = 10.f, NextDecision = 0.f, FleeLeft = 0.f, Alarm = 0.f, Clock = 0.f, OnTarget = 0.f, Unseen = 0.f, HoverLeft = 0.f, BurstClock = 0.f, SincePath = 1.f;
 	float Side = 1.f, Bend = 0.f;

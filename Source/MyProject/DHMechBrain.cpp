@@ -293,8 +293,18 @@ void UDHMechBrain::Fire(ADHMech* M, float DeltaTime, float Away)
 	{
 		// it draws back from a blow before the next one, and that is the moment to hit it
 		Rest = FMath::FRandRange(1.8f, 3.2f);
+		GuardFor = FMath::FRand() < Tactics.Guard ? FMath::FRandRange(1.6f, 3.f) : 0.f;
 	}
 	Swings = Swung;
+	GuardFor = FMath::Max(GuardFor - DeltaTime, 0.f);
+	// hit hard on the way in, one with a shield comes on behind it for a moment
+	CoverRest = FMath::Max(CoverRest - DeltaTime, 0.f);
+	if (Tactics.Guard > 0.f && Alarm > 0.45f && CoverRest <= 0.f && Gap > 1600.f && Gap < 5200.f)
+	{
+		CoverRest = FMath::FRandRange(4.5f, 7.f);
+		GuardFor = FMath::FRand() < Tactics.Guard ? FMath::FRandRange(1.f, 1.9f) : GuardFor;
+	}
+	O.bGuard = GuardFor > 0.f && Gap < 5600.f && M->GetEnergy() > 0.2f;
 	ShotsHere += FMath::Max(Fired - LastCount, 0);
 	LastCount = Fired;
 }

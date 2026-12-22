@@ -677,10 +677,15 @@ void UDHMechMelee::Advance(float DeltaTime, bool bTrigger)
 	}
 }
 
+FVector UDHMechMelee::Front() const
+{
+	return Mech->GetActorForwardVector();
+}
+
 void UDHMechMelee::Sweep()
 {
 	UWorld* W = GetWorld();
-	const FVector Middle = Mech->GetActorLocation(), Way = Mech->GetActorForwardVector();
+	const FVector Middle = Mech->GetActorLocation(), Way = Front();
 	TArray<FOverlapResult> Near;
 	const float Out = Reach + Mech->GetSimpleCollisionRadius();
 	W->OverlapMultiByObjectType(Near, Middle, FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllDynamicObjects), FCollisionShape::MakeSphere(Out));

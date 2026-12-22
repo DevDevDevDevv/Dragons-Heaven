@@ -135,7 +135,7 @@ def state(p=None):
 def _tick(dt):
     if not world():
         return stop()
-    R['t'] += dt
+    R['t'] = unreal.GameplayStatics.get_time_seconds(world()) - R['from'] if R.get('from') is not None else R['t'] + dt
     R['frames'] += 1
     R['worst'] = max(R['worst'], dt)
     R['slow'] += dt > 0.05
@@ -161,8 +161,10 @@ def _tick(dt):
         stop()
 
 
-def run(steps, watch=None, every=0.25):
+def run(steps, watch=None, every=0.25, game=False):
+    """game=True counts the seconds of the game instead of the wall's: pictures hold the editor up, the game then waits with it"""
     stop()
+    R['from'] = unreal.GameplayStatics.get_time_seconds(world()) if game else None
     del LOG[:]
     R.update(steps=sorted(steps, key=lambda s: s[0]), t=0.0, i=0, watch=watch, every=every, next=0.0, frames=0, worst=0.0, slow=0, keep=[])
     R['h'] = unreal.register_slate_post_tick_callback(_tick)

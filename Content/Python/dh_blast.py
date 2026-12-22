@@ -119,6 +119,17 @@ float a = (smoothstep(0.10, 0.75, g) * 0.42 + smoothstep(0.42, 0.50, g) * 0.16) 
 return float4(Tint.rgb, a);
 '''
 
+BLADE = r'''
+// what a fast blade leaves in the air: long strokes of a dry brush, whole at the point, torn away first near the hand
+float n = N.f3(float3(UV0.y * 11.0, UV0.x * 1.3 + T * 3.0, 4.0)), fine = N.n(float3(UV0.y * 46.0, UV0.x * 2.0, 9.0));
+float life = lerp(0.30, 1.0, smoothstep(0.0, 0.85, UV0.y)) + (n - 0.5) * 0.55 + (fine - 0.5) * 0.18;
+float a = smoothstep(0.0, 0.05, life - UV0.x) * smoothstep(0.0, 0.10, UV0.y);
+float rim = smoothstep(0.86, 0.90, UV0.y) * step(UV0.x, 0.75);
+float3 cold = lerp(float3(0.93, 0.88, 0.74), float3(1.0, 0.98, 0.90), rim);
+float3 hot = lerp(float3(1.0, 0.42, 0.13), float3(1.0, 0.86, 0.48), max(rim, step(UV0.x, 0.22)));
+return float4(lerp(cold, hot, smoothstep(0.25, 0.60, Glow)), a * lerp(0.50, 0.92, rim) * (1.0 - UV0.x * 0.45));
+'''
+
 DOME_WPO = r'''
 // the edge of the burst is torn: long spikes and bays, never the same from one instant to the next
 float3 d = normalize(VN);
@@ -306,6 +317,8 @@ def materials(only=None):
 
     if todo('M_DH_Beam'):
         glow('M_DH_Beam', BEAM, lambda g: [('UV0', g.uv(0)), ('T', g.node(unreal.MaterialExpressionTime)), ('Tint', g.vp('Tint', (1.0, 0.8, 0.4, 1))), ('Core', g.sp('Core', 1.0)), ('Fade', g.sp('Fade', 1.0)), ('Len', g.sp('Length', 10.0))])
+    if todo('M_DH_BladeTrail'):
+        glow('M_DH_BladeTrail', BLADE, lambda g: [('UV0', g.uv(0)), ('T', g.node(unreal.MaterialExpressionTime)), ('Glow', g.sp('Glow', 0.0))])
     if todo('M_DH_DragonHalo'):
         glow('M_DH_DragonHalo', HALO, lambda g: [('Age', g.sp('Age', 0.0)), ('Wear', g.sp('Wear', 0.0))])
     if todo('M_DH_DragonShock'):

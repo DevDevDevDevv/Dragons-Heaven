@@ -45,6 +45,11 @@ public:
 	};
 	/** Sends one on its way from the muzzle of a machine. */
 	static ADHShot* Send(AActor* From, const FVector& At, const FPlan& Plan);
+	/** A missile that is still following someone, and whom. */
+	bool IsGuided() const { return Plan.Thrust > 0.f && Plan.Target.IsValid(); }
+	const AActor* GetTarget() const { return Plan.Target.Get(); }
+	/** Takes its target from it: it flies on to a place. */
+	void Blind(const FVector& At) { Plan.Target = nullptr; Plan.Aim = At; }
 
 private:
 	void End(const FHitResult* Hit);
@@ -267,9 +272,10 @@ public:
 
 protected:
 	virtual void Shoot() override;
-
-private:
+	/** Hurts everyone in the arc who has not had it yet in this blow. */
 	void Sweep();
+	/** The way the blow goes. */
+	virtual FVector Front() const;
 	float At = -1.f;
 	int32 Which = 0;
 	bool bGround = false;

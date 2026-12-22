@@ -13,6 +13,6 @@ PILOT = 'ca'
 CAMS = {
     '01_lineup': dict(eye=(-1.0, -42.0, 1.9), to=(-.2, 1.5, 5.9), lens=32.0, size=(3400, 1420)),
     '02_lineup_from_the_left': dict(eye=(21.5, -33.0, 3.6), to=(1.6, 2.4, 5.9), lens=32.0, size=(3200, 1500)),
-    '03_lineup_from_above': dict(eye=(-15.0, -37.0, 21.0), to=(-1.0, 2.0, 4.4), lens=33.0, size=(3000, 1600)),
+    '03_lineup_from_above': dict(eye=(-15.0, -37.0, 21.0), to=(-2.6, 2.0, 4.6), lens=28.5, size=(3000, 1600)),
     '04_flagship_among_them': dict(eye=(-7.6, -17.5, 1.7), to=(1.2, 1.0, 6.3), lens=30.0, size=(2600, 1900)),
 }

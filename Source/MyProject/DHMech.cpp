@@ -303,7 +303,7 @@ void ADHMech::Tick(float DeltaTime)
 		{
 			if (Weapons[i])
 			{
-				Weapons[i]->Advance(DeltaTime, bTriggers[i] && !bBusy && Stun <= 0.f && Rest < 0.4f);
+				Weapons[i]->Advance(DeltaTime, bTriggers[i] && Allows(static_cast<EDHMechWeaponSlot>(i)) && !bBusy && Stun <= 0.f && Rest < 0.4f);
 			}
 		}
 	}
@@ -394,6 +394,7 @@ void ADHMech::Keys(APlayerController* P, float DeltaTime)
 	Order.bSecond = Down(EKeys::RightMouseButton, EKeys::Gamepad_LeftTrigger);
 	Order.bMissiles = Down(EKeys::Q, EKeys::Gamepad_RightShoulder);
 	Order.bMelee = Down(EKeys::E, EKeys::Gamepad_LeftShoulder);
+	Order.bGuard = Down(EKeys::R, EKeys::Gamepad_FaceButton_Left);
 	Order.bDragon = Hit(EKeys::X, EKeys::Gamepad_DPad_Up);
 
 	// what the pilot is looking at, ignoring anything between the camera and the machine
@@ -459,6 +460,7 @@ void ADHMech::Drive(float DeltaTime)
 	Stun = FMath::Max(Stun - DeltaTime, 0.f);
 	Planted = FMath::Max(Planted - DeltaTime, 0.f);
 	Shaken = FMath::Max(Shaken - DeltaTime * 0.5f, 0.f);
+	Drained = FMath::Max(Drained - DeltaTime, 0.f);
 	Seeing = FMath::Max(Seeing - DeltaTime, 0.f);
 	Heat = FMath::Max(Heat - Cooling * (bOverheated ? 1.5f : 1.f) * DeltaTime, 0.f);
 	bOverheated &= Heat > 35.f;
@@ -568,7 +570,7 @@ void ADHMech::Drive(float DeltaTime)
 		M->Velocity.Z = FMath::Min(M->Velocity.Z + (G + HoverThrust * (M->Velocity.Z < 0.f ? 1.5f : 0.6f)) * DeltaTime, FMath::Max(static_cast<double>(ClimbSpeed * Room), static_cast<double>(Coasting)));
 		Energy -= HoverCost * DeltaTime;
 	}
-	if (!bBoosting && !bHovering && DodgeLeft <= 0.f && SinceDodge > 0.45f)
+	if (!bBoosting && !bHovering && DodgeLeft <= 0.f && SinceDodge > 0.45f && Drained <= 0.f)
 	{
 		Energy += EnergyRegen * (bGround ? 1.f : 0.6f) * DeltaTime;
 	}
@@ -576,7 +578,7 @@ void ADHMech::Drive(float DeltaTime)
 
 	// ---- what the legs may do
 	const float Slow = (Stiff > 0.f ? 0.25f : 1.f) * (WindUp >= 0.f ? 0.4f : 1.f);
-	M->MaxWalkSpeed = bBoosting ? BoostSpeed : MarchSpeed * Slow;
+	M->MaxWalkSpeed = bBoosting ? BoostSpeed : MarchSpeed * Slow * Pace();
 	M->MaxAcceleration = bBoosting ? BoostAccel : MarchAccel;
 	M->GroundFriction = bBoosting ? 1.6f : 3.4f;
 	M->BrakingDecelerationWalking = bHeld ? Brake * 1.8f : Brake;
@@ -781,7 +783,19 @@ float ADHMech::TakeDamage(float Damage, const FDamageEvent& Event, AController* 
 {
 	const float Before = Health->Health;
 	const float Share = GetController() && GetController()->IsPlayerController() && Causer != this ? PlayerShare : 1.f;
-	const float Taken = Super::TakeDamage(Damage * Share, Event, By, Causer);
+	FVector Way = Causer ? (GetActorLocation() - Causer->GetActorLocation()).GetSafeNormal() : FVector::ZeroVector;
+	if (Event.IsOfType(FPointDamageEvent::ClassID))
+	{
+		Way = static_cast<const FPointDamageEvent&>(Event).ShotDirection;
+	}
+	else if (Event.IsOfType(FRadialDamageEvent::ClassID))
+	{
+		// what goes off at its feet comes from everywhere: then who sent it counts
+		const FVector Off = GetActorLocation() - static_cast<const FRadialDamageEvent&>(Event).Origin;
+		Way = Off.Size2D() > GetSimpleCollisionRadius() * 0.6f ? Off.GetSafeNormal() : Way;
+	}
+	const float Through = bWrecked || Causer == this ? 1.f : Ward(Damage, Way);
+	const float Taken = Super::TakeDamage(Damage * Share * Through, Event, By, Causer);
 	const float Lost = Before - Health->Health;
 	if (Lost <= 0.f || bWrecked)
 	{
@@ -790,11 +804,6 @@ float ADHMech::TakeDamage(float Damage, const FDamageEvent& Event, AController* 
 	SinceHit = 0.f;
 	HitMark = 1.f;
 	Brain->Felt(Lost, Causer);
-	FVector Way = Causer ? (GetActorLocation() - Causer->GetActorLocation()).GetSafeNormal() : FVector::ZeroVector;
-	if (Event.IsOfType(FPointDamageEvent::ClassID))
-	{
-		Way = static_cast<const FPointDamageEvent&>(Event).ShotDirection;
-	}
 	const FVector L = GetMesh()->GetComponentTransform().InverseTransformVectorNoScale(Way);
 	const float K = FMath::Min(Lost / 220.f, 4.f) / FMath::Max(Footing, 0.3f);
 	Back.V += L.X * 260.f * K;
@@ -816,6 +825,11 @@ float ADHMech::TakeDamage(float Damage, const FDamageEvent& Event, AController* 
 		FDHStock::Shake(this, GetActorLocation(), FMath::Clamp(K * 0.5f, 0.08f, 1.2f), 5000.f);
 	}
 	return Taken;
+}
+
+bool ADHMech::IsAble() const
+{
+	return !bWrecked && Stun <= 0.f && Rest < 0.4f && !(Dragon && Dragon->IsBusy());
 }
 
 void ADHMech::Refill()
@@ -1295,6 +1309,11 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 	// ---- the machine, bottom left
 	const float Hp = Health->Health / FMath::Max(Health->MaxHealth, 1.f);
 	FVector2D At(48.f * Scale, Canvas->SizeY - 142.f * Scale);
+	const FText Own = Hint();									// what only this machine can do has a line to itself, above the panel
+	if (!Own.IsEmpty())
+	{
+		Say(At - FVector2D(0, 34.f * Scale), Own, 0.85f, Paper(0.8f));
+	}
 	Box(Canvas, At - FVector2D(16, 12) * Scale, FVector2D(400.f, 128.f) * Scale, Ink(0.5f));
 	Say(At, DisplayName, 1.25f, Paper(0.95f));
 	Say(At + FVector2D(300.f * Scale, 0), FText::FromString(FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(GetVelocity().Size2D() * 0.036))), 1.25f, Paper(0.95f), false, true);
@@ -1307,7 +1326,7 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 	At.Y += 18.f * Scale;
 	Strip(At, 300.f * Scale, 7.f * Scale, Heat / 100.f, bOverheated ? Hex(TEXT("E2572B"), 0.6f + 0.4f * FMath::Sin(Clock * 12.f)) : Hex(TEXT("D89A3C"), 0.95f));
 	Say(At + FVector2D(306.f, -5.f) * Scale, bOverheated ? NSLOCTEXT("DH", "MechHot", "Overheated") : NSLOCTEXT("DH", "MechHeat", "Heat"), 0.8f, bOverheated ? Hex(TEXT("F0A070")) : Paper(0.8f));
-	Say(At + FVector2D(0, 20.f * Scale), NSLOCTEXT("DH", "MechKeys", "Shift boost    Alt dodge    Space jump, hold to hover    T hold the view on the enemy    C zoom    V other shoulder    F climb out"), 0.78f, Paper(0.65f));
+	Say(At + FVector2D(0, 20.f * Scale), NSLOCTEXT("DH", "MechKeysAll", "Shift boost    Alt dodge    Space jump, hold to hover    T hold the view on the enemy    C zoom    V other shoulder    F climb out"), 0.78f, Paper(0.65f));
 
 	// ---- weapons, bottom right
 	static const TCHAR* Names[] = {TEXT("LMB"), TEXT("RMB"), TEXT("Q"), TEXT("E")};

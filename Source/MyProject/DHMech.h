@@ -40,6 +40,8 @@ struct FDHMechOrder
 	UPROPERTY(BlueprintReadWrite, Category = "Mech") bool bSecond = false;
 	UPROPERTY(BlueprintReadWrite, Category = "Mech") bool bMissiles = false;
 	UPROPERTY(BlueprintReadWrite, Category = "Mech") bool bMelee = false;
+	/** Held: shield and blade before the body, for a machine that has them. */
+	UPROPERTY(BlueprintReadWrite, Category = "Mech") bool bGuard = false;
 	/** Pressed this frame: begins Dragon's Fire, or breaks it off while it charges. */
 	UPROPERTY(BlueprintReadWrite, Category = "Mech") bool bDragon = false;
 };
@@ -177,6 +179,10 @@ public:
 	FVector PlaceOf(FName Bone, const FVector& Beside = FVector::ZeroVector) const;
 	FVector WayOf(FName Bone, const FVector& Way) const;
 	void AddHeat(float Amount);
+	/** Takes energy, and for a moment none comes back. */
+	void Drain(float Amount) { Energy = FMath::Max(Energy - Amount, 0.f); Drained = 0.35f; }
+	/** Awake, on its feet and with its hands free. */
+	bool IsAble() const;
 	/** The kick of a shot: back along Way with this speed, in cm/s, and a heavy one is felt by the camera. */
 	void Recoil(const FVector& Way, float Speed, float Heavy);
 	/** Stands still and holds on for this long. */
@@ -206,6 +212,14 @@ protected:
 	virtual void Pose(UDHVehicleAnimInstance* A, float DeltaTime) {}
 	/** Adds to how the body is carried: Lean and Drop have the shared part. */
 	virtual void Carry(FVector& Offset, FRotator& Turn, float DeltaTime) {}
+	/** Whether a weapon may be used just now. */
+	virtual bool Allows(EDHMechWeaponSlot Slot) const { return true; }
+	/** What part of a blow gets through to the armour. Way is the way it goes, in the world. */
+	virtual float Ward(float Damage, const FVector& Way) { return 1.f; }
+	/** How fast it may walk just now, 1 as always. */
+	virtual float Pace() const { return 1.f; }
+	/** Keys only this machine has. */
+	virtual FText Hint() const { return FText::GetEmpty(); }
 	template <class T> T* Arms(const TCHAR* Name, EDHMechWeaponSlot Slot)
 	{
 		T* W = CreateDefaultSubobject<T>(Name);
@@ -264,7 +278,7 @@ private:
 
 	bool bAwake = false, bOverheated = false, bSpent = false;
 	float SinceBoarding = 0.f, SinceBoost = 10.f, SinceDodge = 10.f, SinceLand = 10.f, SinceHit = 10.f, WindUp = -1.f;
-	float Energy = 100.f, Heat = 0.f, Stiff = 0.f, Planted = 0.f, Stun = 0.f, Shaken = 0.f;
+	float Energy = 100.f, Heat = 0.f, Stiff = 0.f, Planted = 0.f, Stun = 0.f, Shaken = 0.f, Drained = 0.f;
 	float DodgeLeft = 0.f, LungeLeft = 0.f, LungeSpeed = 0.f, YawSpeed = 0.f, LastYaw = 0.f;
 	FVector DodgeWay = FVector::ZeroVector, LungeWay = FVector::ZeroVector, LastV = FVector::ZeroVector, Pull = FVector::ZeroVector;
 	FDHSpring Pullback, Wide;

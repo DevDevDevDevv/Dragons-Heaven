@@ -7,6 +7,7 @@ The sand itself is the same code as M_DH_Sand, so DH_Desert and the open world s
 import unreal
 from dhkit import *
 import dh_materials as dm
+import dh_ink
 
 LAYERS = ('Slip', 'Crest', 'Windward', 'Rock', 'Gravel', 'Wadi', 'Path')
 F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
@@ -19,7 +20,7 @@ def _swap(s, a, b):
 
 
 def land_code():
-    s = dm.SAND_CODE
+    s = hand_drawn(dm.SAND_CODE)
     s = _swap(s, 'float slip = UV1.x, crest = UV1.y, pan = saturate(UV2.x), windward = UV2.y;',
               'float slip = mSlip, crest = mCrest, windward = mWind, pan = saturate(mGravel + mWadi);')
     s = _swap(s, 'float gravel = saturate(UV3.x) * pan, wadi = saturate(UV3.y) * smoothstep(0.2, 0.6, pan);', 'float gravel = saturate(mGravel), wadi = saturate(mWadi);')
@@ -60,7 +61,37 @@ windward *= 1 - rk;
     return s
 
 
-LAND_NORMAL = dm.SAND_NORMAL.replace('(1 - saturate(UV2.x)) * Strength', '(1 - saturate(mGravel + mWadi + mRock + mPath * 0.5)) * Strength')
+# The open world's sand is drawn by hand: ripples and contour strokes wander with smooth, broad noise, so neither rows nor tiles can be made out.
+WANDER = 'float4 wb = %s;\nfloat2 rb = float2(%s) + (wb.ba - 0.5) * 5.0;'
+WUV = 'p / float2(190.0, 105.0) + 0.17'
+STROKES = r'''float cv = hz / ContourStep + (wb.b - 0.5) * 0.6 + (wb.a - 0.5) * 2.2;
+float fw = max(fwidth(cv), 1e-5);
+float cid = floor(cv);                                              // every stroke level has its own hand: where it is lifted and how hard it presses
+float chs = frac(sin(cid * 12.9898) * 43758.547);
+float4 wl = Texture2DSampleGrad(StreakTex, StreakTexSampler, p.yx / float2(260.0, 150.0) + chs * float2(3.7, 1.9), ddx(p.yx) / float2(260.0, 150.0), ddy(p.yx) / float2(260.0, 150.0));
+float press = smoothstep(0.44, 0.66, wl.b * 0.65 + wl.a * 0.35 + (chs - 0.5) * 0.10);
+float cl = 1 - smoothstep(0.25 + 0.45 * press, 0.70 + 0.75 * press, abs(frac(cv) - 0.5) / fw);
+cl *= smoothstep(0.0015, 0.008, fw) * (1 - smoothstep(0.16, 0.38, fw));
+cl *= press * smoothstep(0.0015, 0.012, 1 - N.z);                      // nothing to follow on level sand
+'''
+
+
+def hand_drawn(s):
+    s = _swap(s, 'float2 rb = float2(across, along);', WANDER % ('Texture2DSampleGrad(StreakTex, StreakTexSampler, %s, ddx(p) * 0.08, ddy(p) * 0.08)' % WUV, 'across, along'))
+    # two long ripple trains of different size and lie, handing over to each other
+    s = _swap(s, 'float4 rF = Texture2DSample(RippleTex, RippleTexSampler, rb / 34.0);',
+              'float2 rbF = rb + (wb.ab - 0.5) * 16.0;\n'
+              'float4 rF = lerp(Texture2DSample(RippleTex, RippleTexSampler, rbF / 34.0), Texture2DSample(RippleTex, RippleTexSampler, '
+              'float2(dot(rbF, float2(0.956, 0.292)), dot(rbF, float2(-0.292, 0.956))) / 47.0 + 0.41), smoothstep(0.42, 0.58, wb.a));')
+    a, b = s.index('float cv = '), s.index('cl *= saturate(windward * 0.9')
+    s = s[:a] + STROKES + s[b:]
+    return _swap(s, 'lines * 0.36 + cl * 0.62 + run * 0.30', 'lines * 0.32 + cl * 0.50 + run * 0.30')
+
+
+LAND_NORMAL = _swap(dm.SAND_NORMAL, 'float4 rN = Texture2DSample(RippleTex, RippleTexSampler, float2(dot(p, wq), dot(p, wd)) / 3.4);',
+                    WANDER % ('Texture2DSampleLevel(StreakTex, StreakTexSampler, %s, 0)' % WUV, 'dot(p, wq), dot(p, wd)')
+                    + '\nfloat4 rN = Texture2DSample(RippleTex, RippleTexSampler, rb / 3.4);')
+LAND_NORMAL = LAND_NORMAL.replace('(1 - saturate(UV2.x)) * Strength', '(1 - saturate(mGravel + mWadi + mRock + mPath * 0.5)) * Strength')
 
 
 def _masks(g, source):
@@ -99,7 +130,7 @@ def make(name, source):
     g.out(g.custom(fast_land_code(), ins, desc='DH Land Colour'), dm.MP.MP_BASE_COLOR)
     if source == 'land':
         n = g.custom(fast_normal(), [('WP', wp), ('CamPos', cam), ('mGravel', mk['Gravel']), ('mWadi', mk['Wadi']), ('mRock', mk['Rock']), ('mPath', mk['Path']),
-                                   ('WindDir', g.mpc('WindDir')), ('RippleTex', g.tobj('T_DH_Ripple')), ('Strength', g.sp('RippleNormal', 0.20))], desc='DH Land Normal')
+                                   ('WindDir', g.mpc('WindDir')), ('RippleTex', g.tobj('T_DH_Ripple')), ('StreakTex', g.tobj('T_DH_WindStreak')), ('Strength', g.sp('RippleNormal', 0.15))], desc='DH Land Normal')
         g.out(n, dm.MP.MP_NORMAL)
     g.flat_pbr()
     return g.done()
@@ -234,7 +265,7 @@ def fast_pp_code():
               '  bl = smoothstep(0.06, 0.45, bl + wob * 0.5);\n  col += BaseColor.rgb * float3(0.20, 0.15, 0.09) * bl * (1 - lit) * Bounce;\n}\n'
               '[branch] if (Shine > 0.01) {\n  float mt = SceneTextureLookup(uv, 7, false).r;\n  col = lerp(col, scene * 1.5, smoothstep(0.5, 0.9, mt) * 0.65 * Shine);\n}\n'
               'if (lb < 0.004) col = scene;')
-    return s
+    return dh_ink.repaint(s)
 
 
 CREASE = r'''float crease = 0;
@@ -309,6 +340,7 @@ def make_pp_world():
     for k in ('Crease', 'Bounce', 'Shine'):
         ins.append((k, g.node(unreal.MaterialExpressionCollectionParameter, collection=col, parameter_name=k)))
     ins += [('MetalTex', st(S.PPI_METALLIC))]      # named so the engine binds them; read in the code
+    ins += dh_ink.inputs(g)
     c = g.custom(fast_pp_code(), ins, desc='DH Paint World')
     sp = g.node(unreal.MaterialExpressionScreenPosition)
     c2 = g.custom(dm.PP_GRAIN, [('Col', c), ('ScreenUV', sp), ('PaintTex', g.tobj('T_DH_PaintNoise'))], desc='DH Grain')
