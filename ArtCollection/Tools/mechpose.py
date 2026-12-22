@@ -37,6 +37,9 @@ def solve(W, bones, IK):
         d = unit(d)
         e0 = P[:3, :3] @ (E - S)
         pole = unit(e0 - d * np.dot(e0, d))
+        if len(tip) > 1:                                         # the joint looks at a control of its own
+            q = xf(W[tip[1]], H[tip[1]][0]) - s
+            pole = unit(q - d * np.dot(q, d))
         k = (a * a + D * D - b * b) / (2 * D)
         e = s + d * k + pole * np.sqrt(max(a * a - k * k, 0))
         n0, n1 = np.cross(E - S, G - E), np.cross(e - s, g - e)

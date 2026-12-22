@@ -245,6 +245,64 @@ def Clash():
     return room(drive(x, 3), 1.2, .28)
 
 
+@snd
+def SwordDraw():
+    """two latches fall open, the slab slides off its hooks and rings"""
+    s = 1.9
+    x = np.zeros(int(s * R))
+    put(x, clank(.4, 430, .06, 21, .5), .02, .6)
+    put(x, clank(.4, 390, .06, 22, .5), .11, .6)
+    d = .55
+    e = np.sin(np.pi * np.clip(T(d) / d, 0, 1)) ** .6
+    scrape = (band(noise(d), 1400, 7000) * .5 + band(noise(d), 300, 1100) * .4) * e * rough(d, 55, .6)
+    put(x, scrape, .24, .55)
+    put(x, tone(d, 620 + 420 * T(d) / d) * e * .12, .24)
+    put(x, metal(1.2, [288, 471, 803, 1290, 1922], .55, 23) * .30, .62)
+    put(x, servo(.7, 120, 260, .22), .10)
+    return room(drive(x, 1.8), 1.0, .22)
+
+
+@snd
+def SwordHome():
+    """back down the hooks; it drops home and the latches bite"""
+    s = 1.7
+    x = np.zeros(int(s * R))
+    d = .60
+    e = np.sin(np.pi * np.clip(T(d) / d, 0, 1)) ** .7
+    put(x, (band(noise(d), 900, 4800) * .5 + band(noise(d), 200, 900) * .5) * e * rough(d, 45, .6), .18, .5)
+    put(x, servo(.8, 230, 120, .20), .05)
+    put(x, clank(.8, 150, .16, 24, 1.6), .74, 1.0)
+    put(x, clank(.4, 410, .06, 25, .4), .90, .55)
+    put(x, clank(.4, 440, .06, 26, .4), .98, .55)
+    return room(drive(x, 2.0), 1.0, .24)
+
+
+@snd
+def SwordHeat():
+    """the elements in the blade take the current: a hum that climbs, crackling dust"""
+    s = 1.7
+    t = T(s)
+    up = np.clip(t / 1.2, 0, 1)
+    x = drive(tone(s, 58 + 34 * up) + .5 * tone(s, 117 + 66 * up) + .25 * tone(s, 233 + 140 * up), 2.4) * up ** .7 * .5
+    x += band(noise(s), 2200, 9500) * up ** 2 * .16 * rough(s, 18, .8)
+    x += np.convolve((rng.random(len(t)) < .0016 * up) * rng.uniform(-1, 1, len(t)), np.exp(-np.arange(160) / 22), 'same') * .6
+    put(x, servo(.8, 90, 210, .25), 0)
+    return drive(x * np.exp(-np.maximum(t - 1.3, 0) / .12), 1.6)
+
+
+@snd
+def SwordSwing():
+    """seven metres of steel through the air: a deep push, a tearing edge behind it"""
+    s = 1.0
+    t = T(s)
+    g = lambda c, w: np.exp(-((t - c) / w) ** 2)
+    x = band(noise(s), 60, 420) * g(.30, .13) * 1.1 + band(noise(s), 420, 1900) * g(.33, .09) * .55 + band(noise(s), 2200, 7000) * g(.36, .055) * .28
+    x += tone(s, drop(s, 170, 70, .25)) * g(.31, .11) * .5
+    put(x, metal(.8, [288, 471, 803], .25, 23) * .06, .34)
+    put(x, servo(.5, 160, 340, .12), 0)
+    return drive(x, 2.2)
+
+
 # ---------------------------------------------------------------- the machine itself
 @snd
 def Step():

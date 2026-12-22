@@ -110,6 +110,14 @@ for ik in getattr(RG, 'IK', ()):
     # the tip of the lower bone is the joint itself, so a plain two-bone chain solves to the rest pose when nothing has moved
     c = rig.pose.bones[lo].constraints.new('IK')
     c.name, c.target, c.subtarget, c.chain_count, c.use_stretch = 'Hold ' + on, rig, on, 2, False
+    if len(ik) > 5:
+        c.pole_target, c.pole_subtarget = rig, ik[5]
+        ub, lb = arm.bones[up], arm.bones[lo]
+        a0, a1 = ub.head_local, ub.tail_local
+        w_ = (lb.tail_local - a0).cross(arm.bones[ik[5]].head_local - a0).cross(a1 - a0)
+        xa = ub.matrix_local.to_3x3().col[0]
+        ang = xa.angle(w_)
+        c.pole_angle = -ang if xa.cross(w_).dot(a1 - a0) > 0 else ang
     if len(ik) > 4:
         for t_, c_ in ik[4]:
             c = rig.pose.bones[t_].constraints.new('COPY_ROTATION')

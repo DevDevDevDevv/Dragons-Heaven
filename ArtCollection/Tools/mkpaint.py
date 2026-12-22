@@ -657,7 +657,7 @@ class Canvas:
         S = self.size
         lk = dict(chip='#5E5A52', primer='#6F4B3A', ink='#2B2521', dust='#A3927A', mud='#6A5A46', grime='#4C4034', rust='#70452E', patina='#64806E')
         lk.update(look or {})
-        C = {k: hexs(v) for k, v in lk.items() if k != 'lift'}
+        C = {k: hexs(v) for k, v in lk.items() if k not in ('lift', 'sand', 'chips', 'veil', 'open')}
         names = list(names)
         pal = np.stack([hexs(palette[n][0]) for n in names])
         rgh = np.array([palette[n][1] for n in names], F32)
@@ -764,7 +764,7 @@ class Canvas:
             clus = sst(.22, .62, fbm(P, 1.05, 3, 71) + wb * .30)
             c_sp = (fbm(P, 11., 4, 73) + .25 * w2) * .80 + (clus - 1) * .42 + wb * .10
             cv = np.maximum(c_edge - .74, c_sp - .50)
-            cv = np.where(paint, cv, -1)
+            cv = np.where(paint, cv + lk.get('chips', 0.), -1)
             prim = sst(.0, .035, cv)
             bare = sst(.060, .105, cv)
             # scratches: thin, long, mostly near the working parts
@@ -807,6 +807,23 @@ class Canvas:
             col = col + (C['dust'] - col) * (du * .46)[:, None]
             R = R + (.90 - R) * du * .75
             Mt = Mt * (1 - du * .75)
+            air = lk['open'](P) if 'open' in lk else 1.          # 0..1: how freely the wind gets at it
+            if lk.get('veil'):                                   # fine dust over everything, thicker in broad drifts and lower down
+                ve = lk['veil'] * np.clip(.55 + 1.1 * fbm(P, (.8, .8, .5), 4, 131) + .35 * br + .35 * sst(6., 1., z), 0, 1.4) * (.55 + .45 * sst(-.6, .5, up))
+                ve = np.where((p == ID['lens']) | (p == ID['amber']), 0, ve) * air
+                col = col + (C['dust'] - col) * ve[:, None]
+                R, Mt = R + (.92 - R) * ve, Mt * (1 - ve)
+            if lk.get('sand'):
+                n1, n2 = fbm(P, 2.6, 3, 121), fbm(P, 17., 3, 123)
+                lie = sst(-.45, .30, up)                         # it does not stay on what hangs over
+                pocket = sst(.86, .42, ao + .16 * n1) * np.where(sh, 0, 1)
+                crack = sst(.80, .40, cav + .10 * n2) * np.where(sh, 0, .75)
+                ledge = sst(.62, .97, up + .16 * n1) * (.42 + .55 * n1 + .25 * n2)
+                sa = np.clip(np.maximum(np.maximum(pocket, crack) * lie * (.72 + .9 * n1 + .3 * n2), ledge), 0, 1) * lk['sand']
+                sa = np.where((p == ID['lens']) | (p == ID['amber']), 0, sa) * air
+                col = col + (C['dust'] * (1.06 + .10 * g1 + .08 * n1)[:, None] - col) * sa[:, None]
+                R, Mt = R + (.94 - R) * sa, Mt * (1 - sa)
+                h += (sa * sst(.35, .8, sa) * .0008).astype(np.float32)
             md = sst(.28, .60, fbm(P, 7.5, 4, 107) + (1.05 - z) * .62 - .16) * (z < 1.5)
             col = col + (C['mud'] * (1 + .18 * g1)[:, None] - col) * (md * .72)[:, None]
             R, Mt = R + (.93 - R) * md, Mt * (1 - md)

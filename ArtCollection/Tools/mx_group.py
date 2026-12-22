@@ -1,4 +1,4 @@
-"""mx_group.py -- "build" | "shots <spp> <scale> [names|all]" : the four crewed mechs standing together on a dry lake bed.
+"""mx_group.py -- "build [flagship]" | "shots <spp> <scale> [names|all] [flagship]" : the four crewed mechs standing together on a dry lake bed.
 
 The scene links the four finished .blend files, so it stays small and follows any later change to them; each machine hangs on its own
 empty, and its rig is a library override that can still be posed here."""
@@ -25,6 +25,12 @@ CAMS = {
     '03_group_from_above': dict(eye=(-12.3, -32.3, 19.0), to=(-1.62, 2.04, 4.81), lens=35.5, size=(2800, 1600)),
     '04_group_rear': dict(eye=(1.3, 37.5, 4.2), to=(.62, 1.50, 6.51), lens=31.9, size=(3000, 1500)),
 }
+STEM = 'Mecha_Group_'
+if A[-1] == 'flagship':                                           # the other line-up: its own places, cameras, file and folder
+    import ca_lineup as V
+    A = A[:-1]
+    CREW, PILOT, CAMS, STEM = V.CREW, V.PILOT, V.CAMS, 'Flagship_'
+    FILE, OUT = os.path.join(os.path.dirname(FILE), V.STEM + '.blend'), os.path.join(os.path.dirname(OUT), V.FOLDER)
 SKY, HORIZON, SAND = '#7E9499', '#D2BD93', '#B79B6E'
 
 
@@ -276,8 +282,8 @@ def build():
         place.objects.link(c)
         mb.look(c, Vector(q['eye']), Vector(q['to']))
         cd.lens, cd.clip_end, cd.clip_start = q['lens'], 2000, .1
-    sc.camera = bpy.data.objects['Camera_01_group']
-    sc.render.resolution_x, sc.render.resolution_y = CAMS['01_group']['size']
+    sc.camera = bpy.data.objects['Camera_' + next(iter(CAMS))]
+    sc.render.resolution_x, sc.render.resolution_y = next(iter(CAMS.values()))['size']
     sc.frame_set(1)
     tl.cycles(128)
     bpy.ops.wm.save_mainfile(compress=True)
@@ -302,7 +308,7 @@ def shots(spp, k, names):
         mb.look(sc.camera, Vector(q['eye']), Vector(q['to']))
         sc.camera.data.lens = q['lens']
         w, h = (int(round(v * k / 2)) * 2 for v in q['size'])
-        tl.shot(os.path.join(OUT, f'{"_" if k < 1 else "Mecha_Group_"}{n}.png'), w, h)
+        tl.shot(os.path.join(OUT, f'{"_" if k < 1 else STEM}{n}.png'), w, h)
         print('SHOT', n, w, h, round(time.time() - t0), 's', flush=True)
 
 

@@ -87,8 +87,32 @@ def theodolite():
     return m
 
 
-EXTRA = dict(cs=courser, cr=carillon, ts=thresher, td=theodolite).get(pre, list)()
+def castellan():
+    m = []
+    F = frame(RG.POD + v3(0, .02, .30), unit(v3(0, -.62, .78)), X)
+    for i in range(4):
+        for j in range(2):
+            m.append((f'rkt_{len(m) + 1}', xf(F, (-.345 + .23 * i, -.115 + .23 * j, .36)), F[:3, 2], 'pod'))
+    for s, S_ in ((1, 'L'), (-1, 'R')):
+        m.append((f'jet_{S_}', (RG.NOZ + RG.NOZD * .74) * v3(s, 1, 1), RG.NOZD * v3(s, 1, 1), 'nozzle_' + S_))
+    for i, y in enumerate((-.105, .105)):
+        m.append((f'agun_{i + 1}', C.FA(2.22, .66, y) * v3(-1, 1, 1), C.FD * v3(-1, 1, 1), 'arm_gun'))
+    B = fr((2.36, .16, 9.42), v3(.0, 1, .0), v3(.62, -.28, 1))
+    for i in range(2):
+        for j in range(3):
+            F = B @ T(-.10 + .20 * i, -.21 + .21 * j, .02) @ R('X', 14 * (j - 1))
+            m.append((f'smoke_{i * 3 + j + 1}', xf(F, (0, 0, .30)) * v3(-1, 1, 1), F[:3, 2] * v3(-1, 1, 1), 'pauldron_R'))
+    return m
+
+
+EXTRA = dict(cs=courser, cr=carillon, ts=thresher, td=theodolite, ca=castellan).get(pre, list)()
+# a weapon that is worn is part of the same mesh: its bones hang on the bone named here, it keeps its own textures, and what glows has a slot of its own
+WORN = dict(ca=('cf', 'pelvis', ('Blade.Heat',))).get(pre)
 BONES = list(RG.bones()) + [(n, np.asarray(p, float), np.asarray(p, float) + unit(np.asarray(d, float)) * .3, b) for n, p, d, b in EXTRA]
+if WORN:
+    MD2 = importlib.import_module(WORN[0] + '_model')
+    D2 = pickle.load(open(os.path.join(os.path.dirname(os.path.abspath(wd)), 'dh_' + WORN[0], 'layout.pkl'), 'rb'))
+    BONES += [(n, h, t, WORN[1] if p == 'root' else p) for n, h, t, p in importlib.import_module(WORN[0] + '_rig').bones() if n != 'root']
 have = {b[0] for b in BONES}
 assert len(have) == len(BONES)
 mb.reset()
@@ -116,13 +140,14 @@ u = lambda p: [round(float(q), 3) for q in (-p[1] * 100, -p[0] * 100, p[2] * 100
 json.dump(dict(cylinders=sorted(C.CYL), bones={n: dict(at=u(h), to=u(t), parent=p) for n, h, t, p in BONES}),
           open(os.path.join(OUT, f'SK_{SHORT}.json'), 'w'), indent=0)
 
-for i, lod in enumerate(('LOD0', 'LOD1', 'LOD2')):
+
+def pieces(MD, D, lod, third, special):
+    """one model as separate meshes without what can never be seen; the parts named in special wear the third material"""
     m = MD.make(lod)
     m.chart_k = D['chart_k']
     objs = mb.build(m, tex=4096, pad_px=4, layout=D['layout'], suffix='_' + lod)
     vis = mkvis.rigid_visibility(objs, m, rays=32, grow=1 if lod == 'LOD0' else 0)
-    glass = bpy.data.materials.get(f'MI_{SHORT}_Glass') or bpy.data.materials.new(f'MI_{SHORT}_Glass')
-    mats = [bpy.data.materials.get(f'MI_{SHORT}_{q}') or bpy.data.materials.new(f'MI_{SHORT}_{q}') for q in ('Armour', 'Machinery')]
+    mats = [bpy.data.materials.get(f'MI_{MD.SHORT}_{q}') or bpy.data.materials.new(f'MI_{MD.SHORT}_{q}') for q in ('Armour', 'Machinery', third)]
     obs = []
     for n, ob in objs.items():
         ob.data.attributes.new('hidden', 'INT', 'FACE').data.foreach_set('value', (~vis[n]).astype(np.int32))
@@ -131,10 +156,21 @@ for i, lod in enumerate(('LOD0', 'LOD1', 'LOD2')):
         if not len(ob.data.polygons):
             bpy.data.objects.remove(ob)
             continue
-        mg.assign(ob, mats + [glass])
-        if 'Glass' in n:
+        mg.assign(ob, mats)
+        if any(q in n for q in special):
             ob.data.polygons.foreach_set('material_index', np.full(len(ob.data.polygons), 2, np.int32))
         obs.append(ob)
+    return obs
+
+
+for i, lod in enumerate(('LOD0', 'LOD1', 'LOD2')):
+    obs = pieces(MD, D, lod, 'Glass', ('Glass',))
+    if WORN:
+        more = pieces(MD2, D2, lod, 'Heat', WORN[2])
+        for ob in more:
+            if 'root' in ob.vertex_groups:
+                ob.vertex_groups['root'].name = WORN[1]
+        obs += more
     j = mg.join(obs, f'SK_{SHORT}')
     me = j.data
     a = me.attributes[mg.KEEP]
