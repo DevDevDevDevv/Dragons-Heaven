@@ -9,6 +9,7 @@
 #include "DHGunComponent.h"
 #include "DHMoveSet.h"
 #include "DHPhysiqueComponent.h"
+#include "DHWeaponData.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -80,7 +81,11 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 		}
 		State.SitTime = Cycle(State.SitTime + Dt, Sit);
 		State.Steer = FMath::FInterpTo(State.Steer, FMath::Clamp(Steer, -1.f, 1.f), Dt, 10.f);
-		State.Head = FMath::RInterpTo(State.Head, FRotator(0, 10.f * Steer, 0), Dt, 4.f);
+		Ride(Dt);
+		// past what the trunk turns, the head looks along the gun
+		const float Turned = FMath::Clamp(State.RideAim.Yaw * 0.62f, -62.f, 62.f);
+		const FRotator Along(FMath::Clamp(State.RideAim.Pitch * 0.7f, -30.f, 35.f), FMath::Clamp(State.RideAim.Yaw - Turned, -62.f, 62.f), 0.f);
+		State.Head = FMath::RInterpTo(State.Head, FMath::Lerp(FRotator(0, 10.f * Steer, 0), Along, State.RideWeight), Dt, State.RideWeight > 0.f ? 9.f : 4.f);
 		State.Lean = State.FootWeight = State.ActWeight = State.GuardWeight = State.BlockWeight = State.StopWeight = 0.f;
 		Face(Dt);
 		GetProxyOnGameThread<FDHAvocetProxy>().S = State;
@@ -179,6 +184,47 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	GetProxyOnGameThread<FDHAvocetProxy>().S = State;
 }
 
+void UDHAvocetAnimInstance::Overlay()
+{
+	for (int32 i = 0; i < 2; ++i)
+	{
+		FDHAvocetState::FOver& O = State.Over[i];
+		const FDHUpperPose* U = Armory.IsValid() ? &Armory->GetUpper(i) : nullptr;
+		O.Clip = U && U->Move ? U->Move->Clip.Get() : nullptr;
+		O.Time = U ? U->Time : 0.f;
+		O.Weight = U ? U->Weight : 0.f;
+		O.Bone = U && U->Move ? U->Move->Branch : NAME_None;
+	}
+}
+
+void UDHAvocetAnimInstance::Ride(float Dt)
+{
+	const ACharacter* C = Hands.Get();
+	if (!C)
+	{
+		State.RideWeight = State.Over[0].Weight = State.Over[1].Weight = 0.f;
+		return;
+	}
+	if (!Armory.IsValid())
+	{
+		Armory = C->FindComponentByClass<UDHArmsComponent>();
+		Gunnery = C->FindComponentByClass<UDHGunComponent>();
+	}
+	Overlay();
+	const UDHGunComponent* G = Gunnery.Get();
+	if (const UDHWeaponData* W = G ? G->GetGun() : nullptr; W && Moves && Styled != W->Prefix)
+	{
+		Styled = W->Prefix;
+		const FDHMove* M = Moves->Find(FName(*(W->Prefix.ToString() + TEXT("Aim"))));
+		State.Aim[1] = M ? M->Clip.Get() : nullptr;
+		State.RideBore = G->GetBore();
+	}
+	State.RideWeight = G ? FMath::SmoothStep(0.f, 1.f, G->GetRaise()) : 0.f;
+	State.RideAim = RideAim;
+	State.FireTime = G ? G->GetSinceShot() : 100.f;
+	State.AimTime = Cycle(State.AimTime + Dt, State.Aim[1]);
+}
+
 void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 {
 	const APawn* Pawn = TryGetPawnOwner();
@@ -253,15 +299,7 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 		Armory = Pawn->FindComponentByClass<UDHArmsComponent>();
 		Gunnery = Pawn->FindComponentByClass<UDHGunComponent>();
 	}
-	for (int32 i = 0; i < 2; ++i)
-	{
-		FDHAvocetState::FOver& O = State.Over[i];
-		const FDHUpperPose* U = Armory.IsValid() ? &Armory->GetUpper(i) : nullptr;
-		O.Clip = U && U->Move ? U->Move->Clip.Get() : nullptr;
-		O.Time = U ? U->Time : 0.f;
-		O.Weight = U ? U->Weight : 0.f;
-		O.Bone = U && U->Move ? U->Move->Branch : NAME_None;
-	}
+	Overlay();
 	const UDHGunComponent* G = Gunnery.Get();
 	State.AimWeight = G ? G->GetRaise() : 0.f;
 	State.AimPitch = G ? G->GetPitch() : 0.f;
@@ -423,6 +461,36 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 	FVector FootShift[2] = {FVector::ZeroVector, FVector::ZeroVector};
 
 	FCompactPose A, B;
+	// takes one branch of the body from another pose: everything from a bone down
+	const auto Branch = [&](const FCompactPose& With, int32 From, float K)
+	{
+		TArray<bool, TInlineAllocator<128>> In;
+		In.Init(false, N);
+		for (int32 i = 0; i < N && From != INDEX_NONE; ++i)
+		{
+			const FCompactPoseBoneIndex I(i), P = Bones.GetParentBoneIndex(I);
+			In[i] = i == From || (P.IsValid() && In[P.GetInt()]);
+			if (In[i])
+			{
+				FTransform T;
+				T.Blend(A[I], With[I], FMath::Min(K, 1.f));
+				A[I] = T;
+			}
+		}
+	};
+	const auto Overs = [&]()
+	{
+		for (int32 k = 1; k >= 0; --k)
+		{
+			if (S.Over[k].Clip && S.Over[k].Weight > 0.001f)
+			{
+				// reaching for a weapon, putting it away, loading it: the clip has the arm or the whole upper body, the legs go on
+				const int32* From = Index.Find(S.Over[k].Bone);
+				Sample(S.Over[k].Clip, S.Over[k].Time, false, B);
+				Branch(B, From ? *From : Find(TEXT("spine_01")), FMath::SmoothStep(0.f, 1.f, S.Over[k].Weight));
+			}
+		}
+	};
 	if (S.bSeated)
 	{
 		Sample(S.Sit, S.SitTime, true, A);
@@ -431,6 +499,13 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			Sample(S.Steer < 0.f ? S.SitLeft : S.SitRight, S.SitTime, true, B);
 			Mix(A, B, FMath::Abs(S.Steer));
 		}
+		if (S.RideWeight > 0.001f && S.Aim[1])
+		{
+			// the hand closes on the gun as it does on foot; where the arm goes is worked out below
+			Sample(S.Aim[1], S.AimTime, true, B);
+			Branch(B, Find(TEXT("clavicle_r")), S.RideWeight);
+		}
+		Overs();
 	}
 	else
 	{
@@ -495,23 +570,6 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			Mix(B, C, S.FallWeight);
 			Mix(A, B, S.AirWeight);
 		}
-		// takes one branch of the body from another pose: everything from a bone down
-		const auto Branch = [&](const FCompactPose& With, int32 From, float K)
-		{
-			TArray<bool, TInlineAllocator<128>> In;
-			In.Init(false, N);
-			for (int32 i = 0; i < N && From != INDEX_NONE; ++i)
-			{
-				const FCompactPoseBoneIndex I(i), P = Bones.GetParentBoneIndex(I);
-				In[i] = i == From || (P.IsValid() && In[P.GetInt()]);
-				if (In[i])
-				{
-					FTransform T;
-					T.Blend(A[I], With[I], FMath::Min(K, 1.f));
-					A[I] = T;
-				}
-			}
-		};
 		// Walking, running, in the air and at ease, a weapon in hand is carried: the arm that holds it stops swinging and lays it on
 		// her shoulder. In the stance both hands have it, and that is drawn in the stance itself
 		const float Carried = S.Armed * FMath::Max3(1.f - S.GuardWeight, Stroll, S.AirWeight);
@@ -553,16 +611,7 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			}
 			Branch(B, Find(TEXT("spine_01")), FMath::SmoothStep(0.f, 1.f, S.AimWeight));
 		}
-		for (int32 k = 1; k >= 0; --k)
-		{
-			if (S.Over[k].Clip && S.Over[k].Weight > 0.001f)
-			{
-				// reaching for a weapon, putting it away, loading it: the clip has the arm or the whole upper body, the legs go on
-				const int32* From = Index.Find(S.Over[k].Bone);
-				Sample(S.Over[k].Clip, S.Over[k].Time, false, B);
-				Branch(B, From ? *From : Find(TEXT("spine_01")), FMath::SmoothStep(0.f, 1.f, S.Over[k].Weight));
-			}
-		}
+		Overs();
 		if (S.ActWeight > 0.001f && S.Act[0].Clip)
 		{
 			FCompactPose Now;
@@ -623,6 +672,14 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 	// ---- how far each leg has to reach, and how low the hips must come for both to get there
 	const float Plant = S.bSeated ? 0.f : S.FootWeight;
 	const float Drop = FMath::Min(FMath::Min(S.FootLift[0], S.FootLift[1]), 0.f) * Plant;
+	// Shooting from the saddle: the trunk turns towards the mark, the right arm goes out straight along it and the hand lays the bore on
+	// it, and the left hand stays on the bar however the trunk turns
+	const float Ridden = S.bSeated && S.Aim[1] ? S.RideWeight : 0.f;
+	const float Kick = S.FireTime < 0.5f ? FMath::Exp(-S.FireTime * 9.f) * FMath::Min(S.FireTime * 40.f, 1.f) : 0.f;
+	const float Trunk = FMath::Clamp(S.RideAim.Yaw * 0.62f, -62.f, 62.f) * Ridden;
+	const FVector Bore = FRotator(S.RideAim.Pitch + 16.f * Kick, S.RideAim.Yaw, 0.f).Vector();
+	const int32 Spines[3] = {Find(TEXT("spine_01")), Find(TEXT("spine_02")), Find(TEXT("spine_03"))}, Holds = Find(TEXT("hand_grip_r"));
+	const FVector OnBar = Hand[0] != INDEX_NONE ? Rest[Hand[0]].GetLocation() : FVector::ZeroVector;
 	FQuat KneeTurn[2] = {FQuat::Identity, FQuat::Identity}, ElbowTurn[2] = {FQuat::Identity, FQuat::Identity};
 	bool bBent[2] = {false, false};
 	// A limb of two bones, from H by K0 to A0, laid so that its end comes to To: the whole limb swings onto the new line, then the
@@ -657,7 +714,8 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			{
 				Delta[i] = Delta[i] * About(FVector::ZeroVector, FRotator(0, 0, S.Lean).Quaternion());
 			}
-			Delta[i].AddToTranslation(FVector(0, 0, Drop));
+			// sighting from the saddle she comes up off the seat, clear of the cockpit's edge
+			Delta[i].AddToTranslation(FVector(0, 0, Drop + 13.f * Ridden));
 		}
 		else if (i == Neck || i == HeadBone)
 		{
@@ -694,6 +752,40 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 				const FQuat Flat = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(FVector::UpVector, S.FootNormal[L]), Near);
 				const FQuat Tilt = FQuat::Slerp(Delta[i].GetRotation(), Flat, Plant);
 				Delta[i] = FTransform(Tilt, H - Tilt.RotateVector(Rest[i].GetLocation()));
+			}
+		}
+		if (Ridden > 0.001f && Hand[0] != INDEX_NONE && Hand[1] != INDEX_NONE && UpperArm[0] != INDEX_NONE && UpperArm[1] != INDEX_NONE)
+		{
+			if (i == Spines[0] || i == Spines[1] || i == Spines[2])
+			{
+				Delta[i] = Delta[i] * About(H, FQuat(FVector::UpVector, FMath::DegreesToRadians(Trunk / 3.f)));
+			}
+			for (int32 L = 0; L < 2; ++L)
+			{
+				if (i == UpperArm[L])
+				{
+					const FVector K0 = Delta[i].TransformPosition(Rest[ForeArm[L]].GetLocation()), A0 = Delta[i].TransformPosition(Rest[Hand[L]].GetLocation());
+					const float Long = FVector::Dist(H, K0) + FVector::Dist(K0, A0);
+					const FVector To = L == 0 ? OnBar : H + Bore * Long * (0.95f - 0.12f * Kick);
+					FQuat ArmTurn;
+					Reach(H, K0, A0, FMath::Lerp(A0, To, L == 0 ? 1.f : Ridden), FVector(-0.2f, L == 0 ? -0.6f : 0.5f, -0.8f), ArmTurn, ElbowTurn[L]);
+					Delta[i] = Delta[i] * About(H, ArmTurn);
+				}
+				else if (i == ForeArm[L])
+				{
+					Delta[i] = Delta[i] * About(H, ElbowTurn[L]);
+				}
+			}
+			if (i == Hand[0])
+			{
+				// the left hand keeps the turn it has on the bar
+				Delta[i] = FTransform(FQuat::Identity, H - Rest[i].GetLocation());
+			}
+			else if (i == Hand[1] && Holds != INDEX_NONE)
+			{
+				const FQuat Now = Delta[i].GetRotation() * Rest[Holds].GetRotation() * S.RideBore;
+				const FQuat Want = FRotationMatrix::MakeFromXZ(Bore, FVector::UpVector).ToQuat();
+				Delta[i] = Delta[i] * About(H, FQuat::Slerp(FQuat::Identity, Want * Now.Inverse(), Ridden));
 			}
 		}
 		for (int32 L = 0; L < 2 && S.GripWeight > 0.01f; ++L)

@@ -95,7 +95,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Blast") void Burst(EDHBlastTier Which, FVector At, FVector Normal, AActor* Causer, AActor* Direct = nullptr, float Scale = 1.f);
 	/** Only the wall of sand. With Damage it hurts whoever it reaches, when it reaches them. */
 	void Wave(const FVector& At, float Radius, float Height, float Seconds, float Damage = 0.f, float Push = 0.f, AActor* Causer = nullptr, float Delay = 0.f);
-	void Crater(const FVector& At, float Radius, float Scorch, float Life);
+	UFUNCTION(BlueprintCallable, Category = "Blast") void Crater(const FVector& At, float Radius, float Scorch, float Life);
 	void Clods(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean = FVector::ZeroVector);
 	/** A ball of painted smoke that slows, rises and wears away. Heat makes it burn at first. */
 	void Puff(const FVector& At, const FVector& Speed, float Size, float Life, float Heat, float Rise = 260.f, float Delay = 0.f, float Tone = 0.f);
@@ -128,7 +128,8 @@ private:
 	{
 		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Paint;
-		float Age = 0, Life = 1;
+		FVector At = FVector::ZeroVector;
+		float Radius = 0, Age = 0, Life = 1;
 	};
 	struct FClod
 	{

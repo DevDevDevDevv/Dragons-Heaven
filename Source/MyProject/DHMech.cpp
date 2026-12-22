@@ -82,8 +82,8 @@ ADHMech::ADHMech()
 	Arm->bEnableCameraLag = true;
 	Arm->CameraLagSpeed = 7.f;
 	Arm->CameraLagMaxDistance = 420.f;
-	Arm->bEnableCameraRotationLag = true;
-	Arm->CameraRotationLagSpeed = 15.f;
+	// the view turns with the hand at once: a view that trails behind it cannot be aimed
+	Arm->bEnableCameraRotationLag = false;
 	Arm->ProbeSize = 40.f;
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Arm, USpringArmComponent::SocketName);
@@ -341,9 +341,47 @@ void ADHMech::Keys(APlayerController* P, float DeltaTime)
 	float Mx = 0.f, My = 0.f;
 	P->GetInputMouseDelta(Mx, My);
 	FRotator R = P->GetControlRotation();
-	R.Yaw += Mx * 1.05f + Stick(EKeys::Gamepad_RightX) * 130.f * DeltaTime;
-	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + My * 1.05f + Stick(EKeys::Gamepad_RightY) * 80.f * DeltaTime, -52.f, 42.f);
+	bZoom = Down(EKeys::C, EKeys::Gamepad_DPad_Down);
+	if (Hit(EKeys::T, EKeys::Gamepad_RightThumbstick) || P->WasInputKeyJustPressed(EKeys::MiddleMouseButton))
+	{
+		bTrack = !bTrack;
+		if (bTrack && !Lock.IsValid())
+		{
+			// nobody near the middle of the view: whoever is nearest to it
+			AActor* Best = nullptr;
+			float Least = 0.6f;
+			for (AActor* A : Foes(LockRange))
+			{
+				const float On = (MiddleOf(A) - GetActorLocation()).GetSafeNormal() | P->GetControlRotation().Vector();
+				if (On > Least)
+				{
+					Least = On;
+					Best = A;
+				}
+			}
+			SetLock(Best, false);
+		}
+	}
+	bTrack &= Lock.IsValid() && IsStanding(Lock.Get());
+	if (Hit(EKeys::V, EKeys::Gamepad_DPad_Right))
+	{
+		Shoulder = -Shoulder;
+	}
+	const float Hand = FMath::Lerp(1.f, ZoomLook, Zoom) * (Under.IsValid() ? SteadyLook : 1.f);
+	R.Yaw += (Mx * 1.05f + Stick(EKeys::Gamepad_RightX) * 130.f * DeltaTime) * Hand;
+	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + (My * 1.05f + Stick(EKeys::Gamepad_RightY) * 80.f * DeltaTime) * Hand, -52.f, 62.f);
 	R.Roll = 0.f;
+	if (bTrack)
+	{
+		// the view is held on whoever is locked, as on foot; the hand may still pull it a little aside
+		FVector Stand;
+		FRotator Facing;
+		P->GetPlayerViewPoint(Stand, Facing);
+		FRotator To = (MiddleOf(Lock.Get()) - Stand).Rotation();
+		To.Pitch = FMath::Clamp(To.Pitch, -52., 62.);
+		R = FMath::RInterpTo(R, To, DeltaTime, 20.f);
+		R.Roll = 0.f;
+	}
 	P->SetControlRotation(R);
 
 	const FRotator Flat(0, R.Yaw, 0);
@@ -370,7 +408,42 @@ void ADHMech::Keys(APlayerController* P, float DeltaTime)
 	{
 		Q.AddIgnoredActor(Dragon);
 	}
-	AimPoint = GetWorld()->LineTraceSingleByChannel(H, From, From + Dir * 200000.f, ECC_Visibility, Q) ? FVector(H.ImpactPoint) : From + Dir * 200000.f;
+	Sight = GetWorld()->LineTraceSingleByChannel(H, From, From + Dir * 200000.f, ECC_Visibility, Q) ? FVector(H.ImpactPoint) : From + Dir * 200000.f;
+	AimPoint = Sight;
+
+	// An enemy the sight rests on, or all but rests on, is what is meant: the shot goes to them, and to where they will be when it arrives
+	Under = nullptr;
+	const float Seen2 = FVector::Dist(From, Sight);
+	float Best = 1.f;
+	for (AActor* A : Foes(LockRange))
+	{
+		const FVector Mid = MiddleOf(A);
+		const float Along = (Mid - From) | Dir;
+		const float Wide2 = A->GetSimpleCollisionRadius(), Tall = A->GetSimpleCollisionHalfHeight();
+		if (Along < 0.f || (H.GetActor() != A && Along - Wide2 * 1.5f > Seen2))
+		{
+			continue;
+		}
+		const FVector Off = From + Dir * Along - Mid;
+		const float Slack = Along * (bTrack && A == Lock.Get() ? 0.1f : 0.01f);
+		const float Miss = FMath::Max(Off.Size2D() / (Wide2 * 1.1f + Slack), FMath::Abs(Off.Z) / (Tall * 0.95f + Slack));
+		if (Miss < Best)
+		{
+			Best = Miss;
+			Under = A;
+			// kept inside the body, so that a near miss of the sight is a hit of the gun
+			AimPoint = Mid + FVector(Off.X, Off.Y, 0.).GetClampedToMaxSize(Wide2 * 0.6f) + FVector(0, 0, FMath::Clamp(Off.Z, -Tall * 0.7f, Tall * 0.7f));
+		}
+	}
+	if (const AActor* A = Under.Get())
+	{
+		const UDHMechWeapon* Main = Weapon(Order.bSecond && !Order.bMain ? EDHMechWeaponSlot::Second : EDHMechWeaponSlot::Main);
+		const float Speed = Main ? Main->FlightSpeed() : 0.f;
+		if (Speed > 1.f)
+		{
+			AimPoint += A->GetVelocity() * FMath::Min(FVector::Dist(GetActorLocation(), AimPoint) / Speed, 1.2f);
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------------------------- the drive
@@ -398,7 +471,7 @@ void ADHMech::Drive(float DeltaTime)
 	{
 		bSpent = true;
 	}
-	else if (Energy > MaxEnergy * 0.3f)
+	else if (Energy > MaxEnergy * 0.2f)
 	{
 		bSpent = false;
 	}
@@ -429,7 +502,7 @@ void ADHMech::Drive(float DeltaTime)
 		DodgeLeft = DodgeTime;
 		SinceDodge = 0.f;
 		Energy -= DodgeCost;
-		AddHeat(2.f);
+		AddHeat(0.8f);
 		Wide.V += 40.f;
 		FDHStock::Play(this, TEXT("SW_DH_Dodge"), GetActorLocation(), 1.f, 1.f, 20000.f);
 		if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
@@ -475,7 +548,7 @@ void ADHMech::Drive(float DeltaTime)
 		{
 			WindUp = -1.f;
 			LaunchCharacter(Want * MarchSpeed * 0.35f + FVector(0, 0, JumpSpeed), false, true);
-			Energy -= 6.f;
+			Energy -= JumpCost;
 			FDHStock::Play(this, TEXT("SW_DH_Jump"), GetActorLocation(), 1.f, 1.f, 20000.f);
 			FDHStock::Shake(this, GetActorLocation(), 0.35f, 5000.f);
 			if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
@@ -497,7 +570,7 @@ void ADHMech::Drive(float DeltaTime)
 	}
 	if (!bBoosting && !bHovering && DodgeLeft <= 0.f && SinceDodge > 0.45f)
 	{
-		Energy += EnergyRegen * (bGround ? 1.f : 0.3f) * (bSpent ? 0.75f : 1.f) * DeltaTime;
+		Energy += EnergyRegen * (bGround ? 1.f : 0.6f) * DeltaTime;
 	}
 	Energy = FMath::Clamp(Energy, 0.f, MaxEnergy);
 
@@ -858,8 +931,15 @@ void ADHMech::View(APlayerController* P, float DeltaTime)
 
 	// walking it stands back a little, boosting it falls behind and opens up, and for a great gun it settles in low beside the barrel
 	float Times = 1.f + 0.06f * March + 0.10f * Fast + (bAir ? 0.12f : 0.f);
+	// firing, it draws in a little; sighting closely it narrows
+	Zoom = FMath::FInterpConstantTo(Zoom, bZoom ? 1.f : 0.f, DeltaTime, 6.f);
+	Focus = FMath::FInterpConstantTo(Focus, Order.bMain || Order.bSecond ? 1.f : 0.f, DeltaTime, Order.bMain || Order.bSecond ? 5.f : 0.9f);
+	ShoulderNow = FMath::FInterpTo(ShoulderNow, Shoulder, DeltaTime, 7.f);
+	const float Near = FMath::Max(FMath::SmoothStep(0.f, 1.f, Focus) * 0.6f, Zoom);
+	Times = FMath::Lerp(Times, 0.86f, Near);
 	FVector Offset = ArmOffset;
-	float Fov = FieldOfView + 2.f * March + 11.f * Fast;
+	float Fov = FMath::Lerp(FieldOfView + 2.f * March + 11.f * Fast, FieldOfView - 5.f, Near);
+	Fov *= FMath::Lerp(1.f, ZoomView, FMath::SmoothStep(0.f, 1.f, Zoom));
 	float Quick = 3.2f;
 	const float Charge = Dragon ? Dragon->GetCharge() : 0.f;
 	float Brace = 0.f;
@@ -871,7 +951,7 @@ void ADHMech::View(APlayerController* P, float DeltaTime)
 	{
 		const float K = FMath::Max(Charge, Brace * 0.7f);
 		Times *= FMath::Lerp(1.f, 0.74f, K);
-		Offset += FVector(0, ArmOffset.Y * 0.45f, -ArmOffset.Z * 0.25f) * K;
+		Offset += FVector(0, ArmOffset.Y * 0.12f, -ArmOffset.Z * 0.2f) * K;
 		Fov -= 10.f * K;
 	}
 	BeholdLeft = FMath::Max(BeholdLeft - DeltaTime, 0.f);
@@ -884,10 +964,21 @@ void ADHMech::View(APlayerController* P, float DeltaTime)
 		Fov += 13.f * FMath::Min(BeholdNow - 1.f, 1.f);
 	}
 	Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, ArmLength * Times, DeltaTime, Quick) + Pullback.X * DeltaTime * 6.f;
-	Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, Offset, DeltaTime, Quick);
+	Offset.Y *= ShoulderNow;
+	Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, Offset, DeltaTime, 9.f);
+	// Looking up, the view would sink into the sand behind the machine and be pushed up against its back: the whole arm rises instead
+	const float Up = FMath::DegreesToRadians(FRotator::NormalizeAxis(P->GetControlRotation().Pitch));
+	const float High = GetSimpleCollisionHalfHeight() + Arm->SocketOffset.Z * FMath::Cos(Up) - Arm->TargetArmLength * FMath::Sin(Up);
+	Arm->TargetOffset = FVector(0, 0, FMath::Max(300.f - High, 0.f));
+	// where there is no room for the arm at all, the machine is not drawn for its own pilot rather than fill the screen
+	const bool bClose = FVector::Dist(Camera->GetComponentLocation(), GetActorLocation()) < GetSimpleCollisionRadius() * 1.7f;
+	if (GetMesh()->bOwnerNoSee != bClose)
+	{
+		GetMesh()->SetOwnerNoSee(bClose);
+	}
 	// at speed the machine runs ahead of the view before it is caught up with
 	Arm->CameraLagSpeed = FMath::FInterpTo(Arm->CameraLagSpeed, FMath::Lerp(8.f, 5.2f, FMath::Min(Fast, 1.f)), DeltaTime, 3.f);
-	Camera->SetFieldOfView(FMath::Clamp(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, 4.f) + Wide.X * DeltaTime * 8.f, 50.f, 112.f));
+	Camera->SetFieldOfView(FMath::Clamp(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, Zoom > 0.f ? 10.f : 4.f) + Wide.X * DeltaTime * 8.f, 34.f, 112.f));
 }
 
 // ---------------------------------------------------------------------------------------------- friend and foe
@@ -946,6 +1037,31 @@ TArray<AActor*> ADHMech::Foes(float Reach) const
 	return Out;
 }
 
+bool ADHMech::Strikes(const FVector& From, const FVector& To, float Near, FHitResult& Hit) const
+{
+	if (!IsPlayerControlled())
+	{
+		return false;
+	}
+	for (TActorIterator<ADHMech> It(GetWorld()); It; ++It)
+	{
+		ADHMech* M = *It;
+		if (M == this || M->bWrecked || M->Team == Team)
+		{
+			continue;
+		}
+		const float Wide2 = M->GetSimpleCollisionRadius(), Half = FMath::Max(M->GetSimpleCollisionHalfHeight() - Wide2, 1.f);
+		FVector OnShot, OnBody;
+		FMath::SegmentDistToSegmentSafe(From, To, M->GetActorLocation() - FVector(0, 0, Half), M->GetActorLocation() + FVector(0, 0, Half), OnShot, OnBody);
+		if (FVector::DistSquared(OnShot, OnBody) < FMath::Square(Wide2 * 0.85f + Near))
+		{
+			Hit = FHitResult(M, M->GetMesh(), OnShot, (OnShot - OnBody).GetSafeNormal(UE_SMALL_NUMBER, (From - To).GetSafeNormal()));
+			return true;
+		}
+	}
+	return false;
+}
+
 void ADHMech::SetLock(AActor* Who, bool bAtOnce)
 {
 	if (Lock.Get() != Who)
@@ -974,7 +1090,7 @@ void ADHMech::Seek(APlayerController* P, float DeltaTime)
 	{
 		FDHStock::Play(this, TEXT("SW_DH_Lock"), GetActorLocation(), 0.6f, 1.f, 20000.f);
 	}
-	if (!P || SinceScan < 0.12f)
+	if (!P || SinceScan < 0.12f || (bTrack && T))
 	{
 		return;
 	}
@@ -1191,7 +1307,7 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 	At.Y += 18.f * Scale;
 	Strip(At, 300.f * Scale, 7.f * Scale, Heat / 100.f, bOverheated ? Hex(TEXT("E2572B"), 0.6f + 0.4f * FMath::Sin(Clock * 12.f)) : Hex(TEXT("D89A3C"), 0.95f));
 	Say(At + FVector2D(306.f, -5.f) * Scale, bOverheated ? NSLOCTEXT("DH", "MechHot", "Overheated") : NSLOCTEXT("DH", "MechHeat", "Heat"), 0.8f, bOverheated ? Hex(TEXT("F0A070")) : Paper(0.8f));
-	Say(At + FVector2D(0, 20.f * Scale), NSLOCTEXT("DH", "MechKeys", "Shift boost    Alt dodge    Space jump, hold to hover    F climb out"), 0.78f, Paper(0.65f));
+	Say(At + FVector2D(0, 20.f * Scale), NSLOCTEXT("DH", "MechKeys", "Shift boost    Alt dodge    Space jump, hold to hover    T hold the view on the enemy    C zoom    V other shoulder    F climb out"), 0.78f, Paper(0.65f));
 
 	// ---- weapons, bottom right
 	static const TCHAR* Names[] = {TEXT("LMB"), TEXT("RMB"), TEXT("Q"), TEXT("E")};
@@ -1218,7 +1334,7 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 
 	// ---- the sight: where the view points, and where the main gun really does
 	const FVector2D C(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f);
-	const FVector Mark = Canvas->Project(AimPoint);
+	const FVector Mark = Canvas->Project(Sight);
 	const FVector2D S = Mark.Z > 0.f ? FVector2D(Mark.X, Mark.Y) : C;
 	const auto Cross = [&](const FVector2D& O, float R, const FLinearColor& Colour)
 	{
@@ -1231,7 +1347,7 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 			Line(Canvas, O + FVector2D(0, R * 0.4f), O + FVector2D(0, R), X, T);
 		}
 	};
-	Cross(S, 17.f * Scale, Paper(0.95f));
+	Cross(S, 17.f * Scale, Under.IsValid() ? Hex(TEXT("E8553A")) : Paper(0.95f));
 	const auto Ring = [&](const FVector2D& O, float R, const FLinearColor& Colour, float From, float To, float T)
 	{
 		const int32 N = FMath::Max(FMath::RoundToInt(40 * (To - From)), 2);

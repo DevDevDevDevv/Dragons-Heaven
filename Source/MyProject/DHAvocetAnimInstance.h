@@ -98,6 +98,11 @@ struct FDHAvocetState
 	/** Hands held to something she carries: where, in the mesh's space (left, right), and how much of it shows. */
 	FVector GripAt[2] = {FVector::ZeroVector, FVector::ZeroVector};
 	float GripWeight = 0;
+	/** Shooting from the saddle: which way the gun points in the mesh's space, as pitch and yaw, how much of it shows, how the
+	 *  bore lies in the bone that holds it, and which bone that is. The other hand stays where the seat has it. */
+	FRotator RideAim = FRotator::ZeroRotator;
+	FQuat RideBore = FQuat::Identity;
+	float RideWeight = 0;
 	float LimbWeight = 0, Floor = 0;
 };
 
@@ -167,6 +172,9 @@ public:
 	/** Set by whoever carries something too large for the clips: see FDHAvocetState::GripAt. */
 	FVector GripAt[2] = {FVector::ZeroVector, FVector::ZeroVector};
 	float GripWeight = 0.f;
+	/** Set by the machine: whose hands these are, for one who rides, and where they point the gun, in this mesh's space. */
+	TWeakObjectPtr<const class ACharacter> Hands;
+	FRotator RideAim = FRotator::ZeroRotator;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FDHAvocetProxy(this); }
@@ -179,6 +187,8 @@ private:
 	FRotator Dart = FRotator::ZeroRotator;
 	float LastYaw = 0.f;
 	void Fight(float DeltaSeconds, const FVector& Velocity);
+	void Ride(float DeltaSeconds);
+	void Overlay();
 	TWeakObjectPtr<const class UDHFightComponent> Fighting;
 	TWeakObjectPtr<const class UDHArmsComponent> Armory;
 	TWeakObjectPtr<const class UDHGunComponent> Gunnery;

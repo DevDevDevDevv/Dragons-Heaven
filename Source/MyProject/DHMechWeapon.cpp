@@ -114,7 +114,9 @@ void ADHShot::Tick(float DeltaTime)
 		Q.AddIgnoredActors(Hung);
 	}
 	FHitResult H;
-	if (GetWorld()->LineTraceSingleByChannel(H, From, To, ECC_Visibility, Q))
+	const ADHMech* By = Cast<ADHMech>(GetOwner());
+	const bool bWorld = GetWorld()->LineTraceSingleByChannel(H, From, To, ECC_Visibility, Q);
+	if ((By && By->Strikes(From, bWorld ? FVector(H.ImpactPoint) : To, 130.f, H)) || bWorld)
 	{
 		SetActorLocation(H.ImpactPoint);
 		End(&H);
@@ -284,7 +286,8 @@ FVector UDHMechWeapon::Barrel() const
 FVector UDHMechWeapon::Line(float Give) const
 {
 	const FVector B = Barrel(), Want = (Mech->AimPoint - Muzzle()).GetSafeNormal(UE_SMALL_NUMBER, B);
-	const float Off = FMath::Acos(FMath::Clamp<float>(B | Want, -1.f, 1.f)), Most = FMath::DegreesToRadians(Give);
+	// the player's shot goes to the sight, though the barrel may be a little behind it
+	const float Off = FMath::Acos(FMath::Clamp<float>(B | Want, -1.f, 1.f)), Most = FMath::DegreesToRadians(Mech->IsPlayerControlled() ? FMath::Max(Give, 16.f) : Give);
 	return Off <= Most ? Want : FQuat::Slerp(B.ToOrientationQuat(), Want.ToOrientationQuat(), Most / Off).GetForwardVector();
 }
 
@@ -341,7 +344,8 @@ void UDHMechWeapon::Advance(float DeltaTime, bool bTrigger)
 			FDHStock::Play(this, TEXT("SW_DH_Breech"), Mech->GetActorLocation(), 0.8f, 1.f, 9000.f);
 		}
 	}
-	const bool bWant = bTrigger && CanFire() && !Mech->IsOverheated();
+	// a blade is swung, not fired: heat does not stop it
+	const bool bWant = bTrigger && CanFire() && (IsA<UDHMechMelee>() || !Mech->IsOverheated());
 	if (WindUp > 0.f)
 	{
 		// once begun it goes through: the machine has thrown its weight into it
@@ -441,7 +445,8 @@ void UDHMechCannon::Advance(float DeltaTime, bool bTrigger)
 		S.P += S.V * DeltaTime;
 		S.Age += DeltaTime;
 		FHitResult H;
-		const bool bHit = W->LineTraceSingleByChannel(H, From, S.P, ECC_Visibility, Q);
+		const bool bWorld = W->LineTraceSingleByChannel(H, From, S.P, ECC_Visibility, Q);
+		const bool bHit = Mech->Strikes(From, bWorld ? FVector(H.ImpactPoint) : S.P, 60.f, H) || bWorld;
 		const FVector To = bHit ? FVector(H.ImpactPoint) : S.P, Tail = To - (To - From).GetClampedToMaxSize(1100.f);
 		if (L)
 		{

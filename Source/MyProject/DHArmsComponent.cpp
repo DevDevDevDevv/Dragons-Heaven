@@ -203,7 +203,7 @@ void UDHArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 	}
 	if (Upper[0].Move)
 	{
-		Upper[0].Time = FMath::Min(Upper[0].Time + DeltaTime, Upper[0].Move->Length);
+		Upper[0].Time = FMath::Min(Upper[0].Time + DeltaTime * ActRate, Upper[0].Move->Length);
 		if (bOut)
 		{
 			Upper[0].Weight -= DeltaTime * OutRate;

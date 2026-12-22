@@ -11,6 +11,7 @@ class UDHArmsComponent;
 class UDHCombatComponent;
 class UDHFightComponent;
 class UDHWeaponData;
+class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
 /**
@@ -51,6 +52,16 @@ public:
 	/** Fills the pouch again. */
 	UFUNCTION(BlueprintCallable, Category = "Gun") void Refill();
 
+	/** Fired from the saddle: the machine that carries the owner, and the figure seen riding it, which has the gun in its hand. The
+	 *  owner is hidden meanwhile. None of either: on foot again. */
+	void Mount(APawn* Machine, USkeletalMeshComponent* Rider);
+	/** Whether the arm of the rider can be turned to what is aimed at, and whether it has got there. */
+	void SetReach(bool bCan, bool bOnIt) { bReach = bCan; bSteady = bOnIt; }
+	/** The bore and the top of the gun, in the space of the bone that holds it. */
+	FQuat GetBore() const;
+	/** What the shot is meant for. */
+	FVector GetMark() const;
+
 	/** The gun in hand, or none. */
 	UFUNCTION(BlueprintPure, Category = "Gun") const UDHWeaponData* GetGun() const;
 	/** Sighting on purpose: the view comes in over the shoulder. */
@@ -74,7 +85,7 @@ private:
 	{
 		int32 Loaded = 0, Spare = 0;
 		bool bFilled = false, bBreech = true;
-		TWeakObjectPtr<UStaticMeshComponent> Barrel, Shell;
+		TWeakObjectPtr<UStaticMeshComponent> Barrel, Shell, Held;
 	};
 	struct FShot
 	{
@@ -93,6 +104,12 @@ private:
 	FStock* Stock(int32 Slot);
 	const FStock* Stock(int32 Slot) const { return const_cast<UDHGunComponent*>(this)->Stock(Slot); }
 	void Parts(float DeltaTime);
+	AController* Boss() const;
+	USkeletalMeshComponent* Figure() const;
+	/** The gun of a slot where it can be seen: on the body, or in the rider's hand. */
+	UStaticMeshComponent* Part(int32 Slot);
+	/** Where a gun sits on the bone that holds it. */
+	FTransform Grip(const UDHWeaponData& Gun) const;
 	FVector Mark(const UDHWeaponData& Gun) const;
 	void Fire(const UDHWeaponData& Gun, FStock& S);
 	void Fly(float DeltaTime);
@@ -109,7 +126,9 @@ private:
 	TArray<FCase> Cases;
 	FVector ViewFrom = FVector::ZeroVector, ViewAlong = FVector::ForwardVector;
 	TWeakObjectPtr<AActor> Locked;
-	bool bHold = false, bView = false;
+	TWeakObjectPtr<APawn> Machine;
+	TWeakObjectPtr<USkeletalMeshComponent> Rider;
+	bool bHold = false, bView = false, bReach = true, bSteady = true;
 	float Pulled = 0.f, Raise = 0.f, Pitch = 0.f, SinceShot = 100.f, Up = 0.f, LastReload = -1.f;
 	FDelegateHandle HudHandle;
 };

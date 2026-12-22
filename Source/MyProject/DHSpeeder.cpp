@@ -3,12 +3,18 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "DHArmsComponent.h"
+#include "DHAvocetAnimInstance.h"
 #include "DHCameraShake.h"
+#include "DHGunComponent.h"
 #include "DHHealthComponent.h"
 #include "DHHoverMovementComponent.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHWeaponComponent.h"
+#include "DHWeaponData.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -104,6 +110,10 @@ ADHSpeeder::ADHSpeeder()
 void ADHSpeeder::BeginPlay()
 {
 	Super::BeginPlay();
+	FarLength = Arm->TargetArmLength;
+	FarOffset = Arm->SocketOffset;
+	FarLag = Arm->CameraLagSpeed;
+	FarTurn = Arm->CameraRotationLagSpeed;
 	FaceAtRest(Gun, TEXT("gun"), FQuat::Identity);
 	AddJet(TEXT("pipe_L"));
 	AddJet(TEXT("pipe_R"));
@@ -119,7 +129,122 @@ void ADHSpeeder::BeginPlay()
 void ADHSpeeder::Drive(APlayerController* Player, float DeltaTime)
 {
 	Super::Drive(Player, DeltaTime);
-	Gun->bTrigger = Player->IsInputKeyDown(EKeys::LeftMouseButton) || Player->IsInputKeyDown(EKeys::Gamepad_RightTrigger);
+	HandGun(Player, DeltaTime);
+	Gun->bTrigger = !bSighting && (Player->IsInputKeyDown(EKeys::LeftMouseButton) || Player->IsInputKeyDown(EKeys::Gamepad_RightTrigger));
+}
+
+// ---------------------------------------------------------------------------------------------- the rider's own firearm
+void ADHSpeeder::SeatRider(APawn* Who)
+{
+	Super::SeatRider(Who);
+	APawn* Whose = Who ? Who : Driver.Get();
+	UDHGunComponent* Hand = Whose ? Whose->FindComponentByClass<UDHGunComponent>() : nullptr;
+	const bool bRides = Who && Rider->IsVisible();
+	if (Hand)
+	{
+		Hand->Mount(bRides ? this : nullptr, bRides ? Rider.Get() : nullptr);
+		if (bRides)
+		{
+			// there are shells for it under the seat
+			Hand->Refill();
+		}
+	}
+	if (UDHAvocetAnimInstance* A = bRides ? Cast<UDHAvocetAnimInstance>(Rider->GetAnimInstance()) : nullptr)
+	{
+		A->Hands = Cast<ACharacter>(Who);
+	}
+	bSighting = false;
+	Sighting = 0.f;
+	Pointed = FRotator::ZeroRotator;
+	FovShare = LookShare = 1.f;
+	LookTop = 24.f;
+	Arm->TargetArmLength = FarLength;
+	Arm->SocketOffset = FarOffset;
+	Arm->CameraLagSpeed = FarLag;
+	Arm->CameraRotationLagSpeed = FarTurn;
+}
+
+void ADHSpeeder::HandGun(APlayerController* Player, float DeltaTime)
+{
+	UDHGunComponent* Hand = Driver && Rider->IsVisible() ? Driver->FindComponentByClass<UDHGunComponent>() : nullptr;
+	UDHArmsComponent* Arms = Hand ? Driver->FindComponentByClass<UDHArmsComponent>() : nullptr;
+	if (!Arms)
+	{
+		bSighting = false;
+		return;
+	}
+	const auto IsGun = [Arms](int32 Slot) { return Arms->Carried.IsValidIndex(Slot) && Arms->Carried[Slot] && Arms->Carried[Slot]->bGun; };
+	const auto Hit = [Player](const FKey& A, const FKey& B) { return Player->WasInputKeyJustPressed(A) || Player->WasInputKeyJustPressed(B); };
+
+	// ---- which one: the same numbers as on foot, or the wheel. Only firearms are of use up here
+	static const FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five};
+	for (int32 i = 0; i < UE_ARRAY_COUNT(Numbers); ++i)
+	{
+		if (Player->WasInputKeyJustPressed(Numbers[i]) && (i == 0 || IsGun(i - 1)))
+		{
+			Arms->Draw(i - 1);
+		}
+	}
+	const int32 Round = (Hit(EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Right) ? 1 : 0) - (Hit(EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Left) ? 1 : 0);
+	const bool bWants = Player->IsInputKeyDown(EKeys::RightMouseButton) || Player->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+	if (Round != 0 || (bWants && !IsGun(Arms->GetWanted())))
+	{
+		const int32 Count = Arms->Carried.Num();
+		for (int32 k = 1; k <= Count; ++k)
+		{
+			const int32 Slot = ((FMath::Max(Arms->GetWanted(), 0) + k * (Round < 0 ? -1 : 1)) % Count + Count) % Count;
+			if (IsGun(Slot))
+			{
+				Arms->Draw(Slot);
+				break;
+			}
+		}
+	}
+
+	// ---- where it points: the view has moved on with the machine since it was last drawn
+	bSighting = bWants && IsGun(Arms->GetWanted());
+	Hand->SetAim(bSighting);
+	FVector Eye;
+	FRotator Seen;
+	Player->GetPlayerViewPoint(Eye, Seen);
+	Hand->SetView(Eye + GetVelocity() * DeltaTime, Player->GetControlRotation().Vector(), nullptr);
+	const FVector To = Hand->GetMark() - Rider->GetSocketLocation(TEXT("upperarm_r"));
+	const FRotator Want = Rider->GetComponentTransform().InverseTransformVectorNoScale(To).Rotation();
+	const bool bCan = Want.Yaw > RideReach.X && Want.Yaw < RideReach.Y;
+	// an arm that cannot follow waits at the end nearer to the mark
+	const float Yaw = bCan ? Want.Yaw : FMath::Abs(FRotator::NormalizeAxis(Want.Yaw - RideReach.X)) < FMath::Abs(FRotator::NormalizeAxis(Want.Yaw - RideReach.Y)) ? RideReach.X : RideReach.Y;
+	const float Pitch = FMath::Clamp(Want.Pitch, -50.f, 65.f);
+	if (Hand->GetRaise() < 0.05f)
+	{
+		Pointed = FRotator(Pitch, Yaw, 0.f);
+	}
+	// turned the long way round, in front of the chest: never through the back
+	Pointed.Yaw = FMath::FInterpConstantTo(Pointed.Yaw, Yaw, DeltaTime, RideTurn);
+	Pointed.Pitch = FMath::FInterpConstantTo(Pointed.Pitch, Pitch, DeltaTime, RideTurn);
+	Hand->SetReach(bCan, FMath::Abs(Pointed.Yaw - Yaw) < 7.f && FMath::Abs(Pointed.Pitch - Pitch) < 7.f);
+	if (UDHAvocetAnimInstance* A = Cast<UDHAvocetAnimInstance>(Rider->GetAnimInstance()))
+	{
+		A->RideAim = Pointed;
+	}
+	if (bSighting && (Player->IsInputKeyDown(EKeys::LeftMouseButton) || Hit(EKeys::Gamepad_RightTrigger, EKeys::Gamepad_RightShoulder)))
+	{
+		Hand->Trigger();
+	}
+	if (Player->WasInputKeyJustPressed(EKeys::R))
+	{
+		Hand->Reload();
+	}
+
+	// ---- the view comes in over the shoulder, and stops trailing behind the machine
+	Sighting = FMath::FInterpConstantTo(Sighting, bSighting ? 1.f : 0.f, DeltaTime, bSighting ? 4.5f : 3.f);
+	const float K = FMath::SmoothStep(0.f, 1.f, Sighting);
+	Arm->TargetArmLength = FMath::Lerp(FarLength, RideArmLength, K);
+	Arm->SocketOffset = FMath::Lerp(FarOffset, RideOffset, K);
+	Arm->CameraLagSpeed = FMath::Lerp(FarLag, 60.f, K);
+	Arm->CameraRotationLagSpeed = FMath::Lerp(FarTurn, 60.f, K);
+	FovShare = FMath::Lerp(1.f, RideView, K);
+	LookShare = FMath::Lerp(1.f, RideLook, K);
+	LookTop = FMath::Lerp(24.f, 52.f, K);
 }
 
 void ADHSpeeder::Animate(UDHVehicleAnimInstance* Anim, float DeltaTime)
@@ -178,6 +303,18 @@ void ADHSpeeder::DrawSight(AHUD* Hud, UCanvas* Canvas, float Scale)
 {
 	Super::DrawSight(Hud, Canvas, Scale);
 	const FLinearColor Cream(0.95f, 0.86f, 0.68f, 0.95f);
+	if (Rider->IsVisible())
+	{
+		FCanvasTextItem Keys(FVector2D(48.f * Scale, Canvas->SizeY - 118.f * Scale), NSLOCTEXT("DH", "SpeederKeys", "Left mouse  nose gun    Right mouse, held  aim your own gun    F  get off"), GEngine->GetSmallFont(), Cream);
+		Keys.Scale = FVector2D(1.15f * Scale);
+		Keys.EnableShadow(FLinearColor(0.05f, 0.04f, 0.05f, 0.9f));
+		Canvas->DrawItem(Keys);
+	}
+	if (bSighting)
+	{
+		// the hand gun draws its own mark
+		return;
+	}
 	const FVector Look = Hud->Project(AimPoint);
 	if (Look.Z > 0.f)
 	{

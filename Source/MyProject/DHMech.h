@@ -122,15 +122,23 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float MaxEnergy = 100.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float EnergyRegen = 34.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float BoostCost = 15.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float HoverCost = 24.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float DodgeCost = 20.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float BoostCost = 6.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float HoverCost = 10.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float DodgeCost = 9.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float JumpCost = 2.5f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") float Cooling = 11.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Power") TArray<FDHJetDef> JetDefs;
 
 	// ---- the camera
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Camera") float ArmLength = 1900.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Camera") FVector ArmOffset = FVector(0, 260.f, 330.f);
+	/** The view stands over one shoulder: Y is how far to the side, and has to clear the machine's own width, so that it never
+	 *  stands between the pilot and what they aim at. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Camera") float ArmLength = 1450.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Camera") FVector ArmOffset = FVector(0, 580.f, 320.f);
+	/** Sighting closely (held): how much narrower the view becomes, and how much slower it turns. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Camera") float ZoomView = 0.56f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Camera") float ZoomLook = 0.45f;
+	/** With an enemy under the sight the view turns this much slower. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Camera") float SteadyLook = 0.55f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Camera") float FieldOfView = 78.f;
 
 	/** How far it can hold an enemy in its sights, in cm, and how far from the middle of the view, in degrees. */
@@ -182,6 +190,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Mech|Sensors") float Seeing = 0.f;
 	/** All enemies of this machine within reach. */
 	TArray<AActor*> Foes(float Reach) const;
+	/** A shot of the player's from here to there that passes through the body of an enemy machine, or grazes it: a machine is mostly
+	 *  struts and air, and a shell between two of them would be a miss nobody understands. */
+	bool Strikes(const FVector& From, const FVector& To, float Near, struct FHitResult& Hit) const;
 	/** True if this pawn is a war machine itself, or stands nearer to an empty one than to Other: then no other machine may take it aboard. */
 	static bool Claims(const APawn* Who, const FVector& Other);
 	static bool IsStanding(const AActor* Who);
@@ -257,6 +268,11 @@ private:
 	float DodgeLeft = 0.f, LungeLeft = 0.f, LungeSpeed = 0.f, YawSpeed = 0.f, LastYaw = 0.f;
 	FVector DodgeWay = FVector::ZeroVector, LungeWay = FVector::ZeroVector, LastV = FVector::ZeroVector, Pull = FVector::ZeroVector;
 	FDHSpring Pullback, Wide;
+	/** What the pilot looks at, before the shot is led; which shoulder the view is over, how closely it is sighted, how long since a shot. */
+	FVector Sight = FVector::ZeroVector;
+	float Shoulder = 1.f, ShoulderNow = 1.f, Zoom = 0.f, Focus = 0.f;
+	bool bZoom = false, bTrack = false;
+	TWeakObjectPtr<AActor> Under;
 	float BeholdTimes = 1.f, BeholdLeft = 0.f, BeholdNow = 1.f;
 	FVector BeholdWhat = FVector::ZeroVector;
 	float HitMark = 0.f;

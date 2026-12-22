@@ -73,7 +73,7 @@ protected:
 	/** The driver's sight and gauges. */
 	virtual void DrawSight(AHUD* Hud, UCanvas* Canvas, float Scale);
 	UFUNCTION() virtual void Wreck(AActor* Killer);
-	void SeatRider(APawn* Who);
+	virtual void SeatRider(APawn* Who);
 
 	/** A bone's place in the mesh before anything moves. */
 	FTransform Rest(FName Bone) const;
@@ -89,6 +89,8 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<APawn> Driver;
 	bool bWrecked = false;
 	float BaseFov = 80.f;
+	/** How much narrower the view is and how much slower it turns than usual, and how far up it may look, in degrees. */
+	float FovShare = 1.f, LookShare = 1.f, LookTop = 24.f;
 
 private:
 	void OnHud(AHUD* Hud, UCanvas* Canvas);

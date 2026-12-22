@@ -5,9 +5,11 @@
 #include "DHCameraShake.h"
 #include "DHCombatTypes.h"
 #include "DHFlashLight.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -360,18 +362,50 @@ void UDHBlastSubsystem::Crater(const FVector& At, float Radius, float Scorch, fl
 	{
 		return;
 	}
+	const auto Drop = [this](int32 i)
+	{
+		if (Holes[i].Mesh.IsValid())
+		{
+			Holes[i].Mesh->DestroyComponent();
+		}
+		Holes.RemoveAt(i);
+	};
+	// a blast on top of an old crater of its own size or smaller throws that one away: it digs anew from the old ground, or craters would pile up into hills
+	for (int32 i = Holes.Num() - 1; i >= 0; --i)
+	{
+		if (Holes[i].Radius <= Radius * 1.3f && FVector::Dist2D(Holes[i].At, At) < Radius * 0.9f)
+		{
+			Drop(i);
+		}
+	}
 	while (Holes.Num() >= 28)
 	{
-		if (Holes[0].Mesh.IsValid())
+		// the least of them goes first: small, and nearly blown over
+		int32 Least = 0;
+		for (int32 i = 1; i < Holes.Num(); ++i)
 		{
-			Holes[0].Mesh->DestroyComponent();
+			const auto Worth = [](const FHole& H) { return H.Radius * (1.f - H.Age / H.Life); };
+			Least = Worth(Holes[i]) < Worth(Holes[Least]) ? i : Least;
 		}
-		Holes.RemoveAt(0);
+		Drop(Least);
 	}
-	// rings from the middle out: share of the radius, height above the old ground, how dark the floor is, how pale the rim, how solid
-	static const float R[][5] = {{0.f, 0.012f, 1.f, 0.f, 1.f}, {0.22f, 0.014f, 1.f, 0.f, 1.f}, {0.44f, 0.018f, 0.92f, 0.f, 1.f}, {0.62f, 0.035f, 0.7f, 0.1f, 1.f}, {0.76f, 0.085f, 0.32f, 0.5f, 1.f},
-		{0.88f, 0.150f, 0.05f, 1.f, 1.f}, {0.98f, 0.135f, 0.f, 0.9f, 1.f}, {1.12f, 0.070f, 0.f, 0.55f, 0.9f}, {1.30f, 0.025f, 0.f, 0.25f, 0.6f}, {1.55f, 0.004f, 0.f, 0.05f, 0.f}};
-	const int32 Rings = UE_ARRAY_COUNT(R), Spokes = FMath::Clamp(FMath::RoundToInt(Radius / 26.f), 20, 72);
+	// from the middle out: share of the radius, height above the old ground, how dark the floor is, how pale the rim, how solid
+	static const float Cut[][5] = {{0.f, 0.008f, 1.f, 0.f, 1.f}, {0.22f, 0.014f, 1.f, 0.f, 1.f}, {0.44f, 0.036f, 0.92f, 0.f, 1.f}, {0.62f, 0.084f, 0.7f, 0.1f, 1.f}, {0.76f, 0.148f, 0.32f, 0.5f, 1.f},
+		{0.88f, 0.196f, 0.05f, 1.f, 1.f}, {0.98f, 0.180f, 0.f, 0.9f, 1.f}, {1.12f, 0.100f, 0.f, 0.55f, 0.9f}, {1.30f, 0.036f, 0.f, 0.25f, 0.6f}, {1.55f, 0.f, 0.f, 0.05f, 0.f}};
+	// People walk on it, so a large one is laid in finer rings that follow the sand under them
+	const int32 Finer = FMath::Clamp(FMath::RoundToInt(Radius / 900.f), 1, 5), Rings = (UE_ARRAY_COUNT(Cut) - 1) * Finer + 1, Spokes = FMath::Clamp(FMath::RoundToInt(Radius / 26.f), 20, 96);
+	TArray<TStaticArray<float, 5>> R;
+	R.SetNum(Rings);
+	for (int32 r = 0; r < Rings; ++r)
+	{
+		const int32 K = FMath::Min(r / Finer, static_cast<int32>(UE_ARRAY_COUNT(Cut)) - 2);
+		const float F = static_cast<float>(r - K * Finer) / Finer;
+		for (int32 v = 0; v < 5; ++v)
+		{
+			const float Before = Cut[FMath::Max(K - 1, 0)][v], After = Cut[FMath::Min<int32>(K + 2, UE_ARRAY_COUNT(Cut) - 1)][v];
+			R[r][v] = v == 1 ? FMath::CubicInterp(Cut[K][v], (Cut[K + 1][v] - Before) * 0.5f, Cut[K + 1][v], (After - Cut[K][v]) * 0.5f, F) : FMath::Lerp(Cut[K][v], Cut[K + 1][v], F);
+		}
+	}
 	TArray<FVector> V, N;
 	TArray<FVector2D> Uv;
 	TArray<FColor> C;
@@ -386,7 +420,7 @@ void UDHBlastSubsystem::Crater(const FVector& At, float Radius, float Scorch, fl
 			const FVector2D D(FMath::Cos(A), FMath::Sin(A));
 			// a crater is never round: its edge wanders and its rim is thrown higher on one side than another
 			const float Wander = 1.f + 0.13f * FMath::PerlinNoise1D(Seed + D.X * 1.7f) + 0.10f * FMath::PerlinNoise1D(Seed + 31.f + D.Y * 2.6f);
-			const float Lump = 1.f + 0.7f * FMath::PerlinNoise2D(FVector2D(Seed, Seed) + D * 3.1f + FVector2D(R[r][0] * 2.f, 0));
+			const float Lump = 1.f + 0.42f * FMath::PerlinNoise2D(FVector2D(Seed, Seed) + D * 3.1f + FVector2D(R[r][0] * 2.f, 0));
 			const FVector P = At + FVector(D * Radius * R[r][0] * Wander, 0.f);
 			FVector G, Up;
 			FDHStock::Ground(GetWorld(), P, G, Up, Radius * 1.2f + 200.f, Radius * 1.5f + 400.f);
@@ -426,19 +460,44 @@ void UDHBlastSubsystem::Crater(const FVector& At, float Radius, float Scorch, fl
 	}
 	UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(S);
 	M->SetupAttachment(S->GetRootComponent());
-	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// as solid as the ground it lies on: feet, skates, shots and the camera all meet it
+	M->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	M->bUseComplexAsSimpleCollision = true;
+	M->SetCanEverAffectNavigation(false);
 	M->SetCastShadow(false);
 	M->bReceivesDecals = false;
-	M->RegisterComponent();
 	M->SetWorldLocation(At);
-	M->CreateMeshSection(0, V, I, N, Uv, C, Tan, false);
+	M->RegisterComponent();
+	M->CreateMeshSection(0, V, I, N, Uv, C, Tan, true);
 	UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Mat, M);
 	M->SetMaterial(0, D);
 	FHole H;
 	H.Mesh = M;
 	H.Paint = D;
 	H.Life = Life;
+	H.At = At;
+	H.Radius = Radius;
 	Holes.Add(H);
+
+	// whoever stands where the rim has been thrown up is standing on it now, not in it
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		if (It->GetAttachParentActor() || !It->GetActorEnableCollision() || FVector::Dist2D(It->GetActorLocation(), At) > Radius * 1.9f)
+		{
+			continue;
+		}
+		const FVector Here = It->GetActorLocation();
+		const float Half = It->GetSimpleCollisionHalfHeight();
+		FHitResult Top;
+		if (M->LineTraceComponent(Top, FVector(Here.X, Here.Y, At.Z + Radius * 1.5f + 400.f), FVector(Here.X, Here.Y, At.Z - Radius * 1.5f - 400.f), FCollisionQueryParams(SCENE_QUERY_STAT(DHCraterLift), true)))
+		{
+			const float Under = Top.ImpactPoint.Z - (Here.Z - Half);
+			if (Under > 0.f && Under < Radius * 0.5f + Half)
+			{
+				It->SetActorLocation(Here + FVector(0, 0, Under + 6.f), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------------------------- the wall of sand
@@ -693,6 +752,12 @@ void UDHBlastSubsystem::Tick(float DeltaTime)
 		{
 			H.Paint->SetScalarParameterValue(TEXT("Fill"), FMath::Clamp(H.Age / H.Life, 0.f, 1.f));
 			H.Paint->SetScalarParameterValue(TEXT("Glow"), FMath::Max(1.f - H.Age / 5.f, 0.f));
+		}
+		if (H.Mesh.IsValid() && H.Age > H.Life * 0.55f)
+		{
+			// the wind levels it: it goes down into the sand, and whoever stands on it goes down with it
+			const float K = FMath::SmoothStep(0.55f, 0.97f, H.Age / H.Life);
+			H.Mesh->SetWorldLocation(H.At - FVector(0, 0, H.Radius * 0.36f * K));
 		}
 		if (H.Age > H.Life)
 		{

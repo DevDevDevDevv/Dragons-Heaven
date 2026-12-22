@@ -207,8 +207,8 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 	}
 	if (Player)
 	{
-		const float Want = BaseFov * (1.f + 0.16f * FMath::Clamp(Speed - 0.6f, 0.f, 0.9f));
-		Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Want, DeltaTime, 2.5f));
+		const float Want = BaseFov * (1.f + 0.16f * FMath::Clamp(Speed - 0.6f, 0.f, 0.9f)) * FovShare;
+		Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Want, DeltaTime, FovShare < 1.f ? 9.f : 2.5f));
 	}
 }
 
@@ -224,8 +224,8 @@ void ADHHoverVehicle::Drive(APlayerController* Player, float DeltaTime)
 	float Mx = 0.f, My = 0.f;
 	Player->GetInputMouseDelta(Mx, My);
 	FRotator R = Player->GetControlRotation();
-	R.Yaw += Mx * 1.1f + Stick(EKeys::Gamepad_RightX) * 110.f * DeltaTime;
-	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + My * 1.1f + Stick(EKeys::Gamepad_RightY) * 70.f * DeltaTime, -42.f, 24.f);
+	R.Yaw += (Mx * 1.1f + Stick(EKeys::Gamepad_RightX) * 110.f * DeltaTime) * LookShare;
+	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + (My * 1.1f + Stick(EKeys::Gamepad_RightY) * 70.f * DeltaTime) * LookShare, -42.f, LookTop);
 	R.Roll = 0.f;
 	Player->SetControlRotation(R);
 

@@ -45,16 +45,16 @@ namespace
 		Head = Who->GetActorLocation() + FVector(0, 0, Half);
 	}
 
-	UStaticMeshComponent* Piece(AActor* Owner, USceneComponent* On, UStaticMesh* Mesh, const TCHAR* Name, int32 Slot)
+	UStaticMeshComponent* Piece(AActor* Owner, USceneComponent* On, UStaticMesh* Mesh, FName Bone = NAME_None)
 	{
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner, *FString::Printf(TEXT("%s%d"), Name, Slot));
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
 		C->SetStaticMesh(Mesh);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetGenerateOverlapEvents(false);
 		C->SetCanEverAffectNavigation(false);
 		C->SetRenderCustomDepth(true);
 		C->SetCustomDepthStencilValue(2);
-		C->SetupAttachment(On);
+		C->SetupAttachment(On, Bone);
 		C->RegisterComponent();
 		return C;
 	}
@@ -110,18 +110,85 @@ UDHGunComponent::FStock* UDHGunComponent::Stock(int32 Slot)
 		S.Loaded = W->Capacity;
 		S.Spare = W->Spare;
 	}
-	UStaticMeshComponent* Part = Arms->GetPart(Slot);
+	AActor* Keeper = Machine.IsValid() ? static_cast<AActor*>(Machine.Get()) : GetOwner();
+	if (Machine.IsValid() && Rider.IsValid() && Slot == Arms->GetDrawn() && !S.Held.IsValid())
+	{
+		S.Held = Piece(Keeper, Rider.Get(), W->Mesh, W->HandBone);
+		S.Held->SetRelativeTransform(Grip(*W));
+	}
+	UStaticMeshComponent* Part = Machine.IsValid() ? S.Held.Get() : Arms->GetPart(Slot);
 	if (Part && W->BarrelMesh && !S.Barrel.IsValid())
 	{
-		S.Barrel = Piece(GetOwner(), Part, W->BarrelMesh, TEXT("Barrel"), Slot);
+		S.Barrel = Piece(Keeper, Part, W->BarrelMesh);
 		S.Barrel->SetRelativeTransform(W->Barrel);
 	}
 	if (Part && W->ShellMesh && !S.Shell.IsValid())
 	{
-		S.Shell = Piece(GetOwner(), S.Barrel.IsValid() ? S.Barrel.Get() : Part, W->ShellMesh, TEXT("Shell"), Slot);
+		S.Shell = Piece(Keeper, S.Barrel.IsValid() ? S.Barrel.Get() : Part, W->ShellMesh);
 		S.Shell->SetRelativeTransform(W->Chamber);
 	}
 	return &S;
+}
+
+// ---------------------------------------------------------------------------------------------- in the saddle
+void UDHGunComponent::Mount(APawn* On, USkeletalMeshComponent* With)
+{
+	// the pieces belong to whoever is seen: they are made anew on the other figure
+	for (FStock& S : Stocks)
+	{
+		for (TWeakObjectPtr<UStaticMeshComponent>* P : {&S.Shell, &S.Barrel, &S.Held})
+		{
+			if (P->IsValid())
+			{
+				(*P)->DestroyComponent();
+			}
+			P->Reset();
+		}
+	}
+	Machine = On;
+	Rider = With;
+	bReach = true;
+	bHold = false;
+	Pulled = Up = Raise = 0.f;
+	if (Arms)
+	{
+		Arms->ActRate = On ? 1.5f : 1.f;
+	}
+}
+
+AController* UDHGunComponent::Boss() const
+{
+	return Machine.IsValid() ? Machine->GetController() : Body->GetController();
+}
+
+USkeletalMeshComponent* UDHGunComponent::Figure() const
+{
+	return Rider.IsValid() ? Rider.Get() : Body ? Body->GetMesh() : nullptr;
+}
+
+UStaticMeshComponent* UDHGunComponent::Part(int32 Slot)
+{
+	return Machine.IsValid() ? Stocks.IsValidIndex(Slot) ? Stocks[Slot].Held.Get() : nullptr : Arms->GetPart(Slot);
+}
+
+FTransform UDHGunComponent::Grip(const UDHWeaponData& Gun) const
+{
+	const USkeletalMeshComponent* M = Figure();
+	const USkeletalMesh* A = M ? M->GetSkeletalMeshAsset() : nullptr;
+	const int32 Index = A ? A->GetRefSkeleton().FindBoneIndex(Gun.HandBone) : INDEX_NONE;
+	return Index != INDEX_NONE ? Gun.InHand.GetRelativeTransform(FAnimationRuntime::GetComponentSpaceTransformRefPose(A->GetRefSkeleton(), Index)) : Gun.InHand;
+}
+
+FQuat UDHGunComponent::GetBore() const
+{
+	const UDHWeaponData* W = GetGun();
+	return W ? (W->Muzzle * Grip(*W)).GetRotation() : FQuat::Identity;
+}
+
+FVector UDHGunComponent::GetMark() const
+{
+	const UDHWeaponData* W = GetGun();
+	return W && Body ? Mark(*W) : ViewFrom + ViewAlong * 10000.f;
 }
 
 const UDHWeaponData* UDHGunComponent::GetGun() const
@@ -189,6 +256,11 @@ void UDHGunComponent::Parts(float DeltaTime)
 			continue;
 		}
 		const UDHWeaponData& W = *Arms->Carried[i];
+		if (UStaticMeshComponent* Held = S->Held.Get())
+		{
+			// down on the handlebar it would stand in the way of everything: it is out of sight until the arm comes up
+			Held->SetHiddenInGame(i != Arms->GetDrawn() || (Raise < 0.12f && Arms->GetUpper(0).Weight < 0.12f), true);
+		}
 		const float T = i == Arms->GetDrawn() ? Arms->ActTime(ReloadMove) : -1.f;
 		const FDHMove* M = T >= 0.f ? Arms->GetUpper(0).Move : nullptr;
 		float Open = 0.f;
@@ -233,7 +305,7 @@ void UDHGunComponent::Parts(float DeltaTime)
 		LastReload = T;
 		Shell->SetVisibility(S->bBreech || (T >= Taken && T < In1));
 		FTransform Place = W.Chamber;
-		const USkeletalMeshComponent* Mesh = Body ? Body->GetMesh() : nullptr;
+		const USkeletalMeshComponent* Mesh = Figure();
 		if (T >= Taken && T < In1 && Mesh && Mesh->GetSkeletalMeshAsset() && Shell->GetAttachParent())
 		{
 			const FReferenceSkeleton& Ref = Mesh->GetSkeletalMeshAsset()->GetRefSkeleton();
@@ -257,7 +329,7 @@ void UDHGunComponent::Eject(const UDHWeaponData& Gun, FStock& S)
 	{
 		return;
 	}
-	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(GetOwner());
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Machine.IsValid() ? static_cast<AActor*>(Machine.Get()) : GetOwner());
 	C->SetStaticMesh(Gun.ShellMesh);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetGenerateOverlapEvents(false);
@@ -271,7 +343,7 @@ void UDHGunComponent::Eject(const UDHWeaponData& Gun, FStock& S)
 	FCase Case;
 	Case.Mesh = C;
 	// out of the breech the way it went in, and over her shoulder
-	Case.Speed = Body->GetVelocity() - At.GetUnitAxis(EAxis::X) * 230.f + FVector(0, 0, 160.f) + Body->GetActorRightVector() * 70.f;
+	Case.Speed = (Machine.IsValid() ? Machine->GetVelocity() : Body->GetVelocity()) - At.GetUnitAxis(EAxis::X) * 230.f + FVector(0, 0, 160.f) + Body->GetActorRightVector() * 70.f;
 	Case.Spin = FMath::VRand() * 800.f;
 	Cases.Add(Case);
 }
@@ -292,7 +364,8 @@ FVector UDHGunComponent::Mark(const UDHWeaponData& Gun) const
 	const FVector From = ViewFrom + ViewAlong * (FMath::Max((Body->GetActorLocation() - ViewFrom) | ViewAlong, 0.f) + 40.f);
 	FVector To = ViewFrom + ViewAlong * Gun.Range;
 	FHitResult H;
-	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHGunMark), true, Body);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHGunMark), true, Body);
+	Q.AddIgnoredActor(Machine.Get());
 	if (GetWorld()->LineTraceSingleByChannel(H, From, To, ECC_Visibility, Q))
 	{
 		To = H.ImpactPoint;
@@ -300,6 +373,9 @@ FVector UDHGunComponent::Mark(const UDHWeaponData& Gun) const
 	const UDHVitalsComponent* Mine = UDHVitalsComponent::Of(Body);
 	float Best = FVector::DistSquared(From, To);
 	FVector Found = To;
+	// from a moving saddle nobody holds a sight on a thread: whoever it passes close by is meant, and is led
+	const bool bRides = Machine.IsValid();
+	const float Drop = -GetWorld()->GetGravityZ() * Gun.ShotGravity * 0.5f;
 	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
 	{
 		const UDHVitalsComponent* V = *It != Body ? UDHVitalsComponent::Of(*It) : nullptr;
@@ -310,10 +386,11 @@ FVector UDHGunComponent::Mark(const UDHWeaponData& Gun) const
 		FVector Head, Feet, OnShot, OnBody;
 		BodyLine(*It, Head, Feet);
 		FMath::SegmentDistToSegment(From, To, Head, Feet, OnShot, OnBody);
-		if (FVector::DistSquared(OnShot, OnBody) <= FMath::Square(BodyRadius) && FVector::DistSquared(From, OnShot) < Best)
+		if (FVector::DistSquared(OnShot, OnBody) <= FMath::Square(bRides ? BodyRadius * 2.6f + 0.012f * FVector::Dist(From, OnShot) : BodyRadius) && FVector::DistSquared(From, OnShot) < Best)
 		{
 			Best = FVector::DistSquared(From, OnShot);
-			Found = OnShot;
+			const float Takes = FMath::Sqrt(Best) / FMath::Max(Gun.ShotSpeed, 1.f);
+			Found = bRides ? OnBody + It->GetVelocity() * Takes + FVector(0, 0, Drop * Takes * Takes) : OnShot;
 		}
 	}
 	return Found;
@@ -321,15 +398,15 @@ FVector UDHGunComponent::Mark(const UDHWeaponData& Gun) const
 
 void UDHGunComponent::Fire(const UDHWeaponData& Gun, FStock& S)
 {
-	const UStaticMeshComponent* Part = Arms->GetPart(Arms->GetDrawn());
-	if (!Part)
+	const UStaticMeshComponent* Seen = Part(Arms->GetDrawn());
+	if (!Seen)
 	{
 		return;
 	}
-	const FTransform Muzzle = Gun.Muzzle * Part->GetComponentTransform();
+	const FTransform Muzzle = Gun.Muzzle * Seen->GetComponentTransform();
 	const FVector From = Muzzle.GetLocation(), To = Mark(Gun) - From;
 	// what she means to hit may be nearer than her arm is long: then the bore decides
-	FVector Dir = To.Size() > 120.f && (To.GetSafeNormal() | Body->GetActorForwardVector()) > 0.3f ? To.GetSafeNormal() : Muzzle.GetUnitAxis(EAxis::X);
+	FVector Dir = To.Size() > 120.f && (Machine.IsValid() || (To.GetSafeNormal() | Body->GetActorForwardVector()) > 0.3f) ? To.GetSafeNormal() : Muzzle.GetUnitAxis(EAxis::X);
 	Dir = FMath::VRandCone(Dir, FMath::DegreesToRadians(bHold ? Gun.Spread : Gun.SpreadQuick));
 	FShot Shot;
 	Shot.At = From;
@@ -339,7 +416,7 @@ void UDHGunComponent::Fire(const UDHWeaponData& Gun, FStock& S)
 	--S.Loaded;
 	SinceShot = 0.f;
 	UDHWeaponComponent::Blast(this, From + Dir * 6.f, 300.f, Gun.MuzzleEffect, nullptr, Gun.Flash, Dir.Rotation());
-	if (APlayerController* P = Cast<APlayerController>(Body->GetController()))
+	if (APlayerController* P = Cast<APlayerController>(Boss()))
 	{
 		P->ClientStartCameraShake(UDHShakeLight::StaticClass(), Gun.Shake);
 		FRotator R = P->GetControlRotation();
@@ -352,7 +429,8 @@ void UDHGunComponent::Fire(const UDHWeaponData& Gun, FStock& S)
 void UDHGunComponent::Fly(float DeltaTime)
 {
 	const UDHVitalsComponent* Mine = UDHVitalsComponent::Of(Body);
-	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHGunShot), true, Body);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHGunShot), true, Body);
+	Q.AddIgnoredActor(Machine.Get());
 	for (int32 i = Shots.Num() - 1; i >= 0; --i)
 	{
 		FShot& S = Shots[i];
@@ -401,7 +479,7 @@ void UDHGunComponent::Fly(float DeltaTime)
 				L->DrawLine(To - (To - From).GetClampedToMaxSize(700.f), To, Gun->TracerColour * 5.f, SDPG_World, Gun->TracerWidth, DeltaTime * 1.5f);
 			}
 		}
-		AController* By = Body->GetController();
+		AController* By = Boss();
 		if (Struck)
 		{
 			const UDHDamageType* Kind = GetDefault<UDHDamageType>(UDHDamageBullet::StaticClass());
@@ -518,7 +596,7 @@ void UDHGunComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		Pulled = 0.f;
 		bLoading = Reload();
 	}
-	const bool bWants = bCalm && !bLoading && (bHold || Pulled > 0.f || Up > 0.f);
+	const bool bWants = bCalm && !bLoading && bReach && (bHold || Pulled > 0.f || Up > 0.f);
 	if (bWants && Arms->ActTime(TEXT("Draw")) >= 0.f)
 	{
 		Arms->StopAct(0.14f);
@@ -527,8 +605,8 @@ void UDHGunComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	const FVector To = Mark(*W) - (Body->GetActorLocation() + FVector(0, 0, 50.f));
 	Pitch = FMath::FInterpTo(Pitch, FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(To.Z, To.Size2D())), -60.f, 60.f), DeltaTime, 14.f);
 	const FVector Way = To.GetSafeNormal2D();
-	Fight->SetAim(bWants || Raise > 0.05f, Way);
-	if (Pulled > 0.f && S->Loaded > 0 && bCalm && !bLoading && Raise >= 0.92f && (Way | Body->GetActorForwardVector()) > 0.9f)
+	Fight->SetAim(!Machine.IsValid() && (bWants || Raise > 0.05f), Way);
+	if (Pulled > 0.f && S->Loaded > 0 && bCalm && !bLoading && Raise >= 0.92f && (Machine.IsValid() ? bSteady : (Way | Body->GetActorForwardVector()) > 0.9f))
 	{
 		Fire(*W, *S);
 		Pulled = 0.f;
@@ -544,14 +622,23 @@ void UDHGunComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 void UDHGunComponent::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
 	const UDHWeaponData* W = GetGun();
-	if (!bShowSights || !W || !Canvas || !Hud || !Body || Hud->GetWorld() != GetWorld() || Hud->GetOwningPlayerController() != Body->GetController())
+	if (!bShowSights || !W || !Canvas || !Hud || !Body || Hud->GetWorld() != GetWorld() || Hud->GetOwningPlayerController() != Boss())
 	{
 		return;
 	}
 	using namespace DHCombatDraw;
 	const float Scale = Canvas->SizeY / 900.f;
 	const FVector2D Mid(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f);
-	if (Raise > 0.15f && !Locked.IsValid())
+	if (Machine.IsValid() && bHold && !bReach)
+	{
+		// behind the shoulder the arm cannot follow: a cross through the mark says so
+		const float D = 9.f * Scale;
+		Line(Canvas, Mid - FVector2D(D, D), Mid + FVector2D(D, D), Ink(0.8f), 5.f * Scale);
+		Line(Canvas, Mid - FVector2D(D, -D), Mid + FVector2D(D, -D), Ink(0.8f), 5.f * Scale);
+		Line(Canvas, Mid - FVector2D(D, D), Mid + FVector2D(D, D), Red(), 2.5f * Scale);
+		Line(Canvas, Mid - FVector2D(D, -D), Mid + FVector2D(D, -D), Red(), 2.5f * Scale);
+	}
+	else if (Raise > 0.15f && !Locked.IsValid())
 	{
 		// four strokes round the middle of the view, drawing in as the gun steadies
 		const float Gap = (6.f + 16.f * (1.f - Raise)) * Scale, Len = 8.f * Scale;

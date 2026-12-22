@@ -37,6 +37,9 @@ public:
 	/** Seconds a weapon takes to settle from where it was into the hand or into its place. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Arms") float SettleTime = 0.12f;
 
+	/** How fast the hands work: 1 as the clips were drawn. */
+	float ActRate = 1.f;
+
 	UPROPERTY(BlueprintAssignable, Category = "Arms") FDHArmsDrawn OnDrawn;
 
 	/** Asks for the weapon of a slot: what is in hand is put away first, then the other is drawn; -1 is bare hands. False for a

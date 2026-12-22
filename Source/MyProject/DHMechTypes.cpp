@@ -37,28 +37,28 @@ ADHCarillon::ADHCarillon()
 	BoostSpeed = 2500.f;
 	BoostAccel = 3000.f;
 	BoostKick = 420.f;
-	BoostCost = 19.f;
+	BoostCost = 7.5f;
 	DodgeSpeed = 3500.f;
 	DodgeTime = 0.24f;
 	DodgeRest = 0.9f;
-	DodgeCost = 30.f;
+	DodgeCost = 13.f;
 	JumpSpeed = 1500.f;
 	JumpWind = 0.26f;
 	ClimbSpeed = 700.f;
 	HoverThrust = 2300.f;
-	HoverCost = 32.f;
+	HoverCost = 13.f;
 	HoverCeiling = 1700.f;
 	AirGrip = 0.22f;
 	TurnRate = 85.f;
 	TurnAccel = 340.f;
-	AimRate = 115.f;
+	AimRate = 165.f;
 	TwistLimit = 70.f;
 	Heft = 1.55f;
 	Footing = 2.4f;
 	Cooling = 10.f;
 	GetCharacterMovement()->GravityScale = 2.3f;
-	ArmLength = 1950.f;
-	ArmOffset = FVector(0, 330.f, 420.f);
+	ArmLength = 1500.f;
+	ArmOffset = FVector(0, 640.f, 360.f);
 
 	Gait->BodyBone = TEXT("pelvis");
 	Leg(TEXT("thigh_L"), TEXT("shin_L"), TEXT("foot_L"), 0.f);
@@ -131,6 +131,7 @@ ADHCarillon::ADHCarillon()
 	Claw->Title = LOCTEXT("CarillonClaw", "Claw");
 	Claw->Damage = 620.f;
 	Claw->Reach = 620.f;
+	Claw->HeatPerShot = 3.f;
 	Claw->SwingTime = 1.35f;
 	Claw->HitFrom = 0.40f;
 	Claw->HitTo = 0.56f;
@@ -213,16 +214,16 @@ ADHCourser::ADHCourser()
 	BoostSpeed = 4700.f;
 	BoostAccel = 9500.f;
 	BoostKick = 1300.f;
-	BoostCost = 12.f;
+	BoostCost = 4.5f;
 	DodgeSpeed = 7200.f;
 	DodgeTime = 0.22f;
 	DodgeRest = 0.28f;
-	DodgeCost = 15.f;
+	DodgeCost = 6.f;
 	JumpSpeed = 2500.f;
 	JumpWind = 0.10f;
 	ClimbSpeed = 2300.f;
 	HoverThrust = 6500.f;
-	HoverCost = 17.f;
+	HoverCost = 7.f;
 	HoverCeiling = 4400.f;
 	AirGrip = 0.75f;
 	EnergyRegen = 42.f;
@@ -233,8 +234,8 @@ ADHCourser::ADHCourser()
 	Heft = 0.75f;
 	Footing = 0.85f;
 	Cooling = 14.f;
-	ArmLength = 1800.f;
-	ArmOffset = FVector(0, 260.f, 330.f);
+	ArmLength = 1350.f;
+	ArmOffset = FVector(0, 540.f, 300.f);
 	FieldOfView = 82.f;
 
 	Gait->BodyBone = TEXT("pelvis");
@@ -311,6 +312,7 @@ ADHCourser::ADHCourser()
 	Slash->Title = LOCTEXT("CourserSlash", "Dash and slash");
 	Slash->Damage = 480.f;
 	Slash->Reach = 560.f;
+	Slash->HeatPerShot = 2.f;
 	Slash->SwingTime = 0.72f;
 	Slash->HitFrom = 0.38f;
 	Slash->HitTo = 0.62f;
@@ -399,16 +401,16 @@ ADHThresher::ADHThresher()
 	BoostSpeed = 3700.f;
 	BoostAccel = 6800.f;
 	BoostKick = 1100.f;
-	BoostCost = 15.f;
+	BoostCost = 6.f;
 	DodgeSpeed = 4600.f;
 	DodgeTime = 0.26f;
 	DodgeRest = 0.6f;
-	DodgeCost = 22.f;
+	DodgeCost = 9.f;
 	JumpSpeed = 2300.f;
 	JumpWind = 0.22f;
 	ClimbSpeed = 900.f;
 	HoverThrust = 3000.f;
-	HoverCost = 30.f;
+	HoverCost = 12.f;
 	HoverCeiling = 2600.f;
 	AirGrip = 0.4f;
 	TurnRate = 135.f;
@@ -419,8 +421,8 @@ ADHThresher::ADHThresher()
 	Footing = 3.f;
 	Cooling = 12.f;
 	GetCharacterMovement()->GravityScale = 2.2f;
-	ArmLength = 2150.f;
-	ArmOffset = FVector(0, 120.f, 620.f);
+	ArmLength = 1700.f;
+	ArmOffset = FVector(0, 640.f, 560.f);
 
 	Gait->BodyBone = TEXT("hull");
 	Leg(TEXT("thigh_f_L"), TEXT("shin_f_L"), TEXT("foot_f_L"), 0.f);
@@ -459,7 +461,7 @@ ADHThresher::ADHThresher()
 	Sickle->Push = 2400.f;
 	Sickle->bStrikesGround = true;
 	Sickle->Moves = 2;
-	Sickle->HeatPerShot = 7.f;
+	Sickle->HeatPerShot = 2.5f;
 	Sickle->FarRange = 1100.f;
 
 	Mortar = Arms<UDHMechCannon>(TEXT("Mortar"), EDHMechWeaponSlot::Second);
@@ -503,7 +505,7 @@ ADHThresher::ADHThresher()
 	Jaws->LungeSpeed = 6000.f;
 	Jaws->LungeTime = 0.55f;
 	Jaws->Push = 4200.f;
-	Jaws->HeatPerShot = 12.f;
+	Jaws->HeatPerShot = 4.f;
 	Jaws->FarRange = 3000.f;
 
 	DragonBone = TEXT("hull");
@@ -610,16 +612,16 @@ ADHTheodolite::ADHTheodolite()
 	BoostSpeed = 3600.f;
 	BoostAccel = 6200.f;
 	BoostKick = 900.f;
-	BoostCost = 13.f;
+	BoostCost = 5.f;
 	DodgeSpeed = 5400.f;
 	DodgeTime = 0.25f;
 	DodgeRest = 0.45f;
-	DodgeCost = 19.f;
+	DodgeCost = 8.f;
 	JumpSpeed = 2100.f;
 	JumpWind = 0.16f;
 	ClimbSpeed = 1700.f;
 	HoverThrust = 5000.f;
-	HoverCost = 20.f;
+	HoverCost = 8.f;
 	HoverCeiling = 3700.f;
 	AirGrip = 0.6f;
 	EnergyRegen = 38.f;
@@ -633,8 +635,8 @@ ADHTheodolite::ADHTheodolite()
 	LockRange = 60000.f;
 	LockAngle = 15.f;
 	LockTime = 0.4f;
-	ArmLength = 2250.f;
-	ArmOffset = FVector(0, 340.f, 560.f);
+	ArmLength = 1700.f;
+	ArmOffset = FVector(0, 660.f, 520.f);
 
 	Gait->BodyBone = TEXT("hull");
 	Leg(TEXT("thigh_L"), TEXT("shin_L"), TEXT("foot_L"), 0.f);
