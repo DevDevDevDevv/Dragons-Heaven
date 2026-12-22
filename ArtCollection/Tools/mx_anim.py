@@ -59,14 +59,37 @@ def machine_action(rig, name, mech):
     act.use_fake_user = True
     rig.animation_data_create()
     rig.animation_data.action = act
+    dense = set()
     for b, L in mech.items():
         pb = rig.pose.bones[b]
+        if L[0][0] > 0:                                           # a strip begins at an action's first key, so every action has one at its start
+            L = [(0., L[0][1])] + list(L)
+        far = max((abs(x - y) for (_, p), (_, q) in zip(L, L[1:]) for x, y in zip(p[:3], q[:3])), default=0)
+        if far > 20 and not is_plain(pb):                         # kept as a quaternion, which cannot say which way a half turn goes
+            dense.add(b)
+            L = inbetween(L)
+        last = None
         for t, q in L:
             set_pose(pb, q)
+            if last is not None and pb.rotation_mode == 'QUATERNION' and last.dot(pb.rotation_quaternion) < 0:
+                pb.rotation_quaternion.negate()
+            last = pb.rotation_quaternion.copy()
             key(pb, 1 + t * FPS)
         set_pose(pb, (0,) * 6)
-    flatten(rig)
+    flatten(rig, dense)
     return act
+
+
+def inbetween(L, step=2 / FPS):
+    """the same eased passage as mx_pilot.Script, written out every other frame"""
+    out = [L[0]]
+    for (t0, p), (t1, q) in zip(L, L[1:]):
+        n = max(int(round((t1 - t0) / step)), 1) if p != q else 1
+        for i in range(1, n + 1):
+            k = i / n
+            k = k * k * (3 - 2 * k)
+            out.append((t0 + (t1 - t0) * i / n, tuple(x + (y - x) * k for x, y in zip(p, q))))
+    return out
 
 
 def curves(act):
@@ -77,9 +100,13 @@ def curves(act):
         return list(act.fcurves)
 
 
-def flatten(rig):
+def flatten(rig, dense=()):
     for c in curves(rig.animation_data.action):
         K = c.keyframe_points
+        if any(f'"{b}"' in c.data_path for b in dense):
+            for k in K:
+                k.interpolation = 'LINEAR'
+            continue
         for i, k in enumerate(K):
             k.interpolation = 'BEZIER'
             k.handle_left_type = k.handle_right_type = 'FREE'
