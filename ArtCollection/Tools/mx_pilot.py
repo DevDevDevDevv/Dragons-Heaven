@@ -6,6 +6,7 @@ from av_rig import J, HX, PALM, hp
 import av_anim as A
 from av_anim import Pose, X, Y, Z, rot, frame, slerp
 from ck import v3, unit
+import mechpose as mp
 FPS = 30
 ANK = J['foot']
 MID = v3(.115, -.030, 0)                                         # the spot under the foot that is planted on things
@@ -20,7 +21,7 @@ def grip(S, axis, palm):
     axis = unit(np.asarray(axis, float))
     palm = np.asarray(palm, float)
     palm = unit(palm - axis * np.dot(palm, axis))
-    d = np.cross(palm, axis) * SIDE[S]                           # along the hand
+    d = np.cross(axis, palm) * SIDE[S]                           # along the hand, from the wrist to the knuckles
     a0, p0 = HX * m, PALM * m
     F = frame(d, palm) @ frame(a0, p0).T
     return F
@@ -76,6 +77,7 @@ class Script:
         self.marks = []
         self.pole = {}
         self.carriers, self.t_on = (), None                      # bones whose travel carries whoever is aboard, and since when she is
+        self.heads = None                                        # {bone: its head}: set this when the carriers turn as well as travel
 
     # ---- the machine
     def move(self, bone, pose, dur, at=None):
@@ -86,26 +88,39 @@ class Script:
             L.append((t, L[-1][1]))
         L.append((t + dur, q(pose)))
 
+    def _bone(self, b, t):
+        """a machine bone's pose at a time"""
+        L = self.mech.get(b)
+        if not L:
+            return np.zeros(6)
+        i = max(sum(q[0] <= t for q in L) - 1, 0)
+        v = np.asarray(L[i][1], float)
+        if i + 1 < len(L):
+            v = v + (np.asarray(L[i + 1][1], float) - v) * sm(min(max((t - L[i][0]) / (L[i + 1][0] - L[i][0]), 0), 1))
+        return v
+
     def base(self, t):
         """how far the lift has travelled from its place in the machine"""
-        d = np.zeros(3)
+        return sum((self._bone(b, t)[3:] for b in self.carriers), np.zeros(3))
+
+    def carry(self, t):
+        """where the machine has taken whatever rides on it: a 4 x 4 matrix, and how far it has turned about the upright"""
+        if self.heads is None:
+            return mp.T(*self.base(t)), 0.
+        M, a = np.eye(4), 0.
         for b in self.carriers:
-            L = self.mech.get(b)
-            if not L:
-                continue
-            i = max(sum(q[0] <= t for q in L) - 1, 0)
-            v = np.asarray(L[i][1][3:], float)
-            if i + 1 < len(L):
-                v = v + (np.asarray(L[i + 1][1][3:], float) - v) * sm(min(max((t - L[i][0]) / (L[i + 1][0] - L[i][0]), 0), 1))
-            d += v
-        return d
+            q = self._bone(b, t)
+            M, a = M @ mp.local(tuple(q), self.heads[b]), a + q[2]
+        return M, a
 
     def aboard(self):
         """from now on her hips are given in the machine's own space and travel with the lift"""
         self.t_on = self.t
-        self.hip.hold(self.t)
-        v = self.hip.k[-1][1] - self.base(self.t)
-        self.hip.k += [(self.t + 1e-4, v), (self.t + 2e-4, v)]
+        M, a = self.carry(self.t)
+        for tr, f in ((self.hip, lambda v: mp.xf(np.linalg.inv(M), v)), (self.yaw, lambda v: v - a)):
+            tr.hold(self.t)
+            v = f(tr.k[-1][1])
+            tr.k += [(self.t + 1e-4, v), (self.t + 2e-4, v)]
 
     def mark(self, name, at=None):
         self.marks.append((self.t if at is None else at, name))
@@ -179,6 +194,54 @@ class Script:
                 self.t += dur * .5
             self.yaw.add(self.t, y)
 
+    def stairs(self, P, yaw=0., dt=.70, w=.085, rail=None, first='l', ahead=.30, bend=9):
+        """up a flight, a foot to a tread. P: the middles of the treads, bottom to top, then places on the landing.
+        rail = {'l': (a, b), 'r': (a, b)}: two ends of a hand rail each side, bottom end first; hands go up it one after the other"""
+        P = [np.asarray(p, float) for p in P]
+        side, fwd = Z(yaw) @ v3(1, 0, 0), Z(yaw) @ v3(0, -1, 0)
+        q0 = v3(*self.hip.k[-1][1][:2], self.ground)
+        Q = [q0, q0] + P
+        for tr in (self.hip, self.yaw):
+            tr.hold(self.t)
+        self.body(bend=bend, look=(0, -8), dur=.6)
+
+        def hold(S, hip, at, d):
+            a, b = (np.asarray(v, float) for v in rail[S])
+            u = unit(b - a)
+            k = float(np.dot(hip + fwd * ahead - a, fwd) / np.dot(u, fwd))
+            old = self.H[S][-1]['p']
+            if np.dot(hip - b, fwd) > .10:                       # past the end of it: let go
+                if old is not None:
+                    self.hand(S, None, dur=d, at=at)
+                return
+            k = min(max(k, .04), np.linalg.norm(b - a) - .04)
+            p = a + u * k
+            if old is not None and np.linalg.norm(old - p) < .03:
+                return
+            sh = hip + v3(0, 0, .46) + side * .17 * SIDE[S]
+            if np.linalg.norm(p - sh) > .60:                     # not within reach yet
+                return
+            self.hand(S, p, u, side * -SIDE[S] * .35 + v3(0, 0, -1), d, (0, 0, .06), at=at)
+        for i, p in enumerate(P):
+            S = first if i % 2 == 0 else ('r' if first == 'l' else 'l')
+            O = 'r' if S == 'l' else 'l'
+            sup, trail = Q[i + 1], Q[i]
+            rise = p[2] - trail[2]
+            t = self.t
+            self.foot(S, p + side * w * SIDE[S], yaw, 0, dt * .74, arc=tuple(-fwd * .28 * rise + v3(0, 0, .05 + .24 * rise)), at=t, roll=10)
+            h1 = v3(*(sup + (p - sup) * .42)[:2], sup[2] + .895)
+            h2 = v3(*(sup + (p - sup) * .72)[:2], min(sup[2] + .925, p[2] + .895))
+            self.hip.add(t + dt * .74, h1)
+            self.hip.add(t + dt, h2)
+            if rail is not None:
+                hold(O, h1, t + dt * .12, dt * .62)
+            self.t += dt
+        S = first if len(P) % 2 == 0 else ('r' if first == 'l' else 'l')
+        self.foot(S, P[-1] + side * w * SIDE[S], yaw, 0, .45, .05)
+        self.hip.add(self.t + .5, v3(*P[-1][:2], P[-1][2] + .925))
+        self.body(bend=0, look=(0, 0), dur=.5)
+        self.t += .5
+
     def climb(self, rungs, z0, z1, face=180., out=.36, w=.12, first='l', dt=.62, reach=1.18, extra=None):
         """hand over hand. rungs: list of points in the middle of each rung, bottom to top; feet go from z0 up to the rungs below z1.
         extra = {'l': [(point, axis, palm), ...], 'r': ...}: handholds above the last rung"""
@@ -236,10 +299,11 @@ class Script:
     def pose(self, t):
         p = Pose()
         hip, yaw, bend, look, seat = self.hip(t), float(self.yaw(t)[0]), float(self.bend(t)[0]), self.look(t), float(self.seat(t)[0])
-        B_ = self.base(t)
+        M_, a_ = self.carry(t)
         if self.t_on is not None and t > self.t_on + 5e-5:
-            hip = hip + B_
-        at_ = lambda c: c['p'] + B_ if c.get('ride') else c['p']
+            hip, yaw = mp.xf(M_, hip), yaw + a_
+        at_ = lambda c: mp.xf(M_, c['p']) if c.get('ride') else c['p']
+        rt_ = lambda c: M_[:3, :3] @ c['R'] if c.get('ride') else c['R']
         G = Z(yaw)
         p.Q['root'], p.off['root'] = G, v3(hip[0], hip[1], 0)
         p.off['pelvis'] = v3(0, 0, hip[2]) - J['pelvis'] + v3(0, .0, 0)
@@ -256,7 +320,7 @@ class Script:
             a, b, k = self._limb(self.F[S], t)
             e = sm(np.clip(k, 0, 1))
             q = at_(a) + (at_(b) - at_(a)) * e + (b['arc'] if a is not b else v3(0, 0, 0)) * np.sin(np.pi * np.clip(k, 0, 1))
-            R = slerp(a['R'], b['R'], e)
+            R = slerp(rt_(a), rt_(b), e)
             if b.get('roll') and a is not b:
                 R = R @ X(b['roll'] * np.sin(2 * np.pi * k) * (1 if k < .5 else .7))
             ank = q + R @ ((ANK - MID) * [s, 1, 1])
@@ -275,8 +339,8 @@ class Script:
             Rh = G @ grip(S, (0, -1, .1), (-s, 0, 0))
             a, b, k = self._limb(self.H[S], t)
             e = sm(np.clip(k, 0, 1))
-            pa, Ra = (hang, Rh) if a['p'] is None else (at_(a), a['R'])
-            pb, Rb = (hang, Rh) if b['p'] is None else (at_(b), b['R'])
+            pa, Ra = (hang, Rh) if a['p'] is None else (at_(a), rt_(a))
+            pb, Rb = (hang, Rh) if b['p'] is None else (at_(b), rt_(b))
             q = pa + (pb - pa) * e + (b['arc'] if a is not b else v3(0, 0, 0)) * np.sin(np.pi * np.clip(k, 0, 1))
             R = slerp(Ra, Rb, e)
             held = (0 if a['p'] is None else 1) * (1 - e) + (0 if b['p'] is None else 1) * e
