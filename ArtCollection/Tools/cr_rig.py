@@ -114,7 +114,7 @@ def entry(S, at):
     S.wait(.2)
     S.foot(o, (x0 + .11 * sx[o], -2.96, deck), 180, 0, .65, arc=(0, -.10, .16))
     S.body(hip=(x0, -3.05, deck + .87), bend=14, dur=.75)
-    S.hand('r', horn(1), (0, 1, 0), (-.3, .2, -1), .55, at=S.t + .15)
+    S.hand('r', horn(1), (0, 1, 0), (-.3, .2, -1), .55, at=S.t - .05)
     S.wait(1.0)
     # up onto the step, over the nose, down into the footwell
     S.foot('r', (x0 + .07, -2.84, 4.33), 180, 0, .6, .12)
@@ -130,7 +130,7 @@ def entry(S, at):
     S.body(hip=(x0 - .02, -1.98, FLOOR_Z + .90), bend=20, dur=.7)
     S.body(hip=(x0, -1.70, FLOOR_Z + .905), bend=6, look=(0, 0), dur=.7, at=S.t + .7)
     S.hand('l', None, dur=.6, at=S.t + .75)
-    S.hand('r', None, dur=.6, at=S.t + .95)
+    S.hand('r', None, dur=.6, at=S.t + .45)
     S.wait(1.5)
     # turn about, hands free, then down between the two consoles, a hand on each armrest
     S.turn(360, FLOOR_Z, .62, .085)
