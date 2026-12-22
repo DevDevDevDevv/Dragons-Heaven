@@ -15,6 +15,7 @@
 #include "DHVitalsComponent.h"
 #include "DHWeaponComponent.h"
 #include "DHWeaponData.h"
+#include "DHTitleSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -622,7 +623,7 @@ void UDHGunComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 void UDHGunComponent::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
 	const UDHWeaponData* W = GetGun();
-	if (!bShowSights || !W || !Canvas || !Hud || !Body || Hud->GetWorld() != GetWorld() || Hud->GetOwningPlayerController() != Boss())
+	if (!bShowSights || !W || !Canvas || !Hud || !Body || Hud->GetWorld() != GetWorld() || UDHTitleSubsystem::Covers(GetWorld()) || Hud->GetOwningPlayerController() != Boss())
 	{
 		return;
 	}

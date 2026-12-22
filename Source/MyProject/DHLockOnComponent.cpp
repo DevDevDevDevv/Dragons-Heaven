@@ -3,6 +3,7 @@
 #include "Components/CapsuleComponent.h"
 #include "DHCombatDraw.h"
 #include "DHVitalsComponent.h"
+#include "DHTitleSubsystem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -248,7 +249,7 @@ void UDHLockOnComponent::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
 	const AActor* T = Target.Get();
 	const APawn* Me = Cast<APawn>(GetOwner());
-	if (!T || !Me || !Hud || !Canvas || Hud->GetWorld() != GetWorld() || Hud->GetOwningPlayerController() != Me->GetController())
+	if (!T || !Me || !Hud || !Canvas || Hud->GetWorld() != GetWorld() || UDHTitleSubsystem::Covers(GetWorld()) || Hud->GetOwningPlayerController() != Me->GetController())
 	{
 		return;
 	}

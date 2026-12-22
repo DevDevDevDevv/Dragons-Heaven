@@ -19,6 +19,7 @@ def build(*what):
         dm.make_sky()
     if 'pp' in what:
         wm.make_pp_world()
+        wm.make_display_world()
     if 'land' in what:
         wm.build()
         wm.instances()

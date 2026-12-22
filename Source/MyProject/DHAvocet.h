@@ -52,7 +52,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float WalkSpeed = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float RunSpeed = 470.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float SprintSpeed = 680.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float FieldOfView = 74.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float FieldOfView = 78.f;
 	/** Length of the camera arm when no enemy is locked, in cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float ArmLength = 400.f;
 	/** Sighting along a gun the view comes in over her right shoulder: the arm's length, how far the view stands off to the side

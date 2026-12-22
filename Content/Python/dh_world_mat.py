@@ -290,6 +290,37 @@ float3 Vx = ddx(V0), Vy = ddy(V0);
 '''
 
 
+DISPLAY = r'''
+float2 uv = GetDefaultSceneTextureUV(Parameters, 14);
+float2 px = GetSceneTextureViewSize(14).zw;
+float2 su = GetViewportUV(Parameters);
+float3 c = SceneColor.rgb;
+float3 gl = Glow.rgb * Exposure;
+[branch] if (Retro > 0.01) {
+  // a painted cel seen through a lens: a little soft, light spilling warm from the brightest paint
+  float2 r = 1.1 * px * max(1.0 / (px.y * 1080.0), 1.0);
+  float3 s = SceneTextureLookup(uv + float2(r.x, r.y * 0.4), 14, false).rgb + SceneTextureLookup(uv - float2(r.x, r.y * 0.4), 14, false).rgb
+           + SceneTextureLookup(uv + float2(-r.x * 0.4, r.y), 14, false).rgb + SceneTextureLookup(uv + float2(r.x * 0.4, -r.y), 14, false).rgb;
+  c = lerp(c, s * 0.25, 0.26 * Retro);
+  gl *= lerp(float3(1, 1, 1), float3(1.20, 0.86, 0.62), Retro);
+}
+c = saturate(c * Exposure);
+c = 1 - (1 - c) * (1 - saturate(gl));
+[branch] if (Retro > 0.01) {
+  float2 pu = su * float2(px.y / px.x, 1.0);
+  float4 paper = Texture2DSampleLevel(PaintTex, PaintTexSampler, pu * 1.25, 0);
+  float2 hop = frac(floor(Now * 12.0) * float2(0.3719, 0.7237));                 // a new frame of film twelve times a second
+  float film = Texture2DSampleLevel(PaintTex, PaintTexSampler, pu * 1.05 + hop, 0).b - 0.5;
+  float lum = dot(c, float3(0.30, 0.59, 0.11));
+  c = lerp(c, lerp(lum.xxx, c, 0.94) * float3(0.965, 0.945, 0.905) + float3(0.034, 0.026, 0.032), Retro);      // blacks a little milky, whites a little cream
+  c *= 1 + Retro * (film * 0.13 + (paper.b - 0.5) * 0.10 + (paper.g - 0.5) * 0.07);
+}
+float2 vv = (su - 0.5) * float2(1.12, 1.0);
+c *= lerp(float3(1, 1, 1), float3(0.84, 0.75, 0.64), smoothstep(0.40, 0.80, length(vv)) * Vignette);
+return saturate(c);
+'''
+
+
 def make_display_world():
     """PP_DH_DisplayWorld: the plain display pass plus the engine's glow, which is black unless the settings menu turns it on."""
     dm.MPC = dm.MPC or dm.load(dm.ROOT + '/Materials/MPC_DH_Weather')      # only set by a full material build otherwise
@@ -299,7 +330,9 @@ def make_display_world():
     g = dm.M(m)
     a = g.node(unreal.MaterialExpressionSceneTexture, scene_texture_id=S.PPI_POST_PROCESS_INPUT0)
     b = g.node(unreal.MaterialExpressionSceneTexture, scene_texture_id=S.PPI_POST_PROCESS_INPUT2)
-    g.out(g.custom('float3 c = saturate(SceneColor.rgb * Exposure);\nreturn 1 - (1 - c) * (1 - saturate(Glow.rgb * Exposure));', [('SceneColor', a), ('Glow', b), ('Exposure', g.mpc('Exposure'))], desc='DH Display'),
+    g.out(g.custom(DISPLAY, [('SceneColor', a), ('Glow', b), ('Exposure', g.mpc('Exposure')), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('Now', g.node(unreal.MaterialExpressionTime)),
+                             ('Vignette', g.sp('Vignette', 0.55)),
+                             ('Retro', g.node(unreal.MaterialExpressionCollectionParameter, collection=graphics_params(), parameter_name='Retro'))], desc='DH Display'),
           dm.MP.MP_EMISSIVE_COLOR)
     return g.done()
 
@@ -310,13 +343,21 @@ def graphics_params():
     c = dm.load(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         'MPC_DH_Graphics', dm.ROOT + '/Materials', unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     ps = []
-    for k in ('Crease', 'Bounce', 'Shine'):
+    names, places = ['Crease', 'Bounce', 'Shine', 'Retro'], ['Anchor', 'Turn']
+    for k in names:
         q = unreal.CollectionScalarParameter()
         q.set_editor_property('parameter_name', k)
         q.set_editor_property('default_value', 0.0)
         ps.append(q)
-    if [str(q.get_editor_property('parameter_name')) for q in c.get_editor_property('scalar_parameters')] != ['Crease', 'Bounce', 'Shine']:
+    if [str(q.get_editor_property('parameter_name')) for q in c.get_editor_property('scalar_parameters')] != names:
         c.set_editor_property('scalar_parameters', ps)
+        vs = []
+        for k in places:                    # where the player's machine stands (w: how far it reaches, in cm) and which way it faces (cos, sin)
+            q = unreal.CollectionVectorParameter()
+            q.set_editor_property('parameter_name', k)
+            q.set_editor_property('default_value', unreal.LinearColor(1 if k == 'Turn' else 0, 0, 0, 0))
+            vs.append(q)
+        c.set_editor_property('vector_parameters', vs)
         unreal.EditorAssetLibrary.save_asset(path, False)
     return c
 
@@ -337,7 +378,7 @@ def make_pp_world():
               'WindTime', 'LineStrength', 'HatchStrength', 'LitThreshold', 'SunRef', 'DebugMode'):
         ins.append((k, g.mpc(k)))
     col = graphics_params()
-    for k in ('Crease', 'Bounce', 'Shine'):
+    for k in ('Crease', 'Bounce', 'Shine', 'Retro', 'Anchor', 'Turn'):
         ins.append((k, g.node(unreal.MaterialExpressionCollectionParameter, collection=col, parameter_name=k)))
     ins += [('MetalTex', st(S.PPI_METALLIC))]      # named so the engine binds them; read in the code
     ins += dh_ink.inputs(g)

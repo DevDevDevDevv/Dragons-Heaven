@@ -18,6 +18,7 @@
 #include "DHMechWeapon.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHVitalsComponent.h"
+#include "DHTitleSubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/Engine.h"
@@ -1260,7 +1261,7 @@ ADHDragonsFire* ADHMech::CarryDragon(bool bCarry)
 // ---------------------------------------------------------------------------------------------- on screen
 void ADHMech::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
-	if (!Hud || !Canvas || Hud->GetWorld() != GetWorld() || bWrecked)
+	if (!Hud || !Canvas || Hud->GetWorld() != GetWorld() || UDHTitleSubsystem::Covers(GetWorld()) || bWrecked)
 	{
 		return;
 	}

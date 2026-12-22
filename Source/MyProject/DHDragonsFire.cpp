@@ -11,6 +11,7 @@
 #include "DHMech.h"
 #include "DHMechWeapon.h"
 #include "DHVehicleAnimInstance.h"
+#include "DHTitleSubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
@@ -932,7 +933,7 @@ const ADHDragonsFire* ADHDragonsFire::Threat(const FVector& At, uint8 Team)
 void ADHDragonsFire::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
 	using namespace DHCombatDraw;
-	if (bMech || !Hud || !Canvas || Hud->GetWorld() != GetWorld() || !Bearer || Bearer->IsHidden())
+	if (bMech || !Hud || !Canvas || Hud->GetWorld() != GetWorld() || UDHTitleSubsystem::Covers(GetWorld()) || !Bearer || Bearer->IsHidden())
 	{
 		return;
 	}

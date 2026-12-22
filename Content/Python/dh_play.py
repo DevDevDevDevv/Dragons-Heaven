@@ -51,7 +51,13 @@ def cmd(c):
     unreal.SystemLibrary.execute_console_command(world(), c, pc())
 
 
-def begin():
+def title(on):
+    """the main menu at the start of play; tests go without it, and end() puts it back"""
+    unreal.SystemLibrary.execute_console_command(None, 'dh.Title %d' % on)
+
+
+def begin(menu=False):
+    title(menu)
     s = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not s.is_in_play_in_editor():
         s.editor_request_begin_play()
@@ -59,6 +65,7 @@ def begin():
 
 def end():
     stop()
+    title(1)
     unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()
 
 

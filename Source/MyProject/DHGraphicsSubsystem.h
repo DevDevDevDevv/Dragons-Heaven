@@ -8,6 +8,7 @@
 #include "DHGraphicsSubsystem.generated.h"
 
 class APostProcessVolume;
+class UMaterialParameterCollection;
 class FDHMenuInput;
 class SDHSettingsMenu;
 class SDHFrameCounter;
@@ -65,6 +66,8 @@ public:
 	void SetValue(int32 Index, int32 Choice);
 	void ToggleFastResolution();
 	bool GameHasFocus() const;
+	/** Leaves the game for the main menu. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Graphics") void BackToTitle();
 
 	/** Console variable at console priority, remembering the old value so the editor gets it back when play stops. Returns true if it changed. */
 	bool Cvar(const TCHAR* Name, const TCHAR* Value);
@@ -83,6 +86,8 @@ private:
 	void ApplyAll();
 	int32 PresetChoice(const FDHOption& Option, int32 Preset) const;
 	bool Tick(float Delta);
+	/** Tells the paint pass where the machine stands that matters most: the player's, or the one on the main menu. */
+	void Anchor();
 	void OpenMenu();
 	void CloseMenu();
 
@@ -93,4 +98,5 @@ private:
 	FTSTicker::FDelegateHandle TickHandle;
 	TWeakObjectPtr<APostProcessVolume> OverrideVolume;
 	TWeakObjectPtr<UWorld> AppliedWorld;
+	UPROPERTY(Transient) TObjectPtr<UMaterialParameterCollection> Paints;
 };

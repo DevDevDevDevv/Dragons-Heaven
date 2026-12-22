@@ -1,5 +1,6 @@
 #include "DHGraphicsSubsystem.h"
 
+#include "DHTitleSubsystem.h"
 #include "SDHSettingsMenu.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
@@ -7,8 +8,11 @@
 #include "Engine/World.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Widgets/SViewport.h"
 
@@ -62,7 +66,7 @@ void UDHGraphicsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 	Input = MakeShared<FDHMenuInput>(this);
 	FSlateApplication::Get().RegisterInputPreProcessor(Input);
-	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UDHGraphicsSubsystem::Tick), 0.1f);
+	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UDHGraphicsSubsystem::Tick));
 }
 
 void UDHGraphicsSubsystem::Deinitialize()
@@ -99,7 +103,38 @@ bool UDHGraphicsSubsystem::Tick(float)
 		AppliedWorld = World;
 		ApplyAll();
 	}
+	Anchor();
 	return true;
+}
+
+void UDHGraphicsSubsystem::Anchor()
+{
+	static const TCHAR* Path = TEXT("/Game/DragonsHeaven/Materials/MPC_DH_Graphics.MPC_DH_Graphics");
+	UWorld* World = GetWorld();
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	if (!PC)
+	{
+		return;
+	}
+	if (!Paints)
+	{
+		Paints = LoadObject<UMaterialParameterCollection>(nullptr, Path, nullptr, LOAD_Quiet | LOAD_NoWarn);
+	}
+	const UDHTitleSubsystem* Title = World->GetSubsystem<UDHTitleSubsystem>();
+	const APawn* P = Title && Title->IsUp() ? Title->GetMachine() : PC->GetPawn();
+	FLinearColor At(0, 0, 0, 0), Turn(1, 0, 0, 0);
+	if (P)
+	{
+		const FVector L = P->GetActorLocation();
+		const float Yaw = FMath::DegreesToRadians(P->GetActorRotation().Yaw);
+		At = FLinearColor(L.X, L.Y, L.Z, FMath::Max(P->GetSimpleCollisionRadius(), P->GetSimpleCollisionHalfHeight()) * 1.9f);
+		Turn = FLinearColor(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.f, 0.f);
+	}
+	if (Paints)
+	{
+		UKismetMaterialLibrary::SetVectorParameterValue(World, Paints, TEXT("Anchor"), At);
+		UKismetMaterialLibrary::SetVectorParameterValue(World, Paints, TEXT("Turn"), Turn);
+	}
 }
 
 bool UDHGraphicsSubsystem::Cvar(const TCHAR* Name, const TCHAR* Value)
@@ -254,6 +289,18 @@ void UDHGraphicsSubsystem::Save() const
 }
 
 // ---------------------------------------------------------------------------------------------- menu
+void UDHGraphicsSubsystem::BackToTitle()
+{
+	if (Menu.IsValid())
+	{
+		CloseMenu();
+	}
+	if (UDHTitleSubsystem* T = GetWorld() ? GetWorld()->GetSubsystem<UDHTitleSubsystem>() : nullptr)
+	{
+		T->BackToTitle();
+	}
+}
+
 bool UDHGraphicsSubsystem::GameHasFocus() const
 {
 	UGameInstance* GI = GetGameInstance();
@@ -307,6 +354,10 @@ void UDHGraphicsSubsystem::CloseMenu()
 		}
 	}
 	Menu.Reset();
+	if (UDHTitleSubsystem* T = GetWorld() ? GetWorld()->GetSubsystem<UDHTitleSubsystem>() : nullptr)
+	{
+		T->TakeKeys();		// the sheet was opened from the main menu
+	}
 }
 
 void UDHGraphicsSubsystem::SetCounterVisible(bool bShow)

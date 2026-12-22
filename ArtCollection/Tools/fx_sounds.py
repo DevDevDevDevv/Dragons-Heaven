@@ -498,6 +498,39 @@ def DragonBlast():
     return room(drive(x, 1.8), 5.0, .4, 1500)
 
 
+# ---------------------------------------------------------------- the main menu
+def sheet(s, up):
+    """a big sheet of paper drawn across a table: a soft rush with small crackles in it"""
+    t = T(s)
+    k = t / s
+    body = band(noise(s), 500, 5200) * np.sin(np.pi * k ** (.6 if up else 1.5)) ** 1.6 * rough(s, 14, .5)
+    x = body / np.std(body) * .2
+    r = np.random.default_rng(8 + up)
+    for at in np.sort(r.uniform(.12, .8, 16)) * s:
+        put(x, band(noise(.03), 1400, 7000) * decay(.03, .006), at, r.uniform(.05, .22))
+    return room(x, .5, .16, 3200)
+
+
+@snd
+def PaperOpen():
+    return sheet(1.5, True)
+
+
+@snd
+def PaperClose():
+    return sheet(1.1, False)
+
+
+@snd
+def PenTick():
+    """the nib set down on paper"""
+    x = np.zeros(int(.16 * R))
+    put(x, band(noise(.05), 900, 5200) * decay(.05, .009), 0, .8)
+    put(x, tone(.06, drop(.06, 420, 240, .02)) * decay(.06, .014), 0, .5)
+    put(x, band(noise(.09), 2200, 7000) * decay(.09, .03, .01), .03, .16)
+    return x
+
+
 def save(name, x):
     x = x - np.mean(x)
     n = min(len(x), int(.02 * R))

@@ -10,6 +10,7 @@
 #include "DHHealthComponent.h"
 #include "DHHoverMovementComponent.h"
 #include "DHVehicleAnimInstance.h"
+#include "DHTitleSubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
@@ -382,7 +383,7 @@ void ADHHoverVehicle::DrawSight(AHUD* Hud, UCanvas* Canvas, float Scale)
 
 void ADHHoverVehicle::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
-	if (!Hud || !Canvas || Hud->GetWorld() != GetWorld() || bWrecked)
+	if (!Hud || !Canvas || Hud->GetWorld() != GetWorld() || UDHTitleSubsystem::Covers(GetWorld()) || bWrecked)
 	{
 		return;
 	}

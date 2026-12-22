@@ -7,6 +7,7 @@
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
 #include "DHMech.h"
+#include "DHTitleSubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -223,7 +224,7 @@ bool UDHMechSubsystem::HandleUseKey()
 	const UDHGraphicsSubsystem* Settings = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
 	const UDHCombatTestSubsystem* Bench = GetWorld()->GetSubsystem<UDHCombatTestSubsystem>();
 	APlayerController* PC = Player();
-	if (!PC || !GameHasFocus() || (Settings && Settings->IsMenuOpen()) || (Bench && Bench->IsMenuOpen()) || GetWorld()->GetRealTimeSeconds() - LastSwap < 0.4)
+	if (!PC || UDHTitleSubsystem::IsUp(GetWorld()) || !GameHasFocus() || (Settings && Settings->IsMenuOpen()) || (Bench && Bench->IsMenuOpen()) || GetWorld()->GetRealTimeSeconds() - LastSwap < 0.4)
 	{
 		return false;
 	}
@@ -394,7 +395,7 @@ bool UDHMechSubsystem::ClimbIn()
 // ---------------------------------------------------------------------------------------------- prompts
 void UDHMechSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
-	if (!Hud || !Canvas || Hud->GetWorld() != GetWorld() || Menu.IsValid())
+	if (!Hud || !Canvas || Hud->GetWorld() != GetWorld() || Menu.IsValid() || UDHTitleSubsystem::Covers(GetWorld()))
 	{
 		return;
 	}

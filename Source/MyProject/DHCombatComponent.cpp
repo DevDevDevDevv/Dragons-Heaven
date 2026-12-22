@@ -7,6 +7,7 @@
 #include "DHFightComponent.h"
 #include "DHPhysiqueComponent.h"
 #include "DHVitalsComponent.h"
+#include "DHTitleSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -185,7 +186,7 @@ void UDHCombatComponent::Respawn()
 void UDHCombatComponent::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
 	const APawn* Me = Cast<APawn>(GetOwner());
-	if (!bShowHealth || !Hud || !Canvas || !Vitals || !Me || Hud->GetWorld() != GetWorld() || Hud->GetOwningPlayerController() != Me->GetController())
+	if (!bShowHealth || !Hud || !Canvas || !Vitals || !Me || Hud->GetWorld() != GetWorld() || UDHTitleSubsystem::Covers(GetWorld()) || Hud->GetOwningPlayerController() != Me->GetController())
 	{
 		return;
 	}

@@ -13,6 +13,7 @@
 #include "DHHealthComponent.h"
 #include "DHMechBrain.h"
 #include "DHMechSubsystem.h"
+#include "DHTitleSubsystem.h"
 #include "DHMechTypes.h"
 #include "DHVitalsComponent.h"
 #include "Engine/Engine.h"
@@ -129,7 +130,7 @@ void UDHCombatTestSubsystem::ToggleMenu()
 	APlayerController* PC = Player();
 	const UDHGraphicsSubsystem* Settings = W && W->GetGameInstance() ? W->GetGameInstance()->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
 	const UDHMechSubsystem* Mech = W ? W->GetSubsystem<UDHMechSubsystem>() : nullptr;
-	if (!IsSwitchedOn() || !V || !PC || (Settings && Settings->IsMenuOpen()) || (Mech && Mech->IsExitMenuOpen()))
+	if (!IsSwitchedOn() || UDHTitleSubsystem::IsUp(W) || !V || !PC || (Settings && Settings->IsMenuOpen()) || (Mech && Mech->IsExitMenuOpen()))
 	{
 		return;
 	}
@@ -554,7 +555,7 @@ bool UDHCombatTestSubsystem::Strike(bool bPlayer, int32 Strength)
 // ---------------------------------------------------------------------------------------------- on screen
 void UDHCombatTestSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 {
-	if (!bShowHealth || !IsSwitchedOn() || !Hud || !Canvas || Hud->GetWorld() != GetWorld())
+	if (!bShowHealth || !IsSwitchedOn() || !Hud || !Canvas || Hud->GetWorld() != GetWorld() || UDHTitleSubsystem::Covers(GetWorld()))
 	{
 		return;
 	}

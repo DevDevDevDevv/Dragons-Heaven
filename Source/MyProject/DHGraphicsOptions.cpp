@@ -32,6 +32,20 @@ static void Paint(UDHGraphicsSubsystem& G, const TCHAR* Name, float Value)
 
 using FDHApply = TFunction<void(UDHGraphicsSubsystem&, int32)>;
 
+/** The glow answers to two lines of the menu: its own, and the Retro OVA look, which always wants a little of it on the brightest paint. */
+static void Glow(UDHGraphicsSubsystem& G)
+{
+	const int32 V = G.GetOption(TEXT("Bloom"));
+	const bool bRetro = G.GetOption(TEXT("Retro")) == 1;
+	if (APostProcessVolume* P = G.Volume())
+	{
+		P->Settings.bOverride_BloomIntensity = P->Settings.bOverride_BloomThreshold = true;
+		P->Settings.BloomIntensity = FMath::Max(V <= 0 ? 0.f : V == 1 ? 0.30f : 0.60f, bRetro ? 0.55f : 0.f);
+		P->Settings.BloomThreshold = bRetro ? 0.78f : -1.f;
+	}
+	G.Cvar(TEXT("r.BloomQuality"), V > 0 || bRetro ? TEXT("5") : TEXT("0"));
+}
+
 // ---------------------------------------------------------------------------------------------- what this computer can do
 static FText NoReason(int32) { return FText::GetEmpty(); }
 
@@ -224,6 +238,14 @@ void UDHGraphicsSubsystem::BuildOptions()
 	Add(TEXT("Textures"), 2, LOCTEXT("Tex", "Texture size"), LOCTEXT("TexH", "Lower this when the game stutters while loading."), {Low, Med, High}, {1, 2, 2, 2}, 2,
 		Var(TEXT("r.Streaming.MipBias"), {TEXT("2"), TEXT("1"), TEXT("0")}));
 	// ---- effects
+	Add(TEXT("Retro"), 3, LOCTEXT("Retro", "Retro OVA"),
+		LOCTEXT("RetroH", "The picture of a painted 1980s film cel: paper grain, light bleeding from the brightest paint, machines shaded in flat bands with chipped edges."),
+		{Off, On}, Keep, 0,
+		[](UDHGraphicsSubsystem& G, int32 V)
+		{
+			Paint(G, TEXT("Retro"), float(V));
+			Glow(G);
+		});
 	Add(TEXT("Sand"), 3, LOCTEXT("Sand", "Sand and dust"), LOCTEXT("SandH", "Blowing sand, spindrift and the dust thrown up by footsteps."), {Off, On}, {1, 1, 1, 1}, 1,
 		[](UDHGraphicsSubsystem& G, int32 V)
 		{
@@ -233,15 +255,9 @@ void UDHGraphicsSubsystem::BuildOptions()
 			}
 		});
 	Add(TEXT("Bloom"), 3, LOCTEXT("Bloom", "Glow"), LOCTEXT("BloomH", "Light spills softly from lamps, muzzle flashes and the sun."), {Off, Low, High}, {0, 0, 1, 2}, 0,
-		[](UDHGraphicsSubsystem& G, int32 V)
+		[](UDHGraphicsSubsystem& G, int32)
 		{
-			if (APostProcessVolume* P = G.Volume())
-			{
-				P->Settings.bOverride_BloomIntensity = P->Settings.bOverride_BloomThreshold = true;
-				P->Settings.BloomIntensity = V == 0 ? 0.f : V == 1 ? 0.30f : 0.60f;
-				P->Settings.BloomThreshold = -1.f;
-			}
-			G.Cvar(TEXT("r.BloomQuality"), V == 0 ? TEXT("0") : TEXT("5"));
+			Glow(G);
 		});
 	Add(TEXT("MotionBlur"), 3, LOCTEXT("Blur", "Motion blur"), LOCTEXT("BlurH", "Smears fast movement. Off keeps the hand-drawn look."), {Off, Low, High}, {0, 0, 0, 1}, 0,
 		[](UDHGraphicsSubsystem& G, int32 V)
