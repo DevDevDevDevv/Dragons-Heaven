@@ -65,6 +65,9 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	State.SitLeft = SitLeft;
 	State.SitRight = SitRight;
 	State.bSeated = bSeated;
+	State.GripAt[0] = GripAt[0];
+	State.GripAt[1] = GripAt[1];
+	State.GripWeight = bSeated ? 0.f : GripWeight;
 	Clock += Dt;
 	State.Wind = Wind * (1.f + 0.55f * FMath::PerlinNoise1D(Clock * 0.7f) + 0.35f * FMath::PerlinNoise1D(Clock * 2.9f + 40.f));
 	if (bSeated)
@@ -693,7 +696,25 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 				Delta[i] = FTransform(Tilt, H - Tilt.RotateVector(Rest[i].GetLocation()));
 			}
 		}
-		for (int32 L = 0; L < 2 && S.StopWeight > 0.01f; ++L)
+		for (int32 L = 0; L < 2 && S.GripWeight > 0.01f; ++L)
+		{
+			if (UpperArm[L] == INDEX_NONE || ForeArm[L] == INDEX_NONE || Hand[L] == INDEX_NONE)
+			{
+				continue;
+			}
+			if (i == UpperArm[L])
+			{
+				const FVector K0 = Delta[i].TransformPosition(Rest[ForeArm[L]].GetLocation()), A0 = Delta[i].TransformPosition(Rest[Hand[L]].GetLocation());
+				FQuat ArmTurn;
+				Reach(H, K0, A0, FMath::Lerp(A0, S.GripAt[L], S.GripWeight), FVector(-0.4f, L == 0 ? -0.6f : 0.6f, -0.7f), ArmTurn, ElbowTurn[L]);
+				Delta[i] = Delta[i] * About(H, ArmTurn);
+			}
+			else if (i == ForeArm[L])
+			{
+				Delta[i] = Delta[i] * About(H, ElbowTurn[L]);
+			}
+		}
+		for (int32 L = 0; L < 2 && S.StopWeight > 0.01f && S.GripWeight <= 0.01f; ++L)
 		{
 			if (S.StrikeLimb != L || UpperArm[L] == INDEX_NONE || ForeArm[L] == INDEX_NONE || Hand[L] == INDEX_NONE)
 			{

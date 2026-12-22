@@ -49,3 +49,12 @@ class MYPROJECT_API UDHShakeLight : public UCameraShakeBase
 public:
 	UDHShakeLight(const FObjectInitializer& O);
 };
+
+/** The ground itself moving: a long roll that takes seconds to die, for the largest blasts. */
+UCLASS(Blueprintable)
+class MYPROJECT_API UDHShakeQuake : public UCameraShakeBase
+{
+	GENERATED_BODY()
+public:
+	UDHShakeQuake(const FObjectInitializer& O);
+};

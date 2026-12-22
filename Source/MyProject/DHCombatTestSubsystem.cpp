@@ -1,13 +1,19 @@
 #include "DHCombatTestSubsystem.h"
 
 #include "Components/CapsuleComponent.h"
+#include "DHAvocet.h"
+#include "DHBlast.h"
 #include "DHCombatComponent.h"
 #include "DHCombatDraw.h"
+#include "DHDragonsFire.h"
 #include "DHFighter.h"
 #include "DHFightComponent.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHLockOnComponent.h"
+#include "DHHealthComponent.h"
+#include "DHMechBrain.h"
 #include "DHMechSubsystem.h"
+#include "DHMechTypes.h"
 #include "DHVitalsComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -161,7 +167,6 @@ void UDHCombatTestSubsystem::CloseMenu()
 TArray<FText> UDHCombatTestSubsystem::TypeNames() const
 {
 	// more types join this list as they are built. The trooper is the Empire's foot soldier; the double wears the Avocet's body.
-	// Neither fights back yet: they stand and take blows
 	return {NSLOCTEXT("DHCombatTest", "Trooper", "Empire trooper"), NSLOCTEXT("DHCombatTest", "Double", "Training double")};
 }
 
@@ -253,8 +258,165 @@ void UDHCombatTestSubsystem::RemoveAll()
 			F->Destroy();
 		}
 	}
+	for (const TWeakObjectPtr<ADHMech>& M : Mechs)
+	{
+		// not the one the player sits in
+		if (M.IsValid() && !(M->GetController() && M->GetController()->IsPlayerController()))
+		{
+			M->Destroy();
+		}
+	}
+	Mechs.RemoveAll([](const TWeakObjectPtr<ADHMech>& M) { return !M.IsValid() || M->IsActorBeingDestroyed(); });
 	Spawned.Reset();
 	Asked.Reset();
+}
+
+// ---------------------------------------------------------------------------------------------- war machines
+TArray<FText> UDHCombatTestSubsystem::MechNames()
+{
+	return {NSLOCTEXT("DHCombatTest", "Carillon", "Carillon"), NSLOCTEXT("DHCombatTest", "Courser", "Courser"), NSLOCTEXT("DHCombatTest", "Thresher", "Thresher"), NSLOCTEXT("DHCombatTest", "Theodolite", "Theodolite")};
+}
+
+UClass* UDHCombatTestSubsystem::MechClassOf(int32 Type)
+{
+	static const TCHAR* Names[] = {TEXT("Carillon"), TEXT("Courser"), TEXT("Thresher"), TEXT("Theodolite")};
+	Type = FMath::Clamp(Type, 0, 3);
+	return LoadClass<ADHMech>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Mecha/%s/BP_DH_%s.BP_DH_%s_C"), Names[Type], Names[Type], Names[Type]));
+}
+
+ADHMech* UDHCombatTestSubsystem::PutMech(int32 Type, const FVector& At, float Yaw, int32 Role)
+{
+	UClass* Kind = MechClassOf(Type);
+	if (!Kind)
+	{
+		UE_LOG(LogDHCombatTest, Warning, TEXT("No Blueprint for the war machine %d"), Type);
+		return nullptr;
+	}
+	FVector G, N;
+	FDHStock::Ground(GetWorld(), At, G, N, 4000.f, 20000.f);
+	const float Half = Kind->GetDefaultObject<ADHMech>()->GetSimpleCollisionHalfHeight();
+	const FTransform T(FRotator(0, Yaw, 0), G + FVector(0, 0, Half + 40.f));
+	ADHMech* M = GetWorld()->SpawnActorDeferred<ADHMech>(Kind, T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	if (M)
+	{
+		M->Team = Role == 1 ? 1 : 0;
+		M->bAIEnabled = Role != 0 && bAI;
+		M->FinishSpawning(T);
+		Mechs.Add(M);
+	}
+	return M;
+}
+
+ADHMech* UDHCombatTestSubsystem::SpawnMech(int32 Type, int32 Role)
+{
+	APlayerController* PC = Player();
+	const APawn* Me = PC ? PC->GetPawn() : nullptr;
+	if (!Me)
+	{
+		return nullptr;
+	}
+	const FRotator View(0, PC->GetControlRotation().Yaw, 0);
+	const FVector Ahead = View.RotateVector(FVector::ForwardVector), Right = View.RotateVector(FVector::RightVector);
+	const float Out = Me->GetSimpleCollisionRadius();
+	const int32 Before = CountMechs();
+	const FVector At = Me->GetActorLocation() + (Role == 1 ? Ahead * 9000.f + Right * ((Before % 5) - 2) * 1700.f : Role == 2 ? Ahead * 600.f - Right * (1500.f + Out + (Before % 3) * 1200.f) : Ahead * (900.f + Out));
+	return PutMech(Type, At, Role == 1 ? View.Yaw + 180.f : Role == 0 ? View.Yaw + 90.f : View.Yaw, Role);
+}
+
+ADHMech* UDHCombatTestSubsystem::BoardMech(int32 Type)
+{
+	APlayerController* PC = Player();
+	if (ADHMech* Old = PC ? Cast<ADHMech>(PC->GetPawn()) : nullptr)
+	{
+		Old->Leave();
+		Mechs.Remove(Old);
+		if (PC->GetPawn() != Old)
+		{
+			Old->Destroy();
+		}
+	}
+	if (Mine.IsValid() && !Mine->GetController())
+	{
+		Mechs.Remove(Mine);
+		Mine->Destroy();
+	}
+	const APawn* Me = PC ? PC->GetPawn() : nullptr;
+	if (!Me || !Me->IsA<ADHAvocet>())
+	{
+		return nullptr;
+	}
+	ADHMech* M = PutMech(Type, Me->GetActorLocation() + FRotator(0, PC->GetControlRotation().Yaw, 0).RotateVector(FVector(3000.f, 0, 0)), PC->GetControlRotation().Yaw, 0);
+	if (M)
+	{
+		Mine = M;
+		M->Board(PC);
+	}
+	return M;
+}
+
+bool UDHCombatTestSubsystem::HasDragon() const
+{
+	const APlayerController* PC = Player();
+	const ADHMech* M = PC ? Cast<ADHMech>(PC->GetPawn()) : nullptr;
+	const ADHAvocet* A = PC ? Cast<ADHAvocet>(PC->GetPawn()) : nullptr;
+	return (M && M->GetDragon()) || (A && A->GetDragon());
+}
+
+bool UDHCombatTestSubsystem::ToggleDragon()
+{
+	APlayerController* PC = Player();
+	const bool bGive = !HasDragon();
+	if (ADHMech* M = PC ? Cast<ADHMech>(PC->GetPawn()) : nullptr)
+	{
+		return M->CarryDragon(bGive) != nullptr;
+	}
+	if (ADHAvocet* A = PC ? Cast<ADHAvocet>(PC->GetPawn()) : nullptr)
+	{
+		return A->TakeDragon(bGive) != nullptr;
+	}
+	return false;
+}
+
+void UDHCombatTestSubsystem::RefillMech()
+{
+	APlayerController* PC = Player();
+	ADHMech* M = PC ? Cast<ADHMech>(PC->GetPawn()) : nullptr;
+	const ADHAvocet* A = PC ? Cast<ADHAvocet>(PC->GetPawn()) : nullptr;
+	if (M)
+	{
+		M->Refill();
+	}
+	if (ADHDragonsFire* D = M ? M->GetDragon() : A ? A->GetDragon() : nullptr)
+	{
+		D->Refill();
+	}
+}
+
+void UDHCombatTestSubsystem::MechBattle()
+{
+	APlayerController* PC = Player();
+	const APawn* Me = PC ? PC->GetPawn() : nullptr;
+	if (!Me)
+	{
+		return;
+	}
+	const FRotator View(0, PC->GetControlRotation().Yaw, 0);
+	const FVector Ahead = View.RotateVector(FVector::ForwardVector), Right = View.RotateVector(FVector::RightVector), Middle = Me->GetActorLocation() + Ahead * 8500.f;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const float Way = i % 2 ? 1.f : -1.f;
+		PutMech(i, Middle + Right * Way * (i < 2 ? 4500.f : 3000.f) + Ahead * (i < 2 ? -900.f : 1500.f), View.Yaw - 90.f * Way, i % 2 ? 1 : 2);
+	}
+}
+
+int32 UDHCombatTestSubsystem::CountMechs() const
+{
+	int32 N = 0;
+	for (const TWeakObjectPtr<ADHMech>& M : Mechs)
+	{
+		N += M.IsValid() && !M->IsWrecked() ? 1 : 0;
+	}
+	return N;
 }
 
 void UDHCombatTestSubsystem::ResetEncounter()
@@ -277,6 +439,14 @@ void UDHCombatTestSubsystem::ResetEncounter()
 void UDHCombatTestSubsystem::SetAI(bool bOn)
 {
 	bAI = bOn;
+	for (const TWeakObjectPtr<ADHMech>& M : Mechs)
+	{
+		// a machine that waits for a pilot goes on waiting
+		if (M.IsValid() && !M->GetController() && (M->Team == 1 || M->bAIEnabled))
+		{
+			M->bAIEnabled = bOn;
+		}
+	}
 	for (const TWeakObjectPtr<ADHFighter>& F : Spawned)
 	{
 		Apply(F.Get());
@@ -379,6 +549,25 @@ void UDHCombatTestSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 		return;
 	}
 	const float Scale = Canvas->SizeY / 900.f;
+	for (const TWeakObjectPtr<ADHMech>& M : Mechs)
+	{
+		if (!M.IsValid() || M->IsWrecked() || (M->GetController() && M->GetController()->IsPlayerController()))
+		{
+			continue;
+		}
+		const FVector S = Canvas->Project(M->GetActorLocation() + FVector(0, 0, M->GetSimpleCollisionHalfHeight() * 1.7f));
+		if (S.Z <= 0.f)
+		{
+			continue;
+		}
+		const FVector2D Size(110.f * Scale, 7.f * Scale), At(S.X - Size.X * 0.5f, S.Y - Size.Y);
+		DHCombatDraw::Bar(Canvas, At, Size, M->Health->Health / FMath::Max(M->Health->MaxHealth, 1.f), 0.9f);
+		FCanvasTextItem T(FVector2D(S.X, At.Y - 17.f * Scale), FText::FromString(FString::Printf(TEXT("%s  %d  %s"), *M->DisplayName.ToString(), FMath::CeilToInt(M->Health->Health), M->bAIEnabled ? *M->Brain->Mood() : TEXT("empty"))), GEngine->GetSmallFont(), M->Team == 1 ? DHCombatDraw::Hex(TEXT("F0A070")) : DHCombatDraw::Paper(0.95f));
+		T.Scale = FVector2D(Scale);
+		T.bCentreX = true;
+		T.EnableShadow(DHCombatDraw::Ink(0.85f));
+		Canvas->DrawItem(T);
+	}
 	for (const TWeakObjectPtr<ADHFighter>& F : Spawned)
 	{
 		if (!F.IsValid())

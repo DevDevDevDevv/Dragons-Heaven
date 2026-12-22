@@ -6,6 +6,7 @@
 #include "DHCombatTestSubsystem.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
+#include "DHMech.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -158,7 +159,7 @@ APawn* UDHMechSubsystem::MechInReach() const
 {
 	APlayerController* PC = Player();
 	APawn* Me = PC ? PC->GetPawn() : nullptr;
-	if (!Me || !MechType || IsMech(Me) || Me->IsA<ADHHoverVehicle>())
+	if (!Me || !MechType || IsMech(Me) || Me->IsA<ADHHoverVehicle>() || Me->IsA<ADHMech>())
 	{
 		return nullptr;
 	}
@@ -183,6 +184,15 @@ APawn* UDHMechSubsystem::MechInReach() const
 	{
 		const float D = FVector::Dist2D(It->GetActorLocation(), At);
 		if (!It->IsWrecked() && !It->GetController() && D < It->BoardDistance && D < BestDistance)
+		{
+			return nullptr;
+		}
+	}
+	// and so does a war machine
+	for (TActorIterator<ADHMech> It(GetWorld()); It; ++It)
+	{
+		const float D = FVector::Dist2D(It->GetActorLocation(), At);
+		if (!It->IsWrecked() && !It->GetController() && !It->bAIEnabled && D < It->BoardDistance && D < BestDistance)
 		{
 			return nullptr;
 		}

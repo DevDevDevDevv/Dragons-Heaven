@@ -1,0 +1,466 @@
+"""The sounds of the war machines and of Dragon's Fire, made from noise and sines: nothing recorded, nothing bought.
+Run: run.ps1 fx_sounds.py [names]   writes ArtCollection/FX/Sounds/SW_DH_*.wav (mono, 44.1 kHz, 16 bit)"""
+import os, sys, wave
+import numpy as np
+
+R = 44100
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'FX', 'Sounds')
+os.makedirs(OUT, exist_ok=True)
+rng = np.random.default_rng(1988)
+
+
+def T(s):
+    return np.arange(int(s * R)) / R
+
+
+def noise(s):
+    return rng.standard_normal(int(s * R))
+
+
+def band(x, lo=0, hi=20000, soft=.35):
+    """keeps lo..hi Hz with soft shoulders (in octaves)"""
+    f = np.fft.rfftfreq(len(x), 1 / R)
+    lf = np.log2(np.maximum(f, 1e-3))
+    g = np.ones_like(f)
+    if lo > 0:
+        g *= 1 / (1 + np.exp(-(lf - np.log2(lo)) / soft * 2.2))
+    g *= 1 / (1 + np.exp((lf - np.log2(hi)) / soft * 2.2))
+    return np.fft.irfft(np.fft.rfft(x) * g, len(x))
+
+
+def sweep_low(x, f0, f1, tau):
+    """a low pass that closes from f0 to f1: done by cross-fading a stack of filtered copies"""
+    n = 9
+    fs = np.geomspace(f0, f1, n)
+    t = np.arange(len(x)) / R
+    cur = f1 + (f0 - f1) * np.exp(-t / tau)
+    pos = np.clip(np.log(cur / f0) / np.log(f1 / f0) * (n - 1), 0, n - 1)
+    out = np.zeros_like(x)
+    for i, f in enumerate(fs):
+        out += band(x, 0, f) * np.clip(1 - np.abs(pos - i), 0, 1)
+    return out
+
+
+def decay(s, tau, attack=.002):
+    t = T(s)
+    return np.minimum(t / max(attack, 1e-5), 1) * np.exp(-t / tau)
+
+
+def tone(s, f, ph=0):
+    """f: number or an array of frequencies over time"""
+    f = np.broadcast_to(np.asarray(f, float), (int(s * R),))
+    return np.sin(2 * np.pi * np.cumsum(f) / R + ph)
+
+
+def drop(s, f0, f1, tau):
+    return f1 + (f0 - f1) * np.exp(-T(s) / tau)
+
+
+def put(dst, x, at=0., g=1.):
+    i = int(at * R)
+    n = min(len(x), len(dst) - i)
+    if n > 0:
+        dst[i:i + n] += x[:n] * g
+    return dst
+
+
+def room(x, s=1.2, wet=.3, hi=3500, pre=.02):
+    """the desert gives little back: a soft wash and no clear echo"""
+    n = band(noise(s), 90, hi) * np.exp(-T(s) / (s * .24))
+    n /= np.sqrt(np.sum(n ** 2))
+    L = len(x) + len(n)
+    y = np.fft.irfft(np.fft.rfft(x, L) * np.fft.rfft(n, L), L)
+    y = np.concatenate([np.zeros(int(pre * R)), y])
+    out = np.zeros(len(y))
+    out[:len(x)] += x
+    return out + y * wet
+
+
+def drive(x, k):
+    return np.tanh(x * k) / np.tanh(k)
+
+
+def rough(s, rate, depth=.5):
+    n = band(noise(s), 0, rate, .5)
+    n /= np.max(np.abs(n)) + 1e-9
+    return 1 + depth * n
+
+
+def metal(s, partials, tau, seed=0):
+    r = np.random.default_rng(seed)
+    y = np.zeros(int(s * R))
+    for i, f in enumerate(partials):
+        y += tone(s, f * r.uniform(.995, 1.005), r.uniform(0, 6)) * np.exp(-T(s) / (tau / (1 + i * .35))) / (1 + i * .5)
+    return y
+
+
+def boom(s, body, crack, tail, f0=95, f1=26, k=3.0):
+    """an explosion: a snap, a chest-deep drop, a torn roar that closes, falling grit"""
+    x = np.zeros(int(s * R))
+    put(x, band(noise(.09), 700, 15000) * decay(.09, .014, .0005), 0, crack)
+    put(x, tone(s, drop(s, f0, f1, .16)) * decay(s, body * .55, .003), 0, 1.5)
+    roar = sweep_low(noise(s), 7000, 160, body * .30) * decay(s, body, .004) * rough(s, 28, .7)
+    put(x, roar / (np.std(roar) * 4 + 1e-9), 0, 1.6)
+    rum = band(noise(s), 22, 130) * np.minimum(T(s) / .08, 1) * np.exp(-T(s) / tail) * rough(s, 6, .8)
+    put(x, rum / (np.std(rum[:R]) * 4 + 1e-9), 0, .9)
+    grit = band(noise(s), 1800, 9000) * (rng.random(int(s * R)) < .004) * np.exp(-((T(s) - tail * .5) / (tail * .45)) ** 2)
+    grit = np.convolve(grit, np.exp(-np.arange(300) / 60), 'same')
+    put(x, grit, 0, .10)
+    return drive(x * .7, k)
+
+
+def servo(s, f0, f1, g=1.):
+    t = T(s)
+    f = f0 + (f1 - f0) * np.sin(np.pi * t / s) ** .7
+    y = tone(s, f) * .5 + tone(s, f * 2.01) * .25 + tone(s, f * 3.02) * .12
+    y += band(noise(s), 900, 4200) * .06
+    return y * np.sin(np.pi * np.clip(t / s, 0, 1)) ** .4 * g
+
+
+def clank(s=.5, base=310, tau=.13, seed=1, thud=1.):
+    x = metal(s, [base * r for r in (1, 1.51, 2.27, 2.93, 4.11, 5.43)], tau, seed) * .35
+    put(x, band(noise(.05), 300, 9000) * decay(.05, .008, .0005), 0, .6)
+    put(x, tone(s, drop(s, 130, 55, .03)) * decay(s, .07), 0, thud)
+    return x
+
+
+S = {}
+
+
+def snd(f):
+    S[f.__name__] = f
+    return f
+
+
+# ---------------------------------------------------------------- guns
+@snd
+def GunAuto():
+    x = np.zeros(int(.42 * R))
+    put(x, tone(.3, drop(.3, 210, 58, .025)) * decay(.3, .055, .0008), 0, 1.4)
+    put(x, sweep_low(noise(.4), 9000, 500, .03) * decay(.4, .045, .0005), 0, .55)
+    put(x, metal(.2, [1240, 1980, 3120], .035, 3), .018, .16)
+    return room(drive(x, 3), .5, .22)
+
+
+@snd
+def GunShell():
+    x = boom(1.9, .30, 1.0, .55, 150, 38, 3.4)
+    put(x, clank(.5, 260, .11, 4), .34, .20)
+    return room(x, 1.4, .30)
+
+
+@snd
+def GunSiege():
+    x = boom(3.6, .55, 1.3, 1.3, 125, 26, 4.2)
+    put(x, clank(.8, 150, .22, 5, 1.6), .62, .30)
+    put(x, band(noise(1.1), 500, 5000) * np.sin(np.pi * T(1.1) / 1.1) ** 2, .8, .05)
+    return room(x, 2.4, .36, 2600)
+
+
+@snd
+def GunMortar():
+    x = np.zeros(int(1.3 * R))
+    put(x, tone(1.0, drop(1.0, 175, 62, .06)) * decay(1.0, .16, .002), 0, 1.6)
+    put(x, band(tone(.7, 118) + noise(.7) * .5, 80, 900) * decay(.7, .11), .004, .7)
+    put(x, clank(.4, 420, .07, 6, .3), 0, .25)
+    return room(drive(x, 2.4), .9, .28)
+
+
+@snd
+def MissileOut():
+    x = np.zeros(int(1.0 * R))
+    put(x, tone(.4, drop(.4, 160, 70, .04)) * decay(.4, .08), 0, 1.0)
+    put(x, band(noise(.9), 500, 7500) * decay(.9, .20, .006) * rough(.9, 60, .4), 0, .5)
+    return room(drive(x, 2), .6, .2)
+
+
+@snd
+def MissileLight():
+    n = band(noise(1.6), 180, 6000) * np.minimum(T(1.6) / .05, 1) * np.exp(-T(1.6) / .55) * rough(1.6, 70, .6)
+    return drive(n * .5 + tone(1.6, drop(1.6, 160, 90, .5)) * decay(1.6, .5, .05) * .3, 2)
+
+
+@snd
+def Beam():
+    s = 1.7
+    t = T(s)
+    e = np.minimum(t / .02, 1) * np.where(t < 1.15, 1, np.exp(-(t - 1.15) / .14))
+    f = 96 + 5 * np.sin(2 * np.pi * 31 * t)
+    y = sum(np.sign(tone(s, f * k)) / k for k in (1, 2.01, 3.99)) * .22
+    y = band(y, 60, 3600) + tone(s, 1460 + 160 * np.sin(2 * np.pi * 47 * t)) * .16 + band(noise(s), 1500, 11000) * .16 * rough(s, 90, .8)
+    x = y * e
+    put(x, band(noise(.12), 500, 15000) * decay(.12, .02, .0005), 0, .8)
+    return room(drive(x, 2.2), .9, .2)
+
+
+# ---------------------------------------------------------------- blasts
+@snd
+def BlastSmall():
+    return room(boom(.9, .13, .8, .25, 170, 55, 2.6), .6, .2)
+
+
+@snd
+def BlastMissile():
+    return room(boom(2.4, .34, .9, .8, 120, 36, 3.2), 1.6, .32)
+
+
+@snd
+def BlastShell():
+    return room(boom(3.4, .52, 1.0, 1.2, 105, 30, 3.8), 2.2, .36)
+
+
+@snd
+def BlastSiege():
+    x = boom(6.2, .95, 1.2, 2.2, 88, 22, 4.6)
+    put(x, boom(4.5, .7, .3, 1.8, 62, 20, 3), .19, .5)
+    return room(x, 3.6, .40, 2200)
+
+
+@snd
+def Slam():
+    x = np.zeros(int(2.2 * R))
+    put(x, tone(1.4, drop(1.4, 98, 27, .09)) * decay(1.4, .30, .002), 0, 1.7)
+    put(x, sweep_low(noise(2.2), 3200, 160, .12) * decay(2.2, .30, .004) * rough(2.2, 30, .6), 0, .7)
+    put(x, band(noise(2.0), 1500, 7000) * np.minimum(T(2.0) / .12, 1) * np.exp(-T(2.0) / .5), .05, .10)
+    put(x, clank(.7, 170, .16, 7, .8), .01, .35)
+    return room(drive(x, 3), 1.2, .28)
+
+
+# ---------------------------------------------------------------- blades
+@snd
+def Swing():
+    s = .95
+    t = T(s)
+    e = np.exp(-((t - .42) / .17) ** 2)
+    x = band(noise(s), 160, 1500) * e * .7 + band(noise(s), 1200, 5200) * np.exp(-((t - .46) / .09) ** 2) * .4
+    put(x, servo(.6, 190, 420, .16), 0)
+    return drive(x, 2)
+
+
+@snd
+def Clash():
+    x = clank(1.6, 205, .42, 8, 1.8) + clank(1.6, 333, .30, 9, .5) * .6
+    put(x, band(noise(.5), 1500, 14000) * decay(.5, .07, .0005), 0, .7)
+    put(x, tone(.9, drop(.9, 110, 38, .06)) * decay(.9, .2), 0, 1.0)
+    return room(drive(x, 3), 1.2, .28)
+
+
+# ---------------------------------------------------------------- the machine itself
+@snd
+def Step():
+    x = np.zeros(int(1.0 * R))
+    put(x, tone(.7, drop(.7, 92, 34, .05)) * decay(.7, .13, .003), 0, 1.5)
+    put(x, sweep_low(noise(.8), 2400, 180, .06) * decay(.8, .12, .003), 0, .55)
+    put(x, band(noise(.6), 1800, 7500) * np.minimum(T(.6) / .03, 1) * np.exp(-T(.6) / .13), .03, .10)
+    put(x, clank(.35, 240, .06, 10, .2), .012, .22)
+    put(x, servo(.36, 130, 230, .10), .30)
+    return room(drive(x, 2.4), .5, .16)
+
+
+@snd
+def LandHeavy():
+    x = boom(2.3, .30, .25, .8, 84, 25, 3.2)
+    put(x, clank(.9, 140, .22, 11, 1.2), .015, .5)
+    put(x, clank(.6, 260, .12, 12, .3), .11, .25)
+    put(x, band(noise(.9), 700, 6000) * np.sin(np.pi * np.clip(T(.9) / .9, 0, 1)) ** .6, .28, .09)
+    return room(x, 1.4, .28)
+
+
+@snd
+def Jump():
+    x = np.zeros(int(1.7 * R))
+    put(x, servo(.32, 110, 330, .30), 0)
+    put(x, clank(.4, 220, .08, 13, 1.0), .10, .5)
+    put(x, band(noise(1.5), 120, 4200) * np.minimum(T(1.5) / .05, 1) * np.exp(-T(1.5) / .42) * rough(1.5, 50, .6), .14, .7)
+    put(x, tone(1.2, drop(1.2, 105, 48, .2)) * decay(1.2, .35, .03), .14, .8)
+    return room(drive(x, 2.3), .9, .2)
+
+
+@snd
+def BoostStart():
+    x = np.zeros(int(1.5 * R))
+    put(x, band(noise(1.5), 140, 6500) * np.minimum(T(1.5) / .025, 1) * np.exp(-T(1.5) / .38) * rough(1.5, 65, .6), 0, .8)
+    put(x, tone(1.0, drop(1.0, 150, 60, .12)) * decay(1.0, .28, .01), 0, 1.0)
+    put(x, band(noise(.05), 800, 9000) * decay(.05, .01), 0, .6)
+    return room(drive(x, 2.6), .8, .18)
+
+
+@snd
+def Dodge():
+    x = np.zeros(int(.95 * R))
+    put(x, band(noise(.9), 220, 8000) * np.minimum(T(.9) / .008, 1) * np.exp(-T(.9) / .15) * rough(.9, 80, .5), 0, 1.0)
+    put(x, tone(.6, drop(.6, 210, 66, .05)) * decay(.6, .13, .003), 0, 1.1)
+    put(x, servo(.3, 260, 520, .10), .12)
+    return room(drive(x, 2.8), .6, .18)
+
+
+@snd
+def Brace():
+    x = np.zeros(int(1.2 * R))
+    put(x, servo(.5, 150, 290, .30), 0)
+    put(x, clank(.5, 190, .10, 14, 1.2), .46, .7)
+    put(x, clank(.4, 280, .07, 15, .6), .60, .4)
+    return room(drive(x, 1.8), .5, .16)
+
+
+@snd
+def Breech():
+    x = np.zeros(int(1.5 * R))
+    put(x, clank(.4, 330, .07, 16, .7), 0, .6)
+    put(x, servo(.4, 210, 340, .18), .12)
+    put(x, clank(.4, 250, .09, 17, 1.0), .56, .6)
+    put(x, clank(.5, 180, .12, 18, 1.5), .82, .8)
+    put(x, band(noise(.5), 1500, 7000) * decay(.5, .12, .02), .84, .12)
+    return room(drive(x, 1.9), .5, .16)
+
+
+@snd
+def Overheat():
+    s = 1.9
+    x = band(noise(s), 1100, 9000) * np.minimum(T(s) / .03, 1) * np.exp(-T(s) / .55) * .7
+    for i in range(3):
+        put(x, band(np.sign(tone(.14, 620)), 300, 3000) * decay(.14, .2, .004), .05 + i * .22, .28)
+    return drive(x, 1.8)
+
+
+@snd
+def Stagger():
+    x = clank(1.3, 150, .34, 19, 1.8)
+    put(x, clank(.7, 270, .14, 20, .6), .13, .7)
+    put(x, servo(.8, 330, 95, .30), .1)
+    return room(drive(x, 2.6), .8, .22)
+
+
+@snd
+def PowerUp():
+    s = 2.3
+    t = T(s)
+    f = 42 + 150 * (t / s) ** 1.5
+    x = (tone(s, f) * .5 + tone(s, f * 2.005) * .3 + tone(s, f * 5.01) * .12 + band(noise(s), 300, 2600) * .10) * np.minimum(t / .3, 1) * np.minimum((s - t) / .5, 1)
+    put(x, clank(.5, 200, .1, 21, 1.4), .05, .6)
+    for i, f in enumerate((660, 880)):
+        put(x, tone(.16, f) * decay(.16, .07, .004), 1.35 + i * .15, .22)
+    return drive(x, 1.6)
+
+
+@snd
+def Lock():
+    x = np.zeros(int(.34 * R))
+    for i in range(2):
+        put(x, (tone(.09, 1380) + .3 * tone(.09, 2760)) * decay(.09, .05, .002), i * .11, .4)
+    return x
+
+
+@snd
+def Sweep():
+    s = 1.5
+    t = T(s)
+    x = tone(s, 520 + 900 * (t / s) ** 2) * np.sin(np.pi * t / s) ** 1.5 * .4
+    for i in range(4):
+        put(x, tone(.2, 1760) * decay(.2, .05, .002), .2 + i * .28, .18 * (1 - i * .18))
+    return room(x, 1.0, .35, 6000)
+
+
+@snd
+def Gather():
+    s = 1.3
+    t = T(s)
+    f = 120 * 2 ** (2.3 * t / s)
+    return drive((tone(s, f) * .4 + band(np.sign(tone(s, f * 1.5)), 200, 5000) * .15 + band(noise(s), 1800, 9000) * .2 * (t / s)) * (t / s) ** .8 * np.minimum((s - t) / .03, 1), 1.8)
+
+
+@snd
+def Spark():
+    s = .5
+    n = (rng.random(int(s * R)) < .012 * np.exp(-T(s) / .1)) * rng.standard_normal(int(s * R))
+    x = band(np.convolve(n, np.exp(-np.arange(200) / 25), 'same'), 700, 14000) + band(noise(s), 2500, 14000) * decay(s, .03, .0005) * .5
+    return drive(x, 2.4)
+
+
+# ---------------------------------------------------------------- Dragon's Fire
+@snd
+def DragonCharge():
+    """4.2 seconds, to the moment of the shot: the gate, the barrel, the hood, then a voice that climbs out of the ground"""
+    s = 4.2
+    t = T(s)
+    x = np.zeros(int(s * R))
+    put(x, servo(.5, 120, 230, .35), .05)
+    put(x, clank(.6, 170, .12, 31, 1.6), .52, .8)
+    put(x, servo(.6, 150, 320, .35), .70)
+    put(x, clank(.8, 125, .20, 32, 2.0), 1.26, 1.0)
+    put(x, clank(.5, 260, .10, 33, .8), 1.55, .5)
+    for i in range(3):
+        put(x, clank(.3, 380 + 40 * i, .06, 34 + i, .4), 1.95 + .35 * i, .35)
+    q = np.clip((t - 1.2) / 3.0, 0, 1)
+    f = 34 * 2 ** (3.1 * q ** 1.4)
+    voice = tone(s, f) * .5 + tone(s, f * 1.498) * .28 + tone(s, f * 2.01) * .3 + tone(s, f * 4.03) * .16 + tone(s, f * 7.9) * .07
+    voice *= 1 + .5 * q * np.sin(2 * np.pi * np.cumsum(5 + 24 * q) / R)
+    put(x, voice * q ** 1.1, 0, 1.0)
+    put(x, band(noise(s), 900, 9000) * q ** 3, 0, .35)
+    n = (rng.random(len(t)) < .0011 * q) * rng.standard_normal(len(t))
+    put(x, band(np.convolve(n, np.exp(-np.arange(500) / 70), 'same'), 700, 13000), 0, 1.1)
+    # everything holds its breath just before
+    return drive(x, 2.0) * np.where(t > 4.08, np.exp(-(t - 4.08) / .03), 1)
+
+
+@snd
+def DragonFire():
+    x = boom(6.0, .9, 1.6, 2.2, 140, 24, 5.0)
+    s = 2.2
+    scream = sum(tone(s, drop(s, f, f * .28, .5)) / (i + 1) for i, f in enumerate((1900, 1270, 2850, 3790)))
+    put(x, scream * decay(s, .5, .004) * rough(s, 80, .6), .0, .35)
+    put(x, band(noise(3.0), 300, 7000) * decay(3.0, .7, .02) * rough(3.0, 40, .8), .02, .30)
+    put(x, clank(1.4, 110, .4, 37, 2.0), .9, .25)
+    return room(drive(x, 2.2), 4.0, .42, 2400)
+
+
+@snd
+def DragonCrack():
+    s = 2.6
+    x = np.zeros(int(s * R))
+    put(x, band(noise(.3), 400, 16000) * decay(.3, .035, .0004), 0, 1.6)
+    for i in range(26):
+        put(x, band(noise(.12), 900, 15000) * decay(.12, .02, .0004), .03 + rng.exponential(.38), rng.uniform(.1, .6))
+    put(x, tone(1.0, drop(1.0, 220, 40, .06)) * decay(1.0, .2, .001), 0, 1.3)
+    return room(drive(x, 3), 3.0, .4, 5000)
+
+
+@snd
+def DragonBlast():
+    """17 seconds: the blow, a second one as the air comes back, and a roar that walks away over the desert"""
+    s = 17.
+    t = T(s)
+    x = boom(s, 1.9, .5, 5.5, 60, 17, 4.5)
+    put(x, boom(12., 1.7, .1, 4.5, 44, 16, 3.5), .55, .8)
+    put(x, tone(s, 27 + 3 * np.sin(2 * np.pi * .4 * t)) * np.minimum(t / .5, 1) * np.exp(-t / 4.2), 0, .7)
+    wind = band(noise(s), 140, 1900) * np.exp(-((t - 3.2) / 2.0) ** 2) * rough(s, 5, .7)
+    put(x, wind / (np.std(wind) * 5), 0, .34)
+    back = band(noise(s), 200, 1200) * np.exp(-((t - 7.5) / 2.4) ** 2) * rough(s, 4, .7)
+    put(x, back / (np.std(back) * 6), 0, .2)
+    return room(drive(x, 1.8), 5.0, .4, 1500)
+
+
+def save(name, x):
+    x = x - np.mean(x)
+    n = min(len(x), int(.02 * R))
+    x[-n:] *= np.linspace(1, 0, n)
+    # silence at the end is cut
+    loud = np.nonzero(np.abs(x) > np.max(np.abs(x)) * .002)[0]
+    x = x[:min(loud[-1] + 400, len(x))]
+    x = x / np.max(np.abs(x))
+    x = drive(x, 1.9 if name.startswith(("Blast", "Gun", "Dragon", "Slam", "Land")) else 1.2) * .93
+    with wave.open(os.path.join(OUT, 'SW_DH_%s.wav' % name), 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(R)
+        w.writeframes((x * 32767).astype('<i2').tobytes())
+    w0 = int(.25 * R)
+    top = max(np.sqrt(np.mean(x[i:i + w0] ** 2)) for i in range(0, max(len(x) - w0, 1), 2000))
+    e, fr = np.abs(np.fft.rfft(x)) ** 2, np.fft.rfftfreq(len(x), 1 / R)
+    print("%-13s %5.2f s  loudest quarter second %.2f  energy under 60 Hz %.2f, 200 Hz %.2f, 2 kHz %.2f" % ((name, len(x) / R, top) + tuple(e[fr < q].sum() / e.sum() for q in (60, 200, 2000))))
+
+
+want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+for k, f in S.items():
+    if not want or k in want:
+        save(k, np.nan_to_num(f()))

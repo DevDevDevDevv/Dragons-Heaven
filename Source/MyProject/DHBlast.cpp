@@ -1,0 +1,800 @@
+#include "DHBlast.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "DHCameraShake.h"
+#include "DHCombatTypes.h"
+#include "DHFlashLight.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "ProceduralMeshComponent.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+#include "TimerManager.h"
+
+// ---------------------------------------------------------------------------------------------- finding things
+template <class T>
+static T* DHFind(const TCHAR* Folder, const TCHAR* Name)
+{
+	static TMap<FString, T*> Seen;
+	const FString Path = FString::Printf(TEXT("/Game/DragonsHeaven/%s/%s.%s"), Folder, Name, Name);
+	if (T** Known = Seen.Find(Path))
+	{
+		return *Known;
+	}
+	T* Found = LoadObject<T>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (Found)
+	{
+		// kept for good: these are used all through the game. What is missing is looked for again, as it may be made while the editor runs
+		Found->AddToRoot();
+		Seen.Add(Path, Found);
+	}
+	return Found;
+}
+
+UNiagaraSystem* FDHStock::Fx(const TCHAR* Name) { return Name ? DHFind<UNiagaraSystem>(TEXT("FX"), Name) : nullptr; }
+UStaticMesh* FDHStock::Mesh(const TCHAR* Name) { return DHFind<UStaticMesh>(TEXT("FX/Meshes"), Name); }
+UMaterialInterface* FDHStock::Material(const TCHAR* Name) { return DHFind<UMaterialInterface>(TEXT("FX"), Name); }
+USoundBase* FDHStock::Sound(const TCHAR* Name) { return Name ? DHFind<USoundBase>(TEXT("Audio"), Name) : nullptr; }
+
+void FDHStock::Play(const UObject* Context, const TCHAR* Name, const FVector& At, float Volume, float Pitch, float Reach)
+{
+	UWorld* W = Context ? Context->GetWorld() : nullptr;
+	USoundBase* S = W ? Sound(Name) : nullptr;
+	if (!S)
+	{
+		return;
+	}
+	static TMap<int32, USoundAttenuation*> Falls;
+	USoundAttenuation*& A = Falls.FindOrAdd(FMath::RoundToInt(Reach / 1000.f));
+	if (!A)
+	{
+		A = NewObject<USoundAttenuation>();
+		A->AddToRoot();
+		A->Attenuation.bAttenuate = true;
+		A->Attenuation.bSpatialize = true;
+		A->Attenuation.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+		A->Attenuation.dBAttenuationAtMax = -46.f;
+		A->Attenuation.AttenuationShapeExtents = FVector(Reach * 0.035f, 0, 0);
+		A->Attenuation.FalloffDistance = Reach;
+		A->Attenuation.bAttenuateWithLPF = true;
+		A->Attenuation.LPFRadiusMin = Reach * 0.12f;
+		A->Attenuation.LPFRadiusMax = Reach;
+		A->Attenuation.LPFFrequencyAtMin = 20000.f;
+		A->Attenuation.LPFFrequencyAtMax = 900.f;
+	}
+	const APlayerController* PC = W->GetFirstPlayerController();
+	const float Away = PC && PC->PlayerCameraManager ? FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(), At) : 0.f;
+	if (Away > Reach * 1.05f)
+	{
+		return;
+	}
+	const float Late = Away > 9000.f ? Away / 45000.f : 0.f;
+	const float P = Pitch * FMath::FRandRange(0.95f, 1.05f);
+	if (Late <= 0.f)
+	{
+		UGameplayStatics::PlaySoundAtLocation(W, S, At, Volume, P, 0.f, A);
+		return;
+	}
+	FTimerHandle T;
+	W->GetTimerManager().SetTimer(T, FTimerDelegate::CreateWeakLambda(W, [W, S, At, Volume, P, Fall = A]
+	{
+		UGameplayStatics::PlaySoundAtLocation(W, S, At, Volume, P, 0.f, Fall);
+	}), Late, false);
+}
+
+void FDHStock::Shake(const UObject* Context, const FVector& At, float Strength, float Radius, bool bLong)
+{
+	const UWorld* W = Context ? Context->GetWorld() : nullptr;
+	if (!W || Strength <= 0.f)
+	{
+		return;
+	}
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* P = It->Get();
+		if (P && P->IsLocalController() && P->PlayerCameraManager)
+		{
+			const float D = FVector::Dist(P->PlayerCameraManager->GetCameraLocation(), At) / FMath::Max(Radius, 1.f);
+			const float K = Strength * FMath::Square(FMath::Clamp(1.f - D, 0.f, 1.f));
+			if (K > 0.02f)
+			{
+				P->PlayerCameraManager->StartCameraShake(bLong ? UDHShakeQuake::StaticClass() : UDHShakeHeavy::StaticClass(), K);
+			}
+		}
+	}
+}
+
+bool FDHStock::Ground(const UWorld* World, const FVector& At, FVector& Point, FVector& Normal, float Up, float Down)
+{
+	FHitResult H;
+	static const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHBlastGround), false);
+	if (World && World->LineTraceSingleByObjectType(H, At + FVector(0, 0, Up), At - FVector(0, 0, Down), FCollisionObjectQueryParams(ECC_WorldStatic), Q) && !H.bStartPenetrating)
+	{
+		Point = H.ImpactPoint;
+		Normal = H.ImpactNormal;
+		return true;
+	}
+	Point = At;
+	Normal = FVector::UpVector;
+	return false;
+}
+
+// ---------------------------------------------------------------------------------------------- the tiers
+const FDHBlastTier& UDHBlastSubsystem::Tier(EDHBlastTier Which)
+{
+	static const FDHBlastTier T[] = {
+		//  effect                       sound                    dmg     radius   push    wave: r, h, t           crater clods puffs size time     light radius time         shake  radius    linger
+		{TEXT("NS_DH_BlastBurst"),   TEXT("SW_DH_BlastSmall"),   26.f,   260.f,   500.f,   430.f, 55.f, 0.55f,     0.f,   5,   1,  85.f, 0.8f,   0.7f, 900.f, 0.07f,    0.10f, 3500.f,   0.f},
+		{TEXT("NS_DH_BlastMissile"), TEXT("SW_DH_BlastMissile"), 170.f,  850.f,   1100.f,  1500.f, 170.f, 1.1f,    260.f, 14,  7,  230.f, 2.2f,  2.0f, 3600.f, 0.16f,   0.45f, 12000.f,  0.f},
+		{TEXT("NS_DH_BlastShell"),   TEXT("SW_DH_BlastShell"),   300.f,  1150.f,  1500.f,  2300.f, 260.f, 1.5f,    420.f, 24,  11, 330.f, 3.2f,  3.0f, 5500.f, 0.22f,   0.8f,  20000.f,  5.f},
+		{TEXT("NS_DH_BlastSlam"),    TEXT("SW_DH_Slam"),         180.f,  950.f,   1700.f,  1900.f, 300.f, 1.3f,    0.f,   16,  0,  0.f, 0.f,     0.f, 0.f, 0.f,         0.7f,  9000.f,   0.f},
+		{TEXT("NS_DH_BlastSiege"),   TEXT("SW_DH_BlastSiege"),   720.f,  2300.f,  2600.f,  5200.f, 520.f, 2.6f,    900.f, 46,  26, 620.f, 6.5f,  6.0f, 14000.f, 0.38f,  1.5f,  45000.f,  14.f},
+		{nullptr,                    nullptr,                    5200.f, 9000.f,  5200.f,  30000.f, 2300.f, 8.5f,  4600.f, 130, 0, 0.f, 0.f,     0.f, 0.f, 0.f,         0.f,   0.f,      0.f}};
+	return T[static_cast<int32>(Which)];
+}
+
+ADHBlastStage::ADHBlastStage()
+{
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	const auto Many = [this](const TCHAR* Name)
+	{
+		UInstancedStaticMeshComponent* C = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		C->SetupAttachment(RootComponent);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetGenerateOverlapEvents(false);
+		C->bReceivesDecals = false;
+		C->NumCustomDataFloats = 4;
+		return C;
+	};
+	Clods = Many(TEXT("Clods"));
+	Puffs[0] = Many(TEXT("Puffs0"));
+	Puffs[1] = Many(TEXT("Puffs1"));
+	Puffs[2] = Many(TEXT("Puffs2"));
+	Prints = Many(TEXT("Prints"));
+	Prints->NumCustomDataFloats = 1;
+	Prints->SetCastShadow(false);
+}
+
+UDHBlastSubsystem* UDHBlastSubsystem::Get(const UObject* Context)
+{
+	const UWorld* W = Context ? Context->GetWorld() : nullptr;
+	return W ? W->GetSubsystem<UDHBlastSubsystem>() : nullptr;
+}
+
+bool UDHBlastSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UDHBlastSubsystem::Deinitialize()
+{
+	Waves.Reset();
+	Holes.Reset();
+	Set = nullptr;
+	Super::Deinitialize();
+}
+
+ADHBlastStage* UDHBlastSubsystem::Stage()
+{
+	if (!IsValid(Set))
+	{
+		FActorSpawnParameters P;
+		P.ObjectFlags |= RF_Transient;
+		Set = GetWorld()->SpawnActor<ADHBlastStage>(FVector::ZeroVector, FRotator::ZeroRotator, P);
+		if (Set)
+		{
+			Set->Clods->SetStaticMesh(FDHStock::Mesh(TEXT("SM_DH_Clod")));
+			Set->Prints->SetStaticMesh(FDHStock::Mesh(TEXT("SM_DH_MechPrint")));
+			static const TCHAR* Names[] = {TEXT("SM_DH_Puff1"), TEXT("SM_DH_Puff2"), TEXT("SM_DH_Puff3")};
+			for (int32 i = 0; i < 3; ++i)
+			{
+				Set->Puffs[i]->SetStaticMesh(FDHStock::Mesh(Names[i]));
+			}
+		}
+	}
+	return Set;
+}
+
+// ---------------------------------------------------------------------------------------------- a blast
+void UDHBlastSubsystem::Burst(EDHBlastTier Which, FVector At, FVector Normal, AActor* Causer, AActor* Direct, float Scale)
+{
+	UWorld* W = GetWorld();
+	const FDHBlastTier& T = Tier(Which);
+	Normal = Normal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	FVector Floor, Up;
+	const bool bGround = FDHStock::Ground(W, At + Normal * 20.f, Floor, Up, 60.f, T.Radius * 0.6f);
+	const FVector Out = At + Normal * 20.f;
+	if (UNiagaraSystem* N = FDHStock::Fx(T.Effect))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(W, N, Out, FRotationMatrix::MakeFromZ(bGround ? Up : Normal).Rotator(), FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+	}
+	FDHStock::Play(W, T.Sound, At, 1.f, 1.f, FMath::Max(T.ShakeRadius * 2.6f, 14000.f));
+	FDHStock::Shake(W, At, T.Shake, T.ShakeRadius);
+	if (T.Light > 0.f)
+	{
+		if (ADHFlashLight* F = W->SpawnActor<ADHFlashLight>(Out + Normal * T.Radius * 0.12f, FRotator::ZeroRotator))
+		{
+			F->Begin(T.Light, T.LightRadius, T.LightTime);
+		}
+	}
+	Stage();
+	Harm(Out, T.Radius, T.Damage * Scale, T.Push, Causer, Direct);
+	for (int32 i = 0; i < T.Puffs; ++i)
+	{
+		// half of the smoke climbs, the other half is thrown out low
+		const float A = (i + FMath::FRand()) * UE_TWO_PI / T.Puffs;
+		const bool bLow = i % 2 == 1;
+		const FVector Way = FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * (bLow ? FMath::FRandRange(2.2f, 3.4f) : FMath::FRandRange(0.4f, 1.3f)) + Normal * (bLow ? 0.5f : FMath::FRandRange(1.6f, 4.2f));
+		Puff(Out + Way * T.PuffSize * 0.22f, Way * T.PuffSize * 1.6f, T.PuffSize * FMath::FRandRange(0.65f, 1.15f), T.PuffTime * FMath::FRandRange(0.6f, 1.1f), bLow ? 0.35f : 1.f, T.PuffSize * 0.55f, 0.f, bLow ? 0.f : 1.f);
+	}
+	if (bGround)
+	{
+		Wave(Floor, T.WaveRadius, T.WaveHeight, T.WaveTime);
+		Clods(Floor, T.Clods, 900.f + T.Radius * 0.9f, FMath::Clamp(T.Radius * 0.02f, 7.f, 60.f), Up * 0.4f);
+		if (T.Crater > 0.f)
+		{
+			Crater(Floor, T.Crater, 1.f, 60.f + T.Crater * 0.05f);
+		}
+	}
+	if (T.Linger > 0.f)
+	{
+		Linger(Floor, T.Radius * 1.5f, T.Linger, 5.f + T.Radius * 0.002f);
+	}
+}
+
+void UDHBlastSubsystem::Harm(const FVector& At, float Radius, float Damage, float Push, AActor* Causer, AActor* Skip)
+{
+	UWorld* W = GetWorld();
+	TArray<AActor*> Not;
+	if (Causer)
+	{
+		Not.Add(Causer);
+	}
+	if (Skip)
+	{
+		Not.Add(Skip);
+	}
+	if (Damage > 0.f)
+	{
+		UGameplayStatics::ApplyRadialDamageWithFalloff(W, Damage, Damage * 0.12f, At, Radius * 0.22f, Radius, 1.2f, UDHDamageBlast::StaticClass(), Not, Causer, Causer ? Causer->GetInstigatorController() : nullptr);
+	}
+	TArray<FOverlapResult> Near;
+	W->OverlapMultiByObjectType(Near, At, FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllDynamicObjects), FCollisionShape::MakeSphere(Radius));
+	for (const FOverlapResult& O : Near)
+	{
+		UPrimitiveComponent* C = O.GetComponent();
+		if (C && C->IsSimulatingPhysics() && O.GetActor() != Causer)
+		{
+			C->AddRadialImpulse(At, Radius, Push, RIF_Linear, true);
+		}
+	}
+}
+
+void UDHBlastSubsystem::Linger(const FVector& At, float Radius, float Seconds, float Rate)
+{
+	UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_Linger"));
+	if (!N)
+	{
+		return;
+	}
+	if (UNiagaraComponent* C = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, At + FVector(0, 0, Radius * 0.12f), FRotator::ZeroRotator, FVector::OneVector, true))
+	{
+		C->SetVariableVec3(TEXT("Area"), FVector(Radius * 1.6f, Radius * 1.6f, Radius * 0.22f));
+		C->SetVariableFloat(TEXT("Rate"), Rate);
+		C->SetVariableFloat(TEXT("Size"), FMath::Clamp(Radius * 0.55f, 300.f, 5200.f));
+		Dusts.Add({C, Seconds});
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- clods and smoke
+void UDHBlastSubsystem::Clods(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean)
+{
+	Stage();
+	Count = FMath::Min(Count, 420 - Flying.Num());
+	for (int32 i = 0; i < Count; ++i)
+	{
+		FClod C;
+		const float A = FMath::FRand() * UE_TWO_PI, Up = FMath::FRandRange(0.7f, 2.2f);
+		C.V = (FVector(FMath::Cos(A), FMath::Sin(A), Up).GetSafeNormal() + Lean) * Speed * FMath::FRandRange(0.35f, 1.f);
+		C.P = At + C.V.GetSafeNormal() * Size * 2.f;
+		C.Q = FRotator(FMath::FRand() * 360.f, FMath::FRand() * 360.f, 0).Quaternion();
+		C.Spin = FMath::VRand() * FMath::FRandRange(2.f, 9.f);
+		C.Size = Size * FMath::Pow(FMath::FRandRange(0.25f, 1.f), 1.6f) * 1.6f;
+		C.Age = 0.f;
+		C.Life = FMath::FRandRange(3.f, 6.f);
+		Flying.Add(C);
+	}
+}
+
+void UDHBlastSubsystem::Puff(const FVector& At, const FVector& Speed, float Size, float Life, float Heat, float Rise, float Delay, float Tone)
+{
+	if (Smoke.Num() < 520)
+	{
+		Stage();
+		Smoke.Add({At, Speed, FRotator(FMath::FRand() * 360.f, FMath::FRand() * 360.f, FMath::FRand() * 360.f).Quaternion(), Size, -Delay, Life, Heat, Rise, Tone, FMath::RandHelper(3)});
+	}
+}
+
+void UDHBlastSubsystem::Print(const FVector& At, float Yaw, float Size)
+{
+	ADHBlastStage* S = Stage();
+	FVector G, Up;
+	if (!S || !S->Prints->GetStaticMesh() || !FDHStock::Ground(GetWorld(), At, G, Up, 200.f, 400.f))
+	{
+		return;
+	}
+	static UMaterialParameterCollection* Weather = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/DragonsHeaven/Materials/MPC_DH_Weather.MPC_DH_Weather"));
+	const float Now = Weather ? UKismetMaterialLibrary::GetScalarParameterValue(GetWorld(), Weather, TEXT("WindTime")) : 0.f;
+	const FTransform T(FQuat::FindBetweenNormals(FVector::UpVector, Up) * FRotator(0, Yaw, 0).Quaternion(), G + Up * 1.5f, FVector(Size));
+	int32 i = NextPrint;
+	NextPrint = (NextPrint + 1) % 320;
+	if (i < S->Prints->GetInstanceCount())
+	{
+		S->Prints->UpdateInstanceTransform(i, T, true, true, true);
+	}
+	else
+	{
+		i = S->Prints->AddInstance(T, true);
+	}
+	S->Prints->SetCustomDataValue(i, 0, Now, true);
+}
+
+// ---------------------------------------------------------------------------------------------- craters
+void UDHBlastSubsystem::Crater(const FVector& At, float Radius, float Scorch, float Life)
+{
+	ADHBlastStage* S = Stage();
+	UMaterialInterface* Mat = FDHStock::Material(TEXT("M_DH_Crater"));
+	if (!S || !Mat)
+	{
+		return;
+	}
+	while (Holes.Num() >= 28)
+	{
+		if (Holes[0].Mesh.IsValid())
+		{
+			Holes[0].Mesh->DestroyComponent();
+		}
+		Holes.RemoveAt(0);
+	}
+	// rings from the middle out: share of the radius, height above the old ground, how dark the floor is, how pale the rim, how solid
+	static const float R[][5] = {{0.f, 0.012f, 1.f, 0.f, 1.f}, {0.22f, 0.014f, 1.f, 0.f, 1.f}, {0.44f, 0.018f, 0.92f, 0.f, 1.f}, {0.62f, 0.035f, 0.7f, 0.1f, 1.f}, {0.76f, 0.085f, 0.32f, 0.5f, 1.f},
+		{0.88f, 0.150f, 0.05f, 1.f, 1.f}, {0.98f, 0.135f, 0.f, 0.9f, 1.f}, {1.12f, 0.070f, 0.f, 0.55f, 0.9f}, {1.30f, 0.025f, 0.f, 0.25f, 0.6f}, {1.55f, 0.004f, 0.f, 0.05f, 0.f}};
+	const int32 Rings = UE_ARRAY_COUNT(R), Spokes = FMath::Clamp(FMath::RoundToInt(Radius / 26.f), 20, 72);
+	TArray<FVector> V, N;
+	TArray<FVector2D> Uv;
+	TArray<FColor> C;
+	TArray<int32> I;
+	const TArray<FProcMeshTangent> Tan;
+	const float Seed = FMath::FRand() * 100.f;
+	for (int32 r = 0; r < Rings; ++r)
+	{
+		for (int32 s = 0; s <= Spokes; ++s)
+		{
+			const float A = (s % Spokes) * UE_TWO_PI / Spokes;
+			const FVector2D D(FMath::Cos(A), FMath::Sin(A));
+			// a crater is never round: its edge wanders and its rim is thrown higher on one side than another
+			const float Wander = 1.f + 0.13f * FMath::PerlinNoise1D(Seed + D.X * 1.7f) + 0.10f * FMath::PerlinNoise1D(Seed + 31.f + D.Y * 2.6f);
+			const float Lump = 1.f + 0.7f * FMath::PerlinNoise2D(FVector2D(Seed, Seed) + D * 3.1f + FVector2D(R[r][0] * 2.f, 0));
+			const FVector P = At + FVector(D * Radius * R[r][0] * Wander, 0.f);
+			FVector G, Up;
+			FDHStock::Ground(GetWorld(), P, G, Up, Radius * 1.2f + 200.f, Radius * 1.5f + 400.f);
+			G.Z += R[r][1] * Radius * Lump + (R[r][4] > 0.f ? 3.f + Radius * 0.004f : -Radius * 0.02f - 4.f);
+			V.Add(G - At);
+			Uv.Add(FVector2D(R[r][0], A));
+			C.Add(FLinearColor(R[r][2] * Scorch, R[r][3], 0.f, R[r][4]).ToFColor(false));
+		}
+	}
+	const int32 Row = Spokes + 1;
+	N.SetNumZeroed(V.Num());
+	for (int32 r = 0; r + 1 < Rings; ++r)
+	{
+		for (int32 s = 0; s < Spokes; ++s)
+		{
+			const int32 a = r * Row + s, b = a + 1, c = a + Row, d = c + 1;
+			for (const int32 k : {a, b, c, b, d, c})
+			{
+				I.Add(k);
+			}
+			const FVector F = ((V[d] - V[a]) ^ (V[c] - V[b])).GetSafeNormal();
+			const FVector U = F.Z < 0.f ? -F : F;
+			N[a] += U;
+			N[b] += U;
+			N[c] += U;
+			N[d] += U;
+		}
+	}
+	for (int32 r = 0; r < Rings; ++r)
+	{
+		const FVector Seam = N[r * Row] + N[r * Row + Spokes];
+		N[r * Row] = N[r * Row + Spokes] = Seam;
+	}
+	for (FVector& n : N)
+	{
+		n = n.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	}
+	UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(S);
+	M->SetupAttachment(S->GetRootComponent());
+	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	M->SetCastShadow(false);
+	M->bReceivesDecals = false;
+	M->RegisterComponent();
+	M->SetWorldLocation(At);
+	M->CreateMeshSection(0, V, I, N, Uv, C, Tan, false);
+	UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Mat, M);
+	M->SetMaterial(0, D);
+	FHole H;
+	H.Mesh = M;
+	H.Paint = D;
+	H.Life = Life;
+	Holes.Add(H);
+}
+
+// ---------------------------------------------------------------------------------------------- the wall of sand
+void UDHBlastSubsystem::Wave(const FVector& At, float Radius, float Height, float Seconds, float Damage, float Push, AActor* Causer, float Delay)
+{
+	ADHBlastStage* S = Stage();
+	UMaterialInterface* Mat = FDHStock::Material(TEXT("M_DH_SandWave"));
+	if (!S || Radius <= 0.f || Waves.Num() >= 26)
+	{
+		return;
+	}
+	FWave W;
+	W.At = At;
+	W.Radius = Radius;
+	W.Height = Height;
+	W.Time = Seconds;
+	W.Age = -Delay;
+	W.Damage = Damage;
+	W.Push = Push;
+	W.Causer = Causer;
+	W.Seed = FMath::FRand() * 100.f;
+	W.Spokes = FMath::Clamp(FMath::RoundToInt(UE_TWO_PI * Radius / 260.f), 20, 128);
+	W.Rings = FMath::Clamp(FMath::RoundToInt(Radius / 260.f), 3, 22);
+	const int32 Col = W.Rings + 1;
+	W.Floor.SetNum(W.Spokes * Col);
+	for (int32 s = 0; s < W.Spokes; ++s)
+	{
+		// every other spoke is measured and the ones between are taken from their neighbours
+		if (s % 2 == 0 || s == W.Spokes - 1)
+		{
+			const float A = s * UE_TWO_PI / W.Spokes;
+			for (int32 r = 0; r <= W.Rings; ++r)
+			{
+				FVector G, Up;
+				const bool bHit = FDHStock::Ground(GetWorld(), At + FVector(FMath::Cos(A), FMath::Sin(A), 0) * Radius * r / W.Rings, G, Up, Radius * 0.35f + 400.f, Radius * 0.6f + 1500.f);
+				W.Floor[s * Col + r] = bHit ? G.Z : r ? W.Floor[s * Col + r - 1] : At.Z;
+			}
+		}
+	}
+	for (int32 s = 1; s < W.Spokes - 1; s += 2)
+	{
+		for (int32 r = 0; r <= W.Rings; ++r)
+		{
+			W.Floor[s * Col + r] = 0.5f * (W.Floor[(s - 1) * Col + r] + W.Floor[(s + 1) * Col + r]);
+		}
+	}
+	if (Mat)
+	{
+		UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(S);
+		M->SetupAttachment(S->GetRootComponent());
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->SetCastShadow(false);
+		M->bReceivesDecals = false;
+		M->RegisterComponent();
+		M->SetWorldLocation(At);
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Mat, M);
+		M->SetMaterial(0, D);
+		W.Mesh = M;
+		W.Paint = D;
+	}
+	Waves.Add(MoveTemp(W));
+}
+
+// the rolling wall in section, from behind it to the ground ahead: along the way it goes and up, in shares of its height
+static const float DHRoll[][2] = {{-2.6f, 0.f}, {-1.7f, 0.22f}, {-0.95f, 0.55f}, {-0.40f, 0.86f}, {0.05f, 1.f}, {0.36f, 0.90f}, {0.50f, 0.62f}, {0.44f, 0.32f}, {0.62f, 0.10f}, {0.95f, 0.f}};
+
+void UDHBlastSubsystem::Build(FWave& W)
+{
+	UProceduralMeshComponent* M = W.Mesh.Get();
+	if (!M)
+	{
+		return;
+	}
+	const float T = FMath::Clamp(W.Age / W.Time, 0.f, 1.f);
+	const int32 K = UE_ARRAY_COUNT(DHRoll), Row = W.Spokes + 1, Col = W.Rings + 1;
+	const float Tall = W.Height * FMath::Min(T * 9.f, 1.f) * FMath::Pow(1.f - T, 0.55f);
+	TArray<FVector> V, N;
+	TArray<FVector2D> Uv;
+	TArray<FColor> C;
+	TArray<int32> I;
+	const TArray<FProcMeshTangent> Tan;
+	V.Reserve(K * Row);
+	const auto Floor = [&W, Col](int32 s, float r)
+	{
+		const float x = FMath::Clamp(r / W.Radius, 0.f, 1.f) * W.Rings;
+		const int32 a = FMath::Min(FMath::FloorToInt(x), W.Rings - 1);
+		return FMath::Lerp(W.Floor[s * Col + a], W.Floor[s * Col + a + 1], x - a);
+	};
+	for (int32 k = 0; k < K; ++k)
+	{
+		for (int32 i = 0; i <= W.Spokes; ++i)
+		{
+			const int32 s = i % W.Spokes;
+			const float A = s * UE_TWO_PI / W.Spokes;
+			const FVector D(FMath::Cos(A), FMath::Sin(A), 0);
+			// lobes: the front runs ahead in some places and hangs back in others, and boils as it goes
+			const float Lobe = FMath::PerlinNoise2D(FVector2D(D.X, D.Y) * (2.f + W.Radius / 5000.f) + FVector2D(W.Seed, W.Age * 0.5f));
+			const float Boil = FMath::PerlinNoise2D(FVector2D(s * 0.83f + W.Seed, W.Age * 2.1f + k * 0.37f));
+			const float h = Tall * (1.f + 0.6f * Lobe + 0.35f * Boil);
+			const float r = FMath::Max(W.Front * (1.f + 0.07f * Lobe) + DHRoll[k][0] * h, 1.f);
+			FVector P = D * r;
+			P.Z = Floor(s, r) - W.At.Z + DHRoll[k][1] * h - 6.f;
+			V.Add(P);
+			Uv.Add(FVector2D(i * W.Front / W.Spokes * UE_TWO_PI / FMath::Max(W.Height, 1.f), DHRoll[k][1]));
+			C.Add(FLinearColor(DHRoll[k][1], DHRoll[k][0] > 0.f ? 1.f : 0.f, static_cast<float>(k) / (K - 1), 1.f).ToFColor(false));
+		}
+	}
+	const bool bNew = M->GetNumSections() == 0;
+	N.SetNumZeroed(V.Num());
+	for (int32 k = 0; k + 1 < K; ++k)
+	{
+		for (int32 s = 0; s < W.Spokes; ++s)
+		{
+			const int32 a = k * Row + s, b = a + 1, c = a + Row, d = c + 1;
+			if (bNew)
+			{
+				for (const int32 q : {a, b, c, b, d, c})
+				{
+					I.Add(q);
+				}
+			}
+			const FVector F = ((V[c] - V[b]) ^ (V[d] - V[a])).GetSafeNormal();
+			N[a] += F;
+			N[b] += F;
+			N[c] += F;
+			N[d] += F;
+		}
+	}
+	for (int32 k = 0; k < K; ++k)
+	{
+		const FVector Seam = N[k * Row] + N[k * Row + W.Spokes];
+		N[k * Row] = N[k * Row + W.Spokes] = Seam;
+	}
+	for (FVector& n : N)
+	{
+		n = n.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	}
+	if (bNew)
+	{
+		M->CreateMeshSection(0, V, I, N, Uv, C, Tan, false);
+	}
+	else
+	{
+		M->UpdateMeshSection(0, V, N, Uv, C, Tan);
+	}
+	if (UMaterialInstanceDynamic* D = W.Paint.Get())
+	{
+		D->SetScalarParameterValue(TEXT("Wear"), T);
+		D->SetScalarParameterValue(TEXT("Age"), W.Age);
+	}
+}
+
+void UDHBlastSubsystem::Roll(FWave& W, float DeltaTime)
+{
+	W.Age += DeltaTime;
+	if (W.Age <= 0.f)
+	{
+		return;
+	}
+	const float T = FMath::Clamp(W.Age / W.Time, 0.f, 1.f), Was = W.Front;
+	// quick at first, then the sand's own weight slows it
+	W.Front = W.Radius * (1.f - FMath::Pow(1.f - T, 2.4f));
+	Build(W);
+	// loose dust torn off the crest: it hangs where the wall has passed
+	const float Step = FMath::Max(W.Radius * 0.16f, 320.f);
+	if (W.Front - W.Dusted > Step && T < 0.92f)
+	{
+		W.Dusted = W.Front;
+		if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_SandFront")))
+		{
+			const int32 Many = FMath::Clamp(FMath::RoundToInt(W.Front * UE_TWO_PI / FMath::Max(W.Height * 4.5f, 420.f)), 5, 26);
+			const float Turn = FMath::FRand();
+			for (int32 i = 0; i < Many; ++i)
+			{
+				const float A = (i + Turn) * UE_TWO_PI / Many;
+				const int32 s = FMath::RoundToInt(A / UE_TWO_PI * W.Spokes) % W.Spokes;
+				const int32 r = FMath::Clamp(FMath::RoundToInt(W.Front / W.Radius * W.Rings), 0, W.Rings);
+				const FVector P(W.At.X + FMath::Cos(A) * W.Front, W.At.Y + FMath::Sin(A) * W.Front, W.Floor[s * (W.Rings + 1) + r] + W.Height * 0.35f);
+				if (UNiagaraComponent* C = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, P, FRotator(0, FMath::RadiansToDegrees(A), 0), FVector::OneVector, true, false, ENCPoolMethod::AutoRelease))
+				{
+					C->SetVariableFloat(TEXT("Size"), FMath::Clamp(W.Height * 1.25f, 90.f, 2600.f) * (1.f - 0.4f * T));
+					C->SetVariableFloat(TEXT("Speed"), FMath::Clamp(W.Radius / W.Time * (1.f - T) * 0.8f, 100.f, 5000.f));
+					C->Activate(true);
+				}
+			}
+		}
+	}
+	if (W.Damage > 0.f && W.Front > Was)
+	{
+		TArray<FOverlapResult> Near;
+		GetWorld()->OverlapMultiByObjectType(Near, W.At, FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllDynamicObjects), FCollisionShape::MakeSphere(W.Front));
+		AActor* Causer = W.Causer.Get();
+		for (const FOverlapResult& O : Near)
+		{
+			AActor* A = O.GetActor();
+			UPrimitiveComponent* P = O.GetComponent();
+			if (!A || !P || A == Causer || W.Reached.Contains(A))
+			{
+				continue;
+			}
+			W.Reached.Add(A);
+			const float K = FMath::Square(1.f - FMath::Clamp(FVector::Dist(A->GetActorLocation(), W.At) / W.Radius, 0.f, 1.f));
+			const FVector Way = ((A->GetActorLocation() - W.At).GetSafeNormal2D() + FVector(0, 0, 0.35f)).GetSafeNormal();
+			if (W.Damage * K > 1.f)
+			{
+				FHitResult H;
+				H.ImpactPoint = H.Location = A->GetActorLocation();
+				H.Component = P;
+				UGameplayStatics::ApplyPointDamage(A, W.Damage * K, Way, H, Causer ? Causer->GetInstigatorController() : nullptr, Causer, UDHDamageBlast::StaticClass());
+			}
+			if (!IsValid(A))
+			{
+				continue;
+			}
+			if (P->IsSimulatingPhysics())
+			{
+				P->AddImpulse(Way * W.Push * (0.25f + K), NAME_None, true);
+			}
+			else if (ACharacter* Who = Cast<ACharacter>(A))
+			{
+				Who->GetCharacterMovement()->AddImpulse(Way * W.Push * (0.15f + K) * 0.5f, true);
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- every frame
+void UDHBlastSubsystem::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	UWorld* World = GetWorld();
+	for (int32 i = Waves.Num() - 1; i >= 0; --i)
+	{
+		// harm done by a wave can start another blast and so another wave: it is worked on outside the list
+		FWave W = MoveTemp(Waves[i]);
+		Waves.RemoveAt(i);
+		Roll(W, DeltaTime);
+		if (W.Age < W.Time)
+		{
+			Waves.Insert(MoveTemp(W), i);
+		}
+		else if (W.Mesh.IsValid())
+		{
+			W.Mesh->DestroyComponent();
+		}
+	}
+	for (int32 i = Holes.Num() - 1; i >= 0; --i)
+	{
+		FHole& H = Holes[i];
+		H.Age += DeltaTime;
+		if (H.Paint.IsValid())
+		{
+			H.Paint->SetScalarParameterValue(TEXT("Fill"), FMath::Clamp(H.Age / H.Life, 0.f, 1.f));
+			H.Paint->SetScalarParameterValue(TEXT("Glow"), FMath::Max(1.f - H.Age / 5.f, 0.f));
+		}
+		if (H.Age > H.Life)
+		{
+			if (H.Mesh.IsValid())
+			{
+				H.Mesh->DestroyComponent();
+			}
+			Holes.RemoveAt(i);
+		}
+	}
+	for (int32 i = Dusts.Num() - 1; i >= 0; --i)
+	{
+		Dusts[i].Left -= DeltaTime;
+		if (Dusts[i].Left <= 0.f)
+		{
+			if (Dusts[i].Effect.IsValid())
+			{
+				Dusts[i].Effect->Deactivate();
+			}
+			Dusts.RemoveAtSwap(i);
+		}
+	}
+	if (!IsValid(Set) || (Flying.IsEmpty() && Smoke.IsEmpty() && Shown == 0))
+	{
+		return;
+	}
+	const auto Fit = [](UInstancedStaticMeshComponent* M, const TArray<FTransform>& P)
+	{
+		while (M->GetInstanceCount() > P.Num())
+		{
+			M->RemoveInstance(M->GetInstanceCount() - 1);
+		}
+		const int32 Have = M->GetInstanceCount();
+		if (Have)
+		{
+			M->BatchUpdateInstancesTransforms(0, TArray<FTransform>(P.GetData(), Have), true, true, true);
+		}
+		for (int32 i = Have; i < P.Num(); ++i)
+		{
+			M->AddInstance(P[i], true);
+		}
+	};
+	const float Fall = World->GetGravityZ();
+	TArray<FTransform> Places;
+	for (int32 i = Flying.Num() - 1; i >= 0; --i)
+	{
+		FClod& C = Flying[i];
+		C.Age += DeltaTime;
+		if (C.Age > C.Life)
+		{
+			Flying.RemoveAtSwap(i);
+			continue;
+		}
+		if (!C.V.IsZero())
+		{
+			C.V.Z += Fall * DeltaTime;
+			C.P += C.V * DeltaTime;
+			C.Q = FQuat(C.Spin.GetSafeNormal(), C.Spin.Size() * DeltaTime) * C.Q;
+			FVector G, Up;
+			if (C.V.Z < 0.f && FDHStock::Ground(World, C.P, G, Up, 400.f, 600.f) && C.P.Z < G.Z + C.Size * 0.3f)
+			{
+				C.P.Z = G.Z + C.Size * 0.1f;
+				C.V = C.V.Size() > 700.f ? C.V.MirrorByVector(Up) * 0.26f : FVector::ZeroVector;
+			}
+		}
+		// at the end it sinks into the sand
+		const float Left = FMath::Clamp((C.Life - C.Age) / 1.2f, 0.f, 1.f);
+		Places.Add(FTransform(C.Q, C.P - FVector(0, 0, (1.f - Left) * C.Size), FVector(C.Size * 0.01f)));
+	}
+	Shown = Places.Num();
+	Fit(Set->Clods, Places);
+	TArray<FTransform> Balls[3];
+	TArray<FVector4f> Data[3];
+	for (int32 i = Smoke.Num() - 1; i >= 0; --i)
+	{
+		FPuff& P = Smoke[i];
+		P.Age += DeltaTime;
+		if (P.Age < 0.f)
+		{
+			continue;
+		}
+		if (P.Age > P.Life)
+		{
+			Smoke.RemoveAtSwap(i);
+			continue;
+		}
+		P.V *= FMath::Exp(-2.6f * DeltaTime);
+		P.V.Z += P.Rise * DeltaTime * 2.6f;
+		P.P += P.V * DeltaTime;
+		const float T = P.Age / P.Life;
+		const float Grow = 1.f - FMath::Exp(-T * 7.f);
+		const FQuat Turn(FVector(P.Q.Y, P.Q.Z, 0.3f).GetSafeNormal(), P.Age * 0.35f);
+		Balls[P.Kind].Add(FTransform(Turn * P.Q, P.P, FVector(P.Size * 0.01f * (0.35f + 0.85f * Grow + 0.3f * T))));
+		Data[P.Kind].Add(FVector4f(FMath::Clamp(P.Heat * (1.f - P.Age / FMath::Min(P.Life * 0.45f, 1.6f)), 0.f, 1.f), FMath::Clamp((T - 0.45f) / 0.55f, 0.f, 1.f), P.Tone, FMath::Frac(FMath::Abs(P.Q.Z) * 7.f)));
+	}
+	for (int32 k = 0; k < 3; ++k)
+	{
+		Shown += Balls[k].Num();
+		Fit(Set->Puffs[k], Balls[k]);
+		for (int32 i = 0; i < Data[k].Num(); ++i)
+		{
+			Set->Puffs[k]->SetCustomData(i, TArrayView<const float>(&Data[k][i].X, 4), i == Data[k].Num() - 1);
+		}
+	}
+}

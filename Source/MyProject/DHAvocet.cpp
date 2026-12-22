@@ -6,7 +6,9 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "DHAvocetAnimInstance.h"
 #include "DHCombatComponent.h"
+#include "DHDragonsFire.h"
 #include "DHFightComponent.h"
 #include "DHFootMovement.h"
 #include "DHGunComponent.h"
@@ -110,6 +112,16 @@ void ADHAvocet::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	ShadeUnder(this, GroundShadow, bShowGroundShadow);
+	if (UDHAvocetAnimInstance* A = Cast<UDHAvocetAnimInstance>(GetMesh()->GetAnimInstance()))
+	{
+		// both hands stay on the great gun wherever it swings
+		const bool bHolds = IsValid(Dragon) && !IsHidden() && Combat->CanMove();
+		A->GripWeight = FMath::FInterpTo(A->GripWeight, bHolds ? 1.f : 0.f, DeltaTime, 9.f);
+		for (int32 i = 0; bHolds && i < 2; ++i)
+		{
+			A->GripAt[i] = GetMesh()->GetComponentTransform().InverseTransformPosition(Dragon->Grip(i));
+		}
+	}
 	APlayerController* P = Cast<APlayerController>(GetController());
 	if (!P)
 	{
@@ -155,12 +167,24 @@ void ADHAvocet::Tick(float DeltaTime)
 		bEaseOffset = true;
 		EaseOffset = Arm->SocketOffset;
 	}
-	Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bSighting ? AimArmLength : LockOn->WantedArm(ArmLength), DeltaTime, bSighting ? 9.f : 4.f);
-	Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, bSighting ? AimOffset : EaseOffset, DeltaTime, bSighting ? 9.f : 5.f);
+	if (IsValid(Dragon))
+	{
+		// the gun is longer than two people: the view stands off to its side, draws in as it gathers, and falls far back to take in what it did
+		const float Charge = Dragon->GetCharge(), After = Dragon->GetSinceShot();
+		Behold = FMath::FInterpTo(Behold, After < 11.f ? 3.4f : 1.f, DeltaTime, After < 11.f ? 1.6f : 0.8f);
+		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, FMath::Lerp(520.f, 390.f, Charge) * Behold, DeltaTime, 4.f);
+		Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, FVector(0.f, FMath::Lerp(105.f, 140.f, Charge), 55.f + 90.f * (Behold - 1.f)), DeltaTime, 4.f);
+	}
+	else
+	{
+		Behold = 1.f;
+		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bSighting ? AimArmLength : LockOn->WantedArm(ArmLength), DeltaTime, bSighting ? 9.f : 4.f);
+		Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, bSighting ? AimOffset : EaseOffset, DeltaTime, bSighting ? 9.f : 5.f);
+	}
 
 	const bool bSprint = P->IsInputKeyDown(EKeys::LeftShift) || P->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
 	const bool bWalk = P->IsInputKeyDown(EKeys::LeftControl);
-	const float Want = Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed);
+	const float Want = IsValid(Dragon) ? (Dragon->IsBusy() ? 40.f : bWalk ? WalkSpeed * 0.8f : 260.f) : Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed);
 	GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpConstantTo(GetCharacterMovement()->MaxWalkSpeed, Want, DeltaTime, 900.f);
 
 	// Watching someone, ahead is toward them and sideways goes round them, wherever the camera has got to; otherwise the camera says
@@ -186,11 +210,13 @@ void ADHAvocet::Tick(float DeltaTime)
 	{
 		if (P->WasInputKeyJustPressed(Numbers[i]))
 		{
+			TakeDragon(false);
 			Arms->Draw(i - 1);
 		}
 	}
 	if (P->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right) || P->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left))
 	{
+		TakeDragon(false);
 		Arms->Cycle(P->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right) ? 1 : -1);
 	}
 	// ---- the fight: what she is told to do, and who she is watching
@@ -199,7 +225,8 @@ void ADHAvocet::Tick(float DeltaTime)
 	// A gun in hand is sighted where another weapon is raised to guard, and fired where another strikes
 	const bool bGun = Gun->GetGun() != nullptr;
 	const bool bRaise = P->IsInputKeyDown(EKeys::RightMouseButton) || P->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
-	Fight->SetBlock(bRaise && !bGun);
+	const bool bDragon = IsValid(Dragon);
+	Fight->SetBlock(bRaise && !bGun && !bDragon);
 	Gun->SetAim(bRaise && bGun);
 	if (const APlayerCameraManager* View = P->PlayerCameraManager)
 	{
@@ -207,7 +234,11 @@ void ADHAvocet::Tick(float DeltaTime)
 	}
 	if (P->WasInputKeyJustPressed(EKeys::LeftMouseButton) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
 	{
-		if (bGun)
+		if (bDragon)
+		{
+			Dragon->Begin();
+		}
+		else if (bGun)
 		{
 			Gun->Trigger();
 		}
@@ -220,11 +251,15 @@ void ADHAvocet::Tick(float DeltaTime)
 	{
 		Gun->Reload();
 	}
-	if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightTrigger))
+	if (bDragon)
+	{
+		// both hands are full
+	}
+	else if (P->WasInputKeyJustPressed(EKeys::E) || P->WasInputKeyJustPressed(EKeys::Gamepad_RightTrigger))
 	{
 		Fight->Press(EDHFightInput::Heavy);
 	}
-	if (P->WasInputKeyJustPressed(EKeys::LeftAlt) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right))
+	if (!bDragon && (P->WasInputKeyJustPressed(EKeys::LeftAlt) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right)))
 	{
 		Fight->Press(EDHFightInput::Dodge);
 	}
@@ -234,7 +269,7 @@ void ADHAvocet::Tick(float DeltaTime)
 	{
 		AddMovementInput(Move);
 	}
-	if (bHers && Combat->CanAct() && (P->WasInputKeyJustPressed(EKeys::SpaceBar) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)))
+	if (bHers && Combat->CanAct() && !(bDragon && Dragon->IsBusy()) && (P->WasInputKeyJustPressed(EKeys::SpaceBar) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)))
 	{
 		Jump();
 	}
@@ -251,4 +286,19 @@ void ADHAvocet::UnPossessed()
 	Super::UnPossessed();
 	// climbing into a machine lets go of whoever she was watching
 	LockOn->Clear();
+}
+
+ADHDragonsFire* ADHAvocet::TakeDragon(bool bTake)
+{
+	if (bTake && !IsValid(Dragon))
+	{
+		Arms->Draw(-1);
+		Dragon = ADHDragonsFire::Make(this, false);
+	}
+	else if (!bTake && IsValid(Dragon))
+	{
+		Dragon->Destroy();
+		Dragon = nullptr;
+	}
+	return Dragon;
 }

@@ -95,6 +95,9 @@ struct FDHAvocetState
 	/** Fallen: where the limbs really lie, in the mesh's space, how much of that shows, and the height of the ground in the world. Hair and
 	 *  cloth hang from there, not from the clip the muscles are trying to follow. */
 	TArray<FDHBodily> Limbs;
+	/** Hands held to something she carries: where, in the mesh's space (left, right), and how much of it shows. */
+	FVector GripAt[2] = {FVector::ZeroVector, FVector::ZeroVector};
+	float GripWeight = 0;
 	float LimbWeight = 0, Floor = 0;
 };
 
@@ -161,6 +164,9 @@ public:
 	UPROPERTY(BlueprintReadWrite, Category = "State") float Steer = 0.f;
 
 	FDHAvocetState State;
+	/** Set by whoever carries something too large for the clips: see FDHAvocetState::GripAt. */
+	FVector GripAt[2] = {FVector::ZeroVector, FVector::ZeroVector};
+	float GripWeight = 0.f;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FDHAvocetProxy(this); }

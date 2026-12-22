@@ -6,6 +6,7 @@
 
 class UDHCombatComponent;
 class UDHFightComponent;
+class UDHFighterBrain;
 class UDHPhysiqueComponent;
 class UDHVitalsComponent;
 class UStaticMeshComponent;
@@ -27,6 +28,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHCombatComponent> Combat;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHFightComponent> Fight;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHPhysiqueComponent> Physique;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHFighterBrain> Brain;
 	/** The dark patch on the sand under the feet, as under the Avocet. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UStaticMeshComponent> GroundShadow;
 

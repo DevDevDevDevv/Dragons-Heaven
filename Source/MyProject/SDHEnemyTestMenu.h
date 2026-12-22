@@ -37,5 +37,5 @@ private:
 	TWeakObjectPtr<UDHCombatTestSubsystem> Owner;
 	TArray<FLine> Lines;
 	int32 Cursor = 0;
-	int32 Type = 0, Count = 1, BlowToEnemy = 0, BlowToPlayer = 0;
+	int32 Type = 0, Count = 1, BlowToEnemy = 0, BlowToPlayer = 0, Mech = 0;
 };

@@ -1,0 +1,1311 @@
+#include "DHMech.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "DHAvocet.h"
+#include "DHBlast.h"
+#include "DHCombatDraw.h"
+#include "DHCombatTypes.h"
+#include "DHDragonsFire.h"
+#include "DHHealthComponent.h"
+#include "DHHoverVehicle.h"
+#include "DHMechBrain.h"
+#include "DHMechWeapon.h"
+#include "DHVehicleAnimInstance.h"
+#include "DHVitalsComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+
+ADHMech::ADHMech()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostPhysics;
+	AutoPossessAI = EAutoPossessAI::Disabled;
+	bReplicates = true;
+
+	UCapsuleComponent* C = GetCapsuleComponent();
+	C->InitCapsuleSize(220.f, 340.f);
+	C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	// guns of every size find their mark on this channel
+	C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	C->CanCharacterStepUpOn = ECB_No;
+
+	USkeletalMeshComponent* M = GetMesh();
+	M->SetRelativeLocation(FVector(0, 0, -340.f));
+	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	M->SetAnimInstanceClass(UDHVehicleAnimInstance::StaticClass());
+	M->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	M->bComponentUseFixedSkelBounds = true;
+	M->BoundsScale = 1.6f;
+	// the paint pass outlines machines by this mark
+	M->SetRenderCustomDepth(true);
+	M->SetCustomDepthStencilValue(2);
+
+	bUseControllerRotationYaw = false;
+	UCharacterMovementComponent* Mv = GetCharacterMovement();
+	Mv->bOrientRotationToMovement = false;
+	Mv->bRunPhysicsWithNoController = true;
+	Mv->Mass = 60000.f;
+	Mv->GravityScale = 1.9f;
+	Mv->MaxStepHeight = 130.f;
+	Mv->SetWalkableFloorAngle(52.f);
+	Mv->BrakingFrictionFactor = 0.6f;
+	Mv->FallingLateralFriction = 0.35f;
+	Mv->bCanWalkOffLedges = true;
+	Mv->bEnablePhysicsInteraction = false;
+	Mv->SetCrouchedHalfHeight(300.f);
+
+	Gait = CreateDefaultSubobject<UDHGaitComponent>(TEXT("Gait"));
+	Health = CreateDefaultSubobject<UDHHealthComponent>(TEXT("Health"));
+	Health->MaxHealth = 4000.f;
+	Health->Armour = 5.f;
+	Brain = CreateDefaultSubobject<UDHMechBrain>(TEXT("Brain"));
+
+	Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Arm"));
+	Arm->SetupAttachment(RootComponent);
+	Arm->bUsePawnControlRotation = true;
+	Arm->bEnableCameraLag = true;
+	Arm->CameraLagSpeed = 7.f;
+	Arm->CameraLagMaxDistance = 420.f;
+	Arm->bEnableCameraRotationLag = true;
+	Arm->CameraRotationLagSpeed = 15.f;
+	Arm->ProbeSize = 40.f;
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(Arm, USpringArmComponent::SocketName);
+}
+
+void ADHMech::Shape(float Radius, float HalfHeight)
+{
+	GetCapsuleComponent()->InitCapsuleSize(Radius, HalfHeight);
+	GetMesh()->SetRelativeLocation(FVector(0, 0, -HalfHeight));
+}
+
+void ADHMech::Leg(FName Thigh, FName Shin, FName Foot, float Phase, FName Meta)
+{
+	FDHLegDef& L = Gait->Legs.AddDefaulted_GetRef();
+	L.Thigh = Thigh;
+	L.Shin = Shin;
+	L.Foot = Foot;
+	L.Meta = Meta;
+	L.Phase = Phase;
+}
+
+void ADHMech::Jet(FName Bone, const FVector& Way, float Size, bool bIdles, const FVector& Beside)
+{
+	FDHJetDef& J = JetDefs.AddDefaulted_GetRef();
+	J.Bone = Bone;
+	J.Way = Way;
+	J.Size = Size;
+	J.bIdles = bIdles;
+	J.Beside = Beside;
+}
+
+UDHVehicleAnimInstance* ADHMech::Anim() const
+{
+	return Cast<UDHVehicleAnimInstance>(GetMesh()->GetAnimInstance());
+}
+
+FVector ADHMech::PlaceOf(FName Bone, const FVector& Beside) const
+{
+	const UDHVehicleAnimInstance* A = Anim();
+	return A ? GetMesh()->GetComponentTransform().TransformPosition(A->DeltaOf(Bone).TransformPosition(A->RestOf(Bone).GetLocation() + Beside)) : GetActorLocation();
+}
+
+FVector ADHMech::WayOf(FName Bone, const FVector& Way) const
+{
+	const UDHVehicleAnimInstance* A = Anim();
+	return A ? GetMesh()->GetComponentTransform().TransformVectorNoScale(A->DeltaOf(Bone).TransformVectorNoScale(Way)) : GetActorForwardVector();
+}
+
+FRotator ADHMech::Aim(UDHVehicleAnimInstance* A, FName Bone, const FVector* Way) const
+{
+	const FVector D = Way ? *Way : GetMesh()->GetComponentTransform().InverseTransformVectorNoScale(AimPoint - PlaceOf(Bone));
+	return A->DeltaOf(A->ParentOf(Bone)).InverseTransformVectorNoScale(D).Rotation();
+}
+
+void ADHMech::Track(UDHVehicleAnimInstance* A, FName Bone, const FVector& Facing, float MostUp, float MostDown, float MostAside, float Rate, float DeltaTime, const FVector* Way)
+{
+	FRotator Want = Aim(A, Bone, Way) - Facing.Rotation();
+	Want.Normalize();
+	const float On = bWrecked ? 0.f : 1.f - Rest;
+	FRotator& R = Turned.FindOrAdd(Bone);
+	const float P = FMath::Clamp(Want.Pitch, MostDown, MostUp) * On + (bWrecked ? MostDown * 0.8f : 0.f), Y = FMath::Clamp(Want.Yaw, -MostAside, MostAside) * On;
+	const float Step = Rate * DeltaTime, Ease = 1.f - FMath::Exp(-14.f * DeltaTime);
+	R.Pitch += FMath::Clamp((P - R.Pitch) * Ease, -Step, Step);
+	R.Yaw += FMath::Clamp((Y - R.Yaw) * Ease, -Step, Step);
+	R.Roll = 0.f;
+	A->SetBone(Bone, R);
+}
+
+void ADHMech::Reach(UDHVehicleAnimInstance* A, FName Upper, FName Lower, const FVector& End, const FVector& Target)
+{
+	const FTransform P = A->DeltaOf(A->ParentOf(Upper));
+	const FVector H = A->RestOf(Upper).GetLocation(), K = A->RestOf(Lower).GetLocation(), T = P.InverseTransformPosition(Target);
+	const double a = (K - H).Size(), b = (End - K).Size(), d = FMath::Clamp((T - H).Size(), FMath::Abs(a - b) + 1.0, a + b - 0.5);
+	const FVector Was = (End - H).GetSafeNormal(), Now = (T - H).GetSafeNormal();
+	const FVector Bend0 = ((K - H) - Was * ((K - H) | Was)).GetSafeNormal(), Bend = FQuat::FindBetweenNormals(Was, Now).RotateVector(Bend0);
+	const double Along = (a * a + d * d - b * b) / (2.0 * d), Off = FMath::Sqrt(FMath::Max(a * a - Along * Along, 0.0));
+	const FVector K1 = H + Now * Along + Bend * Off;
+	const auto Basis = [](const FVector& Dir, const FVector& Side) { return FRotationMatrix::MakeFromXY(Dir, Side).ToQuat(); };
+	const FQuat Up = Basis(K1 - H, Bend) * Basis(K - H, Bend0).Inverse(), Low = Basis(H + Now * d - K1, Bend) * Basis(End - K, Bend0).Inverse();
+	A->SetBoneQuat(Upper, Up);
+	A->SetBoneQuat(Lower, Up.Inverse() * Low);
+}
+
+void ADHMech::BeginPlay()
+{
+	Super::BeginPlay();
+	Health->OnDestroyed.AddDynamic(this, &ADHMech::Wreck);
+	Gait->OnFootfall.AddUObject(this, &ADHMech::Footfall);
+	HudHandle = AHUD::OnHUDPostRender.AddUObject(this, &ADHMech::OnHud);
+	AimPoint = GetActorLocation() + GetActorForwardVector() * 20000.f;
+	Energy = MaxEnergy;
+	LastYaw = GetActorRotation().Yaw;
+	Arm->TargetArmLength = ArmLength;
+	Arm->SocketOffset = ArmOffset;
+	Camera->SetFieldOfView(FieldOfView);
+	Rest = GetController() || bAIEnabled ? 0.f : 1.f;
+	Knees.X = 0.f;
+	GetCharacterMovement()->DisableMovement();
+	if (UDHVehicleAnimInstance* A = Anim())
+	{
+		A->FindCylinders();
+	}
+	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_MechJet")))
+	{
+		for (const FDHJetDef& J : JetDefs)
+		{
+			UNiagaraComponent* C = UNiagaraFunctionLibrary::SpawnSystemAttached(N, GetMesh(), J.Bone, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
+			if (C)
+			{
+				C->SetUsingAbsoluteLocation(true);
+				C->SetUsingAbsoluteRotation(true);
+				C->SetVariableFloat(TEXT("Rate"), 0.f);
+			}
+			Jets.Add(C);
+		}
+	}
+	UStaticMesh* Tongue = FDHStock::Mesh(TEXT("SM_DH_Tube"));
+	UMaterialInterface* Fire = FDHStock::Material(TEXT("M_DH_JetFlame"));
+	for (int32 i = 0; Tongue && Fire && i < JetDefs.Num(); ++i)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetStaticMesh(Tongue);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetGenerateOverlapEvents(false);
+		C->SetCastShadow(false);
+		C->SetVisibility(false);
+		C->SetupAttachment(GetMesh());
+		C->SetUsingAbsoluteLocation(true);
+		C->SetUsingAbsoluteRotation(true);
+		C->SetUsingAbsoluteScale(true);
+		C->RegisterComponent();
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Fire, this);
+		D->SetScalarParameterValue(TEXT("Seed"), i * 0.37f);
+		C->SetMaterial(0, D);
+		Flames.Add(C);
+		FlamePaint.Add(D);
+	}
+	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_MechWake")))
+	{
+		for (int32 i = 0; i < Gait->Legs.Num(); ++i)
+		{
+			UNiagaraComponent* C = UNiagaraFunctionLibrary::SpawnSystemAttached(N, RootComponent, NAME_None, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
+			if (C)
+			{
+				C->SetUsingAbsoluteLocation(true);
+				C->SetUsingAbsoluteRotation(true);
+				C->SetVariableFloat(TEXT("Rate"), 0.f);
+				C->SetVariableFloat(TEXT("GritRate"), 0.f);
+			}
+			Skids.Add(C);
+		}
+	}
+}
+
+void ADHMech::EndPlay(const EEndPlayReason::Type Reason)
+{
+	AHUD::OnHUDPostRender.Remove(HudHandle);
+	if (Dragon)
+	{
+		Dragon->Destroy();
+		Dragon = nullptr;
+	}
+	Super::EndPlay(Reason);
+}
+
+// ---------------------------------------------------------------------------------------------- every frame
+void ADHMech::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	Clock += DeltaTime;
+	if (!bAwake)
+	{
+		// the desert streams in around the player: stay put until there is ground underneath
+		FVector P, N;
+		if (!FDHStock::Ground(GetWorld(), GetActorLocation(), P, N, 500.f, 8000.f))
+		{
+			return;
+		}
+		bAwake = true;
+		GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	}
+	SinceBoarding += DeltaTime;
+	APlayerController* P = Cast<APlayerController>(GetController());
+	if (P && !bWrecked)
+	{
+		Keys(P, DeltaTime);
+		if (SinceBoarding > 0.4f && (P->WasInputKeyJustPressed(EKeys::F) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)))
+		{
+			Leave();
+			P = nullptr;
+		}
+	}
+	else if (!P)
+	{
+		if (bAIEnabled && !bWrecked)
+		{
+			Brain->Think(DeltaTime);
+		}
+		else
+		{
+			Order = FDHMechOrder();
+		}
+		APlayerController* Near = GetWorld()->GetFirstPlayerController();
+		if (Near && !bAIEnabled && !bWrecked && SinceBoarding > 0.4f && NearestToPlayer(Near->GetPawn()) && (Near->WasInputKeyJustPressed(EKeys::F) || Near->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)))
+		{
+			Board(Near);
+		}
+	}
+	Drive(DeltaTime);
+	Body(DeltaTime);
+	if (!bWrecked)
+	{
+		Seek(P, DeltaTime);
+		const bool bTriggers[4] = {Order.bMain, Order.bSecond, Order.bMissiles, Order.bMelee};
+		const bool bBusy = Dragon && Dragon->IsBusy();
+		for (int32 i = 0; i < Weapons.Num(); ++i)
+		{
+			if (Weapons[i])
+			{
+				Weapons[i]->Advance(DeltaTime, bTriggers[i] && !bBusy && Stun <= 0.f && Rest < 0.4f);
+			}
+		}
+	}
+	if (Dragon)
+	{
+		if (Order.bDragon && !bWrecked && Stun <= 0.f)
+		{
+			Dragon->Begin();
+		}
+		if (Dragon->IsBusy())
+		{
+			// it takes all the machine has just to hold the thing still
+			Plant(0.3f);
+		}
+		const UDHVehicleAnimInstance* A = Anim();
+		const FTransform Seat = (A ? FTransform(DragonAt) * A->DeltaOf(DragonBone) : FTransform(DragonAt)) * GetMesh()->GetComponentTransform();
+		Dragon->Place(FTransform(Seat.GetRotation(), Seat.GetLocation(), FVector(DragonScale)), AimPoint, DeltaTime);
+	}
+	Effects(DeltaTime);
+	if (P && P == GetController())
+	{
+		View(P, DeltaTime);
+	}
+	Order.bDodge = Order.bJump = Order.bDragon = false;
+}
+
+void ADHMech::Keys(APlayerController* P, float DeltaTime)
+{
+	const auto Down = [P](const FKey& A, const FKey& B) { return P->IsInputKeyDown(A) || P->IsInputKeyDown(B); };
+	const auto Hit = [P](const FKey& A, const FKey& B) { return P->WasInputKeyJustPressed(A) || P->WasInputKeyJustPressed(B); };
+	const auto Stick = [P](const FKey& K) { const float V = P->GetInputAnalogKeyState(K); return FMath::Abs(V) > 0.18f ? V : 0.f; };
+	const float Fwd = (Down(EKeys::W, EKeys::Up) ? 1.f : 0.f) - (Down(EKeys::S, EKeys::Down) ? 1.f : 0.f) + Stick(EKeys::Gamepad_LeftY);
+	const float Side = (Down(EKeys::D, EKeys::Right) ? 1.f : 0.f) - (Down(EKeys::A, EKeys::Left) ? 1.f : 0.f) + Stick(EKeys::Gamepad_LeftX);
+
+	float Mx = 0.f, My = 0.f;
+	P->GetInputMouseDelta(Mx, My);
+	FRotator R = P->GetControlRotation();
+	R.Yaw += Mx * 1.05f + Stick(EKeys::Gamepad_RightX) * 130.f * DeltaTime;
+	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + My * 1.05f + Stick(EKeys::Gamepad_RightY) * 80.f * DeltaTime, -52.f, 42.f);
+	R.Roll = 0.f;
+	P->SetControlRotation(R);
+
+	const FRotator Flat(0, R.Yaw, 0);
+	Order.Move = (Flat.RotateVector(FVector::ForwardVector) * Fwd + Flat.RotateVector(FVector::RightVector) * Side).GetClampedToMaxSize(1.f);
+	Order.bBoost = Down(EKeys::LeftShift, EKeys::Gamepad_LeftThumbstick);
+	Order.bDodge = Hit(EKeys::LeftAlt, EKeys::Gamepad_FaceButton_Right);
+	Order.bJump = Hit(EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom);
+	Order.bHover = Down(EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom);
+	Order.bMain = Down(EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger);
+	Order.bSecond = Down(EKeys::RightMouseButton, EKeys::Gamepad_LeftTrigger);
+	Order.bMissiles = Down(EKeys::Q, EKeys::Gamepad_RightShoulder);
+	Order.bMelee = Down(EKeys::E, EKeys::Gamepad_LeftShoulder);
+	Order.bDragon = Hit(EKeys::X, EKeys::Gamepad_DPad_Up);
+
+	// what the pilot is looking at, ignoring anything between the camera and the machine
+	FVector Eye;
+	FRotator Seen;
+	P->GetPlayerViewPoint(Eye, Seen);
+	const FVector Dir = R.Vector();
+	const FVector From = Eye + Dir * (FVector::Dist(Eye, GetActorLocation()) + GetSimpleCollisionRadius());
+	FHitResult H;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHMechAim), true, this);
+	if (Dragon)
+	{
+		Q.AddIgnoredActor(Dragon);
+	}
+	AimPoint = GetWorld()->LineTraceSingleByChannel(H, From, From + Dir * 200000.f, ECC_Visibility, Q) ? FVector(H.ImpactPoint) : From + Dir * 200000.f;
+}
+
+// ---------------------------------------------------------------------------------------------- the drive
+void ADHMech::Drive(float DeltaTime)
+{
+	UCharacterMovementComponent* M = GetCharacterMovement();
+	const bool bGround = M->IsMovingOnGround();
+	SinceBoost += DeltaTime;
+	SinceDodge += DeltaTime;
+	SinceLand += DeltaTime;
+	SinceHit += DeltaTime;
+	Stiff = FMath::Max(Stiff - DeltaTime, 0.f);
+	Stun = FMath::Max(Stun - DeltaTime, 0.f);
+	Planted = FMath::Max(Planted - DeltaTime, 0.f);
+	Shaken = FMath::Max(Shaken - DeltaTime * 0.5f, 0.f);
+	Seeing = FMath::Max(Seeing - DeltaTime, 0.f);
+	Heat = FMath::Max(Heat - Cooling * (bOverheated ? 1.5f : 1.f) * DeltaTime, 0.f);
+	bOverheated &= Heat > 35.f;
+	const bool bCrewed = GetController() || bAIEnabled;
+	Rest = FMath::FInterpTo(Rest, bCrewed && !bWrecked ? 0.f : 1.f, DeltaTime, bCrewed ? 3.f : 1.6f);
+
+	const bool bHeld = bWrecked || Planted > 0.f || Stun > 0.f || Rest > 0.35f;
+	FVector Want = bHeld ? FVector::ZeroVector : FVector(Order.Move.X, Order.Move.Y, 0.f).GetClampedToMaxSize(1.f);
+	if (Energy <= 0.f)
+	{
+		bSpent = true;
+	}
+	else if (Energy > MaxEnergy * 0.3f)
+	{
+		bSpent = false;
+	}
+
+	// ---- boost
+	const bool bWas = bBoosting;
+	bBoosting = Order.bBoost && !bSpent && !bHeld && Want.SizeSquared() > 0.05f && Stiff <= 0.12f && WindUp < 0.f;
+	if (bBoosting)
+	{
+		if (!bWas && SinceBoost > 0.35f)
+		{
+			M->Velocity += Want.GetSafeNormal() * BoostKick;
+			FDHStock::Play(this, TEXT("SW_DH_BoostStart"), GetActorLocation(), 0.9f, 1.f / FMath::Lerp(0.9f, 1.1f, Heft * 0.5f), 18000.f);
+			Wide.V += 26.f;
+			if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this); B && bGround)
+			{
+				B->Wave(Gait->FootAt(0), 900.f, 110.f, 0.8f);
+			}
+		}
+		SinceBoost = 0.f;
+		Energy -= BoostCost * DeltaTime;
+	}
+
+	// ---- dodge: one hard shove, spent at once
+	if (Order.bDodge && !bHeld && !bSpent && DodgeLeft <= 0.f && SinceDodge > DodgeTime + DodgeRest && Energy > DodgeCost * 0.4f && WindUp < 0.f)
+	{
+		DodgeWay = Want.IsNearlyZero() ? -GetActorForwardVector() : Want.GetSafeNormal();
+		DodgeLeft = DodgeTime;
+		SinceDodge = 0.f;
+		Energy -= DodgeCost;
+		AddHeat(2.f);
+		Wide.V += 40.f;
+		FDHStock::Play(this, TEXT("SW_DH_Dodge"), GetActorLocation(), 1.f, 1.f, 20000.f);
+		if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
+		{
+			const FVector Feet = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight());
+			if (bGround)
+			{
+				B->Wave(Feet, 1100.f, 150.f, 0.9f);
+			}
+			for (int32 i = 0; i < 5; ++i)
+			{
+				B->Puff(GetActorLocation() - DodgeWay * 220.f + FMath::VRand() * 120.f, -DodgeWay * FMath::FRandRange(900.f, 2200.f), 130.f, 0.7f, 0.9f, 60.f, 0.f, 0.f);
+			}
+		}
+	}
+	if (DodgeLeft > 0.f)
+	{
+		DodgeLeft -= DeltaTime;
+		const float K = FMath::Clamp(DodgeLeft / DodgeTime, 0.f, 1.f);
+		const FVector V = DodgeWay * FMath::Lerp(BoostSpeed * 0.75f, DodgeSpeed, FMath::Sqrt(K));
+		M->Velocity = FVector(V.X, V.Y, bGround ? M->Velocity.Z : FMath::Max(M->Velocity.Z, 0.f) * 0.9f);
+	}
+	if (LungeLeft > 0.f)
+	{
+		LungeLeft -= DeltaTime;
+		// stops short of what it strikes
+		const AActor* T = Lock.Get();
+		const float Gap = T ? FVector::Dist2D(T->GetActorLocation(), GetActorLocation()) - T->GetSimpleCollisionRadius() - GetSimpleCollisionRadius() : 9999.f;
+		const float S = LungeSpeed * FMath::Clamp(Gap / 500.f, 0.f, 1.f);
+		M->Velocity = FVector(LungeWay.X * S, LungeWay.Y * S, M->Velocity.Z);
+	}
+
+	// ---- jump and hover
+	if (Order.bJump && bGround && WindUp < 0.f && !bHeld)
+	{
+		WindUp = 0.f;
+		Knees.V -= 700.f;
+	}
+	if (WindUp >= 0.f)
+	{
+		WindUp += DeltaTime;
+		if (WindUp >= JumpWind)
+		{
+			WindUp = -1.f;
+			LaunchCharacter(Want * MarchSpeed * 0.35f + FVector(0, 0, JumpSpeed), false, true);
+			Energy -= 6.f;
+			FDHStock::Play(this, TEXT("SW_DH_Jump"), GetActorLocation(), 1.f, 1.f, 20000.f);
+			FDHStock::Shake(this, GetActorLocation(), 0.35f, 5000.f);
+			if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
+			{
+				const FVector Feet = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight());
+				B->Wave(Feet, 1500.f, 200.f, 1.1f);
+				B->Clods(Feet, 10, 900.f, 16.f);
+			}
+		}
+	}
+	bHovering = !bGround && Order.bHover && !bSpent && !bHeld && WindUp < 0.f && M->Velocity.Z < ClimbSpeed;
+	if (bHovering)
+	{
+		const float G = -GetWorld()->GetGravityZ() * M->GravityScale;
+		// against a fall it burns harder than into a climb
+		M->Velocity.Z = FMath::Min(M->Velocity.Z + (G + HoverThrust * (M->Velocity.Z < 0.f ? 1.5f : 0.6f)) * DeltaTime, static_cast<double>(ClimbSpeed));
+		Energy -= HoverCost * DeltaTime;
+	}
+	if (!bBoosting && !bHovering && DodgeLeft <= 0.f && SinceDodge > 0.45f)
+	{
+		Energy += EnergyRegen * (bGround ? 1.f : 0.3f) * (bSpent ? 0.75f : 1.f) * DeltaTime;
+	}
+	Energy = FMath::Clamp(Energy, 0.f, MaxEnergy);
+
+	// ---- what the legs may do
+	const float Slow = (Stiff > 0.f ? 0.25f : 1.f) * (WindUp >= 0.f ? 0.4f : 1.f);
+	M->MaxWalkSpeed = bBoosting ? BoostSpeed : MarchSpeed * Slow;
+	M->MaxAcceleration = bBoosting ? BoostAccel : MarchAccel;
+	M->GroundFriction = bBoosting ? 1.6f : 3.4f;
+	M->BrakingDecelerationWalking = bHeld ? Brake * 1.8f : Brake;
+	M->AirControl = AirGrip * (bBoosting ? 1.f : 0.6f);
+	if (!Want.IsNearlyZero() && LungeLeft <= 0.f)
+	{
+		AddMovementInput(Want);
+	}
+
+	// ---- turning: the hips face near the way it goes, the guns look where the pilot looks
+	const float Yaw = GetActorRotation().Yaw;
+	float Go = Yaw;
+	if (bCrewed && !bWrecked && Rest < 0.6f)
+	{
+		const float Look = (AimPoint - GetActorLocation()).Rotation().Yaw;
+		if (Want.SizeSquared() > 0.05f)
+		{
+			float Off = FRotator::NormalizeAxis(Want.Rotation().Yaw - Look);
+			Off = Off > 100.f ? Off - 180.f : Off < -100.f ? Off + 180.f : Off;
+			Go = Look + FMath::Clamp(Off, -1.f, 1.f) * FMath::Min(FMath::Abs(Off), FMath::Min(TwistLimit * 0.6f, 42.f));
+		}
+		else if (FMath::Abs(FRotator::NormalizeAxis(Look - Yaw)) > TwistLimit * 0.5f || FMath::Abs(YawSpeed) > 14.f || Planted > 0.f)
+		{
+			Go = Look;
+		}
+	}
+	const float Rate = TurnRate * (bBoosting || !bGround ? 1.35f : 1.f) * (Stiff > 0.f ? 0.4f : 1.f);
+	YawSpeed = FMath::FInterpConstantTo(YawSpeed, FMath::Clamp(FRotator::NormalizeAxis(Go - Yaw) * 5.f, -Rate, Rate), DeltaTime, TurnAccel);
+	SetActorRotation(FRotator(0, Yaw + YawSpeed * DeltaTime, 0));
+	// the upper body stays on its mark while the hips turn under it
+	const float Moved = FRotator::NormalizeAxis(GetActorRotation().Yaw - LastYaw);
+	LastYaw = GetActorRotation().Yaw;
+	Twist = FMath::Clamp(Twist - Moved, -TwistLimit, TwistLimit);
+}
+
+void ADHMech::Lunge(const FVector& Way, float Speed, float Seconds)
+{
+	LungeWay = Way.GetSafeNormal2D();
+	LungeSpeed = Speed;
+	LungeLeft = Seconds;
+	Wide.V += 18.f;
+}
+
+void ADHMech::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	const float Fall = FMath::Max(-LastV.Z, 0.0), K = Fall / 1900.f * Heft;
+	SinceLand = 0.f;
+	Knees.V -= FMath::Min(Fall * 0.42f, 1100.f);
+	Nod.V -= 26.f * FMath::Min(K, 1.5f);
+	Stiff = FMath::Clamp((K - 0.35f) * 0.42f, 0.f, 0.75f);
+	if (K < 0.12f)
+	{
+		return;
+	}
+	FDHStock::Play(this, K > 0.6f ? TEXT("SW_DH_LandHeavy") : TEXT("SW_DH_Step"), Hit.ImpactPoint, FMath::Clamp(0.5f + K * 0.6f, 0.5f, 1.3f), 1.f, 26000.f);
+	FDHStock::Shake(this, Hit.ImpactPoint, FMath::Min(K * 0.75f, 1.6f), 7000.f);
+	Pullback.V += 700.f * FMath::Min(K, 1.5f);
+	if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
+	{
+		B->Wave(Hit.ImpactPoint, 900.f + 1500.f * FMath::Min(K, 1.6f), 90.f + 210.f * FMath::Min(K, 1.6f), 0.9f + 0.5f * FMath::Min(K, 1.6f));
+		B->Clods(Hit.ImpactPoint, FMath::RoundToInt(14.f * FMath::Min(K, 2.f)), 900.f, 18.f);
+		if (K > 0.75f)
+		{
+			// coming down on someone is a weapon too
+			B->Harm(Hit.ImpactPoint, GetSimpleCollisionRadius() + 350.f, 160.f * FMath::Min(K, 2.f), 900.f, this);
+			if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_BlastSlam")))
+			{
+				UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, Hit.ImpactPoint, FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator(), FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- how the body is carried
+void ADHMech::Body(float DeltaTime)
+{
+	UDHVehicleAnimInstance* A = Anim();
+	if (!A || DeltaTime <= 0.f)
+	{
+		return;
+	}
+	const FTransform Xf = GetMesh()->GetComponentTransform();
+	const UCharacterMovementComponent* M = GetCharacterMovement();
+	const bool bGround = M->IsMovingOnGround();
+	const FVector V = GetVelocity();
+	const FVector Gain = Xf.InverseTransformVectorNoScale(V - LastV) / DeltaTime;
+	Pull = FMath::Lerp(Pull, Gain.GetClampedToMaxSize(9000.f), 1.f - FMath::Exp(-7.f * DeltaTime));
+	const FVector Mine = Xf.InverseTransformVectorNoScale(V);
+	const float Fast = FMath::Clamp(V.Size2D() / FMath::Max(BoostSpeed, 1.f), 0.f, 1.4f);
+	const bool bSkate = bGround && (bBoosting || DodgeLeft > 0.f || LungeLeft > 0.f || V.Size2D() > MarchSpeed * 1.3f);
+
+	const FVector Pivot = A->RestOf(Gait->BodyBone).GetLocation();
+	float Down = -Rest * Pivot.Z * 0.16f;
+	Down -= Planted > 0.f ? Pivot.Z * 0.07f : 0.f;
+	Down -= bSkate ? Pivot.Z * 0.08f : 0.f;
+	Down -= WindUp >= 0.f ? Pivot.Z * 0.20f : 0.f;
+	Down -= Stiff > 0.f ? Pivot.Z * 0.12f : 0.f;
+	float Tip = FMath::Clamp(-Pull.X * 0.0016f, -9.f, 9.f) - (bSkate ? 9.f * Mine.X / FMath::Max(BoostSpeed, 1.f) : 0.f);
+	float Lean = FMath::Clamp(Pull.Y * 0.0016f, -9.f, 9.f) + (bSkate ? 8.f * Mine.Y / FMath::Max(BoostSpeed, 1.f) : 0.f) + FMath::Clamp(YawSpeed * Fast * 0.05f, -8.f, 8.f);
+	if (!bGround)
+	{
+		Tip = FMath::Clamp(-Mine.X * 0.0032f, -12.f, 12.f);
+		Lean = FMath::Clamp(Mine.Y * 0.0032f, -12.f, 12.f);
+	}
+	if (bWrecked)
+	{
+		Down = -Pivot.Z * 0.46f;
+		Tip = -9.f;
+		Lean = 12.f;
+	}
+	else
+	{
+		// alive even at rest: the engine turns over and the frame breathes
+		Down += FMath::Sin(Clock * 1.7f) * 2.2f * (1.f - Rest);
+		Lean += FMath::Sin(Clock * 0.9f) * 0.25f * (1.f - Rest);
+	}
+	const float Weight = FMath::Max(Heft, 0.4f);
+	Knees.Step(Down, bWrecked ? 16.f : 95.f / Weight, bWrecked ? 7.f : 14.f / FMath::Sqrt(Weight), DeltaTime);
+	Knees.X = FMath::Clamp(Knees.X, -Pivot.Z * 0.5f, Pivot.Z * 0.08f);
+	Nod.Step(Tip, 60.f / Weight, 10.f, DeltaTime);
+	Roll.Step(Lean, 60.f / Weight, 10.f, DeltaTime);
+	Back.Step(0.f, 90.f / Weight, 13.f, DeltaTime);
+
+	FVector Offset(Back.X, 0, Knees.X);
+	FRotator Turn(Nod.X, 0, Roll.X);
+	Carry(Offset, Turn, DeltaTime);
+	Gait->ExtraOffset = Offset;
+	Gait->ExtraTurn = Turn.Quaternion();
+	Gait->Advance(DeltaTime, bWrecked ? EDHGait::Dead : !bGround ? EDHGait::Air : bSkate ? EDHGait::Skate : EDHGait::Walk, Xf, bGround ? FVector(V.X, V.Y, V.Z) : V, YawSpeed, A);
+	LastV = V;
+	const float Look = bWrecked || Rest > 0.5f ? 0.f : FMath::Clamp(FRotator::NormalizeAxis((AimPoint - GetActorLocation()).Rotation().Yaw - GetActorRotation().Yaw), -TwistLimit, TwistLimit);
+	Twist += FMath::Clamp((Look - Twist) * (1.f - FMath::Exp(-12.f * DeltaTime)), -AimRate * DeltaTime, AimRate * DeltaTime);
+	Pose(A, DeltaTime);
+}
+
+void ADHMech::Footfall(const FVector& At, float Weight, int32 Leg)
+{
+	const float K = Weight * Heft;
+	FDHStock::Play(this, TEXT("SW_DH_Step"), At, FMath::Clamp(0.35f + 0.5f * K, 0.3f, 1.1f), 1.12f - 0.14f * Heft, 14000.f);
+	FDHStock::Shake(this, At, 0.13f * K, 2600.f);
+	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_MechStep")))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, At, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+	}
+	if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
+	{
+		B->Print(At, GetActorRotation().Yaw, 0.55f + 0.3f * Heft);
+		if (K > 0.75f)
+		{
+			// a heavy foot pushes a ring of sand out from under itself
+			B->Wave(At, 330.f + 160.f * K, 34.f + 18.f * K, 0.55f);
+		}
+	}
+	Nod.V += (Leg % 2 ? 1.f : -1.f) * 1.4f * K;
+	Roll.V += (At - GetActorLocation() | GetActorRightVector()) > 0.f ? 3.f * K : -3.f * K;
+}
+
+// ---------------------------------------------------------------------------------------------- blows, heat, recoil
+void ADHMech::AddHeat(float Amount)
+{
+	Heat = FMath::Min(Heat + Amount, 100.f);
+	if (Heat >= 100.f && !bOverheated)
+	{
+		bOverheated = true;
+		FDHStock::Play(this, TEXT("SW_DH_Overheat"), GetActorLocation(), 1.f, 1.f, 14000.f);
+		if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
+		{
+			for (int32 i = 0; i < 6; ++i)
+			{
+				B->Puff(GetActorLocation() + FMath::VRand() * 160.f + FVector(0, 0, 150), FVector(FMath::FRandRange(-400.f, 400.f), FMath::FRandRange(-400.f, 400.f), 700.f), 110.f, 1.3f, 0.f, 500.f, i * 0.12f, 0.f);
+			}
+		}
+	}
+}
+
+void ADHMech::Recoil(const FVector& Way, float Speed, float Heavy)
+{
+	const FVector L = GetMesh()->GetComponentTransform().InverseTransformVectorNoScale(Way);
+	const float K = Speed / FMath::Max(Footing, 0.3f);
+	Back.V -= L.X * K * 1.9f;
+	Nod.V += L.X * K * 0.10f;
+	Roll.V -= L.Y * K * 0.07f;
+	Knees.V -= K * 0.35f;
+	if (Planted <= 0.f)
+	{
+		GetCharacterMovement()->Velocity -= FVector(Way.X, Way.Y, 0.f) * K * (GetCharacterMovement()->IsFalling() ? 1.6f : 1.f);
+	}
+	if (Heavy > 0.f)
+	{
+		// the view is thrown back with the gun and drifts in again
+		Pullback.V += 1900.f * Heavy;
+		Wide.V += 38.f * Heavy;
+		if (const APlayerController* P = Cast<APlayerController>(GetController()))
+		{
+			FDHStock::Shake(this, P->PlayerCameraManager ? P->PlayerCameraManager->GetCameraLocation() : GetActorLocation(), Heavy, 1000.f);
+		}
+	}
+}
+
+float ADHMech::TakeDamage(float Damage, const FDamageEvent& Event, AController* By, AActor* Causer)
+{
+	const float Before = Health->Health;
+	const float Taken = Super::TakeDamage(Damage, Event, By, Causer);
+	const float Lost = Before - Health->Health;
+	if (Lost <= 0.f || bWrecked)
+	{
+		return Taken;
+	}
+	SinceHit = 0.f;
+	HitMark = 1.f;
+	Brain->Felt(Lost, Causer);
+	FVector Way = Causer ? (GetActorLocation() - Causer->GetActorLocation()).GetSafeNormal() : FVector::ZeroVector;
+	if (Event.IsOfType(FPointDamageEvent::ClassID))
+	{
+		Way = static_cast<const FPointDamageEvent&>(Event).ShotDirection;
+	}
+	const FVector L = GetMesh()->GetComponentTransform().InverseTransformVectorNoScale(Way);
+	const float K = FMath::Min(Lost / 220.f, 4.f) / FMath::Max(Footing, 0.3f);
+	Back.V += L.X * 260.f * K;
+	Nod.V -= L.X * 30.f * K;
+	Roll.V += L.Y * 34.f * K;
+	Knees.V -= 120.f * K;
+	Shaken += K;
+	if (Shaken > 3.2f && Stun <= 0.f)
+	{
+		// knocked out of its stride
+		Shaken = 0.f;
+		Stun = 0.75f;
+		Knees.V -= 420.f;
+		Nod.V -= 45.f * FMath::Sign(L.X);
+		FDHStock::Play(this, TEXT("SW_DH_Stagger"), GetActorLocation(), 1.f, 1.f, 20000.f);
+	}
+	if (GetController() && GetController()->IsPlayerController())
+	{
+		FDHStock::Shake(this, GetActorLocation(), FMath::Clamp(K * 0.5f, 0.08f, 1.2f), 5000.f);
+	}
+	return Taken;
+}
+
+void ADHMech::Refill()
+{
+	if (bWrecked)
+	{
+		return;
+	}
+	Health->Repair(Health->MaxHealth);
+	Energy = MaxEnergy;
+	Heat = 0.f;
+	bOverheated = bSpent = false;
+	for (UDHMechWeapon* W : Weapons)
+	{
+		if (W)
+		{
+			W->Fill();
+		}
+	}
+}
+
+void ADHMech::Wreck(AActor* Killer)
+{
+	bWrecked = true;
+	Order = FDHMechOrder();
+	const FVector At = GetActorLocation();
+	if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
+	{
+		B->Burst(EDHBlastTier::Shell, At, FVector::UpVector, this, this);
+		B->Clods(At, 18, 1700.f, 26.f);
+	}
+	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_Wreck")))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAttached(N, GetMesh(), Gait->BodyBone, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+	}
+	Knees.V -= 300.f;
+	Leave();
+	SetLifeSpan(45.f);
+}
+
+// ---------------------------------------------------------------------------------------------- jets and sand
+void ADHMech::Effects(float DeltaTime)
+{
+	const bool bGround = GetCharacterMovement()->IsMovingOnGround();
+	const float Want = bWrecked ? 0.f : DodgeLeft > 0.f ? 1.7f : bHovering ? 1.15f : bBoosting ? 1.f : LungeLeft > 0.f ? 1.f : 0.f;
+	Burn = FMath::FInterpTo(Burn, Want, DeltaTime, Want > Burn ? 22.f : 6.f);
+	for (int32 i = 0; i < Jets.Num(); ++i)
+	{
+		if (UNiagaraComponent* J = Jets[i])
+		{
+			const FDHJetDef& D = JetDefs[i];
+			J->SetWorldLocationAndRotation(PlaceOf(D.Bone, D.Beside), WayOf(D.Bone, D.Way.GetSafeNormal()).Rotation());
+			const float K = FMath::Max(Burn, D.bIdles && !bWrecked && Rest < 0.8f ? 0.10f : 0.f);
+			J->SetVariableFloat(TEXT("Rate"), Flames.Num() || K < 0.02f ? 0.f : 26.f + 80.f * K);
+			J->SetVariableFloat(TEXT("Speed"), 500.f + 2600.f * K);
+			J->SetVariableFloat(TEXT("Size"), D.Size * (0.35f + 0.45f * K));
+			if (Flames.IsValidIndex(i))
+			{
+				Flames[i]->SetVisibility(K > 0.05f);
+				if (K > 0.05f)
+				{
+					// the tube is a metre long and a metre through; the tongue shivers in length
+					const float Long = D.Size * (0.7f + 4.4f * K) * (1.f + 0.14f * FMath::Sin(Clock * 47.f + i * 2.1f)), Fat = D.Size * (0.42f + 0.34f * K);
+					Flames[i]->SetWorldLocationAndRotation(J->GetComponentLocation(), J->GetComponentRotation());
+					Flames[i]->SetWorldScale3D(FVector(Long, Fat, Fat) * 0.01f);
+					FlamePaint[i]->SetScalarParameterValue(TEXT("Rad"), Fat * 0.5f);
+				}
+			}
+		}
+	}
+	const FVector V = GetVelocity();
+	FVector G, N;
+	const FVector Feet = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight());
+	const bool bNear = FDHStock::Ground(GetWorld(), Feet, G, N, 300.f, 1400.f);
+	const float High = bNear ? Feet.Z - G.Z : 9999.f;
+	const float Slide = bGround ? FMath::Clamp((V.Size2D() - MarchSpeed * 1.05f) / FMath::Max(BoostSpeed - MarchSpeed, 1.f), 0.f, 1.5f) : Burn * FMath::Clamp(1.f - High / 1300.f, 0.f, 1.f);
+	for (int32 i = 0; i < Skids.Num(); ++i)
+	{
+		if (UNiagaraComponent* S = Skids[i])
+		{
+			const FVector P = Gait->FootAt(i);
+			S->SetWorldLocation(bGround ? P + FVector(0, 0, 20) : FVector(P.X, P.Y, G.Z + 20.f));
+			const FVector Out = (P - GetActorLocation()).GetSafeNormal2D() * 320.f;
+			S->SetVariableVec3(TEXT("WindVelocity"), V * 0.14f + Out);
+			S->SetVariableFloat(TEXT("Rate"), Slide * FMath::Clamp(V.Size2D() / 125.f, 12.f, 38.f));
+			S->SetVariableFloat(TEXT("GritRate"), 46.f * Slide);
+		}
+	}
+	if (bWrecked)
+	{
+		SinceWreck += DeltaTime;
+	}
+	HitMark = FMath::Max(HitMark - DeltaTime * 2.f, 0.f);
+}
+
+// ---------------------------------------------------------------------------------------------- camera
+void ADHMech::Behold(float Times, float Seconds, const FVector& What)
+{
+	BeholdTimes = Times;
+	BeholdLeft = Seconds;
+	BeholdWhat = What;
+}
+
+void ADHMech::View(APlayerController* P, float DeltaTime)
+{
+	const FVector V = GetVelocity();
+	const bool bAir = !GetCharacterMovement()->IsMovingOnGround();
+	const float March = FMath::Clamp(V.Size2D() / FMath::Max(MarchSpeed, 1.f), 0.f, 1.f);
+	const float Fast = FMath::Clamp((V.Size2D() - MarchSpeed) / FMath::Max(BoostSpeed - MarchSpeed, 1.f), 0.f, 1.5f);
+	Pullback.Step(0.f, 26.f, 9.f, DeltaTime);
+	Wide.Step(0.f, 60.f, 11.f, DeltaTime);
+
+	// walking it stands back a little, boosting it falls behind and opens up, and for a great gun it settles in low beside the barrel
+	float Times = 1.f + 0.06f * March + 0.10f * Fast + (bAir ? 0.12f : 0.f);
+	FVector Offset = ArmOffset;
+	float Fov = FieldOfView + 2.f * March + 11.f * Fast;
+	float Quick = 3.2f;
+	const float Charge = Dragon ? Dragon->GetCharge() : 0.f;
+	float Brace = 0.f;
+	for (const UDHMechWeapon* W : Weapons)
+	{
+		Brace = W && W->bPlants ? FMath::Max(Brace, W->GetWind()) : Brace;
+	}
+	if (Charge > 0.f || Brace > 0.05f)
+	{
+		const float K = FMath::Max(Charge, Brace * 0.7f);
+		Times *= FMath::Lerp(1.f, 0.74f, K);
+		Offset += FVector(0, ArmOffset.Y * 0.45f, -ArmOffset.Z * 0.25f) * K;
+		Fov -= 10.f * K;
+	}
+	BeholdLeft = FMath::Max(BeholdLeft - DeltaTime, 0.f);
+	BeholdNow = FMath::FInterpTo(BeholdNow, BeholdLeft > 0.f ? BeholdTimes : 1.f, DeltaTime, BeholdLeft > 0.f ? 1.5f : 0.7f);
+	if (BeholdNow > 1.02f)
+	{
+		Times *= BeholdNow;
+		Offset.Z += ArmOffset.Z * 0.6f * (BeholdNow - 1.f);
+		Offset.Y *= FMath::Max(2.f - BeholdNow, 0.f);
+		Fov += 6.f * FMath::Min(BeholdNow - 1.f, 1.f);
+	}
+	Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, ArmLength * Times, DeltaTime, Quick) + Pullback.X * DeltaTime * 6.f;
+	Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, Offset, DeltaTime, Quick);
+	// at speed the machine runs ahead of the view before it is caught up with
+	Arm->CameraLagSpeed = FMath::FInterpTo(Arm->CameraLagSpeed, FMath::Lerp(8.f, 5.2f, FMath::Min(Fast, 1.f)), DeltaTime, 3.f);
+	Camera->SetFieldOfView(FMath::Clamp(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, 4.f) + Wide.X * DeltaTime * 8.f, 50.f, 112.f));
+}
+
+// ---------------------------------------------------------------------------------------------- friend and foe
+bool ADHMech::IsStanding(const AActor* Who)
+{
+	if (const ADHMech* M = Cast<ADHMech>(Who))
+	{
+		return !M->bWrecked;
+	}
+	if (const ADHHoverVehicle* V = Cast<ADHHoverVehicle>(Who))
+	{
+		return !V->IsWrecked();
+	}
+	const UDHVitalsComponent* V = Who && !Who->IsHidden() ? UDHVitalsComponent::Of(Who) : nullptr;
+	return V ? V->IsAlive() : Who && !Who->IsHidden() && Who->IsA<APawn>();
+}
+
+uint8 ADHMech::TeamOf(const AActor* Who)
+{
+	if (const ADHMech* M = Cast<ADHMech>(Who))
+	{
+		return M->Team;
+	}
+	const UDHVitalsComponent* V = Who ? UDHVitalsComponent::Of(Who) : nullptr;
+	return V ? V->Team : 0;
+}
+
+FVector ADHMech::MiddleOf(const AActor* Who)
+{
+	if (const ADHMech* M = Cast<ADHMech>(Who))
+	{
+		return M->GetActorLocation() + FVector(0, 0, M->GetSimpleCollisionHalfHeight() * 0.35f + M->Knees.X * 0.5f);
+	}
+	return Who ? Who->GetActorLocation() : FVector::ZeroVector;
+}
+
+TArray<AActor*> ADHMech::Foes(float Reach) const
+{
+	TArray<AActor*> Out;
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		APawn* A = *It;
+		if (A == this || TeamOf(A) == Team || !IsStanding(A) || FVector::DistSquared(A->GetActorLocation(), GetActorLocation()) > FMath::Square(Reach))
+		{
+			continue;
+		}
+		// an empty machine is nobody's enemy
+		const bool bMachine = A->IsA<ADHMech>() || A->IsA<ADHHoverVehicle>() || !UDHVitalsComponent::Of(A);
+		const ADHMech* M = Cast<ADHMech>(A);
+		if (bMachine && !A->GetController() && !(M && M->bAIEnabled) && !(M && M->Team == 1))
+		{
+			continue;
+		}
+		Out.Add(A);
+	}
+	return Out;
+}
+
+void ADHMech::SetLock(AActor* Who, bool bAtOnce)
+{
+	if (Lock.Get() != Who)
+	{
+		Lock = Who;
+		LockFor = 0.f;
+	}
+	if (bAtOnce && Who)
+	{
+		LockFor = LockTime;
+	}
+}
+
+void ADHMech::Seek(APlayerController* P, float DeltaTime)
+{
+	SinceScan += DeltaTime;
+	AActor* T = Lock.Get();
+	if (T && (!IsStanding(T) || FVector::DistSquared(T->GetActorLocation(), GetActorLocation()) > FMath::Square(LockRange * 1.15f)))
+	{
+		SetLock(nullptr, false);
+		T = nullptr;
+	}
+	const float Before = LockFor;
+	LockFor += T ? DeltaTime : 0.f;
+	if (P && T && Before < LockTime && LockFor >= LockTime)
+	{
+		FDHStock::Play(this, TEXT("SW_DH_Lock"), GetActorLocation(), 0.6f, 1.f, 20000.f);
+	}
+	if (!P || SinceScan < 0.12f)
+	{
+		return;
+	}
+	SinceScan = 0.f;
+	// the enemy nearest the middle of the view
+	FVector Eye;
+	FRotator R;
+	P->GetPlayerViewPoint(Eye, R);
+	const FVector Dir = R.Vector();
+	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHSeek), false, this);
+	AActor* Best = nullptr;
+	float Least = LockAngle;
+	for (AActor* A : Foes(LockRange))
+	{
+		const FVector To = MiddleOf(A) - Eye;
+		// what already is held is let go less easily, and machines come before men
+		const float Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp<float>(To.GetSafeNormal() | Dir, -1.f, 1.f))) * (A == T ? 0.6f : 1.f) + (A->IsA<ADHMech>() ? 0.f : 1.5f);
+		if (Off < Least)
+		{
+			FHitResult H;
+			if (Seeing > 0.f || !GetWorld()->LineTraceSingleByObjectType(H, Eye, Eye + To, FCollisionObjectQueryParams(ECC_WorldStatic), Q))
+			{
+				Least = Off;
+				Best = A;
+			}
+		}
+	}
+	SetLock(Best, false);
+}
+
+// ---------------------------------------------------------------------------------------------- in and out
+bool ADHMech::Claims(const APawn* Who, const FVector& Other)
+{
+	if (!Who || Who->IsA<ADHMech>())
+	{
+		return true;
+	}
+	const float D = FVector::DistSquared2D(Who->GetActorLocation(), Other);
+	for (TActorIterator<ADHMech> It(Who->GetWorld()); It; ++It)
+	{
+		const float Mine = FVector::DistSquared2D(Who->GetActorLocation(), It->GetActorLocation());
+		if (!It->bWrecked && !It->bAIEnabled && !It->GetController() && Mine < D && Mine < FMath::Square(It->BoardDistance))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool ADHMech::NearestToPlayer(const APawn* Me) const
+{
+	if (!Me || Me->IsA<ADHMech>() || Me->IsA<ADHHoverVehicle>() || !Me->IsA<ACharacter>() || !UDHVitalsComponent::Of(Me))
+	{
+		return false;
+	}
+	const float D = FVector::DistSquared2D(Me->GetActorLocation(), GetActorLocation());
+	if (D > FMath::Square(BoardDistance))
+	{
+		return false;
+	}
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && *It != Me && !It->GetController() && (It->IsA<ADHMech>() || It->IsA<ADHHoverVehicle>()) && FVector::DistSquared2D(Me->GetActorLocation(), It->GetActorLocation()) < D)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void ADHMech::Board(APlayerController* Player)
+{
+	if (!Player || bWrecked)
+	{
+		return;
+	}
+	Driver = Player->GetPawn();
+	Player->Possess(this);
+	Player->SetControlRotation(FRotator(-8.f, GetActorRotation().Yaw, 0.f));
+	Team = 0;
+	bAIEnabled = false;
+	if (Driver)
+	{
+		if (ADHAvocet* A = Cast<ADHAvocet>(Driver); A && A->GetDragon())
+		{
+			// what she carried is hung on the machine
+			A->TakeDragon(false);
+			CarryDragon(true);
+		}
+		Driver->SetActorHiddenInGame(true);
+		Driver->SetActorEnableCollision(false);
+		if (ACharacter* C = Cast<ACharacter>(Driver))
+		{
+			C->GetCharacterMovement()->StopMovementImmediately();
+			C->GetCharacterMovement()->DisableMovement();
+		}
+		Driver->AttachToComponent(RootComponent, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	}
+	FDHStock::Play(this, TEXT("SW_DH_PowerUp"), GetActorLocation(), 0.9f, 1.f, 12000.f);
+}
+
+void ADHMech::Leave()
+{
+	APlayerController* Player = Cast<APlayerController>(GetController());
+	if (!Player || !IsValid(Driver) || (Dragon && Dragon->IsBusy() && !bWrecked))
+	{
+		return;
+	}
+	Driver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	const FVector Out = GetActorLocation() - GetActorRightVector() * (GetSimpleCollisionRadius() + 260.f + Driver->GetSimpleCollisionRadius());
+	FVector G, N;
+	FDHStock::Ground(GetWorld(), Out, G, N, 900.f, 9000.f);
+	Driver->SetActorLocationAndRotation(G + FVector(0, 0, Driver->GetSimpleCollisionHalfHeight() + 5.f), FRotator(0, GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+	Driver->SetActorHiddenInGame(false);
+	Driver->SetActorEnableCollision(true);
+	if (ACharacter* C = Cast<ACharacter>(Driver))
+	{
+		C->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	}
+	APawn* Who = Driver;
+	Driver = nullptr;
+	Player->Possess(Who);
+}
+
+void ADHMech::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	SinceBoarding = 0.f;
+}
+
+void ADHMech::UnPossessed()
+{
+	Super::UnPossessed();
+	SinceBoarding = 0.f;
+	Order = FDHMechOrder();
+	SetLock(nullptr, false);
+}
+
+ADHDragonsFire* ADHMech::CarryDragon(bool bCarry)
+{
+	if (!bCarry && Dragon)
+	{
+		Dragon->Destroy();
+		Dragon = nullptr;
+	}
+	else if (bCarry && !Dragon && !bWrecked)
+	{
+		Dragon = ADHDragonsFire::Make(this, true);
+	}
+	return Dragon;
+}
+
+// ---------------------------------------------------------------------------------------------- on screen
+void ADHMech::OnHud(AHUD* Hud, UCanvas* Canvas)
+{
+	if (!Hud || !Canvas || Hud->GetWorld() != GetWorld() || bWrecked)
+	{
+		return;
+	}
+	const float Scale = Canvas->SizeY / 900.f;
+	APlayerController* P = Hud->GetOwningPlayerController();
+	if (P && P == GetController())
+	{
+		DrawPanel(Canvas, P, Scale);
+	}
+	else if (P && !bAIEnabled && NearestToPlayer(P->GetPawn()))
+	{
+		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::Format(NSLOCTEXT("DH", "BoardMech", "F   Climb into {0}"), DisplayName), GEngine->GetMediumFont(), DHCombatDraw::Paper(0.95f));
+		T.Scale = FVector2D(1.6f * Scale);
+		T.bCentreX = true;
+		T.EnableShadow(DHCombatDraw::Ink(0.8f));
+		Canvas->DrawItem(T);
+	}
+}
+
+void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
+{
+	using namespace DHCombatDraw;
+	UFont* Font = GEngine->GetMediumFont();
+	const auto Say = [&](const FVector2D& At, const FText& Words, float Size, const FLinearColor& C, bool bCentre = false, bool bRight = false)
+	{
+		FVector2D Where = At;
+		if (bRight)
+		{
+			float W = 0.f, H = 0.f;
+			Canvas->TextSize(Font, Words.ToString(), W, H, Size * Scale, Size * Scale);
+			Where.X -= W;
+		}
+		FCanvasTextItem T(Where, Words, Font, C);
+		T.Scale = FVector2D(Size * Scale);
+		T.bCentreX = bCentre;
+		T.EnableShadow(Ink(0.85f));
+		Canvas->DrawItem(T);
+	};
+	const auto Strip = [&](const FVector2D& At, float W, float H, float K, const FLinearColor& C)
+	{
+		Box(Canvas, At - FVector2D(2, 2) * Scale, FVector2D(W + 4 * Scale, H + 4 * Scale), Ink(0.8f));
+		Box(Canvas, At, FVector2D(W * FMath::Clamp(K, 0.f, 1.f), H), C);
+	};
+	// ---- the machine, bottom left
+	const float Hp = Health->Health / FMath::Max(Health->MaxHealth, 1.f);
+	FVector2D At(48.f * Scale, Canvas->SizeY - 142.f * Scale);
+	Say(At, DisplayName, 1.25f, Paper(0.95f));
+	Say(At + FVector2D(300.f * Scale, 0), FText::FromString(FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(GetVelocity().Size2D() * 0.036))), 1.25f, Paper(0.95f), false, true);
+	At.Y += 30.f * Scale;
+	Strip(At, 300.f * Scale, 12.f * Scale, Hp, Hp > 0.3f ? Red(0.95f) : Hex(TEXT("D8472A"), 0.6f + 0.4f * FMath::Sin(Clock * 9.f)));
+	Say(At + FVector2D(306.f, -3.f) * Scale, FText::AsNumber(FMath::CeilToInt(Health->Health)), 0.9f, Paper(0.9f));
+	At.Y += 24.f * Scale;
+	Strip(At, 300.f * Scale, 7.f * Scale, GetEnergy(), bSpent ? Hex(TEXT("8A8F86"), 0.9f) : Hex(TEXT("5E8FA8"), 0.95f));
+	Say(At + FVector2D(306.f, -5.f) * Scale, NSLOCTEXT("DH", "MechEnergy", "Boost"), 0.8f, Paper(0.8f));
+	At.Y += 18.f * Scale;
+	Strip(At, 300.f * Scale, 7.f * Scale, Heat / 100.f, bOverheated ? Hex(TEXT("E2572B"), 0.6f + 0.4f * FMath::Sin(Clock * 12.f)) : Hex(TEXT("D89A3C"), 0.95f));
+	Say(At + FVector2D(306.f, -5.f) * Scale, bOverheated ? NSLOCTEXT("DH", "MechHot", "Overheated") : NSLOCTEXT("DH", "MechHeat", "Heat"), 0.8f, bOverheated ? Hex(TEXT("F0A070")) : Paper(0.8f));
+	Say(At + FVector2D(0, 20.f * Scale), NSLOCTEXT("DH", "MechKeys", "Shift boost    Alt dodge    Space jump, hold to hover    F climb out"), 0.78f, Paper(0.65f));
+
+	// ---- weapons, bottom right
+	static const TCHAR* Names[] = {TEXT("LMB"), TEXT("RMB"), TEXT("Q"), TEXT("E")};
+	FVector2D W(Canvas->SizeX - 48.f * Scale, Canvas->SizeY - 60.f * Scale);
+	const auto Row = [&](const TCHAR* Key, const FText& Name, float Ready, const FString& Extra, bool bHot)
+	{
+		Say(W - FVector2D(0, 6.f * Scale), FText::FromString(FString::Printf(TEXT("%s%s   %s"), *Name.ToString(), *Extra, Key)), 1.f, bHot ? Hex(TEXT("F0A070")) : Paper(Ready >= 1.f ? 0.95f : 0.6f), false, true);
+		Strip(W + FVector2D(-190.f, 14.f) * Scale, 190.f * Scale, 4.f * Scale, Ready, Ready >= 1.f ? Paper(0.9f) : Hex(TEXT("D89A3C"), 0.9f));
+		W.Y -= 36.f * Scale;
+	};
+	if (Dragon)
+	{
+		Row(TEXT("X"), NSLOCTEXT("DH", "DragonsFire", "Dragon's Fire"), Dragon->GetReady(), TEXT(""), Dragon->GetCharge() > 0.f);
+	}
+	for (int32 i = Weapons.Num() - 1; i >= 0; --i)
+	{
+		if (const UDHMechWeapon* X = Weapons[i])
+		{
+			Row(Names[i], X->Title, X->Ready(), X->Magazine > 1 ? FString::Printf(TEXT("  %d"), X->GetRounds()) : FString(), X->GetWind() > 0.02f);
+		}
+	}
+
+	// ---- the sight: where the view points, and where the main gun really does
+	const FVector2D C(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f);
+	const FVector Mark = Canvas->Project(AimPoint);
+	const FVector2D S = Mark.Z > 0.f ? FVector2D(Mark.X, Mark.Y) : C;
+	const auto Cross = [&](const FVector2D& O, float R, const FLinearColor& Colour)
+	{
+		for (int32 q = 0; q < 2; ++q)
+		{
+			const FLinearColor X = q ? Colour : Ink(0.8f);
+			const float T = (q ? 2.f : 5.f) * Scale;
+			Line(Canvas, O + FVector2D(-R, 0), O + FVector2D(-R * 0.4f, 0), X, T);
+			Line(Canvas, O + FVector2D(R * 0.4f, 0), O + FVector2D(R, 0), X, T);
+			Line(Canvas, O + FVector2D(0, R * 0.4f), O + FVector2D(0, R), X, T);
+		}
+	};
+	Cross(S, 17.f * Scale, Paper(0.95f));
+	const auto Ring = [&](const FVector2D& O, float R, const FLinearColor& Colour, float From, float To, float T)
+	{
+		const int32 N = FMath::Max(FMath::RoundToInt(40 * (To - From)), 2);
+		for (int32 i = 0; i < N; ++i)
+		{
+			const float A = (FMath::Lerp(From, To, static_cast<float>(i) / N) - 0.25f) * UE_TWO_PI, B = (FMath::Lerp(From, To, static_cast<float>(i + 1) / N) - 0.25f) * UE_TWO_PI;
+			Line(Canvas, O + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R, O + FVector2D(FMath::Cos(B), FMath::Sin(B)) * R, Colour, T * Scale);
+		}
+	};
+	if (const UDHMechWeapon* Main = Weapon(EDHMechWeaponSlot::Main); Main && Main->Muzzles.Num())
+	{
+		const FName Bone = Main->Muzzles[0];
+		const FVector From = PlaceOf(Bone);
+		const FVector Hits = Canvas->Project(From + WayOf(Bone, Main->Facing.GetSafeNormal()) * FMath::Max<float>(FVector::Dist(From, AimPoint), 500.f));
+		if (Hits.Z > 0.f && !(Cast<UDHMechCannon>(Main) && Cast<UDHMechCannon>(Main)->bLobs))
+		{
+			Ring(FVector2D(Hits.X, Hits.Y), 9.f * Scale, Ink(0.8f), 0.f, 1.f, 4.5f);
+			Ring(FVector2D(Hits.X, Hits.Y), 9.f * Scale, Main->Ready() >= 1.f ? Paper(0.95f) : Hex(TEXT("D89A3C")), 0.f, 1.f, 2.f);
+		}
+		if (Main->Ready() < 1.f)
+		{
+			Ring(S, 27.f * Scale, Hex(TEXT("D89A3C"), 0.9f), 0.f, Main->Ready(), 3.f);
+		}
+	}
+	if (Dragon && Dragon->GetCharge() > 0.f)
+	{
+		Ring(S, 46.f * Scale, Ink(0.8f), 0.f, 1.f, 9.f);
+		Ring(S, 46.f * Scale, Hex(TEXT("F4E27A")), 0.f, Dragon->GetCharge(), 5.f);
+	}
+
+	// ---- the enemy held by the sensors, and all of them after a sweep
+	const auto Bracket = [&](const AActor* A, float K, const FLinearColor& Colour)
+	{
+		const FVector M = MiddleOf(A);
+		const FVector O = Canvas->Project(M);
+		if (O.Z <= 0.f)
+		{
+			return;
+		}
+		const FVector Top = Canvas->Project(M + FVector(0, 0, FMath::Max(A->GetSimpleCollisionHalfHeight(), 90.f)));
+		const float R = FMath::Clamp<float>(FMath::Abs(O.Y - Top.Y) * 1.2f, 15.f * Scale, 130.f * Scale) * K;
+		for (int32 q = 0; q < 2; ++q)
+		{
+			for (int32 i = 0; i < 4; ++i)
+			{
+				const FVector2D Way(i & 1 ? 1.f : -1.f, i & 2 ? 1.f : -1.f), Corner = FVector2D(O.X, O.Y) + Way * R;
+				Line(Canvas, Corner, Corner - FVector2D(Way.X * R * 0.45f, 0), q ? Colour : Ink(0.8f), (q ? 2.f : 5.f) * Scale);
+				Line(Canvas, Corner, Corner - FVector2D(0, Way.Y * R * 0.45f), q ? Colour : Ink(0.8f), (q ? 2.f : 5.f) * Scale);
+			}
+		}
+		const FText Far = FText::FromString(FString::Printf(TEXT("%d m"), FMath::RoundToInt32(FVector::Dist(M, GetActorLocation()) * 0.01)));
+		Say(FVector2D(O.X, O.Y + R + 4.f * Scale), Far, 0.85f, Colour, true);
+	};
+	if (Seeing > 0.f)
+	{
+		for (const AActor* A : Foes(LockRange * 1.5f))
+		{
+			if (A != Lock.Get())
+			{
+				Bracket(A, 1.f, Hex(TEXT("8FB7C4"), 0.75f));
+			}
+		}
+	}
+	if (const AActor* T = Lock.Get())
+	{
+		const float K = FMath::Clamp(LockFor / FMath::Max(LockTime, 0.01f), 0.f, 1.f);
+		Bracket(T, FMath::Lerp(1.7f, 1.f, K), IsLocked() ? Hex(TEXT("E8553A")) : Paper(0.9f));
+		if (const UDHHealthComponent* H = T->FindComponentByClass<UDHHealthComponent>())
+		{
+			const FVector O = Canvas->Project(MiddleOf(T) + FVector(0, 0, T->GetSimpleCollisionHalfHeight() * 1.5f));
+			if (O.Z > 0.f)
+			{
+				Bar(Canvas, FVector2D(O.X - 60.f * Scale, O.Y - 22.f * Scale), FVector2D(120.f, 8.f) * Scale, H->Health / FMath::Max(H->MaxHealth, 1.f), 0.95f);
+			}
+		}
+	}
+	if (HitMark > 0.f)
+	{
+		const float B = 14.f * Scale;
+		const FLinearColor Edge = Hex(TEXT("B5402A"), 0.55f * HitMark);
+		Box(Canvas, FVector2D(0, 0), FVector2D(Canvas->SizeX, B), Edge);
+		Box(Canvas, FVector2D(0, Canvas->SizeY - B), FVector2D(Canvas->SizeX, B), Edge);
+		Box(Canvas, FVector2D(0, 0), FVector2D(B, Canvas->SizeY), Edge);
+		Box(Canvas, FVector2D(Canvas->SizeX - B, 0), FVector2D(B, Canvas->SizeY), Edge);
+	}
+}

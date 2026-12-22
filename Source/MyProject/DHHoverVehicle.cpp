@@ -1,5 +1,7 @@
 #include "DHHoverVehicle.h"
 
+#include "DHMech.h"
+
 #include "Camera/CameraComponent.h"
 #include "CanvasItem.h"
 #include "Components/BoxComponent.h"
@@ -170,7 +172,7 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 	else if (!Player && !bWrecked && SinceBoarding > 0.4f)
 	{
 		APlayerController* P = GetWorld()->GetFirstPlayerController();
-		if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance)
+		if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance)
 			&& (P->WasInputKeyJustPressed(EKeys::F) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)))
 		{
 			Board(P);
@@ -390,7 +392,7 @@ void ADHHoverVehicle::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		DrawSight(Hud, Canvas, Scale);
 	}
-	else if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
+	else if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
 	{
 		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::FromString(FString::Printf(TEXT("F   Board the %s"), *DisplayName.ToString())), GEngine->GetMediumFont(), HudCream);
 		T.Scale = FVector2D(1.6f * Scale);

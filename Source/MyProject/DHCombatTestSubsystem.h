@@ -9,6 +9,7 @@
 #include "DHCombatTestSubsystem.generated.h"
 
 class ADHFighter;
+class ADHMech;
 class AHUD;
 class APawn;
 class APlayerController;
@@ -41,6 +42,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") bool Strike(bool bPlayer, int32 Strength);
 	UFUNCTION(BlueprintPure, Category = "DH|Combat Test") int32 CountAlive() const;
 
+	/** War machines: 0 Carillon, 1 Courser, 2 Thresher, 3 Theodolite. As an enemy far ahead (1), a friend beside the player (2), or empty and waiting (0). */
+	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") ADHMech* SpawnMech(int32 Type, int32 Role);
+	/** Sets one down where the player is and puts them in it. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") ADHMech* BoardMech(int32 Type);
+	/** Gives the player Dragon's Fire, in the hands or on the machine they are in, or takes it away. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") bool ToggleDragon();
+	UFUNCTION(BlueprintPure, Category = "DH|Combat Test") bool HasDragon() const;
+	/** Health, energy, rounds and Dragon's Fire back to full for the machine the player is in. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") void RefillMech();
+	/** All four against each other, two and two. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") void MechBattle();
+	UFUNCTION(BlueprintPure, Category = "DH|Combat Test") int32 CountMechs() const;
+	static TArray<FText> MechNames();
+	static UClass* MechClassOf(int32 Type);
+
 	TArray<FText> TypeNames() const;
 	bool GameHasFocus() const;
 	static bool IsSwitchedOn();
@@ -60,6 +76,10 @@ private:
 	void CloseMenu();
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 
+	ADHMech* PutMech(int32 Type, const FVector& At, float Yaw, int32 Role);
+	TArray<TWeakObjectPtr<ADHMech>> Mechs;
+	/** The machine last set down for the player; it goes when the next one comes. */
+	TWeakObjectPtr<ADHMech> Mine;
 	TArray<TWeakObjectPtr<ADHFighter>> Spawned;
 	/** What was asked for since the field was last cleared: type and count, so a reset can set it down again. */
 	TArray<TPair<int32, int32>> Asked;

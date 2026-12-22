@@ -7,6 +7,7 @@
 class UCameraComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
+class ADHDragonsFire;
 class UDHArmsComponent;
 class UDHCombatComponent;
 class UDHFightComponent;
@@ -61,10 +62,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Aim") float AimFieldOfView = 56.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Aim") float AimLook = 0.6f;
 
+	/** Takes Dragon's Fire in both hands, or lets go of it. With it she cannot strike or sprint; the left mouse button begins the shot. */
+	UFUNCTION(BlueprintCallable, Category = "Avocet") ADHDragonsFire* TakeDragon(bool bTake);
+	UFUNCTION(BlueprintPure, Category = "Avocet") ADHDragonsFire* GetDragon() const { return Dragon; }
+
 	/** Lays a ground patch under any figure on foot; it shrinks as they leave the ground. Enemies use it too. */
 	static void ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow);
 
 private:
+	UPROPERTY(Transient) TObjectPtr<ADHDragonsFire> Dragon;
+	float Behold = 1.f;
 	FVector EaseOffset = FVector::ZeroVector;
 	bool bEaseOffset = false;
 };
