@@ -657,7 +657,7 @@ class Canvas:
         S = self.size
         lk = dict(chip='#5E5A52', primer='#6F4B3A', ink='#2B2521', dust='#A3927A', mud='#6A5A46', grime='#4C4034', rust='#70452E', patina='#64806E')
         lk.update(look or {})
-        C = {k: hexs(v) for k, v in lk.items()}
+        C = {k: hexs(v) for k, v in lk.items() if k != 'lift'}
         names = list(names)
         pal = np.stack([hexs(palette[n][0]) for n in names])
         rgh = np.array([palette[n][1] for n in names], F32)
@@ -702,7 +702,7 @@ class Canvas:
             ao = np.where(sh, .88, O[:, 0])
             conv = np.clip(1 - O[:, 1], 0, 1)
             cav = np.where(sh, .95, O[:, 2])
-            z, up = P[:, 2], N[:, 2]
+            z, up = P[:, 2] + lk.get('lift', 0.), N[:, 2]
             paint = isp[p]
             col = pal[p].copy()
             R, Mt = rgh[p].copy(), met[p].copy()

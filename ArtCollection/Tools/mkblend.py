@@ -236,6 +236,8 @@ def build(model, coll=None, smooth=38, pad_px=3, tex=4096, pack_uv=True, matfn=N
             else:
                 W.setdefault(b, []).append((base, np.ones(len(P))))
             base += len(P)
+        if not V or not F:                                   # a far detail level may leave nothing of a small object
+            continue
         V = np.concatenate(V)
         VN = np.concatenate([g.nrm() for g, b in gs])
         me = bpy.data.meshes.new(name + suffix)

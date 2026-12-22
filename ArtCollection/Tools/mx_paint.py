@@ -50,7 +50,7 @@ def main():
             P.markings(c)
             print('missed', sorted(c.missed))
         c.detail(rivets=(k == 'A'), dashes=1.0 if k == 'A' else .4, skip=P.SKIP)
-        c.composite(PALETTE, MATS, P.wear)
+        c.composite(getattr(P, 'PALETTE', PALETTE), MATS, P.wear, look=getattr(P, 'LOOK', None))
         n = c.object_normals()
         M = c.mask
         save_png(f'{td}/{k}_base.png', np.rint(fill(c.base, M)).astype(np.uint8))

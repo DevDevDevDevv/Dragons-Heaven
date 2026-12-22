@@ -11,7 +11,7 @@ pre, wd, size = sys.argv[sys.argv.index('--') + 1:][:3]
 size = int(size)
 MD, RG, C = (importlib.import_module(pre + s) for s in ('_model', '_rig', '_common'))
 NAME, SHORT = MD.NAME, MD.SHORT
-ROOT = os.path.join(os.path.dirname(W), 'Mecha')
+ROOT = os.path.join(os.path.dirname(W), getattr(MD, 'FOLDER', 'Mecha'))
 TEX, SRC = os.path.join(ROOT, 'Textures'), os.path.join(wd, 'tex')
 os.makedirs(TEX, exist_ok=True)
 os.makedirs(os.path.join(ROOT, 'Blender'), exist_ok=True)
@@ -97,7 +97,8 @@ for n, h, t, p in BONES:
     if g not in groups:
         groups[g] = arm.collections.new(g)
     groups[g].assign(arm.bones[n])
-groups['Hydraulics'].is_visible = False
+if 'Hydraulics' in groups:
+    groups['Hydraulics'].is_visible = False
 for pb in rig.pose.bones:
     pb.rotation_mode = 'QUATERNION'
 for n in C.CYL:
@@ -137,7 +138,9 @@ ACCESS = ('Tray', 'Ladder', 'Rail', 'Handrail', 'Step', 'Lift', 'Ramp', 'Winch',
 SEATED = ('Seat', 'Harness', 'Control', 'Instrument', 'Periscope', 'Equipment', 'Floor', 'Interior', 'Panel')
 for n, ob in objs.items():
     k = n.split('.')[0]
-    if k == 'Cockpit':
+    if k not in CO:                                                 # a weapon on its own
+        c = sub('Weapons', k)
+    elif k == 'Cockpit':
         c = sub(k, 'Boarding_Gear' if any(q in n for q in ACCESS) else 'Interior' if any(q in n for q in SEATED) else 'Shell_and_Canopy')
     elif k in ('Armor', 'Internals'):
         c = CO[k]
@@ -160,7 +163,7 @@ say('rest check: worst joint offset', round(off * 1000, 3), 'mm')
 assert off < 2e-3, off
 
 # ---------------------------------------------------------------- pilot, actions, scene
-info = ma.animate(rig, RG, C, top, SHORT, say)
+info = ma.animate(rig, RG, C, top, SHORT, say) if hasattr(RG, 'IK') else None
 tl.studio('hero')
 v = getattr(RG, 'CAMERA', (-34, 8, 0, -.8, 5., 13.))
 cam = tl.camera(*v[:2], v[2:5], v[5])

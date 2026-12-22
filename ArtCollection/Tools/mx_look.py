@@ -45,6 +45,8 @@ for n, ob in objs.items():
         ob.data.materials.clear()
         ob.data.materials.append(mm.glass('glass'))
         ob.data.polygons.foreach_set('material_index', np.zeros(len(ob.data.polygons), np.int32))
+for ob in objs.values():
+    ob.location.z += getattr(RG, 'LIFT', 0.)                  # a gun has no feet: stand it clear of the floor
 tl.studio('hero')
 tl.cycles(int(spp))
 print(mm.gpu())
