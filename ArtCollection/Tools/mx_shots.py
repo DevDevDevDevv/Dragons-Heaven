@@ -87,8 +87,8 @@ for n in names:
             o.data.energy = key0[o.name] * q.get('light', 1.) if o.name in key0 else o.data.energy
     lamp = None
     if q.get('lamp'):                                           # a small extra light, for interiors
-        p, e = q['lamp']
-        lamp = tl.area('lamp', p, q['cam'][2] if q['cam'][0] == 'p' else q['cam'][3:6], .6, e, (1., .93, .82))
+        p, e, *to = q['lamp']                                   # where, how strong, and (if not at what the camera looks at) aimed where
+        lamp = tl.area('lamp', p, to[0] if to else q['cam'][2] if q['cam'][0] == 'p' else q['cam'][3:6], .6, e, (1., .93, .82))
     if 'sheet' in q:
         ims = []
         for i, s in enumerate(q['sheet']):
