@@ -103,6 +103,11 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	const bool bFallen = Physique.IsValid() && Physique->IsDown();
 	State.LimbWeight = bFallen ? Physique->GetLimbs(State.Limbs) : 0.f;
 	State.Floor = bFallen ? Physique->GetFloor() : 0.f;
+	if (!Resting.IsValid() && Pawn)
+	{
+		Resting = Pawn->FindComponentByClass<UDHRestComponent>();
+	}
+	State.Rest = Resting.IsValid() && !bFallen ? Resting->GetPose() : FDHRestPose();
 	// lying on the ground is not being in the air
 	const bool bGrounded = bFallen || !Body || !Body->GetCharacterMovement() || Body->GetCharacterMovement()->IsMovingOnGround();
 
@@ -377,7 +382,8 @@ void UDHAvocetAnimInstance::Feet(float Dt, bool bGrounded)
 		const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHFeet), false, Body);
 		float Lift = 0.f;
 		FVector N = FVector::UpVector;
-		if (GetWorld()->LineTraceSingleByChannel(H, FVector(P.X, P.Y, Floor + 55.f), FVector(P.X, P.Y, Floor - 60.f), ECC_Visibility, Q))
+		// under a table or beside a bench only the ground counts, not what stands over her feet
+		if (GetWorld()->LineTraceSingleByChannel(H, FVector(P.X, P.Y, Floor + (State.Rest.Weight > 0.f ? 24.f : 55.f)), FVector(P.X, P.Y, Floor - 60.f), ECC_Visibility, Q) && !H.bStartPenetrating)
 		{
 			Lift = FMath::Clamp(H.ImpactPoint.Z - Floor, -38.f, 38.f);
 			N = H.ImpactNormal;
@@ -656,6 +662,27 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			Branch(B, Find(TEXT("spine_01")), FMath::SmoothStep(0.f, 1.f, S.AimWeight));
 		}
 		Overs();
+		if (S.Rest.Weight > 0.001f && S.Rest.Clip[0])
+		{
+			// on a bench, at a wall or a railing: the whole body, and over it the arm that holds up the watch
+			FCompactPose Now;
+			Sample(S.Rest.Clip[0], S.Rest.Time[0], S.Rest.bLoop[0], Now);
+			if (S.Rest.Cross < 0.999f && S.Rest.Clip[1])
+			{
+				Sample(S.Rest.Clip[1], S.Rest.Time[1], S.Rest.bLoop[1], B);
+				Mix(B, Now, FMath::SmoothStep(0.f, 1.f, S.Rest.Cross));
+				Mix(A, B, FMath::SmoothStep(0.f, 1.f, S.Rest.Weight));
+			}
+			else
+			{
+				Mix(A, Now, FMath::SmoothStep(0.f, 1.f, S.Rest.Weight));
+			}
+			if (S.LookWeight > 0.001f)
+			{
+				Sample(S.Look, S.LookTime, false, B);
+				Branch(B, Find(TEXT("spine_03")), S.LookWeight);
+			}
+		}
 		if (S.ActWeight > 0.001f && S.Act[0].Clip)
 		{
 			FCompactPose Now;
@@ -724,7 +751,8 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 	const FVector Bore = FRotator(S.RideAim.Pitch + 16.f * Kick, S.RideAim.Yaw, 0.f).Vector();
 	const int32 Spines[3] = {Find(TEXT("spine_01")), Find(TEXT("spine_02")), Find(TEXT("spine_03"))}, Holds = Find(TEXT("hand_grip_r"));
 	// how much of the body's own weight shows: a move, a stance and an aim are drawn with their own
-	const float Own = S.bSeated ? 0.f : (1.f - S.ActWeight) * (1.f - S.GuardWeight) * (1.f - S.AimWeight) * (1.f - S.LimbWeight) * (1.f - S.AirWeight);
+	const float Rested = S.bSeated ? 0.f : FMath::SmoothStep(0.f, 1.f, S.Rest.Weight) * (1.f - S.ActWeight);
+	const float Own = S.bSeated ? 0.f : (1.f - Rested) * (1.f - S.ActWeight) * (1.f - S.GuardWeight) * (1.f - S.AimWeight) * (1.f - S.LimbWeight) * (1.f - S.AirWeight);
 	const FVector OnBar = Hand[0] != INDEX_NONE ? Rest[Hand[0]].GetLocation() : FVector::ZeroVector;
 	FQuat KneeTurn[2] = {FQuat::Identity, FQuat::Identity}, ElbowTurn[2] = {FQuat::Identity, FQuat::Identity};
 	bool bBent[2] = {false, false};
@@ -768,6 +796,8 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			}
 			// sighting from the saddle she comes up off the seat, clear of the cockpit's edge
 			Delta[i].AddToTranslation(FVector(0, 0, Drop + 13.f * Ridden));
+			// this bench is higher or lower than the one the clip was drawn on, and stands nearer or further off
+			Delta[i].AddToTranslation(S.Rest.Hips * (Rested * S.Rest.Seated));
 		}
 		else if (Own > 0.01f && (i == Spines[0] || i == Spines[1] || i == Spines[2]))
 		{
@@ -859,6 +889,21 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 				const FVector Handle = S.GripAt[L] - (S.GripAt[L] - H).GetSafeNormal() * 8.5f;
 				FQuat ArmTurn;
 				Reach(H, K0, A0, FMath::Lerp(A0, Handle, S.GripWeight), FVector(-0.4f, L == 0 ? -0.6f : 0.6f, -0.7f), ArmTurn, ElbowTurn[L]);
+				Delta[i] = Delta[i] * About(H, ArmTurn);
+			}
+			else if (i == ForeArm[L])
+			{
+				Delta[i] = Delta[i] * About(H, ElbowTurn[L]);
+			}
+		}
+		for (int32 L = 0; L < 2 && Rested * FMath::Abs(S.Rest.Arms) * (1.f - S.LookWeight) > 0.2f; ++L)
+		{
+			// the railing is higher or lower than the drawn one: the forearms go with it
+			if (UpperArm[L] != INDEX_NONE && ForeArm[L] != INDEX_NONE && Hand[L] != INDEX_NONE && i == UpperArm[L])
+			{
+				const FVector K0 = Delta[i].TransformPosition(Rest[ForeArm[L]].GetLocation()), A0 = Delta[i].TransformPosition(Rest[Hand[L]].GetLocation());
+				FQuat ArmTurn;
+				Reach(H, K0, A0, A0 + FVector(0, 0, S.Rest.Arms * Rested * S.Rest.Seated), FVector(0, L == 0 ? -0.6f : 0.6f, -0.8f), ArmTurn, ElbowTurn[L]);
 				Delta[i] = Delta[i] * About(H, ArmTurn);
 			}
 			else if (i == ForeArm[L])
@@ -998,7 +1043,10 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			W.bLive = true;
 		}
 		const FVector From = W.Root;
-		const float MaxCos = FMath::Cos(FMath::DegreesToRadians(C.Limit)), Keep = FMath::Exp(-C.Damping * h);
+		// cloth she sits on, or that a wall holds against her back, lies where the pose has it
+		const float Held = Rested * (C.bWhenSeated ? (C.Catch > 0.f ? 0.6f : 0.f) : 1.f);
+		const float Stiff = FMath::Lerp(C.Stiffness, 420.f, Held), Damping = FMath::Lerp(C.Damping, 14.f, Held), Weigh = C.Gravity * (1.f - Held), Airy = C.Air * (1.f - 0.85f * Held), Round = C.Radius * (1.f - Held);
+		const float MaxCos = FMath::Cos(FMath::DegreesToRadians(C.Limit)), Keep = FMath::Exp(-Damping * h);
 		for (int32 s = 1; s <= Steps; ++s)
 		{
 			FVector Up = FMath::Lerp(From, Line[0], static_cast<double>(s) / Steps);
@@ -1016,18 +1064,18 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 					// only the push from below is cut: cloth moving up through the air is still braked in full, or a jump would fling it over her head
 					Flow.Z *= C.Lift;
 				}
-				const float Hold = C.Air * (1.f + C.Catch * FMath::Min(Flow.Size(), 1500.f) * 0.01f);
-				const FVector Pull = FVector(0, 0, -980.f * C.Gravity) + Flow * Hold + (Up + Aim - X.At) * C.Stiffness;
+				const float Hold = Airy * (1.f + C.Catch * FMath::Min(Flow.Size(), 1500.f) * 0.01f);
+				const FVector Pull = FVector(0, 0, -980.f * Weigh) + Flow * Hold + (Up + Aim - X.At) * Stiff;
 				FVector Old = X.At;
 				// the swing dies down relative to the body, not to the desert
 				const FVector Carried = (Line[0] - From) / FMath::Max(Dt, 0.001f);
 				X.At += (Carried + (Speed - Carried) * Keep) * h + Pull * h * h;
-				if (C.Radius > 0.f)
+				if (Round > 0.f)
 				{
 					for (const FLimb& Q : Limbs)
 					{
 						const FVector On = FMath::ClosestPointOnSegment(X.At, Q.A + Shift, Q.B + Shift), O = X.At - On;
-						const float D = O.Size(), R = Q.R + C.Radius;
+						const float D = O.Size(), R = Q.R * (1.f - Held) + Round;
 						if (D < R && D > 0.01f)
 						{
 							// a limb shoves cloth aside, it does not bat it away: most of the shove is taken out of the cloth's speed again,

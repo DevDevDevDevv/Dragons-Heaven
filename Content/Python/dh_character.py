@@ -7,6 +7,8 @@ from dhkit import *
 SRC = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'ArtCollection/Characters/'
 DIR = ROOT + '/Characters/Avocet'
 CLIPS = ['Idle', 'Idle_Instruments', 'Walk', 'Run', 'Sprint', 'Jump', 'Fall', 'Land', 'Sit', 'Sit_Left', 'Sit_Right']
+# sitting on benches, leaning on walls and railings, standing about: drawn in ArtCollection/Tools/av_rest.py
+REST = ['Sit_In', 'Sit_A', 'Sit_B', 'Sit_C', 'Sit_D', 'Wall_In', 'Wall_A', 'Wall_B', 'Rail_In', 'Rail_A', 'Rail_B', 'Stand_A', 'Stand_B']
 
 
 def model(grade=(1.6, 0.98)):
@@ -30,15 +32,25 @@ def face_tone(mi, sat=0.66, gain=1.10):
     dv.eal.save_loaded_asset(mi, False)
 
 
-def animations():
+def animations(clips=None):
     sk = unreal.load_asset(DIR + '/SK_Avocet').get_editor_property('skeleton')
-    for c in CLIPS:
+    for c in clips or CLIPS + ['Rest_' + n for n in REST]:
         ui = unreal.FbxImportUI()
         for k, v in dict(import_mesh=False, import_as_skeletal=True, import_materials=False, import_textures=False, import_animations=True, create_physics_asset=False,
                          mesh_type_to_import=unreal.FBXImportType.FBXIT_ANIMATION, automated_import_should_detect_type=False, skeleton=sk).items():
             ui.set_editor_property(k, v)
         a = dv.task('%sExports/A_Avocet_%s.fbx' % (SRC, c), DIR + '/Animations', 'A_Avocet_' + c, ui)
         print(c, a and round(a.get_play_length(), 3))
+
+
+def rest():
+    """tells her Blueprint which clips she sits and leans with"""
+    bp = unreal.load_asset(DIR + '/BP_DH_Avocet')
+    c = unreal.get_default_object(bp.generated_class())
+    c.get_editor_property('rest').set_editor_property('clips', {n: clip('Rest_' + n) for n in REST})
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+    eal.save_loaded_asset(bp, False)
+    print('rest clips', len(unreal.get_default_object(bp.generated_class()).get_editor_property('rest').get_editor_property('clips')))
 
 
 def clip(n):

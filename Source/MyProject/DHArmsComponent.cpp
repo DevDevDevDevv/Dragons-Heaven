@@ -69,6 +69,22 @@ void UDHArmsComponent::Place(int32 Slot, bool bInHand, bool bSettle)
 	FSettle& S = Settling[Slot];
 	S.To = Rel;
 	S.Share = 1.f;
+	S.Lift = FVector::ZeroVector;
+	if (!bInHand && C->GetStaticMesh())
+	{
+		const FBox Box = C->GetStaticMesh()->GetBoundingBox();
+		const FVector Size = Box.GetSize();
+		const int32 Long = Size.X > Size.Y && Size.X > Size.Z ? 0 : Size.Y > Size.Z ? 1 : 2;
+		FVector Axis = FVector::ZeroVector;
+		Axis[Long] = 1.;
+		Axis = AtRest.TransformVectorNoScale(Axis);
+		Axis *= Axis.Z < 0. ? -1. : 1.;
+		const double Low = Box.TransformBy(AtRest).Min.Z;
+		if (Size[Long] > 70. && Axis.Z > 0.4 && Low < 96.)
+		{
+			S.Lift = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, FMath::Max(Index, 0)).InverseTransformVectorNoScale(Axis * FMath::Min((96. - Low) / Axis.Z, 75.));
+		}
+	}
 	if (bSettle && SettleTime > 0.f)
 	{
 		// The hand closes on it where the clip was drawn to find it, and the body may be a little elsewhere: a leg in mid stride
@@ -189,9 +205,17 @@ void UDHArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 			S.Share = FMath::Min(S.Share + DeltaTime / FMath::Max(SettleTime, 0.01f), 1.f);
 			FTransform T;
 			T.Blend(S.From, S.To, FMath::SmoothStep(0.f, 1.f, S.Share));
+			T.AddToTranslation(S.Lift * Seated);
+			Parts[i]->SetRelativeTransform(T);
+		}
+		else if (Parts[i] && Seated != WasSeated && !S.Lift.IsNearlyZero())
+		{
+			FTransform T = S.To;
+			T.AddToTranslation(S.Lift * Seated);
 			Parts[i]->SetRelativeTransform(T);
 		}
 	}
+	WasSeated = Seated;
 	if (Upper[1].Move)
 	{
 		Upper[1].Time = FMath::Min(Upper[1].Time + DeltaTime, Upper[1].Move->Length);

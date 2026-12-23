@@ -35,6 +35,22 @@ struct FDHCitySpot
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") int32 Node = -1;
 	/** What a merchant sells here: 0 jars and housewares, 1 cloth, 2 food, 3 machine parts, 4 fruit. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") uint8 Goods = 0;
+	/** Somebody is always here: the clerk of the guild, an engineer at a bench, people on a gallery no one can be seen walking up to. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") bool bStay = false;
+	/** Dressed for work. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") bool bWorker = false;
+};
+
+/** A place in the city that means something to the game: a desk to ask at, a board to read. */
+USTRUCT(BlueprintType)
+struct FDHCityMark
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") FName Name;
+	/** Where one stands to use it, world cm, and the way one looks then. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") FVector At = FVector::ZeroVector;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") float Yaw = 0.f;
 };
 
 USTRUCT(BlueprintType)
@@ -83,6 +99,7 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "City") TArray<FDHCityEdge> Edges;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") TArray<FDHCitySpot> Spots;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") TArray<FDHCityPlace> Places;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") TArray<FDHCityMark> Marks;
 	/** The rail of the tram: evenly spaced points all round a closed ring, world cm, and how long that ring is. */
 	UPROPERTY(VisibleAnywhere, Category = "City") TArray<FVector> Rail;
 	UPROPERTY(VisibleAnywhere, Category = "City") float RailLength = 0.f;
@@ -93,6 +110,7 @@ public:
 
 	/** Height of the street under a point, world cm; false outside the city's square. */
 	bool Ground(double X, double Y, double& Z) const;
+	const FDHCityMark* Mark(FName Name) const { return Marks.FindByPredicate([Name](const FDHCityMark& M) { return M.Name == Name; }); }
 
 	/** Editor only: reads city_plan.json and city_walk.r16. Returns a line that says what was read. */
 	UFUNCTION(BlueprintCallable, Category = "City") FString ReadPlan(const FString& JsonFile, const FString& WalkFile);

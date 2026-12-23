@@ -22,6 +22,7 @@
 #include "DHKeys.h"
 #include "DHLockOnComponent.h"
 #include "DHPhysiqueComponent.h"
+#include "DHRestComponent.h"
 #include "DHTram.h"
 #include "DHVitalsComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -103,6 +104,7 @@ ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
 	Arms = CreateDefaultSubobject<UDHArmsComponent>(TEXT("Arms"));
 	Gun = CreateDefaultSubobject<UDHGunComponent>(TEXT("Gun"));
 	Physique = CreateDefaultSubobject<UDHPhysiqueComponent>(TEXT("Physique"));
+	Rest = CreateDefaultSubobject<UDHRestComponent>(TEXT("Rest"));
 }
 
 void ADHAvocet::ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow)
@@ -279,6 +281,13 @@ void ADHAvocet::Tick(float DeltaTime)
 			}
 			Offset = FightOffset;
 		}
+		if (Rest->GetShare() > 0.01f && !bBrawl)
+		{
+			// seated or leaning she is looked at from nearer by, and from where a seated head is
+			const float K = Rest->GetShare();
+			Length = FMath::Lerp(Length, 300.f, K);
+			Offset = FMath::Lerp(Offset, FVector(0.f, 46.f, Rest->GetKind() == EDHRest::Seat ? -14.f : 14.f), K);
+		}
 		if (bAboard)
 		{
 			// inside a carriage there is no room behind her
@@ -292,6 +301,16 @@ void ADHAvocet::Tick(float DeltaTime)
 
 	const bool bSprint = FDHKeys::Down(P, EDHAct::Sprint);
 	const bool bWalk = FDHKeys::Down(P, EDHAct::Walk);
+	// on a bench, at a railing or on the way there her body is not the keys' to move
+	if (!IsValid(Dragon) && Rest->Drive(P, Fwd, Side, DeltaTime))
+	{
+		Fight->SetIntent(FVector::ZeroVector, false);
+		Fight->SetBlock(false);
+		Gun->SetAim(false);
+		StopJumping();
+		Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, FMath::Lerp(FieldOfView, 66.f, Rest->GetShare()), DeltaTime, 3.f));
+		return;
+	}
 	const float Want = IsValid(Dragon) ? (Dragon->IsBusy() ? 40.f : bWalk ? WalkSpeed * 0.8f : 260.f) : Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed);
 	GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpConstantTo(GetCharacterMovement()->MaxWalkSpeed, Want, DeltaTime, 900.f);
 
@@ -392,6 +411,7 @@ void ADHAvocet::Tick(float DeltaTime)
 void ADHAvocet::UnPossessed()
 {
 	Super::UnPossessed();
+	Rest->Rise(true);
 	// climbing into a machine lets go of whoever she was watching
 	LockOn->Clear();
 }

@@ -226,6 +226,10 @@ void UDHCrowdSubsystem::Populate()
 		{
 			Station(AddPerson(EDHCivilJob::Guard, S, Seed++), S, true);
 		}
+		else if (K.bStay)
+		{
+			Station(AddPerson(K.bWorker ? EDHCivilJob::Worker : EDHCivilJob::Citizen, S, Seed++), S, true);
+		}
 		else if (K.Kind == EDHSpot::Work && Dice.FRand() < .72f)
 		{
 			Station(AddPerson(EDHCivilJob::Worker, S, Seed++), S, Dice.FRand() < .45f);
@@ -512,7 +516,7 @@ void UDHCrowdSubsystem::Decide(int32 I)
 			Owner[W.Spot] = -1;
 		}
 		W.Spot = Spot;
-		if (Spot >= 0 && Owner[Spot] < 0)
+		if (Spot >= 0 && !Occupied(Spot))
 		{
 			Owner[Spot] = Who;
 		}
@@ -1540,6 +1544,25 @@ int32 UDHCrowdSubsystem::InReach() const
 		{
 			Score = S;
 			Best = I;
+		}
+	}
+	if (Best >= 0 && City->Spots.IsValidIndex(People[Best].Spot) && People[Best].State == DHCrowd::EState::Stay)
+	{
+		// the free place beside somebody who sits: whoever turns to it wants to sit down, not to talk
+		const EDHSpot Kind = City->Spots[People[Best].Spot].Kind;
+		for (int32 S = 0; S < City->Spots.Num() && (Kind == EDHSpot::Sit || Kind == EDHSpot::Stool); ++S)
+		{
+			const FDHCitySpot& K = City->Spots[S];
+			const FVector V = K.At - At;
+			const float D = V.Size2D();
+			if ((K.Kind == EDHSpot::Sit || K.Kind == EDHSpot::Stool) && D < 170.f && FMath::Abs(V.Z) < 180.f && !IsSpotTaken(S))
+			{
+				const float Ahead = D > 1.f ? float(V.X * F.X + V.Y * F.Y) / D : 1.f;
+				if (Ahead > .8f && D * (1.6f - Ahead) < Score * .92f)
+				{
+					return -1;
+				}
+			}
 		}
 	}
 	if (Best >= 0)

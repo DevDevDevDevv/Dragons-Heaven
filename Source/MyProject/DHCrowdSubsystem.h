@@ -122,6 +122,9 @@ public:
 	/** Where somebody's face is. */
 	FVector FaceOf(const FDHResident& P) const;
 	bool IsTalking() const { return Speaker >= 0; }
+	/** Seats are shared with the player: whether somebody has this one, and the one the player has now (-1: none). */
+	UFUNCTION(BlueprintPure, Category = "Crowd") bool IsSpotTaken(int32 Spot) const { return Occupied(Spot); }
+	void KeepSpot(int32 Spot) { Kept = Spot; }
 	/** For tests: the answers are there to be picked. */
 	UFUNCTION(BlueprintPure, Category = "DH|Crowd") bool IsWaitingForAnswer() const;
 	/** What this person says about a topic; not the same thing twice until they run out. */
@@ -186,7 +189,7 @@ private:
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 	/** Where the view stands while two people talk: right up to the other, as if the player leaned in. */
 	bool TalkShot(FVector& At, FRotator& Way, float& Lens) const;
-	bool Occupied(int32 Spot) const { return Owner.IsValidIndex(Spot) && Owner[Spot] >= 0; }
+	bool Occupied(int32 Spot) const { return (Spot >= 0 && Spot == Kept) || (Owner.IsValidIndex(Spot) && Owner[Spot] >= 0); }
 
 	// the passengers of the tram: DHCrowdRide.cpp
 	void RideAll(float Dt);
@@ -217,6 +220,7 @@ private:
 
 	TArray<FDHResident> People;
 	TArray<int32> Owner;
+	int32 Kept = -1;
 	TArray<TArray<int32>> Groups;
 	TArray<TArray<FLink>> Net;
 	TArray<int32> Public, Works, Loads, GuardNodes;

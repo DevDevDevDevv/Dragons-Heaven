@@ -4,7 +4,7 @@ import sys, os, math
 W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import bpy, numpy as np
 from mathutils import Matrix
-import mkblend as mb, av_anim as A
+import mkblend as mb, av_anim as A, av_rest
 ROOT = os.path.join(os.path.dirname(W), 'Characters')
 a = sys.argv[sys.argv.index('--') + 1:]
 if a[0] == 'look':
@@ -15,6 +15,7 @@ if a[0] == 'look':
     sc = bpy.context.scene
     mb.workbench(cavity=True)
     sc.display.shading.color_type = 'TEXTURE'
+    "Rest" in a[2] and av_rest.stage(a[2])
     f, T, loop = A.CLIPS[a[2]]
     n = int(a[4]) if len(a) > 4 else 8
     rows = []
@@ -22,7 +23,7 @@ if a[0] == 'look':
         az, el = map(float, v.split(','))
         row = []
         for i in range(n):
-            A.apply(rig, A.drape(f(i / n)))
+            A.apply(rig, f(i / (n if loop else n - 1)) if "Rest_Sit" in a[2] else A.drape(f(i / (n if loop else n - 1))))
             bpy.context.view_layer.update()
             tl.camera(az, el, (0, .02, .86), 1.95)
             tl.shot(a[1] + '.t.png', 380, 560)

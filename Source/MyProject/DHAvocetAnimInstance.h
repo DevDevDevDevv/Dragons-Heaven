@@ -4,6 +4,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "DHPhysiqueComponent.h"
+#include "DHRestComponent.h"
 #include "DHAvocetAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -107,6 +108,8 @@ struct FDHAvocetState
 	FRotator RideAim = FRotator::ZeroRotator;
 	FQuat RideBore = FQuat::Identity;
 	float RideWeight = 0;
+	/** Seated on a bench, leaning on a railing or a wall. */
+	FDHRestPose Rest;
 	float LimbWeight = 0, Floor = 0;
 };
 
@@ -205,6 +208,7 @@ private:
 	TWeakObjectPtr<const class UDHArmsComponent> Armory;
 	TWeakObjectPtr<const class UDHGunComponent> Gunnery;
 	TWeakObjectPtr<const class UDHPhysiqueComponent> Physique;
+	TWeakObjectPtr<const class UDHRestComponent> Resting;
 	float StepSpeed = 125.f;
 	FName Styled;
 };

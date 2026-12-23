@@ -70,6 +70,23 @@ FString UDHCityData::ReadPlan(const FString& JsonFile, const FString& WalkFile)
 		S.Kind = EDHSpot(Which(O->GetStringField(TEXT("k")), {TEXT("stand"), TEXT("talk"), TEXT("sit"), TEXT("stool"), TEXT("sell"), TEXT("buy"), TEXT("work"), TEXT("carry"), TEXT("guard"), TEXT("look"), TEXT("board")}));
 		S.Quarter = EDHQuarter(Which(O->GetStringField(TEXT("q")), {TEXT("core"), TEXT("terrace"), TEXT("gate"), TEXT("bazaar"), TEXT("south"), TEXT("works"), TEXT("mil"), TEXT("old")}));
 		S.Goods = uint8(Which(O->GetStringField(TEXT("s")), {TEXT("jars"), TEXT("cloth"), TEXT("food"), TEXT("parts"), TEXT("fruit")}));
+		double Stay = 0;
+		FString Role;
+		S.bStay = O->TryGetNumberField(TEXT("st"), Stay) && Stay > 0;
+		S.bWorker = O->TryGetStringField(TEXT("r"), Role) && Role == TEXT("worker");
+	}
+	Marks.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* Known = nullptr;
+	if (Root->TryGetArrayField(TEXT("marks"), Known))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Known)
+		{
+			const TSharedPtr<FJsonObject>& O = V->AsObject();
+			FDHCityMark& M = Marks.AddDefaulted_GetRef();
+			M.Name = FName(*O->GetStringField(TEXT("n")));
+			M.At = FVector(World(O->GetNumberField(TEXT("x")), O->GetNumberField(TEXT("y"))), O->GetNumberField(TEXT("z")) * 100.0);
+			M.Yaw = float(O->GetNumberField(TEXT("yaw")));
+		}
 	}
 	Places.Reset();
 	for (const TSharedPtr<FJsonValue>& V : Root->GetArrayField(TEXT("poi")))

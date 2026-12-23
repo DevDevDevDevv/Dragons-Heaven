@@ -62,6 +62,8 @@ public:
 	float ActTime(FName Name) const;
 	/** The clip being played and the one it took over from. */
 	const FDHUpperPose& GetUpper(int32 Which) const { return Upper[Which]; }
+	/** 0 to 1: she sits down, and what is long and hangs down her back is drawn up clear of the seat. */
+	void SetSeated(float Share) { Seated = Share; }
 	UStaticMeshComponent* GetPart(int32 Slot) const { return Parts.IsValidIndex(Slot) ? Parts[Slot].Get() : nullptr; }
 
 protected:
@@ -72,6 +74,8 @@ private:
 	struct FSettle
 	{
 		FTransform From, To;
+		/** How far it has to go up its own length to clear a seat, in the space of its bone. */
+		FVector Lift = FVector::ZeroVector;
 		float Share = 1.f;
 	};
 
@@ -87,6 +91,6 @@ private:
 	EPhase Phase = EPhase::None;
 	FDHUpperPose Upper[2];
 	FName Acting;
-	float InRate = 10.f, OutRate = 6.f;
+	float InRate = 10.f, OutRate = 6.f, Seated = 0.f, WasSeated = 0.f;
 	bool bOut = false, bTransit = false;
 };

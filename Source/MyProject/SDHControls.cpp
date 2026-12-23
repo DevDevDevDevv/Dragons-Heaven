@@ -111,8 +111,8 @@ void SDHControls::Show(int32 NewGroup)
 		const FText Use = FDHKeys::Label(EDHAct::Use);
 		for (const FText& T : {
 			FText::Format(LOCTEXT("Talk", "{0} beside somebody: talk to them."), Use),
-			FText::Format(LOCTEXT("Sit", "{0} beside a bench, a chair, a sofa or a table: sit down. A moving key, or {0} again, stands up."), Use),
-			FText::Format(LOCTEXT("Lean", "{0} at a railing or facing a wall: lean on it. {0} while seated or leaning on: change the pose with left and right."), Use),
+			FText::Format(LOCTEXT("Sit", "{0} beside a bench, a chair, a sofa or a low wall: sit down. {0} again, or walking on, stands up."), Use),
+			FText::Format(LOCTEXT("Lean", "{0} at a railing or a wall: lean on it. Seated or leaning, left and right change the pose. With nothing near, she just stands at ease."), Use),
 			FText::Format(LOCTEXT("Climb", "{0} beside a machine: climb in. {0} inside: climb out."), Use)})
 		{
 			Rows->AddSlot().Padding(12, 12, 20, 0)[Words(T, 14, false, FSlateColor(Soft()), true)];

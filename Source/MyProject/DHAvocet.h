@@ -13,6 +13,7 @@ class UDHCombatComponent;
 class UDHFightComponent;
 class UDHGunComponent;
 class UDHPhysiqueComponent;
+class UDHRestComponent;
 class UDHLockOnComponent;
 class UDHVitalsComponent;
 
@@ -62,6 +63,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHArmsComponent> Arms;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHGunComponent> Gun;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet|Combat") TObjectPtr<UDHPhysiqueComponent> Physique;
+
+	/** Sitting on benches, leaning on railings and walls. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UDHRestComponent> Rest;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float WalkSpeed = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float RunSpeed = 470.f;
