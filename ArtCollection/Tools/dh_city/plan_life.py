@@ -388,6 +388,9 @@ for t in range(6000):
         if add('billboard', x, y, face(-g[0], -g[1]), .3):
             nbb += 1
 print('yards', ny, 'billboards', nbb, 'props', len(PROPS))
+grow_clear()
+grow_walks()
+grow_floors()
 
 # ---------------------------------------------------------------- the walking graph
 ND, ED = [], []                                                              # nodes [x, y], edges [a, b, lo, hi]
@@ -477,6 +480,8 @@ for a, s in enumerate(ST):                                                   # w
             j = int(np.argmin(d))
             if d[j] < (q['hw'] + 7 if end else 6.5):
                 edge(i, SN[b][j], .2, 1.2)
+grow_yards()
+grow_ways()
 par = list(range(len(ND)))
 
 
@@ -700,13 +705,17 @@ for a0 in (36, 108, 252):
 # sentries at the gate and on the gate avenue
 for y in (-19, 19):
     spot('guard', -500, y, 0, role='guard')
+grow_spots()
 from collections import Counter
 print('places', len(SPOT), dict(Counter(q['k'] for q in SPOT)), dict(Counter(q['q'] for q in SPOT)))
 print('roles', dict(Counter(q['r'] for q in SPOT)))
 
 # ---------------------------------------------------------------- check: does anybody walk through something?
 bad = 0
+_in = {(idx[a], idx[b]) for a, b in WAYIN if a in idx and b in idx}
 for a, b, l, h in ED:
+    if (a, b) in _in or (b, a) in _in:
+        continue
     A, C = np.array(ND[a]), np.array(ND[b])
     d = C - A
     L = np.linalg.norm(d)
@@ -718,9 +727,10 @@ for a, b, l, h in ED:
 print('steps inside an obstacle', bad)
 
 # ---------------------------------------------------------------- write
+B = B + NEWB
 for b in B:
-    b.pop('w', 0), b.pop('d', 0)
-plan = dict(center=[CX, CY], stops=[dict(n=n, d=round(d, 3), x=round(p[0], 1), y=round(p[1], 1), **[dict(px=round(q['x'], 3), py=round(q['y'], 3), pz=q['z'], yaw=q['yaw']) for q in PROPS if q['m'] == 'station' and q['stop'] == n][0]) for n, d, p in STOPS], buildings=B, props=PROPS, poi=POI,
+    b.pop('w', 0), b.pop('d', 0), b.pop('net', 0)
+plan = dict(center=[CX, CY], stops=[dict(n=n, d=round(d, 3), x=round(p[0], 1), y=round(p[1], 1), **[dict(px=round(q['x'], 3), py=round(q['y'], 3), pz=q['z'], yaw=q['yaw']) for q in PROPS if q['m'] == 'station' and q['stop'] == n][0]) for n, d, p in STOPS], buildings=B, props=PROPS, poi=POI, marks=grow_marks(),
             nodes=[[round(x, 2), round(y, 2)] for x, y in ND], edges=[[a, b, l, h] for a, b, l, h in ED], spots=SPOT, squares=[dict(n=s['n'], x=round(s['p'][0], 1), y=round(s['p'][1], 1), r=s['r'], q=s['d']) for s in SQ],
             tram=[[round(float(track(d)[0][0]), 3), round(float(track(d)[0][1]), 3), round(rail_z(d) + 9.92, 4)] for d in np.linspace(0, Lt[-1], int(round(Lt[-1] / 4)), endpoint=False)], ring=round(float(Lt[-1]), 3),
             streets=[dict(n=s['n'], hw=s['hw'], c=s['c'], P=[[round(float(x), 1), round(float(y), 1)] for x, y in resample(s['P'], 12)]) for s in ST])

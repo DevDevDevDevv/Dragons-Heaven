@@ -60,6 +60,7 @@ class Kit:
         self.k = 0
         self.sz = 0                         # how large the window in hand is: the rooms behind the glass are built from it
         self.lights = []                    # warm lamps that light a room: place, reach, strength
+        self.seats, self.posts, self.marks, self.ways, self.floors = [], [], [], [], []      # where one can sit, who stands where, places the game knows by name, how people walk in, and how high the floor is
         self.indoor = 0                     # what is drawn now stands in a room: no sand settles on it
 
     # ---- placing
@@ -352,6 +353,9 @@ class Kit:
             if q['door']:                                                        # a door and its frame stand out from the wall
                 w, h = q['w'] / 2, q['h']
                 self.col.append(np.array([q['R'] @ V(q['x'] + a * (w + .28), b, c) + q['t'] + n * e for a in (-1, 1) for b in (-.24, .3) for c in (-.1, h + .3)]))
+            elif abs((q['R'] @ V(0, 0, 1))[2]) > .9 and .1 < (q['R'] @ V(q['x'], 0, q['z'] - q['h'] / 2) + q['t'])[2] < 2.1:    # the sill of a window one can reach: nobody leans through it
+                w, s = q['w'] / 2 + .25, q['z'] - q['h'] / 2 - .08
+                self.col.append(np.array([q['R'] @ V(q['x'] + a * w, b, s + c) + q['t'] + n * e for a in (-1, 1) for b in (-.40, .2) for c in (-.08, .08)]))
             if abs(e) > .015:
                 self.moved += 1
                 for i in range(*q['v']):
@@ -427,6 +431,35 @@ class Kit:
     def light(self, p, reach, strength):
         R, t = self.xf[-1]
         self.lights.append([round(float(q), 2) for q in R @ np.asarray(p, float) + t] + [reach, strength])
+
+    def _at(self, p, look):
+        """a place in the building's own frame, and the way somebody looks there: 0 is out of the front, 90 to the right as seen from the street"""
+        R, t = self.xf[-1]
+        q, a = R @ np.asarray(p, float) + t, math.radians(look)
+        d = R @ V(math.sin(a), -math.cos(a), 0)
+        return [round(float(v), 3) for v in q], round(math.degrees(math.atan2(d[0], -d[1])), 1)
+
+    def seat(self, p, look=0., h=.46, stool=False):
+        """somebody can sit here: p is the ground under the middle of the seat"""
+        q, a = self._at(p, look)
+        self.seats.append(q + [a, h, int(stool)])
+
+    def post(self, kind, p, look=0., role='', name='', group=None, link=False):
+        """somebody stands here: kind as in plan_life.spot; group: a word, those with the same one belong together"""
+        q, a = self._at(p, look)
+        self.posts.append(dict(k=kind, p=q, a=a, r=role, s=name, g=group, l=link))
+
+    def mark(self, name, p, look=0.):
+        """a place the game knows by name: a board of missions, a desk"""
+        q, a = self._at(p, look)
+        self.marks.append(dict(n=name, p=q, a=a))
+
+    def way(self, *pts, wide=.7):
+        """how people walk in: from the street to the inside, joined to any earlier way it begins on"""
+        self.ways.append([[round(float(v), 2) for v in self._at((x, y, 0), 0)[0][:2]] for x, y in pts] + [wide])
+
+    def floor(self, x0, x1, y0, y1, z):
+        self.floors.append([x0, x1, y0, y1, z])
 
     def shop(self, *a, **k):
         import cityrooms
@@ -793,4 +826,4 @@ class Kit:
         for o in obs[1:]:
             bpy.data.objects.remove(o)
         lo, hi = P.min(0), P.max(0)
-        return ob, dict(lights=self.lights, moved=self.moved, gone=len(self.gone), tris=int(ob['tris']), col=len(self.col), lo=[round(float(x), 2) for x in lo * [1, 1, 1]], hi=[round(float(x), 2) for x in hi])
+        return ob, dict({q: getattr(self, q) for q in ('seats', 'posts', 'marks', 'ways', 'floors') if getattr(self, q)}, lights=self.lights, moved=self.moved, gone=len(self.gone), tris=int(ob['tris']), col=len(self.col), lo=[round(float(x), 2) for x in lo * [1, 1, 1]], hi=[round(float(x), 2) for x in hi])

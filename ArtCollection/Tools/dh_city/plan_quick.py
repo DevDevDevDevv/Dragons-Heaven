@@ -13,4 +13,5 @@ for _n in _t.body:
 exec(compile(ast.Module(_keep, []), 'plan', 'exec'))
 globals().update(pickle.load(open(os.path.join(os.environ['TEMP'], 'dh_city_plan.pkl'), 'rb')))
 exec(open(os.path.join(_w, 'plan_tram.py')).read())
+exec(open(os.path.join(_w, 'plan_grow.py')).read())
 exec(open(os.path.join(_w, 'plan_life.py')).read())

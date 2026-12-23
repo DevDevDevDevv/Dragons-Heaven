@@ -70,7 +70,7 @@ USE = {'home': '#D9B98C', 'shop': '#C98A5E', 'inn': '#C9764F', 'civic': '#7FA39A
 
 
 def use_of(m):
-    return 'shop' if m[:4] == 'shop' or m == 'market_hall' else 'inn' if m == 'inn' else 'civic' if m in ('exchange', 'bathhouse') else 'work' if m in ('works', 'tanks', 'cooler', 'workshop', 'pump') else 'mil' if m in ('barracks', 'command', 'hangar', 'watch') else 'home'
+    return 'shop' if m[:4] == 'shop' or m == 'market_hall' else 'inn' if m == 'inn' else 'civic' if m in ('exchange', 'bathhouse', 'guild', 'research', 'lookout') else 'work' if m in ('works', 'tanks', 'cooler', 'workshop', 'pump') else 'mil' if m in ('barracks', 'command', 'hangar', 'watch') else 'home'
 
 
 def game_map(path, n=2048, half=560.):
