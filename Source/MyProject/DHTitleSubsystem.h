@@ -85,6 +85,7 @@ private:
 	APlayerController* Player() const;
 	void Enter(EDHTitleState To);
 	void Hold(bool bHold);
+	void ShowOwn();
 	void Calm(bool bCalm);
 	void ClearStage();
 	bool LandIsThere() const;
@@ -99,6 +100,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<APawn>> Figures;
 	UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> Pictures;
 	TWeakObjectPtr<APawn> Held;
+	/** What was hidden with it: it stands at the gate, in the middle of the title's picture. */
+	TArray<TWeakObjectPtr<AActor>> Unseen;
 	FVector EyeAt = FVector::ZeroVector;
 	bool bWasCycling = true;
 	bool bCalmed = false;

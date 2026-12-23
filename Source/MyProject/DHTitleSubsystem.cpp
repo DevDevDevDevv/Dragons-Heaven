@@ -197,6 +197,24 @@ void UDHTitleSubsystem::Hold(bool bHold)
 	}
 	Held = bHold ? P : nullptr;
 	P->SetActorTickEnabled(!bHold);
+	if (bHold)
+	{
+		TArray<AActor*> Own;
+		P->GetAttachedActors(Own, true, true);
+		Own.Add(P);
+		for (AActor* A : Own)
+		{
+			if (!A->IsHidden())
+			{
+				A->SetActorHiddenInGame(true);
+				Unseen.Add(A);
+			}
+		}
+	}
+	else
+	{
+		ShowOwn();
+	}
 	if (const ACharacter* C = Cast<ACharacter>(P))
 	{
 		if (bHold)
@@ -208,6 +226,18 @@ void UDHTitleSubsystem::Hold(bool bHold)
 			C->GetCharacterMovement()->SetDefaultMovementMode();
 		}
 	}
+}
+
+void UDHTitleSubsystem::ShowOwn()
+{
+	for (const TWeakObjectPtr<AActor>& A : Unseen)
+	{
+		if (A.IsValid())
+		{
+			A->SetActorHiddenInGame(false);
+		}
+	}
+	Unseen.Reset();
 }
 
 /** No storm rolls over the menu. The weather is a Blueprint, so its values are reached by name. */
@@ -300,6 +330,7 @@ void UDHTitleSubsystem::Tick(float)
 		if (State == EDHTitleState::Leaving && Age > 1.15f)
 		{
 			ClearStage();
+			ShowOwn();		// under the paper, so that light and shadow have settled when it lifts
 			PC->SetViewTarget(PC->GetPawn());
 			Enter(EDHTitleState::Handing);
 		}

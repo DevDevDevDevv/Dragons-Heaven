@@ -221,7 +221,7 @@ def build_mode():
     eal.save_asset(db.BP + '/' + MODE, False)
 
 
-def place_all(start=(-3500.0, -420.0), yaw=8.0):
+def place_all(start=(780.0, 28.0), yaw=0.0):               # a hundred metres outside the city gate, looking in
     """Weather actor, player start and this level's own game mode."""
     import dh_world as dw
     import dh_scene as ds
