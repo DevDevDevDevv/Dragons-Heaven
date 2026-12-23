@@ -130,3 +130,8 @@ def machines(what=''):
 def clash(name='ck', away=130, seconds=36):
     """a band rides by within sight; at 9 s one is hit, then they are to come and shoot. She takes no lasting harm: this is no saved game"""
     near(name, away, 4, seconds=seconds, every=4, then=tuple([(9, hurt)] + [(a, machines('%d s' % a)) for a in range(6, seconds, 5)]))
+
+
+def struck(name='cs', away=340, seconds=52):
+    """a band rides by out of its own sight; one is hit from here: they are to come all the way and shoot"""
+    near(name, away, 4, seconds=seconds, every=6, then=tuple([(12, hurt)] + [(a, machines('%d s' % a)) for a in range(11, seconds, 5)]))
