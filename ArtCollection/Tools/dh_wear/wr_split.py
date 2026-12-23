@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wr_lib import *
 import av_build as AB, av_body as B, cv_wear as CW
 
-REGION = dict(goggles='Goggles', radio='Goggles', jacket='Jacket', hem='Jacket', toggles='Toggle', armband='Armband', sleeve='Sleeve', mantle='Mantle', pauldron='Mantle', brooch='Mantle',
+REGION = dict(goggles='Goggles', radio='Goggles', jacket='Jacket', hem='Jacket', toggles='Toggle', armband='Armband', sleeve='Sleeve', upperarm='Upperarm', mantle='Mantle', pauldron='Mantle', brooch='Mantle',
               palm='Glove', index='Glove', middle='Glove', ring='Glove', pinky='Glove', thumb='Glove', gauntlet='Gauntlet', bracer='Gauntlet', leg='Legs', hips='Legs', knee='Knee',
               boot='Boot', sole='Boot', toecap='Boot', instep='Boot', greave='Boot', scarf='Scarf', belt='Belt', buckle='Belt', buckles='Belt', pouch='Belt', tail='Tails', tabard='Tails',
               strap='Chest', chest='Chest', holster='Holster', hanger='Holster', thigh='Holster', scarftail='ScarfTail', cuffalt='CuffAlt')
@@ -30,6 +30,14 @@ def lower_legs(P):
             q.V, q.F, q.C, q.U, q.K, q.M, q.nv, q.nc, q.W = p.V, p.F[k], p.C[k], p.U[k], p.K[k], p.M[k], p.nv, p.nc, p.W
             p.F, p.C, p.U, p.K, p.M = p.F[~k], p.C[~k], p.U[~k], p.K[~k], p.M[~k]
             out += [p, q]
+        elif p.name in ('sleeve', 'sleeve_r'):                                        # and the upper arm, which a poncho hides
+            us = np.unique(p.U[..., 0])
+            k = p.U[..., 0].max(1) < us[np.argmin(np.abs(us - wr_wear.UA))] + 1e-6
+            assert (np.diff(k.astype(int)) != 0).sum() == 1 and k[0]
+            q = ck.Part('upperarm' + p.name[6:], p.group, p.mat, p.atlas, p.dens)
+            q.V, q.F, q.C, q.U, q.K, q.M, q.nv, q.nc, q.W = p.V, p.F[k], p.C[k], p.U[k], p.K[k], p.M[k], p.nv, p.nc, p.W
+            p.F, p.C, p.U, p.K, p.M = p.F[~k], p.C[~k], p.U[~k], p.K[~k], p.M[~k]
+            out += [q, p]
         else:
             out.append(p)
     return out
@@ -119,7 +127,7 @@ def dress(o, P, lab, S2):
     me.polygons.foreach_set('material_index', mi)
     print(o.name, {n[10:]: int((mi == i).sum()) for i, n in enumerate(names)})
     # ---- sleeves
-    sl = np.unique(F[(lab >= 0) & np.isin(np.array([p.name.split('_')[0] for p in P])[lab], ['sleeve'])])
+    sl = np.unique(F[(lab >= 0) & np.isin(np.array([p.name.split('_')[0] for p in P])[lab], ['sleeve', 'upperarm'])])
     W = weights(o)
     D = np.zeros_like(V)
     for (A, Z, w), s in zip(S2, (1, -1)):

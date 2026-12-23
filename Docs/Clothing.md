@@ -45,13 +45,15 @@ Console, for tests: `dh.Wear <garment> [colour]`, `dh.Wear off <garment>`, `dh.W
 - `own`: parts of the player's own mesh that this garment consists of (her first clothes). `key`: the colour these were painted in, which another colour replaces.
 - `wrist`: radius in cm of the left wrist with this on, for the watch strap.
 
+The book is read again at every start of play, so a change in it needs no restart of the editor.
+
 ## What covers what
 
 Every material slot of every garment ends in the name of a part: `W_Dye_Sleeve` is the part `Sleeve`. A garment lists in `covers` the parts that nobody sees while it is worn; these are not drawn, on whichever garment they are. That is what keeps a sleeve from coming through a coat. A garment never covers its own parts.
 
 A part named `XAlt` is drawn only while `X` is covered: `StrapAlt` is the strap that lies on top of a thick coat, `CuffAlt` the trouser leg that goes into a boot.
 
-Parts in use: `Body, Sleeve, Collar, Tail` (shirts), `Legs, Cuff, CuffAlt, Skirt, ShortSkirt, Hose` (legs), `Shoe, Glove, Hat, Coat, Skirts, Cape, Scarf, Belt, Strap, StrapAlt, Bag, Glasses, Mask, Necklace`; on her own mesh `Skin, Hair, Eyes, Goggles, Jacket, Toggle, Armband, Sleeve, Mantle, Glove, Gauntlet, Legs, CuffAlt, Knee, Boot, Scarf, ScarfTail, Belt, Tails, Chest, Holster`; bare skin `Arm, Wrist, Hand, Shin, Foot`.
+Parts in use: `Body, Upperarm, Sleeve, Collar, Tail` (shirts; `Upperarm` is the sleeve above the elbow, which a poncho hides), `Legs, Cuff, CuffAlt, Skirt, ShortSkirt, Hose` (legs), `Shoe, Glove, Hat, Coat, Skirts, Cape, Scarf, Belt, Strap, StrapAlt, Bag, Glasses, Mask, Necklace`; on her own mesh `Skin, Hair, Eyes, Goggles, Jacket, Toggle, Armband, Upperarm, Sleeve, Mantle, Glove, Gauntlet, Legs, CuffAlt, Knee, Boot, Scarf, ScarfTail, Belt, Tails, Chest, Holster`; bare skin `Arm, Wrist, Hand, Shin, Foot`.
 
 A hat covers `Hair` and brings its own copy of the hair, pressed down where the hat sits.
 
@@ -64,3 +66,18 @@ A hat covers `Hair` and brings its own copy of the hair, pressed down where the 
 5. In Unreal: `import dh_wardrobe as w; w.wear('NewThing'); w.book()`.
 
 The paint of a garment is two pictures: `_A` is what it looks like without dye, `_B` how much each of the three dyes adds. That is why any garment can take any colour without a new texture.
+
+## Tests
+
+In the open editor, none of them reads or writes the player's saved game:
+
+```python
+import dh_wear_test as t
+t.rules()                           # owning, wearing, colours, outfits, trying on: ok or WRONG, in the log
+t.sheet(t.OUTFITS, t.MOVES)         # ten outfits in every pose (also STAND, FIGHT, COVER), pictures in Saved/Pics
+t.tints(only=('LinenShirt',))       # every colour of a garment
+t.ride()                            # in the speeder
+t.cost()                            # frames a second in her first clothes and in a full outfit
+```
+
+23 December 2026: all rules pass, and a full outfit costs no measurable frame rate. Known: in the low cover pose with a peek to the side, a small piece of the trousers shows through the skirts of the duster.

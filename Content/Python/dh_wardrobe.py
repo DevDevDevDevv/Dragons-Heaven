@@ -38,6 +38,8 @@ if (kind > 0) {
 }
 float3 c = A.rgb + 1.8 * (B.r * K1 + B.g * K2 + B.b * K3);
 c = pow(max(c, 0), 2.2) * Grade;
+float l = dot(c, float3(0.3, 0.59, 0.11));                // the painted light burns out pale cloth and shouts in strong dyes: both a little calmer
+c = max(lerp(l.xxx, c, 0.84), 0) / (1 + 0.60 * max(0, l - 0.42));
 '''
 OWN = r'''
 // her own clothes keep their painting: what is there of the old dye (Key) is taken out and the new one put in

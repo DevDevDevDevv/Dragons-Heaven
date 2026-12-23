@@ -83,7 +83,23 @@ def top_(mat='main', over=0., blouse=.0065):
     return body_w(p)
 
 
-def arms(k=1.06, mat='main', upto=None, cuff='second', kc=1.):
+WIDE = [1., 1.0, 1.10, 1.30, 1.42, 1.42, 1.22, 1.]                                           # the widest trousers there are
+UA = .36                                                                                # of the sleeve: what lies above goes out of sight under a poncho
+
+
+def upper_arm(p):
+    """a sleeve in two parts, Upperarm and Sleeve"""
+    us = np.unique(p.U[..., 0])
+    uj = us[np.argmin(np.abs(us - UA))]
+    up = p.U[..., 0].max(1) < uj + 1e-6
+    b = Part('sleeve_up', p.group, 'main', 'B', p.dens)
+    b.V, b.F, b.C, b.U, b.K, b.M, b.nv, b.nc, b.W = p.V.copy(), p.F[up], p.C[up], p.U[up], p.K[up], p.M[up], p.nv, p.nc, {k: w.copy() for k, w in p.W.items()}
+    p.seam = b.seam = seam_(p, uj)
+    cut(p, ~up)
+    return rg('Upperarm', both([b])) + rg('Sleeve', both([p]))
+
+
+def arms(k=1.06, mat='main', upto=None, cuff='second', kc=1., whole=False):
     """long sleeves end as those of her jacket do, so that whatever fits over that fits over these. upto: cut there, with the edge rolled"""
     ks = [1., 1.02, k, k, k, (k + 1) / 2, 1., 1., kc] if not upto else [1., 1.02] + [k] * 7
     with tables(SL_R=wider(B.SL_R, ks)):
@@ -99,7 +115,7 @@ def arms(k=1.06, mat='main', upto=None, cuff='second', kc=1.):
     q = (r.done().V - J['upperarm']) @ B.ARM_DIR / np.linalg.norm(J['lowerarm'] - J['upperarm'])
     a, c = sm(.22, -.22, q), sm(.80, 1.18, q)
     r.W = dict(clavicle_l=a * .75, spine_03=a * .25, upperarm_l=np.clip(1 - a - c, 0, 1), lowerarm_l=c)
-    return rg('Sleeve', both(P + [r]))
+    return rg('Sleeve', both(P + [r])) if whole else upper_arm(P[0]) + rg('Sleeve', both(P[1:] + [r]))
 
 
 def rib(u0, u1, mat='second', t=.0045):
@@ -132,6 +148,8 @@ def tail_(z1=.86, flare=.5, mat='main', deep=.008, flutes=7, k=1.015):
     B.skin_z(t, Z_BODY)
     c = sm(1.005, 1.060, p.V[:, 2])
     p.W = {n: p.W.get(n, 0 * c) * (1 - c) + t.W.get(n, 0 * c) * c for n in set(p.W) | set(t.W)}
+    with tables(LEG_R=wider(B.LEG_R, WIDE)):                                                     # clear of the widest trousers
+        outside(p, both([B.leg(1)]), .005, 3)
     return [p]
 
 
@@ -258,6 +276,42 @@ def outside(p, under, gap, rounds=4):
     return p
 
 
+def follow(p, under, smooth=6, near=.03):
+    """a loose piece moves as what lies under it moves: each point takes the weights of the nearest place below, the more the closer it lies"""
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+    V, F, W, o = [], [], [], 0
+    bones = sorted({b for q in under for b in q.done().W} | set(p.done().W))
+    for q in under:
+        f, c = ck.tris(q.F)
+        V.append(q.V), F.append(q.F[f[:, None], c] + o), W.append(np.stack([np.broadcast_to(q.W.get(b, 0.), len(q.V)) for b in bones], 1))
+        o += len(q.V)
+    V, F, W = np.concatenate(V), np.concatenate(F), np.concatenate(W)
+    T_ = BVHTree.FromPolygons(V.tolist(), F.tolist())
+    own = np.stack([np.broadcast_to(p.W.get(b, 0.), len(p.V)) for b in bones], 1).astype(float)
+    new = own.copy()
+    for i, v in enumerate(p.V):
+        q, n, k, d = T_.find_nearest(Vector(v))
+        a, b, c = V[F[k]]
+        A = np.stack([a - c, b - c], 1)
+        u = np.clip(np.linalg.lstsq(A, np.array(q) - c, rcond=None)[0], 0, 1)
+        w = u[0] * W[F[k][0]] + u[1] * W[F[k][1]] + max(1 - u.sum(), 0) * W[F[k][2]]
+        h = float(sm(near * 3, near, np.array([d]))[0])
+        new[i] = own[i] * (1 - h) + h * w / max(w.sum(), 1e-6)
+    E_ = np.concatenate([p.F[:, [i, (i + 1) % p.F.shape[1]]] for i in range(p.F.shape[1])])
+    E_ = E_[E_[:, 0] != E_[:, 1]]
+    for _ in range(smooth):
+        a, w = np.zeros_like(new), np.zeros(len(new))
+        np.add.at(a, E_[:, 0], new[E_[:, 1]]), np.add.at(a, E_[:, 1], new[E_[:, 0]])
+        np.add.at(w, E_[:, 0], 1), np.add.at(w, E_[:, 1], 1)
+        new = .5 * new + .5 * a / np.maximum(w, 1)[:, None]
+    low = np.sort(new, 1)[:, -4][:, None]                                           # four bones a point
+    new = np.where(new >= low, new, 0)
+    new /= new.sum(1)[:, None]
+    p.W = {b: new[:, i] for i, b in enumerate(bones) if new[:, i].max() > 0}
+    return p
+
+
 # ---------------------------------------------------------------------------------------------- upper body
 @garment
 def LinenShirt():
@@ -344,7 +398,7 @@ def WorkTop():
     q = (pad.done().V - J['upperarm']) @ B.ARM_DIR / np.linalg.norm(J['lowerarm'] - J['upperarm'])
     a = sm(.22, -.22, q)
     pad.W = dict(clavicle_l=a * .75, spine_03=a * .25, upperarm_l=1 - a)
-    return rg('Body', P) + S + rg('Sleeve', both([pad])) + rg('Collar', CW.collar('second', .040, 1.03))
+    return rg('Body', P) + S + rg('Upperarm', both([pad])) + rg('Collar', CW.collar('second', .040, 1.03))
 
 
 # ---------------------------------------------------------------------------------------------- lower body
@@ -446,7 +500,7 @@ def StraightTrousers():
 
 @garment
 def WideTrousers():
-    return trousers([1., 1.0, 1.10, 1.30, 1.42, 1.42, 1.22], 1., cuffmat='main', narrow=True)
+    return trousers(WIDE[:7], 1., cuffmat='main', narrow=True)
 
 
 @garment
@@ -698,12 +752,8 @@ def DesertPoncho():
     top_(over=.004)
     with tables(SL_R=wider(B.SL_R, [1.04, 1.08] + [1.30] * 5 + [1.1, 1.])):
         outside(q, [top_(over=.004)] + both([CW.sew(B.sleeve(1))]), .009)
-    x, z = q.V[:, 0], q.V[:, 2]
-    for s_, S_ in ((1, 'l'), (-1, 'r')):                                               # the sides ride on the arms
-        a = np.maximum(sm(.100, .190, x * s_) * sm(1.435, 1.36, z) * .95 - q.W.get('upperarm_' + S_, 0 * x), 0)
-        for n in list(q.W):
-            q.W[n] = q.W[n] * (1 - a)
-        q.W['upperarm_' + S_] = q.W.get('upperarm_' + S_, 0 * x) + a
+        under = [top_()] + both([CW.sew(B.sleeve(1))])
+    follow(q, under, 2, .07)                                                                   # the sides ride on the arms
     q.M = q.M.astype('<U16')
     q.M[q.U[..., 0].min(1) >= .79] = 'second'
     return rg('Cape', [q]) + rg('Collar', dye([r], trim='trim'))
@@ -746,7 +796,7 @@ def DusterCoat():
     us = np.unique(t2.U[..., 0])
     cut(t2, t2.U[..., 0].max(1) < UJ + .08)
     dye([t2], trouser='lining')                                                      # dark legs in place of the trousers' own, which would come through
-    return rg('Coat', P + [m, b, bk]) + arms(1.10, cuff='second') + rg('Collar', CW.collar('second', .056, 1.08)) + rg('Skirts', [s] + both([t2]))
+    return rg('Coat', P + [m, b, bk]) + arms(1.10, cuff='second', whole=True) + rg('Collar', CW.collar('second', .056, 1.08)) + rg('Skirts', [s] + both([t2]))
 
 
 @garment
@@ -772,7 +822,7 @@ def LeatherJacket():
         F = fr_on(D, .30, .25 + s * .115, .004)
         P.append(body_w(rigid('zip', 'steel', [box(.050, .005, .004, .001, F @ RX('Z', s * 24), 'steel'), box(.004, .014, .003, .001, F @ RX('Z', s * 24) @ T(s * .024, -.008, .002), 'steel')], 'spine_02'), .5))
     P += epaulettes('main', .016)
-    return rg('Coat', P) + arms(1.12, cuff='second') + rg('Collar', CW.collar('second', .040, 1.12))
+    return rg('Coat', P) + arms(1.12, cuff='second', whole=True) + rg('Collar', CW.collar('second', .040, 1.12))
 
 
 @garment
@@ -794,7 +844,7 @@ def FieldCoat():
         S = 'l' if sg > 0 else 'r'
         q.W = {'pelvis': np.full(len(q.V), .72), 'thigh_' + S: np.full(len(q.V), .28)}
         low_.append(q)
-    return rg('Coat', P + [b, bk]) + arms(1.08, cuff='second') + rg('Collar', CW.collar('second', .050, 1.08)) + rg('Skirts', [s] + low_)
+    return rg('Coat', P + [b, bk]) + arms(1.08, cuff='second', whole=True) + rg('Collar', CW.collar('second', .050, 1.08)) + rg('Skirts', [s] + low_)
 
 
 @garment
@@ -1261,7 +1311,23 @@ def Satchel():
     M = T(.2150, .034, .880) @ RX('Z', 90) @ RX('X', 5)
     bag = [box(.220, .170, .066, .014, M @ RX('X', 90), 'main'), box(.226, .098, .078, .012, M @ T(0, 0, .046) @ RX('X', 90), 'main'), box(.026, .046, .086, .003, M @ T(0, 0, .004) @ RX('X', 90), 'second')]
     b = rigid('bag', 'main', [box(.220, .066, .170, .014, M, 'main'), box(.226, .078, .098, .012, M @ T(0, 0, .046), 'main'), box(.026, .086, .046, .003, M @ T(0, 0, .004), 'second'), box(.020, .090, .014, .002, M @ T(0, 0, -.006), 'bronze')], {'pelvis': .82, 'thigh_l': .18})
-    return rg('Bag', [b]) + rg('Strap', [strap_across(.0095)]) + rg('StrapAlt', [strap_across(.0250, name='strap_far')])
+    out = rg('Bag', [b])
+    for reg, o in (('Strap', .0095), ('StrapAlt', .0250)):
+        q = strap_across(o, name='strap' + ('' if reg == 'Strap' else '_far'))
+        P = [q]
+        g = q.V[q.V[:, 0] > .05]
+        for i, y in enumerate((-.072, .140)):                                          # from the strap down to both ends of the bag
+            near_ = g[np.abs(g[:, 1] - y) < .02]
+            a = near_[np.argsort(near_[:, 2])[:3]].mean(0) + [.002, 0, .012]
+            e = v3(.2150 - .012, .034 + (-.100 if i == 0 else .100), .952)
+            h = Part('hang%d%s' % (i, '' if reg == 'Strap' else '_far'), 'Gear', 'second', 'B', 1.1)
+            surface(h, Loft([a, a * .45 + e * .55 + v3(.012, 0, 0), e], [(.0150, .0035), (.0140, .0035), (.0130, .0035)], 2.6, x=(0, 1, 0)), 6, 8)
+            k = sm(a[2], e[2], h.done().V[:, 2])
+            body_w(h, .8)
+            h.W = {n: h.W.get(n, 0 * k) * (1 - k) + {'pelvis': .82, 'thigh_l': .18}.get(n, 0) * k for n in set(h.W) | {'pelvis', 'thigh_l'}}
+            P.append(h)
+        out += rg(reg, P)
+    return out
 
 
 @garment

@@ -14,7 +14,7 @@
    "tints": [
     {"name": "As worn", "colour": "#8A5A34", "second": "#D9CBA6", "trim": "#4F6A77"}
    ]},
-  {"id": "FlightJacket", "slot": "Upper", "name": "Flight jacket", "text": "Warm at night. The elbows have been mended twice.", "collection": "Runner", "bStart": true, "own": ["Jacket", "Sleeve", "Toggle", "Armband"], "covers": ["Arm"], "key": "#913E31",
+  {"id": "FlightJacket", "slot": "Upper", "name": "Flight jacket", "text": "Warm at night. The elbows have been mended twice.", "collection": "Runner", "bStart": true, "own": ["Jacket", "Upperarm", "Sleeve", "Toggle", "Armband"], "covers": ["Arm"], "key": "#913E31",
    "tints": [
     {"name": "Brick red", "colour": "#913E31", "second": "#D9B98C", "trim": "#D8CBA8"},
     {"name": "Olive", "colour": "#5F6440", "second": "#D9B98C", "trim": "#D8CBA8"},
@@ -210,28 +210,28 @@
     {"name": "Indigo", "colour": "#43557A", "second": "#43557A", "trim": "#D9CBA6"},
     {"name": "Black", "colour": "#403B3C", "second": "#403B3C", "trim": "#A2432F"}
    ]},
-  {"id": "DesertPoncho", "slot": "Outer", "name": "Desert poncho", "text": "A blanket by night, a shadow by day.", "collection": "Desert", "marks": 150, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_DesertPoncho.SK_Wear_DesertPoncho", "covers": ["Chest", "Toggle", "Armband"],
+  {"id": "DesertPoncho", "slot": "Outer", "name": "Desert poncho", "text": "A blanket by night, a shadow by day.", "collection": "Desert", "marks": 150, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_DesertPoncho.SK_Wear_DesertPoncho", "covers": ["Chest", "Toggle", "Armband", "Upperarm"],
    "tints": [
     {"name": "Clay and cream", "colour": "#B5643F", "second": "#E4D3A6", "trim": "#3F5272"},
     {"name": "Bands", "colour": "#DCC592", "second": "#A2432F", "trim": "#3F5272", "weave": 2},
     {"name": "Indigo zigzag", "colour": "#41547A", "second": "#E4D3A6", "trim": "#D9B24C", "weave": 5},
     {"name": "Moss lozenges", "colour": "#7D8456", "second": "#E0CD98", "trim": "#8F3F33", "weave": 4}
    ]},
-  {"id": "DusterCoat", "slot": "Outer", "name": "Duster", "text": "It has outridden four storms and means to outride you.", "collection": "Desert", "marks": 320, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_DusterCoat.SK_Wear_DusterCoat", "covers": ["Body", "Jacket", "Toggle", "Armband", "Sleeve", "Arm", "Tail", "Chest", "Strap", "Belt", "Tails", "Holster", "Legs", "Knee", "ShortSkirt"],
+  {"id": "DusterCoat", "slot": "Outer", "name": "Duster", "text": "It has outridden four storms and means to outride you.", "collection": "Desert", "marks": 320, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_DusterCoat.SK_Wear_DusterCoat", "covers": ["Body", "Jacket", "Toggle", "Armband", "Upperarm", "Sleeve", "Arm", "Tail", "Chest", "Strap", "Belt", "Tails", "Holster", "Legs", "Knee", "ShortSkirt"],
    "tints": [
     {"name": "Dust", "colour": "#B49A6E", "second": "#7A5A3E", "trim": "#5C432E"},
     {"name": "Oilcloth brown", "colour": "#5E4632", "second": "#3E2D20", "trim": "#3E2D20", "shine": 0.35},
     {"name": "Grey", "colour": "#8B8A84", "second": "#55575A", "trim": "#55575A"},
     {"name": "Black oilcloth", "colour": "#38353A", "second": "#26242A", "trim": "#26242A", "shine": 0.4}
    ]},
-  {"id": "LeatherJacket", "slot": "Outer", "name": "Leather jacket", "text": "Heavy at the shoulder. It creaks when you laugh.", "collection": "City", "marks": 280, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_LeatherJacket.SK_Wear_LeatherJacket", "covers": ["Body", "Jacket", "Toggle", "Armband", "Sleeve", "Arm", "Tail", "Chest", "Strap"],
+  {"id": "LeatherJacket", "slot": "Outer", "name": "Leather jacket", "text": "Heavy at the shoulder. It creaks when you laugh.", "collection": "City", "marks": 280, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_LeatherJacket.SK_Wear_LeatherJacket", "covers": ["Body", "Jacket", "Toggle", "Armband", "Upperarm", "Sleeve", "Arm", "Tail", "Chest", "Strap"],
    "tints": [
     {"name": "Brown", "colour": "#6E4329", "second": "#4A2C1C", "trim": "#4A2C1C", "shine": 0.5},
     {"name": "Black", "colour": "#393335", "second": "#2A2628", "trim": "#2A2628", "shine": 0.6},
     {"name": "Oxblood", "colour": "#6E2E2A", "second": "#45201E", "trim": "#45201E", "shine": 0.5},
     {"name": "Suede tan", "colour": "#AD8250", "second": "#7A5834", "trim": "#7A5834"}
    ]},
-  {"id": "FieldCoat", "slot": "Outer", "name": "Field coat", "text": "Four pockets, two tongues, one owner before you.", "collection": "Guard", "marks": 300, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_FieldCoat.SK_Wear_FieldCoat", "covers": ["Body", "Jacket", "Toggle", "Armband", "Sleeve", "Arm", "Tail", "Chest", "Strap", "Belt", "Tails", "Holster"],
+  {"id": "FieldCoat", "slot": "Outer", "name": "Field coat", "text": "Four pockets, two tongues, one owner before you.", "collection": "Guard", "marks": 300, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_FieldCoat.SK_Wear_FieldCoat", "covers": ["Body", "Jacket", "Toggle", "Armband", "Upperarm", "Sleeve", "Arm", "Tail", "Chest", "Strap", "Belt", "Tails", "Holster"],
    "tints": [
     {"name": "Olive", "colour": "#666B48", "second": "#474B34", "trim": "#474B34"},
     {"name": "Sand", "colour": "#B69D6C", "second": "#836B45", "trim": "#836B45"},

@@ -3,7 +3,7 @@ outfit: names joined by +; her first clothes by their region (Jacket, Legs, Boot
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wr_lib import *
-import json, wr_split, wr_wear as W, wr_mesh as M, mkblend as mb, tk_look as tl, av_anim, ck
+import json, wr_split, wr_wear as W, wr_mesh as M, mkblend as mb, tk_look as tl, av_anim, ck, av_cover, av_rest
 a = sys.argv[sys.argv.index('--') + 1:]
 _b = os.path.join(HERE, '_book.json')
 BOOK = json.load(open(_b if os.path.exists(_b) else os.path.join(TOOLS, '..', '..', 'Content', 'DragonsHeaven', 'Data', 'clothing.json'), encoding='utf8'))

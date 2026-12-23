@@ -148,3 +148,37 @@ def rules():
             p.LOG.append(x)
         print('RULES\n' + '\n'.join(A))
     go([(5.0, g)])
+
+
+def ride(outfits=('first', 'evening', 'rider', 'nomad')):
+    """on the speeder, which is sent for and comes by itself"""
+    import dh_watch_test as w
+    K, s, t = {}, [], 25.0
+
+    def call():
+        m = w.books()[1]
+        if not m.owns('Whimbrel'):
+            m.acquire('Whimbrel')
+        p.LOG.append(str(p.sub(unreal.DHDeliverySubsystem).call('Whimbrel')))
+
+    def find():
+        a = [x for x in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHSpeeder)]
+        K['v'] = min(a, key=lambda x: x.get_distance_to(p.me())) if a else None
+        p.LOG.append('speeders %d, nearest %s' % (len(a), K['v'] and round(K['v'].get_distance_to(p.me()))))
+    s += [(5.0, call), (24.0, find)]
+    for o in outfits:
+        s += [(t, wear(o)), (t + .5, lambda: K['v'].board(p.pc())), (t + 2.6, p.view(yaw=125, dist=620, high=120, fov=42, up=40)), (t + 3.2, p.pic('wear_%s_ride' % o, 640, 460)),
+              (t + 3.6, p.view(yaw=-60, dist=620, high=160, fov=42, up=40)), (t + 4.2, p.pic('wear_%s_ride2' % o, 640, 460)), (t + 4.6, p.on_foot)]
+        t += 6.4
+    go(s)
+
+
+def cost():
+    """frames a second in her first clothes and in the fullest outfit, near and far"""
+    s, t = [], 6.0
+    for o, d in (('first', 600.), ('rider', 600.), ('first', 600.), ('rider', 600.), ('first', 2600.), ('rider', 2600.)):
+        n = {}
+        s += [(t, wear(o)), (t, eye(25, dist=d)), (t + 2, lambda n=n: n.update(a=p.R['frames'], t=p.R['t'])),
+              (t + 6, lambda n=n, o=o, d=d: p.LOG.append('%s at %d cm: %.1f fps' % (o, d, (p.R['frames'] - n['a']) / (p.R['t'] - n['t'])))), (t + 6.1, p.pic('wear_%s_at%d' % (o, d), 640, 460))]
+        t += 7
+    go(s)
