@@ -36,6 +36,28 @@ public:
 	}
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(100.0); }
 
+	/** An open hand in ink and paper: it stands for carrying nothing. */
+	static void Hand(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2f& Mid, float Side, const FLinearColor& Line, const FLinearColor& Skin)
+	{
+		// each finger from the palm to its tip and the thumb, in parts of the square; then the palm as three broad strokes
+		static const FVector2f Bones[8][2] = {
+			{FVector2f(-0.17f, 0.04f), FVector2f(-0.22f, -0.23f)}, {FVector2f(-0.06f, 0.f), FVector2f(-0.075f, -0.35f)}, {FVector2f(0.05f, 0.f), FVector2f(0.07f, -0.33f)},
+			{FVector2f(0.15f, 0.04f), FVector2f(0.205f, -0.20f)}, {FVector2f(-0.12f, 0.26f), FVector2f(-0.34f, 0.08f)},
+			{FVector2f(-0.12f, 0.08f), FVector2f(-0.08f, 0.32f)}, {FVector2f(0.f, 0.06f), FVector2f(0.f, 0.34f)}, {FVector2f(0.11f, 0.08f), FVector2f(0.07f, 0.32f)}};
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			const FLinearColor& C = Pass ? Skin : Line;
+			for (int32 I = 0; I < 8; ++I)
+			{
+				const float Thick = ((I < 5 ? 0.092f : 0.14f) + (Pass ? 0.f : 0.06f)) * Side;
+				const FVector2f From = Mid + Bones[I][0] * Side, To = Mid + Bones[I][1] * Side;
+				FSlateDrawElement::MakeLines(Out, Layer + Pass, Geo.ToPaintGeometry(), TArray<FVector2f>{From, To}, ESlateDrawEffect::None, C, true, Thick);
+				DHSheet::Disc(Out, Layer + Pass, Geo, From, Thick * 0.5f, C, C);
+				DHSheet::Disc(Out, Layer + Pass, Geo, To, Thick * 0.5f, C, C);
+			}
+		}
+	}
+
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
 	{
 		using namespace DHSheet;
@@ -77,7 +99,11 @@ public:
 			const bool bMarked = I == W->GetMarked();
 			const float Side = FMath::Min(62.f, 440.f / FMath::Max(N, 1)) * (bMarked ? 1.16f : 1.f) * K;
 			const FVector2f P = Mid + Way(At) * Half;
-			if (E.Icon)
+			if (E.Slot == UDHWheelSubsystem::Hands)
+			{
+				Hand(Out, Layer + 4, Geo, P, Side * 0.92f, Fade(Ink(), bMarked ? 1.f : 0.86f), Fade(Light()));
+			}
+			else if (E.Icon)
 			{
 				FSlateDrawElement::MakeBox(Out, Layer + 4, Geo.ToPaintGeometry(FVector2f(Side, Side), FSlateLayoutTransform(P - FVector2f(Side * 0.5f, Side * 0.5f))), E.Icon, ESlateDrawEffect::None, Fade(FLinearColor::White, bMarked ? 1.f : 0.86f));
 			}
@@ -92,7 +118,11 @@ public:
 
 		// the middle shows what is marked, larger
 		const FDHWheelEntry& Now = All[FMath::Clamp(W->GetMarked(), 0, N - 1)];
-		if (Now.Icon)
+		if (Now.Slot == UDHWheelSubsystem::Hands)
+		{
+			Hand(Out, Layer + 8, Geo, Mid, 88.f * K, Fade(Ink()), Fade(Paper()));
+		}
+		else if (Now.Icon)
 		{
 			const float Side = 100.f * K;
 			FSlateDrawElement::MakeBox(Out, Layer + 8, Geo.ToPaintGeometry(FVector2f(Side, Side), FSlateLayoutTransform(Mid - FVector2f(Side * 0.5f, Side * 0.5f))), Now.Icon, ESlateDrawEffect::None, Fade(FLinearColor::White));

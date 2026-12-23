@@ -164,7 +164,7 @@ void UDHDustSubsystem::Ride(uint32 Who, const FVector& Ground, float Speed, floa
 	{
 		const FVector P = W.Last + Step * (Gone / Way) + FVector(Dice.FRandRange(-160.f, 160.f), Dice.FRandRange(-160.f, 160.f), 0.f);
 		// the faster and the heavier, the wider and the longer it hangs
-		Cloud(P, (13.f + 19.f * Fast) * FMath::Sqrt(Weight) * Dice.FRandRange(0.75f, 1.3f) * FMath::Lerp(1.f, 2.9f, FMath::Clamp((Far - 20000.f) / 130000.f, 0.f, 1.f)), (26.f + 42.f * Fast) * Dice.FRandRange(0.7f, 1.25f), FMath::Clamp(0.35f + 0.6f * Fast, 0.f, 1.f) * Calm);
+		Cloud(P, (13.f + 19.f * Fast) * FMath::Sqrt(Weight) * Dice.FRandRange(0.75f, 1.3f) * FMath::Lerp(1.f, 2.9f, FMath::Clamp((Far - 20000.f) / 130000.f, 0.f, 1.f)), (26.f + 42.f * Fast) * Dice.FRandRange(0.7f, 1.25f) * FMath::Lerp(1.f, 1.7f, FMath::Clamp((Far - 40000.f) / 80000.f, 0.f, 1.f)), FMath::Clamp(0.35f + 0.6f * Fast, 0.f, 1.f) * Calm);
 	}
 	W.Since = float(Way - (Gone - Apart));
 	W.Last = Ground;

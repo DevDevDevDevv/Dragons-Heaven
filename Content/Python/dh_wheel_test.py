@@ -76,3 +76,57 @@ def view(n=1, name=None, kind=0, dists=(420, 260, 170, 130), tall=1., ai=False, 
         t += 7.5
     s += [(t, p.key('V')), (t + 1.2, seen('other shoulder')), (t + 1.25, p.shot(name + '_v')), (t + 1.6, p.bench_clear if hasattr(p, 'bench_clear') else lambda: p.bench().remove_all()), (t + 3.4, seen('alone again')), (t + 3.45, p.shot(name + '_z'))]
     w.go(s + [(t + 3.8, lambda: say('over'))])
+
+
+def stall(ms):
+    """the game stands still for so long, as it does when something large is loaded"""
+    def f():
+        import time
+        time.sleep(ms / 1000.)
+    return f
+
+
+def slow(name='ws'):
+    """slow frames while the wheel is out: it must stay, and what is marked must still come into her hand. Then ten frames a second throughout"""
+    s = [(2.0, give()), (2.6, p.key('MouseScrollDown')), (3.0, report('out'))]
+    t = 3.1
+    for ms in (300, 600, 1000):
+        s += [(t, stall(ms)), (t + ms / 1000. + .12, report('after %d ms' % ms))]
+        t += ms / 1000. + .3
+    s += [(t, p.key('MouseScrollDown')), (t + .3, stall(600)), (t + 1.1, report('turned, 600 ms')), (t + 1.2, p.key('MiddleMouseButton')), (t + 2.2, report('taken')), (t + 2.3, lambda: p.cmd('t.MaxFPS 10'))]
+    t += 3.2
+    for i in range(3):
+        s += [(t, p.key('MouseScrollDown', .25)), (t + .7, report('10 fps, down')), (t + .8, p.key('MiddleMouseButton', .25)), (t + 1.8, report('10 fps, taken'))]
+        t += 2.2
+    s += [(t, p.key('MouseScrollUp', .25)), (t + 1.2, report('10 fps, 1.2 s')), (t + 3.6, report('10 fps, 3.6 s: away')), (t + 3.7, lambda: p.cmd('t.MaxFPS 0'))]
+    w.go(s + [(t + 3.9, lambda: say('over'))])
+
+
+def freeze(name='wf', ms=1000):
+    """one freeze of a whole second right after a turn, and the hand that stands for carrying nothing"""
+    s = [(2.0, give()), (2.6, p.key('MouseScrollDown')), (2.9, stall(ms)), (3.95, report('after %d ms' % ms)), (4.1, p.key('MiddleMouseButton')), (5.0, report('taken')),
+         (5.4, p.key('MouseScrollUp')), (5.8, p.shot(name + '_hand'))]
+    w.go(s + [(6.4, lambda: say('over'))])
+
+
+def saddle(name='wr'):
+    """on her own speeder: only firearms are on the wheel, and each comes into her hand while she rides"""
+    import dh_stage3_test as s3
+    mine = lambda: s3.car('speeder')
+
+    def ask():
+        m = w.books()[1]
+        if not m.owns('Whimbrel'):
+            m.acquire('Whimbrel')
+        say('called: %s' % (p.sub(unreal.DHDeliverySubsystem).call('Whimbrel'),))
+
+    def near():
+        a = mine()
+        o, e = a.get_actor_bounds(True)
+        p.me().set_actor_location(a.get_actor_location() + a.get_actor_right_vector() * (e.y + 120) + unreal.Vector(0, 0, 150), False, True)
+    s = [(2.0, give()), (2.4, ask), (20, near), (21, p.look_at(mine)), (21.4, p.key('F')), (23.6, p.note('in')), (23.8, p.key('W', 9))]
+    k = 24.2
+    for i in range(4):
+        s += [(k, p.key('MouseScrollDown')), (k + .4, report('riding, down')), (k + .45, p.shot('%s_%d' % (name, i))), (k + .7, p.key('MiddleMouseButton')), (k + 1.7, report('riding, taken'))]
+        k += 2.1
+    w.go(s + [(k + .2, lambda: say('over'))])

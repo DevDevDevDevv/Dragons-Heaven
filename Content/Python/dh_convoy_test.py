@@ -88,3 +88,30 @@ def hurt():
 
 def fight(name='cf', **k):
     near(name, 330, 4, seconds=40, every=5, then=((17, hurt),), **k)
+
+
+def eye(up=0., on=1.0, name=None):
+    """a camera on the line from her to the band, so far along it (0 her place, 1 the band) and so many metres above the ground; she herself is out of the picture"""
+    def f():
+        at, me = bands().where_is(ID[0]), p.me().get_actor_location()
+        c = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.CameraActor)[0]
+        c.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+        x, y = me.x + (at.x - me.x) * on, me.y + (at.y - me.y) * on
+        z = (me.z if on == 0 else at.z) + up * 100. + 170.
+        c.set_actor_location(unreal.Vector(x, y, z), False, True)
+        r = unreal.MathLibrary.find_look_at_rotation(unreal.Vector(x, y, z), at)
+        c.set_actor_rotation(unreal.Rotator(roll=0, pitch=r.pitch + 4., yaw=r.yaw - 12.), True)
+        c.camera_component.set_editor_property('constrain_aspect_ratio', False)
+        c.camera_component.set_editor_property('field_of_view', 70)
+        p.pc().set_view_target_with_blend(c)
+    return f
+
+
+def why(name='cy', away=1650, machines=6, hour=10, spot='dune', look=200, after=26):
+    """one far trail seen from her own eyes, from 60 and 250 m above her, and from half way and close by: is it hidden, pale or not there?"""
+    s = [(0.3, g._keep), (0.4, lambda: p.cmd('dh.DaySpeed 0')), (0.45, lambda: p.cmd('dh.Hour %s' % hour)), (1, t.stand(spot)), (2.5, t.stand(spot)), (2.6, g.turn((look, 2.))), (3, call(away, machines))]
+    k = 3 + after
+    for i, (up, on) in enumerate(((0, 0), (60, 0), (250, 0), (20, .5), (20, .8))):
+        s += [(k, eye(up, on)), (k + 1.2, report('up %d on %.1f' % (up, on))), (k + 1.25, p.shot('%s_%d' % (name, i)))]
+        k += 1.8
+    w.go(s + [(k, lambda: bands().clear()), (k + .1, g._back), (k + .5, lambda: say('CONVOY OVER'))])

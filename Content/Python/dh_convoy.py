@@ -16,10 +16,10 @@ float age = max(Time - Born, 0), k = saturate(age / max(Lasts, 0.1));
 float grow = lerp(0.14, 1.0, 1 - pow(1 - k, 2.6));
 // far off they stand higher than they would: a bank of dust on the horizon is the first that is seen of a band
 float away = smoothstep(500.0, 1500.0, length(CamPos.xy - float2(X, Y)) * 0.01);
-float wide = Size * grow, high = wide * lerp(0.80, 0.62, k) * (1 + 0.45 * away);
+float wide = Size * grow * (1 + 0.2 * away), high = wide * lerp(0.80, 0.62, k) * (1 + 0.95 * away);
 float3 P = float3(X, Y, Z);
 P.xy += WindDir.xy * age * (90.0 + 60.0 * Own) * smoothstep(0.0, 0.25, k);
-P.z += high * 0.36 + Size * 0.26 * (1 - exp(-3.2 * k));
+P.z += high * 0.36 + Size * 0.26 * (1 - exp(-3.2 * k)) * (1 + 1.4 * away);
 float3 v = normalize(CamPos - P), r = normalize(cross(float3(0, 0, 1), v)), u = cross(v, r);
 P += r * (UV.x - 0.5) * wide + u * (0.5 - UV.y) * high;
 return (k >= 1 || age <= 0) ? float3(X, Y, Z - 5000) - WP : P - WP;
@@ -58,8 +58,8 @@ float front = dot(s, v);
 c += HazeSunColor.rgb * FxTint.rgb * pow(saturate(-front), 3.0) * 0.5 * smoothstep(0.45, 0.95, length(p));
 // and it keeps its own light and shade, or it would be lost in the pale ground behind it
 float away = smoothstep(500.0, 1500.0, d);
-c = lerp(c, c * lerp(float3(0.62, 0.56, 0.52), float3(1.10, 1.08, 1.04), smoothstep(0.18, 0.62, sky + 0.35 * nl)), away);
-float fog = min(1 - exp(-d * HazeDensity), lerp(0.62, 0.34, away));
+c = lerp(c, c * lerp(float3(0.56, 0.43, 0.36), float3(1.24, 1.20, 1.12), smoothstep(0.16, 0.66, sky + 0.35 * nl)), away);
+float fog = min(1 - exp(-d * HazeDensity), lerp(0.62, 0.20, away));
 return lerp(c, lerp(HazeColor.rgb, HazeSunColor.rgb, pow(saturate(-front), 4.0) * 0.6), fog);
 '''
 
@@ -76,7 +76,9 @@ a *= smoothstep(600.0, 3400.0, d) * lerp(0.62, 1.0, smoothstep(5000.0, 16000.0, 
 // inside the storm, and behind its wall, there is no telling this dust from the other
 float al = dot(at.xy, March.xy) * 0.01;
 a *= 1 - Wall * (dot(CamPos.xy, March.xy) * 0.01 > March.z && al < March.z ? 1.0 : 0.0);
-return saturate(a * Thick * (1 - 0.75 * Storm)) * DF;
+// far off it is seen through more of itself
+float away = smoothstep(50000.0, 150000.0, d);
+return saturate(a * lerp(1.0, 1.45, away) * lerp(Thick, max(Thick, 0.92), away) * (1 - 0.75 * Storm)) * DF;
 '''
 
 
@@ -113,7 +115,7 @@ def mesh():
     s = load(path)
     s.set_material(0, load(FX + '/M_DH_Cloud'))
     # a flat square on the ground counts as hidden by the ground from far off: it is to count as high as the cloud gets
-    s.set_editor_property('positive_bounds_extension', unreal.Vector(0, 0, 40))
+    s.set_editor_property('positive_bounds_extension', unreal.Vector(0, 0, 110))
     s.set_editor_property('negative_bounds_extension', unreal.Vector(0, 0, 4))
     b = s.get_editor_property('body_setup')
     if b:
