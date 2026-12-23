@@ -222,3 +222,13 @@ def work_take(name='PaperWork'):
 def hints():
     """a new game: what is said on the screen in the first half minute, and the map"""
     w.go([(3, p.shot('n_0')), (6, p.shot('n_1')), (10, p.shot('n_2')), (15, p.shot('n_3')), (16, w.press('N')), (17.5, p.shot('n_map')), (18, w.press('N')), (19, p.shot('n_4'))])
+
+
+def work_near(name='Loiterers', away=14.):
+    """like work_fell, but steps right up to them, as one does in a street"""
+    here = lambda: work().where_now()
+    s = work_steps(name)[:3] + [(3.6, go_to(here, 60., 900.)), (5, tough()), (7, rep), (9, go_to(here, away, 400.)), (12, rep), (12.2, lambda: say(work().report())), (12.4, P('m_%s_near' % name)), (13, eye(here, 40, 1800, 900)), (13.6, P('m_%s_eye' % name)), (14, p.view_off)]
+    for i in range(5):
+        t = 16 + i * 4.
+        s += [(t, rep), (t + .2, fell()), (t + 1.6, lambda: say(work().report())), (t + 1.8, P('m_%s_%d' % (name, i + 2)))]
+    w.go(s + [(37, lambda: say('marks %s' % w.books()[0].get_marks()))])

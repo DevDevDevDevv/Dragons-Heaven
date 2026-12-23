@@ -191,7 +191,31 @@ bool UDHMissionSubsystem::Choose(const FDHMissionDef& D, int32 Seed, FDHMissionR
 			{
 				continue;
 			}
+			// the middle of a square is a fountain more often than not: they hang about before the nearest counter, or else on the nearest way
 			Out.At = P.At;
+			double Best = FMath::Square(7000.0);
+			for (const FDHCitySpot& Spot : City->Spots)
+			{
+				const double Far = FVector2D::DistSquared(FVector2D(Spot.At), P.At);
+				if (Spot.Kind == EDHSpot::Buy && Spot.Node >= 0 && Far < Best)
+				{
+					Best = Far;
+					Out.At = FVector2D(Spot.At);
+				}
+			}
+			if (Best >= FMath::Square(7000.0))
+			{
+				Best = MAX_dbl;
+				for (const FVector& Node : City->Nodes)
+				{
+					const double Far = FVector2D::DistSquared(FVector2D(Node), P.At);
+					if (Far < Best)
+					{
+						Best = Far;
+						Out.At = FVector2D(Node);
+					}
+				}
+			}
 			Out.Place = P.Name;
 			return true;
 		}

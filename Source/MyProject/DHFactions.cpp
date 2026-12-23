@@ -442,10 +442,19 @@ bool UDHForceSubsystem::Feet(const FDHForce& F, const FVector& At, FVector& Out)
 bool UDHForceSubsystem::Wake(FDHForce& F, FDHForceMember& M)
 {
 	FVector G;
-	if (!Feet(F, M.At, G))
+	bool bFound = Feet(F, M.At, G);
+	// the place drawn for them may lie in a wall or a fountain: then the nearest one where a body can stand, or beside the first of them.
+	// Somebody who never appears could never be beaten, and the work would have no end.
+	for (int32 K = 0; !bFound && K < 40; ++K)
+	{
+		const FVector Off = FRotator(0, K * 45.f + (K / 8) * 22.f, 0).Vector() * (120.f + 160.f * (K / 8)) * (M.bMachine ? 3.f : 1.f);
+		bFound = Feet(F, M.At + Off, G);
+	}
+	if (!bFound && !Feet(F, F.Order.At, G))
 	{
 		return false;
 	}
+	M.At = G;
 	M.bOut = true;
 	const FDHFactionDef* Side = FDHFactionBook::Get().Faction(F.Faction);
 	const FVector Home = F.Order.At;
