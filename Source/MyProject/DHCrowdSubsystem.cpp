@@ -148,9 +148,14 @@ void UDHCrowdSubsystem::Populate()
 	Cost.SetNum(Net.Num());
 	Came.SetNum(Net.Num());
 	Stamp.Init(0, Net.Num());
+	OnSquare.Init(0, NumSpots);
 	for (int32 S = 0; S < NumSpots; ++S)
 	{
 		const FDHCitySpot& K = City->Spots[S];
+		for (const FDHCityPlace& Q : City->Places)
+		{
+			OnSquare[S] |= Q.Kind == EDHPlace::Square && FVector2D::DistSquared(Q.At, FVector2D(K.At)) < FMath::Square(6000.0);
+		}
 		if (K.Group >= 0)
 		{
 			if (Groups.Num() <= K.Group)
@@ -181,7 +186,7 @@ void UDHCrowdSubsystem::Populate()
 		Owner[S] = I;
 		Settle(I);
 		P.Yaw = P.WantYaw;
-		P.Left = Dice.FRandRange(4.f, 60.f);
+		P.Left *= Dice.FRandRange(.03f, 1.f);		// somewhere in the middle of their stay, or the squares would empty all at once
 		P.Began = Now - Dice.FRandRange(0.f, 20.f);
 	};
 
@@ -253,7 +258,11 @@ void UDHCrowdSubsystem::Populate()
 	for (int32 K = 0; K < Strollers && Public.Num(); ++K)
 	{
 		const bool bPair = Dice.FRand() < .26f && K + 1 < Strollers;
-		const int32 S = Public[Dice.RandHelper(Public.Num())];
+		int32 S = Public[Dice.RandHelper(Public.Num())];
+		for (int32 T = 0; T < 3 && (Occupied(S) || !OnSquare[S]); ++T)
+		{
+			S = Public[Dice.RandHelper(Public.Num())];
+		}
 		const int32 I = AddPerson(EDHCivilJob::Citizen, S, Seed++);
 		if (bPair)
 		{
@@ -267,7 +276,7 @@ void UDHCrowdSubsystem::Populate()
 			++K;
 			OnTheRoad(I);
 		}
-		else if (Dice.FRand() < .55f && !Occupied(S))
+		else if (Dice.FRand() < .72f && !Occupied(S))
 		{
 			Station(I, S, false);
 		}
@@ -419,7 +428,7 @@ void UDHCrowdSubsystem::Decide(int32 I)
 	{
 		const TArray<int32>& From = P.Job == EDHCivilJob::Worker ? Works : P.Job == EDHCivilJob::Porter ? (Dice.FRand() < .5f ? Loads : Works) : Public;
 		float Score = -1;
-		for (int32 T = 0; T < 14 && From.Num(); ++T)
+		for (int32 T = 0; T < 80 && From.Num(); ++T)
 		{
 			const int32 S = From[Dice.RandHelper(From.Num())];
 			const FDHCitySpot& K = City->Spots[S];
@@ -441,9 +450,9 @@ void UDHCrowdSubsystem::Decide(int32 I)
 				continue;
 			}
 			const float D = FVector::Dist2D(K.At, P.At);
-			// not next door, not across the whole city; and rather to where somebody is already waiting for a chat
-			float V = FMath::Clamp(D / 5000.f, 0.f, 1.f) * FMath::Clamp((42000.f - D) / 22000.f, .02f, 1.f) * Dice.FRandRange(.5f, 1.f);
-			V *= !bPair && K.Kind == EDHSpot::Talk ? (Present ? 1.4f : .25f) : 1.f;
+			// not next door, seldom across the whole city, gladly on a square; and rather to where somebody is already waiting for a chat
+			float V = FMath::Clamp(D / 2200.f, 0.f, 1.f) * FMath::Clamp((13000.f - D) / 9000.f, .02f, 1.f) * (OnSquare[S] ? 2.4f : 1.f) * Dice.FRandRange(.5f, 1.f);
+			V *= !bPair && K.Kind == EDHSpot::Talk ? (Present ? 1.5f : OnSquare[S] ? .9f : .5f) : 1.f;
 			if (V > Score)
 			{
 				Score = V;
@@ -451,12 +460,31 @@ void UDHCrowdSubsystem::Decide(int32 I)
 				Second = Other;
 			}
 		}
-		if (Best < 0)
+		if (P.Job == EDHCivilJob::Citizen && (Best < 0 || Dice.FRand() < .28f))
+		{
+			// a stroll for its own sake: keeps the streets moving, also when every bench is taken
+			Best = Second = -1;
+			double Near = MAX_dbl;
+			for (int32 T = 0; T < 12 && Public.Num(); ++T)
+			{
+				const int32 S = Public[Dice.RandHelper(Public.Num())];
+				const double D = FMath::Abs(FVector::Dist2D(City->Spots[S].At, P.At) - 11000.0) * (OnSquare[S] ? .6 : 1.0);
+				if (D < Near)
+				{
+					Near = D;
+					Node = City->Spots[S].Node;
+				}
+			}
+		}
+		else if (Best < 0)
 		{
 			P.Left = 5.f;
 			return;
 		}
-		Node = City->Spots[Best].Node;
+		else
+		{
+			Node = City->Spots[Best].Node;
+		}
 	}
 	TArray<int32> Way;
 	if (!FindWay(P.Node, Node, Way))
@@ -508,14 +536,19 @@ void UDHCrowdSubsystem::Settle(int32 I)
 	}
 	switch (S.Kind)
 	{
-	case EDHSpot::Buy: P.Left = Dice.FRandRange(12.f, 30.f); break;
-	case EDHSpot::Look: P.Left = Dice.FRandRange(10.f, 24.f); break;
-	case EDHSpot::Sit: P.Left = Dice.FRandRange(45.f, 150.f); break;
-	case EDHSpot::Stool: P.Left = Dice.FRandRange(45.f, 120.f); break;
-	case EDHSpot::Talk: P.Left = Dice.FRandRange(35.f, 100.f); break;
+	case EDHSpot::Buy: P.Left = Dice.FRandRange(25.f, 75.f); break;
+	case EDHSpot::Look: P.Left = Dice.FRandRange(25.f, 75.f); break;
+	case EDHSpot::Sit: P.Left = Dice.FRandRange(120.f, 360.f); break;
+	case EDHSpot::Stool: P.Left = Dice.FRandRange(120.f, 330.f); break;
+	case EDHSpot::Talk: P.Left = Dice.FRandRange(90.f, 260.f); break;
 	case EDHSpot::Work: P.Left = Dice.FRandRange(30.f, 80.f); break;
 	case EDHSpot::Carry: P.Left = Dice.FRandRange(3.f, 8.f); break;
-	default: P.Left = Dice.FRandRange(15.f, 45.f);
+	default: P.Left = Dice.FRandRange(30.f, 90.f);
+	}
+	if (OnSquare[P.Spot])
+	{
+		// a square is where one lingers; this is what keeps them full
+		P.Left *= 1.5f;
 	}
 	if (S.Kind == EDHSpot::Sit || S.Kind == EDHSpot::Stool)
 	{
@@ -1179,6 +1212,8 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 		{
 			F->SetActorLocationAndRotation(P.At + FVector(0, 0, 84.f), FRotator(0, P.Yaw, 0));
 			F->SetSolid(bOnFoot);
+			// whoever brushes past the camera is left out for that moment instead of filling the picture
+			F->SetActorHiddenInGame(FVector::DistSquared2D(P.At, Eye) < FMath::Square(F->IsHidden() ? 115.f : 100.f) && Eye.Z > P.At.Z - 20.f && Eye.Z < P.At.Z + 215.f);
 			const auto Moment = [&](EDHCivilClip C, double Began, float Rate) { return float(FMath::Fmod(FMath::Max(Now - Began, 0.0) * Rate, double(Kit->Length(C)))); };
 			F->Play(*Kit, P.Clip, Moment(P.Clip, P.Began, P.Rate), P.Was, Moment(P.Was, P.WasBegan, P.WasRate), FMath::SmoothStep(0.f, 1.f, float((Now - P.Changed) / .34)), P.HeadYaw, P.HeadPitch);
 		}
@@ -1441,8 +1476,13 @@ FString UDHCrowdSubsystem::Report() const
 		Pieces += C != nullptr;
 		Parts += C ? C->GetInstanceCount() : 0;
 	}
-	return FString::Printf(TEXT("%d residents (%d citizens, %d merchants, %d workers, %d watch, %d porters); %d stay, %d walk, %d flee, %d speak; %d figures, %d in the crowd as %d instances of %d pieces; %.3f ms"), People.Num(),
-		Jobs[0], Jobs[1], Jobs[2], Jobs[3], Jobs[4], Count[0], Count[1], Count[2], Count[3], Close.Num(), Drawn.Num(), Parts, Pieces, SpentMs);
+	int32 Around = 0;
+	for (const FDHResident& P : People)
+	{
+		Around += P.State == DHCrowd::EState::Stay && OnSquare.IsValidIndex(P.Spot) && OnSquare[P.Spot];
+	}
+	return FString::Printf(TEXT("%d residents (%d citizens, %d merchants, %d workers, %d watch, %d porters); %d stay (%d on squares), %d walk, %d flee, %d speak; %d figures, %d in the crowd as %d instances of %d pieces; %.3f ms"), People.Num(),
+		Jobs[0], Jobs[1], Jobs[2], Jobs[3], Jobs[4], Count[0], Around, Count[1], Count[2], Count[3], Close.Num(), Drawn.Num(), Parts, Pieces, SpentMs);
 }
 
 void UDHCrowdSubsystem::SetCounts(int32 Near, int32 Far)

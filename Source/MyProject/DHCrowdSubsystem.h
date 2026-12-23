@@ -86,10 +86,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 NearCount = 30;
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") float NearRange = 3200.f;
 	/** The most people shown as crowd behind them, and how far they are drawn, cm. */
-	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 FarCount = 340;
+	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 FarCount = 460;
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") float FarRange = 26000.f;
 	/** Strollers, on top of merchants, workers and guards. */
-	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 Strollers = 1500;
+	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 Strollers = 2300;
 
 	/** Something frightening happened: everybody within Radius runs. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Crowd") void Alarm(const FVector& At, float Radius);
@@ -164,6 +164,8 @@ private:
 	TArray<TArray<int32>> Groups;
 	TArray<TArray<FLink>> Net;
 	TArray<int32> Public, Works, Loads, GuardNodes;
+	/** Per spot: 1 on and around a square. */
+	TArray<uint8> OnSquare;
 	TArray<int32> Drawn, Close;
 
 	TArray<float> Cost;

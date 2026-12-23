@@ -313,3 +313,75 @@ def old_ways():
          (20.0, p.board(4)), (23.0, p.note('castellan')), (23.1, p.mech(1, 1)), (24.0, p.key('W', 2.5)), (26.0, p.key('T'))] + [(26.5 + .6 * i, p.key('LeftMouseButton', .4)) for i in range(5)] + [
          (28.0, p.shot('old_2')), (30.0, lambda: say(mechs())), (30.2, p.note('castellan')), (30.5, lambda: p.bench().remove_all()), (31.0, p.on_foot), (34.0, p.note('on foot again')),
          (34.2, ride), (36.0, p.key('W', 3.0)), (38.6, p.note('speeder')), (38.7, p.shot('old_3')), (40.0, p.on_foot), (43.0, p.note('off the speeder')), (43.2, lambda: say(crowd().report())), (43.5, lambda: p.throttle(True))])
+
+
+def ui(tool, **a):
+    """the engine's own hand for clicks and keys on the interface"""
+    r = unreal.ToolsetRegistry.execute_tool('SlateInspectorToolset.SlateInspectorToolset', tool, json.dumps(a))
+    p.R.setdefault('keep', []).append(r)
+    if str(r.error):
+        return 'ERROR ' + str(r.error)
+    v = json.loads(str(r.value) or '{}')
+    return v.get('returnValue', v) if isinstance(v, dict) else v
+
+
+def clicks(place='bazaar', goal='Cistern Square'):
+    """the maps with a real mouse: Tab, a click on the small map, a click on a place in the list of the big one, Enter marks it, Esc"""
+    import re
+    say = lambda s: p.LOG.append('%.1f %s' % (p.R['t'], str(s)[:260]))
+    m = lambda: sub(unreal.DHMapSubsystem)
+    lines = lambda: ui('Snapshot', Ref='', MaxDepth=80).splitlines()
+    is_open = lambda: any('Cistern Baths' in l for l in lines())
+
+    def hit(kind, at=None):
+        h = [l for l in lines() if kind in l]
+        r = re.search(r'ref=([^\]\s]+)', h[0]) if h else None
+        say('%s: %s -> %s %s' % (kind, h[0].strip()[:90] if h else 'not on the screen', ui('Click', Ref=r.group(1), **({'Params': {'Position': {'X': at[0], 'Y': at[1]}}} if at else {})) if r else '', ui('LastRefusal')))
+
+    def focus():
+        h = next(l for l in lines() if 'viewport' in l)
+        say('focus %s' % ui('Focus', Ref=re.search(r'ref=([^\]\s]+)', h).group(1)))
+
+    _go([(5.0, p.on_foot), (8.0, walk_to(place)), (12.0, focus), (13.0, lambda: say(ui('PressKey', Key='Tab'))), (14.0, lambda: say('mouse lent %s' % m().has_mouse())),
+         (14.5, lambda: hit('viewport', (.064, .139))), (16.0, lambda: say('map open %s' % is_open())), (16.5, p.shot('click_0')),
+         (17.5, lambda: hit('button "' + goal)), (19.0, p.shot('click_1')), (20.0, lambda: say(ui('PressKey', Key='Enter'))), (21.0, lambda: say(ui('PressKey', Key='Escape'))),
+         (22.5, lambda: say('map open %s' % is_open())), (23.0, p.shot('click_2')), (24.0, lambda: p.throttle(True))])
+
+
+def stroll(place='wheel', turn=0, secs=9., n=12):
+    """a walk through the street on the W key, a picture every so often: do people change as they come near?"""
+    steps = [(5.0, p.on_foot), (8.0, walk_to(place, turn)), (12.0, lambda: p.key('W', secs)())]
+    steps += [(12.2 + i * secs / n, p.shot('stroll_%02d' % i)) for i in range(n)]
+    _go(steps + [(12.4 + secs, lambda: p.LOG.append(crowd().report())), (12.6 + secs, lambda: p.throttle(True))])
+
+
+def brawl(place='bazaar', n=3, secs=12.):
+    """three enemies in the middle of a busy square, fought with the real mouse buttons, people all round"""
+    import dh_fight_test as f
+    (x, y, _), _, _ = streets([place])['s_' + place]
+
+    def begin():
+        f.SPOT = (x, y)
+        f.stage(n, 260)()
+
+    steps = [(3.0, p.on_foot), (6.0, begin), (7.0, f.place(260, 50)), (10.0, f.place(260, 50)), (10.2, lambda: p.bench().set_ai(True))]
+    keys = ['LeftMouseButton'] * 3 + ['E'] + ['LeftMouseButton'] * 4 + ['E']
+    steps += [(10.6 + i * .33, p.key(keys[i % len(keys)], .06)) for i in range(int(secs / .33))]
+    steps += [(11.2 + i * 1.3, p.shot('brawl_%d' % i)) for i in range(8)] + [(11.2 + i * 2, f.say) for i in range(int(secs / 2))]
+    _go(steps + [(11 + secs, lambda: p.LOG.append(crowd().report())), (11.3 + secs, lambda: p.throttle(True))])
+
+
+def later(places=('wheel', 'cistern', 'assembly'), turns=(0, 1), wait=90., fast=4.):
+    """are the squares still full once everybody has gone about their day for a while? Pictures at once and after wait * fast seconds"""
+    say = lambda: p.LOG.append(crowd().report())
+    steps, t = [(5.0, p.on_foot)], 8.0
+    for k in (0, 1):
+        for q in places:
+            for u in turns:
+                steps += [(t, walk_to(q, u)), (t + 4, p.shot('later_%d_%s_%d' % (k, q, u)))]
+                t += 5
+        steps.append((t, say))
+        if not k:
+            steps += [(t + .2, lambda: p.cmd('slomo %g' % fast)), (t + .2 + wait, say), (t + .3 + wait, lambda: p.cmd('slomo 1'))]
+            t += wait + 1
+    _go(steps + [(t + .5, lambda: p.throttle(True))])

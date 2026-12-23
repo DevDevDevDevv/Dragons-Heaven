@@ -193,10 +193,13 @@ void SDHMiniMap::Construct(const FArguments& InArgs)
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Round, SDHMapCorner).Owner(InArgs._Owner)]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(1, 4, 0, 0)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(0, 5, 0, 0)
 				[
-					SNew(STextBlock).Font(Font("Regular", 10)).ColorAndOpacity(Paper(.9f)).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(Ink(.8f))
-					.Text_Lambda([this] { return Owner.IsValid() && Owner->HasMouse() ? LOCTEXT("Click", "Click the map to open it.  Tab to go back.") : LOCTEXT("Keys", "N  Map     Tab  Mouse"); })
+					SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Ink(.62f)).Padding(FMargin(8, 2, 9, 3))
+					[
+						SNew(STextBlock).Font(Font("Regular", 11)).ColorAndOpacity(Paper(1.f))
+						.Text_Lambda([this] { return Owner.IsValid() && Owner->HasMouse() ? LOCTEXT("Click", "Click the map to open it.  Tab to go back.") : LOCTEXT("Keys", "N  Map     Tab  Mouse"); })
+					]
 				]
 			]
 		]
