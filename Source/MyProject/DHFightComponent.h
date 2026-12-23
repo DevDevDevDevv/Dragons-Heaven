@@ -76,6 +76,13 @@ public:
 	/** What a raised guard lets through of a blow's damage and of its stagger. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BlockDamage = 0.15f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BlockStagger = 0.35f;
+	/** A guard raised no longer than this before a blow arrives does not stop it but beats it aside: no harm, and whoever struck stands
+	 *  open for OpenTime, when a blow on them does OpenDamage times its harm. Raising it again and again only shortens the time. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float ParryWindow = 0.24f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float OpenTime = 1.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float OpenDamage = 1.6f;
+	/** How often someone not driven by a player, whose guard is up, beats a blow aside instead of taking it on the guard. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float ParryChance = 0.07f;
 	/** Seconds on the ground between falling and getting up. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float LieTime = 0.45f;
 	/** Someone not driven by a player who goes down with this share of their health or less lies beaten for BeatenTime seconds, and
@@ -87,7 +94,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float FinishBack = 1.5f;
 
 	UFUNCTION(BlueprintCallable, Category = "Fight") void Press(EDHFightInput Input);
-	UFUNCTION(BlueprintCallable, Category = "Fight") void SetBlock(bool bHeld) { bBlock = bHeld; }
+	UFUNCTION(BlueprintCallable, Category = "Fight") void SetBlock(bool bHeld);
 	/** Where the legs want to go, in the world; zero for nowhere. */
 	UFUNCTION(BlueprintCallable, Category = "Fight") void SetIntent(const FVector& Direction, bool bHurry = false) { Intent = Direction.GetSafeNormal2D(); bSprint = bHurry; }
 	/** The enemy held in view, or none. */
@@ -108,6 +115,15 @@ public:
 	bool CanStep() const;
 	bool IsStrafing() const { return Pose.bStrafe; }
 	bool IsSafe() const;
+	/** A blow landing now would be beaten aside. */
+	UFUNCTION(BlueprintPure, Category = "Fight") bool IsParrying() const;
+	/** Thrown open by a parry: the next blow on them is the one to land. */
+	UFUNCTION(BlueprintPure, Category = "Fight") bool IsOpen() const { return OpenLeft > 0.f; }
+	/** Seconds since this one last beat a blow aside, and how many times so far. */
+	UFUNCTION(BlueprintPure, Category = "Fight") float SinceParry() const { return ParriedAgo; }
+	UFUNCTION(BlueprintPure, Category = "Fight") int32 GetParries() const { return Parries; }
+	/** In a fight, or minded for one: the stance is up, the guard is raised, or a blow is being thrown. */
+	bool IsFighting() const { return Heat > 0.f || bBlock; }
 	/** On the ground after a fall, and not yet getting up. */
 	bool IsLying() const;
 	/** Keeps someone who lies on the ground there for this long from now. */
@@ -143,6 +159,8 @@ private:
 	void Strike(const FDHMove& Move, float Old, float New);
 	void Guarding(FDHHit& Hit);
 	bool WouldBlock(const FDHHit& Hit) const;
+	/** Beats a blow aside: the sparks and the sound of it, the sweep of the arms, and the other one thrown open. */
+	void Parry(const FDHHit& Hit, UDHFightComponent* Theirs, bool bHeavy);
 	void Freeze(float Seconds);
 	AActor* Nearest(const FVector& Aim) const;
 	FName Side(const TCHAR* Prefix, const FVector& Way) const;
@@ -177,6 +195,9 @@ private:
 	FVector SightWay = FVector::ZeroVector;
 	EDHFightInput Held = EDHFightInput::None;
 	float HeldFor = 0.f;
+	/** Since the guard was raised, how long a parry lasts this time, and since the last one that worked. */
+	float RaisedFor = 100.f, Window = 0.f, ParriedAgo = 100.f, OpenLeft = 0.f;
+	int32 Parries = 0;
 	float Heat = 0.f, RiseAt = 0.f;
 	/** Has come to rest where the fall left them. */
 	bool bLaid = false;

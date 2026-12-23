@@ -9,6 +9,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "DHBlast.generated.h"
 
+class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
@@ -65,7 +66,9 @@ struct MYPROJECT_API FDHStock
 	/** Shakes every local camera by how near it is. */
 	static void Shake(const UObject* Context, const FVector& At, float Strength, float Radius, bool bLong = false);
 	/** Ground under a point: the world's own still things, never a machine. */
-	static bool Ground(const UWorld* World, const FVector& At, FVector& Point, FVector& Normal, float Up = 3000.f, float Down = 30000.f);
+	static bool Ground(const UWorld* World, const FVector& At, FVector& Point, FVector& Normal, float Up = 3000.f, float Down = 30000.f, bool* bSand = nullptr);
+	/** The desert itself, rather than paving, a roof or a rock. */
+	static bool IsSand(const FHitResult& Hit);
 };
 
 /** Holds the meshes the sand needs. One stands in each world that has seen a blast. */
@@ -77,6 +80,8 @@ class MYPROJECT_API ADHBlastStage : public AActor
 public:
 	ADHBlastStage();
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Clods;
+	/** The same lumps in the colour of plaster and stone, off buildings and paving. */
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Chips;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Puffs[3];
 	/** Footprints of machines: the wind fills them. */
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Prints;
@@ -97,6 +102,12 @@ public:
 	void Wave(const FVector& At, float Radius, float Height, float Seconds, float Damage = 0.f, float Push = 0.f, AActor* Causer = nullptr, float Delay = 0.f);
 	UFUNCTION(BlueprintCallable, Category = "Blast") void Crater(const FVector& At, float Radius, float Scorch, float Life);
 	void Clods(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean = FVector::ZeroVector);
+	/** Bits of masonry instead of sand. */
+	void Chips(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean = FVector::ZeroVector);
+	/** A burnt patch on something that is not sand. */
+	void Scar(const FVector& At, const FVector& Normal, float Radius, float Life = 60.f);
+	/** Dust that rolls out low over hard ground, where there is no sand to throw up. */
+	void Dust(const FVector& At, float Radius, float Height, float Seconds);
 	/** A ball of painted smoke that slows, rises and wears away. Heat makes it burn at first. */
 	void Puff(const FVector& At, const FVector& Speed, float Size, float Life, float Heat, float Rise = 260.f, float Delay = 0.f, float Tone = 0.f);
 	/** Hurts and pushes everything in a ball at once. */
@@ -119,6 +130,8 @@ private:
 		int32 Spokes = 0, Rings = 0;
 		/** Height of the ground at each spoke and ring. */
 		TArray<float> Floor;
+		/** 1 where that ground is sand, 0 where there is none to throw up. */
+		TArray<float> Loose;
 		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Paint;
 		TWeakObjectPtr<AActor> Causer;
@@ -136,6 +149,7 @@ private:
 		FVector P, V, Spin;
 		FQuat Q;
 		float Size, Age, Life;
+		bool bStone = false;
 	};
 	struct FPuff
 	{
@@ -160,5 +174,6 @@ private:
 	TArray<FClod> Flying;
 	TArray<FPuff> Smoke;
 	TArray<FDust> Dusts;
+	TArray<TWeakObjectPtr<UDecalComponent>> Scars;
 	int32 Shown = 0, NextPrint = 0;
 };

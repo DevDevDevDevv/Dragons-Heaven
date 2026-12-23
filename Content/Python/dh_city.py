@@ -184,14 +184,16 @@ if (kind > 5.5 && kind < 9.8 && (kind < 5.9 || kind > 6.1)) { c *= lerp(0.90, 1.
 // years of weather on everything that is not glass or light
 if (kind > 4.5 || (kind < 2.5 && kind > 0.5))
 {
+    float inside = step(0.5, floor(1.5 - Id.y)) * (kind < 3.5 || kind > 4.5 ? 1.0 : 0.0);      // what stands in a room is marked: no sand lies there, and little wears it
     float soft = kind > 7.5 ? 1.0 : 0.45;
+    soft *= 1 - 0.65 * inside;
     float vert = 1 - an.z;
     c = lerp(c, Rust.rgb, g.r * vert * (kind > 7.5 && kind < 8.5 ? 0.75 : 0.30) * soft);
     c = lerp(c, Under.rgb, g.g * 0.24 * soft * (1 - smoothstep(30.0, 140.0, dist)));
     c = lerp(c, c * 0.74, g.b * 0.45 * soft * (1 - smoothstep(30.0, 140.0, dist)));
     float skirt = (1 - smoothstep(0.05, 0.5 + n1.r * 1.5, LocalZ)) * step(-3.0, LocalZ);
     float dust = saturate(smoothstep(0.72, 0.97, N.z) * smoothstep(0.30, 0.70, n1.r + n2.r * 0.4) * 0.62 + skirt * 0.70);
-    c = lerp(c, SandCol.rgb, dust);
+    c = lerp(c, SandCol.rgb, dust * (1 - inside));
 }
 Own = c * own;
 return c;
@@ -426,16 +428,56 @@ def place():
     for t in json.load(open(os.path.join(SRC, 'ground.json'))):
         _still(act, t['n'], (CX + t['x'], CY + t['y'], 0), 0)
     _still(act, 'SM_DH_C_terrace_wall', (CX, CY, 0), 3)
-    tr = act.spawn_actor_from_class(unreal.DHTram, unreal.Vector(CX * 100, CY * 100, 0))
-    tr.set_actor_label('City_Tram')
-    tr.set_folder_path(FOLDER)
-    tr.set_editor_property('is_spatially_loaded', False)
-    tr.set_editor_property('city', load(CITY + '/DA_DH_City'))
-    tr.set_editor_property('car', load(CITY + '/Meshes/SM_DH_C_tram_car'))
+    lamps(P, act, cat)
+    trams(P, act)
     return len(cells), n
 
 
-def _still(act, n, at, stencil):
+def lamps(P, act, cat):
+    """the warm lamps inside open shops, halls and workshops; they throw no shadows and go out a street away"""
+    n = 0
+    for o in P["buildings"]:
+        f = unreal.Transform(unreal.Vector((CX + o["x"]) * 100, (CY + o["y"]) * 100, o["z"] * 100), unreal.Rotator(roll=0, pitch=0, yaw=o["yaw"]))
+        for x, y, z, reach, force in cat[o["m"]].get("lights", []):
+            a = act.spawn_actor_from_class(unreal.PointLight, f.transform_location(unreal.Vector(x * 100, y * 100, z * 100)))
+            a.set_actor_label("City_Lamp_%d" % n)
+            a.set_folder_path(FOLDER)
+            a.set_editor_property("is_spatially_loaded", False)
+            c = a.point_light_component
+            c.set_mobility(unreal.ComponentMobility.MOVABLE)
+            for k, v in dict(intensity_units=unreal.LightUnits.CANDELAS, intensity=float(force), attenuation_radius=reach * 100., source_radius=20., cast_shadows=False, light_color=unreal.Color(r=255, g=196, b=120, a=255),
+                             max_draw_distance=6500. if reach < 12 else 12000., max_distance_fade_range=1500., affects_world=True).items():
+                c.set_editor_property(k, v)
+            n += 1
+    return n
+
+def trams(P, act):
+    """four trains on the ring, and the names on the boards of the stations"""
+    for i in range(4):
+        tr = act.spawn_actor_from_class(unreal.DHTram, unreal.Vector(CX * 100, CY * 100, 0))
+        tr.set_actor_label('City_Tram_%d' % i)
+        tr.set_folder_path(FOLDER)
+        for k, v in dict(is_spatially_loaded=False, city=load(CITY + '/DA_DH_City'), first=i * 2, car=load(CITY + '/Meshes/SM_DH_C_tram_car'),
+                         joint=load(CITY + '/Meshes/SM_DH_C_tram_joint'), leaf=load(CITY + '/Meshes/SM_DH_C_tram_door')).items():
+            tr.set_editor_property(k, v)
+    for i, s in enumerate(P['stops']):
+        turn = unreal.Rotator(roll=0, pitch=0, yaw=s['yaw'])
+        at = unreal.Transform(unreal.Vector((CX + s['px']) * 100, (CY + s['py']) * 100, s['pz'] * 100), turn)
+        for y in (-870, 720):
+            for side in (1, -1):
+                p = at.transform_location(unreal.Vector(335 + side * 7.2, y, 1294))
+                a = act.spawn_actor_from_class(unreal.TextRenderActor, p, unreal.Rotator(roll=0, pitch=0, yaw=s['yaw'] + (0 if side > 0 else 180)))
+                a.set_actor_label('City_Stop_%d' % i)
+                a.set_folder_path(FOLDER)
+                a.set_editor_property('is_spatially_loaded', False)
+                c = a.text_render
+                for k, v in dict(text=s['n'].upper(), world_size=30., horizontal_alignment=unreal.HorizTextAligment.EHTA_CENTER, vertical_alignment=unreal.VerticalTextAligment.EVRTA_TEXT_CENTER,
+                                 text_render_color=unreal.Color(r=52, g=34, b=22, a=255), cast_shadow=False, ld_max_draw_distance=9000.).items():
+                    c.set_editor_property(k, v)
+
+
+def _still(
+act, n, at, stencil):
     a = act.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(at[0] * 100, at[1] * 100, at[2] * 100))
     a.set_actor_label(n.replace('SM_DH_', ''))
     a.set_folder_path(FOLDER)

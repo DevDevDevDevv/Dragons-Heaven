@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "CanvasItem.h"
+#include "Engine/Font.h"
+#include "Fonts/SlateFontInfo.h"
 #include "Engine/Canvas.h"
 
 namespace DHCombatDraw
@@ -17,6 +19,17 @@ namespace DHCombatDraw
 	inline FLinearColor Paper(float A = 1.f) { return Hex(TEXT("E4D6B4"), A); }
 	inline FLinearColor Ink(float A = 1.f) { return Hex(TEXT("2B211B"), A); }
 	inline FLinearColor Red(float A = 1.f) { return Hex(TEXT("9A3F2C"), A); }
+
+	/** Letters for the canvas. The canvas only draws faces that come from a font asset, not the ones Slate carries in itself. */
+	inline FSlateFontInfo Type(const ANSICHAR* Face, float Size)
+	{
+		static TWeakObjectPtr<UFont> Roboto;
+		if (!Roboto.IsValid())
+		{
+			Roboto = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
+		}
+		return FSlateFontInfo(Roboto.Get(), FMath::Max(FMath::RoundToInt(Size), 6), FName(Face));
+	}
 
 	inline void Box(UCanvas* Canvas, const FVector2D& At, const FVector2D& Size, const FLinearColor& Colour)
 	{

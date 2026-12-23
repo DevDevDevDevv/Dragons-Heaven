@@ -137,6 +137,16 @@ def blow(name, k, puffs, bits, star):
     return s.finish()
 
 
+def parry():
+    """a blow beaten aside: a star, a thin ring that opens, and a fan of sparks"""
+    s = Sys('NS_DH_Parry')
+    one(s, 'Star', 2, (0.07, 0.12), (78, 128), 'M_DH_Flash')
+    one(s, 'Ring', 1, (0.14, 0.16), (170, 174), 'M_DH_Shock', grow=(0.2, 0.85, 1.0), alpha=((0.0, 0.42), (1.0, 0.0)))
+    burst_cone(s, 'Needles', 12, (0.08, 0.15), (1.0, 0.93, 0.72, 1.0), (1.6, 34, 3.2, 92), (900, 2100), 88, 4.0, (1, 1, .3), None, gravity=(0, 0, 0), streak=True, radius=4.0)
+    burst_cone(s, 'Sparks', 40, (0.18, 0.55), (1.0, 0.70, 0.26, 1.0), (1.3, 10, 2.8, 40), (300, 1250), 80, 1.7, (1, 1, .3), None, gravity=(0, 0, -1100), streak=True, radius=3.0)
+    return s.finish()
+
+
 def scuff():
     """the ground under someone driven back by a hard blow"""
     s = Sys('NS_DH_BlowScuff')
@@ -148,6 +158,7 @@ def blows():
     blow('NS_DH_BlowLight', 1.0, 3, 7, False)
     blow('NS_DH_BlowHeavy', 1.5, 5, 15, True)
     scuff()
+    parry()
 
 
 def jet(name='NS_DH_Jet', k=1.0):

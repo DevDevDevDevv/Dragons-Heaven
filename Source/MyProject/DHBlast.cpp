@@ -1,6 +1,7 @@
 #include "DHBlast.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "DHCameraShake.h"
 #include "DHCombatTypes.h"
@@ -119,14 +120,39 @@ void FDHStock::Shake(const UObject* Context, const FVector& At, float Strength, 
 	}
 }
 
-bool FDHStock::Ground(const UWorld* World, const FVector& At, FVector& Point, FVector& Normal, float Up, float Down)
+bool FDHStock::IsSand(const FHitResult& Hit)
 {
+	const AActor* A = Hit.GetActor();
+	if (!A)
+	{
+		return false;
+	}
+	static const FName Land(TEXT("LandscapeStreamingProxy")), Whole(TEXT("Landscape"));
+	const FName Kind = A->GetClass()->GetFName();
+	if (Kind == Land || Kind == Whole || A->IsA<ADHBlastStage>())
+	{
+		return true;
+	}
+	const UStaticMeshComponent* M = Cast<UStaticMeshComponent>(Hit.GetComponent());
+	return M && M->GetStaticMesh() && M->GetStaticMesh()->GetName().StartsWith(TEXT("SM_DH_Drift"));
+}
+
+bool FDHStock::Ground(const UWorld* World, const FVector& At, FVector& Point, FVector& Normal, float Up, float Down, bool* bSand)
+{
+	if (bSand)
+	{
+		*bSand = false;
+	}
 	FHitResult H;
 	static const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHBlastGround), false);
 	if (World && World->LineTraceSingleByObjectType(H, At + FVector(0, 0, Up), At - FVector(0, 0, Down), FCollisionObjectQueryParams(ECC_WorldStatic), Q) && !H.bStartPenetrating)
 	{
 		Point = H.ImpactPoint;
 		Normal = H.ImpactNormal;
+		if (bSand)
+		{
+			*bSand = IsSand(H);
+		}
 		return true;
 	}
 	Point = At;
@@ -162,6 +188,7 @@ ADHBlastStage::ADHBlastStage()
 		return C;
 	};
 	Clods = Many(TEXT("Clods"));
+	Chips = Many(TEXT("Chips"));
 	Puffs[0] = Many(TEXT("Puffs0"));
 	Puffs[1] = Many(TEXT("Puffs1"));
 	Puffs[2] = Many(TEXT("Puffs2"));
@@ -199,6 +226,8 @@ ADHBlastStage* UDHBlastSubsystem::Stage()
 		if (Set)
 		{
 			Set->Clods->SetStaticMesh(FDHStock::Mesh(TEXT("SM_DH_Clod")));
+			Set->Chips->SetStaticMesh(FDHStock::Mesh(TEXT("SM_DH_Clod")));
+			Set->Chips->SetMaterial(0, FDHStock::Material(TEXT("MI_DH_Chip")));
 			Set->Prints->SetStaticMesh(FDHStock::Mesh(TEXT("SM_DH_MechPrint")));
 			static const TCHAR* Names[] = {TEXT("SM_DH_Puff1"), TEXT("SM_DH_Puff2"), TEXT("SM_DH_Puff3")};
 			for (int32 i = 0; i < 3; ++i)
@@ -217,7 +246,12 @@ void UDHBlastSubsystem::Burst(EDHBlastTier Which, FVector At, FVector Normal, AA
 	const FDHBlastTier& T = Tier(Which);
 	Normal = Normal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 	FVector Floor, Up;
-	const bool bGround = FDHStock::Ground(W, At + Normal * 20.f, Floor, Up, 60.f, T.Radius * 0.6f);
+	bool bSand = false;
+	const bool bGround = FDHStock::Ground(W, At + Normal * 20.f, Floor, Up, 60.f, T.Radius * 0.6f, &bSand);
+	// what it struck, which may be a wall with sand at its foot
+	FHitResult Struck;
+	const bool bStruck = W->LineTraceSingleByObjectType(Struck, At + Normal * 60.f, At - Normal * 140.f, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(DHBlastStruck), false)) && !Struck.bStartPenetrating;
+	const bool bHard = bStruck && !FDHStock::IsSand(Struck);
 	const FVector Out = At + Normal * 20.f;
 	if (UNiagaraSystem* N = FDHStock::Fx(T.Effect))
 	{
@@ -243,11 +277,23 @@ void UDHBlastSubsystem::Burst(EDHBlastTier Which, FVector At, FVector Normal, AA
 		const FVector Way = FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * (bLow ? FMath::FRandRange(2.2f, 3.4f) : FMath::FRandRange(0.4f, 1.3f)) + Normal * (bLow ? 0.5f : FMath::FRandRange(1.6f, 4.2f));
 		Puff(Out + Way * T.PuffSize * 0.22f, Way * T.PuffSize * 1.6f, T.PuffSize * FMath::FRandRange(0.65f, 1.15f), T.PuffTime * FMath::FRandRange(0.6f, 1.1f), bLow ? 0.35f : 1.f, T.PuffSize * 0.55f, 0.f, bLow ? 0.f : 1.f);
 	}
+	if (bHard)
+	{
+		Chips(Struck.ImpactPoint, T.Clods, 700.f + T.Radius * 0.7f, FMath::Clamp(T.Radius * 0.016f, 6.f, 42.f), Struck.ImpactNormal * 1.1f);
+		if (T.Damage > 0.f && Which != EDHBlastTier::Slam)
+		{
+			Scar(Struck.ImpactPoint, Struck.ImpactNormal, FMath::Clamp(T.Radius * 0.36f, 70.f, 900.f));
+		}
+	}
 	if (bGround)
 	{
 		Wave(Floor, T.WaveRadius, T.WaveHeight, T.WaveTime);
-		Clods(Floor, T.Clods, 900.f + T.Radius * 0.9f, FMath::Clamp(T.Radius * 0.02f, 7.f, 60.f), Up * 0.4f);
-		if (T.Crater > 0.f)
+		if (bSand)
+		{
+			Clods(Floor, bHard ? T.Clods / 2 : T.Clods, 900.f + T.Radius * 0.9f, FMath::Clamp(T.Radius * 0.02f, 7.f, 60.f), Up * 0.4f);
+		}
+		// a hole only where the desert itself was struck
+		if (T.Crater > 0.f && bSand && !bHard && At.Z - Floor.Z < 120.f + T.Crater * 0.5f)
 		{
 			Crater(Floor, T.Crater, 1.f, 60.f + T.Crater * 0.05f);
 		}
@@ -305,13 +351,20 @@ void UDHBlastSubsystem::Linger(const FVector& At, float Radius, float Seconds, f
 // ---------------------------------------------------------------------------------------------- clods and smoke
 void UDHBlastSubsystem::Clods(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean)
 {
+	FVector G, Up;
+	bool bSand = false;
+	if (FDHStock::Ground(GetWorld(), At, G, Up, 80.f, 500.f, &bSand) && !bSand)
+	{
+		Chips(At, Count, Speed, Size, Lean);
+		return;
+	}
 	Stage();
 	Count = FMath::Min(Count, 420 - Flying.Num());
 	for (int32 i = 0; i < Count; ++i)
 	{
 		FClod C;
-		const float A = FMath::FRand() * UE_TWO_PI, Up = FMath::FRandRange(0.7f, 2.2f);
-		C.V = (FVector(FMath::Cos(A), FMath::Sin(A), Up).GetSafeNormal() + Lean) * Speed * FMath::FRandRange(0.35f, 1.f);
+		const float A = FMath::FRand() * UE_TWO_PI, High = FMath::FRandRange(0.7f, 2.2f);
+		C.V = (FVector(FMath::Cos(A), FMath::Sin(A), High).GetSafeNormal() + Lean) * Speed * FMath::FRandRange(0.35f, 1.f);
 		C.P = At + C.V.GetSafeNormal() * Size * 2.f;
 		C.Q = FRotator(FMath::FRand() * 360.f, FMath::FRand() * 360.f, 0).Quaternion();
 		C.Spin = FMath::VRand() * FMath::FRandRange(2.f, 9.f);
@@ -319,6 +372,61 @@ void UDHBlastSubsystem::Clods(const FVector& At, int32 Count, float Speed, float
 		C.Age = 0.f;
 		C.Life = FMath::FRandRange(3.f, 6.f);
 		Flying.Add(C);
+	}
+}
+
+void UDHBlastSubsystem::Chips(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean)
+{
+	Stage();
+	Count = FMath::Min(Count, 420 - Flying.Num());
+	for (int32 i = 0; i < Count; ++i)
+	{
+		FClod C;
+		const FVector Way = (FMath::VRand() * 0.8f + Lean + FVector(0, 0, 0.35f)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		C.V = Way * Speed * FMath::FRandRange(0.3f, 1.f);
+		C.P = At + Way * Size * 2.f;
+		C.Q = FRotator(FMath::FRand() * 360.f, FMath::FRand() * 360.f, 0).Quaternion();
+		C.Spin = FMath::VRand() * FMath::FRandRange(3.f, 12.f);
+		C.Size = Size * FMath::Pow(FMath::FRandRange(0.2f, 1.f), 1.8f) * 1.5f;
+		C.Age = 0.f;
+		C.Life = FMath::FRandRange(3.5f, 7.f);
+		C.bStone = true;
+		Flying.Add(C);
+	}
+}
+
+void UDHBlastSubsystem::Scar(const FVector& At, const FVector& Normal, float Radius, float Life)
+{
+	UMaterialInterface* Mat = FDHStock::Material(TEXT("M_DH_Scar"));
+	if (!Mat || Radius < 5.f)
+	{
+		return;
+	}
+	Scars.RemoveAll([](const TWeakObjectPtr<UDecalComponent>& D) { return !D.IsValid(); });
+	while (Scars.Num() >= 36)
+	{
+		Scars[0]->DestroyComponent();
+		Scars.RemoveAt(0);
+	}
+	FRotator Way = (-Normal).Rotation();
+	Way.Roll = FMath::FRand() * 360.f;
+	if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(GetWorld(), Mat, FVector(FMath::Clamp(Radius * 0.35f, 25.f, 160.f), Radius, Radius), At, Way, 0.f))
+	{
+		D->SetFadeScreenSize(0.002f);
+		D->SetFadeOut(Life * 0.7f, Life * 0.3f, true);
+		Scars.Add(D);
+	}
+}
+
+void UDHBlastSubsystem::Dust(const FVector& At, float Radius, float Height, float Seconds)
+{
+	const int32 Many = FMath::Clamp(FMath::RoundToInt(Radius / 260.f), 3, 14);
+	const float Size = FMath::Clamp(Height * 0.55f, 14.f, 260.f), Turn = FMath::FRand();
+	for (int32 i = 0; i < Many; ++i)
+	{
+		const float A = (i + Turn + FMath::FRandRange(-0.2f, 0.2f)) * UE_TWO_PI / Many;
+		const FVector Way(FMath::Cos(A), FMath::Sin(A), 0.08f);
+		Puff(At + Way * Radius * 0.12f + FVector(0, 0, Size * 0.3f), Way * Radius / FMath::Max(Seconds, 0.3f) * FMath::FRandRange(0.6f, 1.1f), Size * FMath::FRandRange(0.7f, 1.2f), Seconds * FMath::FRandRange(1.f, 1.6f), 0.f, Size * 0.25f);
 	}
 }
 
@@ -335,7 +443,8 @@ void UDHBlastSubsystem::Print(const FVector& At, float Yaw, float Size)
 {
 	ADHBlastStage* S = Stage();
 	FVector G, Up;
-	if (!S || !S->Prints->GetStaticMesh() || !FDHStock::Ground(GetWorld(), At, G, Up, 200.f, 400.f))
+	bool bSand = false;
+	if (!S || !S->Prints->GetStaticMesh() || !FDHStock::Ground(GetWorld(), At, G, Up, 200.f, 400.f, &bSand) || !bSand)
 	{
 		return;
 	}
@@ -363,6 +472,34 @@ void UDHBlastSubsystem::Crater(const FVector& At, float Radius, float Scorch, fl
 	if (!S || !Mat)
 	{
 		return;
+	}
+	// only the desert can be dug into. Where a street, a wall or a rock lies within its rim the hole is made smaller, and where there is no sand at all it is a burnt patch
+	for (int32 Try = 0; ; ++Try)
+	{
+		FVector G, Up;
+		bool bSand = false;
+		int32 Good = 0;
+		const bool bAny = FDHStock::Ground(GetWorld(), At, G, Up, 150.f, 400.f, &bSand);
+		for (int32 i = 0; bSand && i < 10; ++i)
+		{
+			const float A = i * UE_TWO_PI / 10;
+			bool bHere = false;
+			FVector Q, N;
+			Good += FDHStock::Ground(GetWorld(), At + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * Radius * 1.25f, Q, N, Radius + 200.f, Radius + 400.f, &bHere) && bHere && FMath::Abs(Q.Z - G.Z) < Radius * 0.9f + 60.f;
+		}
+		if (Good >= 10)
+		{
+			break;
+		}
+		if (!bSand || Try >= 5 || Radius < 60.f)
+		{
+			if (bAny && !bSand && Scorch > 0.f)
+			{
+				Scar(G, Up, FMath::Min(Radius, 2600.f), FMath::Min(Life * 1.5f, 90.f));
+			}
+			return;
+		}
+		Radius *= 0.72f;
 	}
 	const auto Drop = [this](int32 i)
 	{
@@ -511,6 +648,22 @@ void UDHBlastSubsystem::Wave(const FVector& At, float Radius, float Height, floa
 	{
 		return;
 	}
+	{
+		FVector G, Up;
+		bool bSand = false;
+		if (FDHStock::Ground(GetWorld(), At, G, Up, 200.f, 1500.f, &bSand) && !bSand)
+		{
+			// paving gives no sand: only dust runs over it
+			if (Delay <= 0.f)
+			{
+				Dust(G, Radius, Height, Seconds);
+			}
+			if (Damage <= 0.f)
+			{
+				return;
+			}
+		}
+	}
 	FWave W;
 	W.At = At;
 	W.Radius = Radius;
@@ -525,6 +678,7 @@ void UDHBlastSubsystem::Wave(const FVector& At, float Radius, float Height, floa
 	W.Rings = FMath::Clamp(FMath::RoundToInt(Radius / 260.f), 3, 22);
 	const int32 Col = W.Rings + 1;
 	W.Floor.SetNum(W.Spokes * Col);
+	W.Loose.Init(1.f, W.Spokes * Col);
 	for (int32 s = 0; s < W.Spokes; ++s)
 	{
 		// every other spoke is measured and the ones between are taken from their neighbours
@@ -534,7 +688,9 @@ void UDHBlastSubsystem::Wave(const FVector& At, float Radius, float Height, floa
 			for (int32 r = 0; r <= W.Rings; ++r)
 			{
 				FVector G, Up;
-				const bool bHit = FDHStock::Ground(GetWorld(), At + FVector(FMath::Cos(A), FMath::Sin(A), 0) * Radius * r / W.Rings, G, Up, Radius * 0.35f + 400.f, Radius * 0.6f + 1500.f);
+				bool bSand = false;
+				const bool bHit = FDHStock::Ground(GetWorld(), At + FVector(FMath::Cos(A), FMath::Sin(A), 0) * Radius * r / W.Rings, G, Up, Radius * 0.35f + 400.f, Radius * 0.6f + 1500.f, &bSand);
+				W.Loose[s * Col + r] = bHit && !bSand ? 0.f : 1.f;
 				W.Floor[s * Col + r] = bHit ? G.Z : r ? W.Floor[s * Col + r - 1] : At.Z;
 			}
 		}
@@ -544,6 +700,7 @@ void UDHBlastSubsystem::Wave(const FVector& At, float Radius, float Height, floa
 		for (int32 r = 0; r <= W.Rings; ++r)
 		{
 			W.Floor[s * Col + r] = 0.5f * (W.Floor[(s - 1) * Col + r] + W.Floor[(s + 1) * Col + r]);
+			W.Loose[s * Col + r] = 0.5f * (W.Loose[(s - 1) * Col + r] + W.Loose[(s + 1) * Col + r]);
 		}
 	}
 	if (Mat)
@@ -582,11 +739,11 @@ void UDHBlastSubsystem::Build(FWave& W)
 	TArray<int32> I;
 	const TArray<FProcMeshTangent> Tan;
 	V.Reserve(K * Row);
-	const auto Floor = [&W, Col](int32 s, float r)
+	const auto Floor = [&W, Col](const TArray<float>& Of, int32 s, float r)
 	{
 		const float x = FMath::Clamp(r / W.Radius, 0.f, 1.f) * W.Rings;
 		const int32 a = FMath::Min(FMath::FloorToInt(x), W.Rings - 1);
-		return FMath::Lerp(W.Floor[s * Col + a], W.Floor[s * Col + a + 1], x - a);
+		return FMath::Lerp(Of[s * Col + a], Of[s * Col + a + 1], x - a);
 	};
 	for (int32 k = 0; k < K; ++k)
 	{
@@ -598,10 +755,10 @@ void UDHBlastSubsystem::Build(FWave& W)
 			// lobes: the front runs ahead in some places and hangs back in others, and boils as it goes
 			const float Lobe = FMath::PerlinNoise2D(FVector2D(D.X, D.Y) * (2.f + W.Radius / 5000.f) + FVector2D(W.Seed, W.Age * 0.5f));
 			const float Boil = FMath::PerlinNoise2D(FVector2D(s * 0.83f + W.Seed, W.Age * 2.1f + k * 0.37f));
-			const float h = Tall * (1.f + 0.6f * Lobe + 0.35f * Boil);
+			const float h = Tall * (1.f + 0.6f * Lobe + 0.35f * Boil) * Floor(W.Loose, s, FMath::Max(W.Front, 1.f));
 			const float r = FMath::Max(W.Front * (1.f + 0.07f * Lobe) + DHRoll[k][0] * h, 1.f);
 			FVector P = D * r;
-			P.Z = Floor(s, r) - W.At.Z + DHRoll[k][1] * h - 6.f;
+			P.Z = Floor(W.Floor, s, r) - W.At.Z + DHRoll[k][1] * h - 6.f;
 			V.Add(P);
 			Uv.Add(FVector2D(i * W.Front / W.Spokes * UE_TWO_PI / FMath::Max(W.Height, 1.f), DHRoll[k][1]));
 			C.Add(FLinearColor(DHRoll[k][1], DHRoll[k][0] > 0.f ? 1.f : 0.f, static_cast<float>(k) / (K - 1), 1.f).ToFColor(false));
@@ -677,6 +834,10 @@ void UDHBlastSubsystem::Roll(FWave& W, float DeltaTime)
 				const float A = (i + Turn) * UE_TWO_PI / Many;
 				const int32 s = FMath::RoundToInt(A / UE_TWO_PI * W.Spokes) % W.Spokes;
 				const int32 r = FMath::Clamp(FMath::RoundToInt(W.Front / W.Radius * W.Rings), 0, W.Rings);
+				if (W.Loose[s * (W.Rings + 1) + r] < 0.5f)
+				{
+					continue;
+				}
 				const FVector P(W.At.X + FMath::Cos(A) * W.Front, W.At.Y + FMath::Sin(A) * W.Front, W.Floor[s * (W.Rings + 1) + r] + W.Height * 0.35f);
 				if (UNiagaraComponent* C = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, P, FRotator(0, FMath::RadiansToDegrees(A), 0), FVector::OneVector, true, false, ENCPoolMethod::AutoRelease))
 				{
@@ -803,7 +964,7 @@ void UDHBlastSubsystem::Tick(float DeltaTime)
 		}
 	};
 	const float Fall = World->GetGravityZ();
-	TArray<FTransform> Places;
+	TArray<FTransform> Places, Stones;
 	for (int32 i = Flying.Num() - 1; i >= 0; --i)
 	{
 		FClod& C = Flying[i];
@@ -827,10 +988,11 @@ void UDHBlastSubsystem::Tick(float DeltaTime)
 		}
 		// at the end it sinks into the sand
 		const float Left = FMath::Clamp((C.Life - C.Age) / 1.2f, 0.f, 1.f);
-		Places.Add(FTransform(C.Q, C.P - FVector(0, 0, (1.f - Left) * C.Size), FVector(C.Size * 0.01f)));
+		(C.bStone ? Stones : Places).Add(FTransform(C.Q, C.P - FVector(0, 0, (1.f - Left) * C.Size), FVector(C.Size * 0.01f)));
 	}
-	Shown = Places.Num();
+	Shown = Places.Num() + Stones.Num();
 	Fit(Set->Clods, Places);
+	Fit(Set->Chips, Stones);
 	TArray<FTransform> Balls[3];
 	TArray<FVector4f> Data[3];
 	for (int32 i = Smoke.Num() - 1; i >= 0; --i)

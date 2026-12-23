@@ -71,6 +71,8 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	/** What the last blows took, still shown pale on the strip for a moment. */
+	float Shown = 1.f;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	UFUNCTION() void Struck(const FDHHit& Hit, EDHReaction Reaction);

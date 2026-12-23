@@ -4,12 +4,12 @@ import sys, os, json, time
 W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import bpy
 from citykit import *
-import cityhouses as H, cityprops as P, citygate as T
+import cityhouses as H, cityprops as P, citygate as T, citytram as R
 
 a = sys.argv[sys.argv.index('--') + 1:]
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
-ALL = {**H.CATALOG, **P.PROPS, **T.GATE}
+ALL = {**H.CATALOG, **P.PROPS, **T.GATE, **R.TRAM}
 CAT = os.path.join(os.path.dirname(EXP), 'catalog.json')
 
 
@@ -32,6 +32,16 @@ if a[0] == 'meshes':
         print(n, cat[n]['tris'], 'tris', cat[n]['col'], 'blocks', cat[n]['lo'], cat[n]['hi'], round(time.time() - t0), flush=True)
         bpy.data.objects.remove(ob)
         json.dump(cat[n], open(os.path.join(EXP, n + '.json'), 'w'))
+elif a[0] == 'audit':                                                       # what could be walked through
+    for n in (a[1].split(',') if len(a) > 1 else ALL):
+        k = Kit(sum(map(ord, n)))
+        ALL[n]['fn'](k, ALL[n]['var'])
+        k.settle()
+        c0, (b, _) = len(k.col), k.audit()
+        if k.zones:
+            k.close_gaps()
+        e, where = k.audit()
+        print('AUDIT %-16s blocks %3d to %3d   open before %6.2f m2   now %5.2f m2  %s' % (n, c0, len(k.col), b, e, where if e > .4 else ''), flush=True)
 elif a[0] == 'list':
     print('NAMES ' + ','.join(ALL))
 elif a[0] == 'catalog':
@@ -68,6 +78,11 @@ else:
         q = [float(v) for v in a[3].split(',')]
         c.type, c.lens = 'PERSP', q[6]
         ob.location = (0, 0, 0)
+        s.energy = 2.2
+        wd.node_tree.nodes['Background'].inputs[1].default_value = .55
+        for x, y, z, r, i_ in i['lights']:                                  # the lamps of its rooms
+            pl = bpy.data.lights.new('l', 'POINT'); pl.energy, pl.color, pl.shadow_soft_size = i_ * 2.6, (1, .78, .5), .5
+            po = bpy.data.objects.new('l', pl); po.location = (x, -y, z); sc.collection.objects.link(po)
         co.location = q[:3]
         co.rotation_euler = (mathutils.Vector(q[3:6]) - co.location).to_track_quat('-Z', 'Y').to_euler()
     else:

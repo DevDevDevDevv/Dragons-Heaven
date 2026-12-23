@@ -128,9 +128,12 @@ def piece(n):
     d = ui.skeletal_mesh_import_data
     d.set_editor_property('normal_import_method', unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
     d.set_editor_property('vertex_color_import_option', unreal.VertexColorImportOption.REPLACE)
-    d.set_editor_property('import_morph_targets', False)
+    d.set_editor_property('import_morph_targets', n[:5] in ('face_', 'beard'))
     d.set_editor_property('use_t0_as_ref_pose', False)
     unreal.SystemLibrary.execute_console_command(None, 'Interchange.FeatureFlags.Import.FBX 0')
+    old = load(DIR + "/Pieces/SK_Civ_" + n) if eal.does_asset_exist(DIR + "/Pieces/SK_Civ_" + n) else None
+    if old:                                              # what is imported over an old piece follows the old piece's own settings
+        old.get_editor_property("asset_import_data").set_editor_property("import_morph_targets", n[:5] in ("face_", "beard"))
     m = dv.task('%sExports/SK_Civ_%s.fbx' % (SRC, n), DIR + '/Pieces', 'SK_Civ_' + n, ui)
     sub = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
     ms = []
@@ -239,5 +242,6 @@ def kit():
     a.set_editor_property('men_names', dh_talk.MEN)
     a.set_editor_property('family_names', dh_talk.FAMILY)
     a.set_editor_property('lines', dh_talk.lines())
+    a.set_editor_property('asks', dh_talk.asks())
     eal.save_loaded_asset(a, False)
     return len(ps), len(dh_talk.lines()), list(a.get_editor_property('speeds'))

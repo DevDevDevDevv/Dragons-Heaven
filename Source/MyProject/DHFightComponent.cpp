@@ -111,6 +111,22 @@ bool UDHFightComponent::Attack(FName Move, AActor* At)
 	return Blow(Move, At);
 }
 
+void UDHFightComponent::SetBlock(bool bHeld)
+{
+	if (bHeld && !bBlock)
+	{
+		// a guard flapped up and down is no parry: each hurried raise leaves half the time of the one before
+		Window = RaisedFor > 0.55f || ParriedAgo < 0.6f ? ParryWindow : Window * 0.5f;
+		RaisedFor = 0.f;
+	}
+	bBlock = bHeld;
+}
+
+bool UDHFightComponent::IsParrying() const
+{
+	return bBlock && RaisedFor <= Window && Combat && Combat->GetState() == EDHCombatState::Block;
+}
+
 float UDHFightComponent::LimitSpeed(float Wanted) const
 {
 	if (!Pose.bStrafe)
@@ -535,6 +551,18 @@ void UDHFightComponent::Strike(const FDHMove& Move, float Old, float New)
 		H.Causer = Body;
 		H.By = Body->GetController();
 		const bool bBlocked = Theirs && Theirs->WouldBlock(H);
+		if (bBlocked && (Theirs->IsParrying() || (!Theirs->Body->IsPlayerControlled() && FMath::FRand() < Theirs->ParryChance)))
+		{
+			// beaten aside: nothing lands, and whoever threw it stands open
+			Theirs->Parry(H, this, Move.Kind == EDHHitKind::Heavy);
+			return;
+		}
+		if (Theirs && Theirs->IsOpen() && !bBlocked)
+		{
+			H.Damage *= OpenDamage;
+			H.Stagger = FMath::Max(H.Stagger * 1.35f, 1.05f * V->Poise);
+			Theirs->OpenLeft = 0.f;
+		}
 		V->ApplyHit(H);
 		if (Physique && !Move.HasTool() && !bFoot)
 		{
@@ -587,6 +615,70 @@ void UDHFightComponent::Land(const FDHMove& Move, const FDHHit& Hit, AActor* Oth
 		}
 	}
 	UDHCrowdSubsystem::Noise(this, Hit.Point, 1100.f);
+}
+
+void UDHFightComponent::Parry(const FDHHit& Hit, UDHFightComponent* Theirs, bool bHeavy)
+{
+	++Parries;
+	ParriedAgo = 0.f;
+	Heat = FightMemory;
+	// she turns to the blow, and the arms sweep it away; from the next moment on she may strike
+	Body->SetActorRotation((-Hit.Direction.GetSafeNormal2D()).Rotation());
+	if (!Start(TEXT("Parry"), ERole::React, 0.03f))
+	{
+		Start(BlockHit, ERole::React, 0.03f, 0.5f);
+	}
+	FDHHit Told = Hit;
+	Told.Damage = Told.Stagger = Told.Push = 0.f;
+	Told.bBlocked = Told.bParried = true;
+	if (Vitals)
+	{
+		Vitals->OnHit.Broadcast(Told, EDHReaction::None);
+	}
+	const bool bMetal = !Style.IsNone() || (Theirs && !Theirs->Style.IsNone());
+	const FVector At = Hit.Point + Body->GetActorForwardVector() * 12.f;
+	FDHStock::Play(this, TEXT("SW_DH_Parry"), At, bHeavy ? 1.f : .85f, FMath::FRandRange(.96f, 1.05f), 4200.f);
+	FDHStock::Play(this, bMetal ? TEXT("SW_DH_HitHook") : TEXT("SW_DH_HitGuard"), At, .7f, FMath::FRandRange(1.05f, 1.15f), 2600.f);
+	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_Parry")))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, At, Body->GetActorRotation(), FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+	}
+	// the world holds its breath: longer than for any blow
+	const float Hang = bHeavy ? 0.17f : 0.13f;
+	Freeze(Hang);
+	for (UDHFightComponent* Each : {this, Theirs})
+	{
+		if (APlayerController* P = Each && Each->Body ? Cast<APlayerController>(Each->Body->GetController()) : nullptr)
+		{
+			P->ClientStartCameraShake(UDHShakeBlow::StaticClass(), Each == this ? 1.5f : 2.f);
+		}
+	}
+	if (Theirs && Theirs->Vitals && Theirs->Combat && Theirs->Vitals->IsAlive())
+	{
+		// thrown back by their own weight, arms wide
+		FDHHit Back;
+		Back.Kind = Hit.Kind;
+		Back.Stagger = 1.25f * Theirs->Vitals->Poise;
+		Back.Push = bHeavy ? 330.f : 240.f;
+		Back.bBlockable = false;
+		Back.HeadScale = Back.LimbScale = 1.f;
+		Back.Direction = -Hit.Direction;
+		Back.Point = ChestOf(Theirs->Body);
+		Back.Causer = Body;
+		Back.By = Body->GetController();
+		if (Theirs->Find(TEXT("Stagger_Open")))
+		{
+			Back.React = TEXT("Open");
+		}
+		Theirs->Vitals->ApplyHit(Back);
+		if (Theirs->Combat->GetState() == EDHCombatState::Hit)
+		{
+			Theirs->OpenLeft = Theirs->OpenTime;
+			Theirs->Combat->SetStateLength(FMath::Max(Theirs->OpenTime, Theirs->Now.Move ? Theirs->Now.Move->Free : 0.f));
+		}
+		Theirs->Freeze(Hang);
+	}
+	UDHCrowdSubsystem::Noise(this, Hit.Point, 1300.f);
 }
 
 void UDHFightComponent::Freeze(float Seconds)
@@ -770,6 +862,9 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	{
 		Held = EDHFightInput::None;
 	}
+	RaisedFor += DeltaTime;
+	ParriedAgo += DeltaTime;
+	OpenLeft = FMath::Max(OpenLeft - DeltaTime, 0.f);
 	const bool bWants = Held != EDHFightInput::None || !Intent.IsNearlyZero();
 	const auto HeavyNow = [&]() { return !Intent.IsNearlyZero() && (Intent | Body->GetActorForwardVector()) > 0.5f ? HeavyAhead : HeavyStand; };
 	// the heavy button finishes someone who lies beaten, and is the heavy blow otherwise

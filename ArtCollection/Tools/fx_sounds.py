@@ -788,6 +788,62 @@ def save_loop(name, x):
     print("%-13s %5.2f s, seam %.4f, level %.3f" % (name, len(x) / R, abs(x[0] - x[-1]), np.std(x)))
 
 
+@snd
+def Parry():
+    """a blow beaten aside: one bright ring over a short hard knock"""
+    global rng
+    rng = np.random.default_rng(51)
+    s = 1.3
+    x = metal(s, [743, 1217, 1894, 2760, 3910], .34, 51) * .55 + metal(s, [371, 902], .16, 52) * .5
+    put(x, band(noise(.09), 1800, 15000) * decay(.09, .012, .0003), 0, 1.1)
+    put(x, tone(.22, drop(.22, 210, 84, .03)) * decay(.22, .05, .001), 0, .9)
+    n = int(.5 * R)
+    put(x, band((rng.random(n) < .010 * np.exp(-np.arange(n) / R / .12)) * rng.standard_normal(n), 2500, 15000), .02, 1.0)
+    return room(drive(x, 1.8), .9, .22, 6000)
+
+
+@snd
+def TramBell():
+    """two strokes on the bell under the driver's window"""
+    s = 2.0
+    x = np.zeros(int(s * R))
+    for i, g in ((0, 1.), (1, .85)):
+        put(x, metal(1.5, [1046, 2093, 2817, 4180, 5490], .42, 61 + i) * .6 + metal(1.5, [523], .5, 63) * .25, .02 + i * .26, g)
+        put(x, band(noise(.03), 2500, 12000) * decay(.03, .005, .0003), .02 + i * .26, .4)
+    return room(x, 1.0, .25, 6000)
+
+
+@snd
+def TramDoor():
+    """a breath of air, the leaves run in their groove, and meet"""
+    global rng
+    rng = np.random.default_rng(64)
+    s = 1.7
+    x = np.zeros(int(s * R))
+    put(x, band(noise(.55), 1600, 9000) * decay(.55, .13, .02), .0, .55)
+    d = 1.0
+    e = np.sin(np.pi * np.clip(T(d) / d, 0, 1)) ** .5
+    put(x, band(noise(d), 160, 900) * e * rough(d, 31, .5), .10, .55)
+    put(x, servo(d, 95, 130, .16), .10)
+    put(x, thump(.25, 150, 70, .04, .4, .6, 65), 1.10, .9)
+    put(x, clank(.3, 300, .05, 66, .6), 1.11, .25)
+    put(x, band(noise(.3), 2200, 9000) * decay(.3, .06, .01), 1.18, .25)
+    return room(x, .8, .18)
+
+
+@snd
+def TramChime():
+    """three soft notes before a stop, like wood and glass"""
+    s = 2.6
+    x = np.zeros(int(s * R))
+    for i, f in enumerate((587.3, 740.0, 880.0)):
+        n = 1.7
+        y = sum(np.sin(2 * np.pi * f * m * T(n)) * np.exp(-T(n) * (2.2 + 2.4 * j)) * a for j, (m, a) in enumerate(((1, 1.), (2.01, .32), (3.9, .14))))
+        put(x, y * np.minimum(T(n) / .004, 1), .02 + i * .27, .8)
+    return room(x, 1.4, .30, 5000)
+
+
+
 def save(name, x):
     x = x - np.mean(x)
     n = min(len(x), int(.02 * R))

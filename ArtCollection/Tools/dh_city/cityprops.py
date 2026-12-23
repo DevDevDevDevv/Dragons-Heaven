@@ -251,64 +251,6 @@ def bridge(k, v):
             k.cyl((x, s * (w / 2 + .1), h), (x, s * (w / 2 + .1), h + 2.7), .08, 'bronze', n=6)
 
 
-@prop(far=0)
-def tram_leg(k, v):
-    """a pier of the elevated tram"""
-    k.lathe_house([(1.5, -1), (1.3, .6), (.8, 1.4), (.7, 7.2), (1.2, 8.4), (1.6, 8.9)], 'wall3', n=14)
-    k.box((0, 0, 9.1), (4.6, 1.4, .5), 'bronze'), k.ring((0, 0, 4), .76, .1, 'teal', n=14)
-
-
-@prop(far=0)
-def tram_beam(k, v):
-    """ten metres of its track, along Y"""
-    for s in (-1.5, 1.5):
-        k.box((s, 0, 9.55), (.42, 10.2, .5), 'charcoal'), k.box((s, 0, 9.85), (.16, 10.2, .14), 'steel')
-    for y in np.arange(-4.5, 5, 1.5):
-        k.box((0, y, 9.5), (3.0, .22, .2), 'bronze')
-    k.box((0, 0, 9.3), (.5, 10.2, .26), 'bronze')
-
-
-@prop(far=0)
-def tram_car(k, v):
-    """a carriage of the tram: rounded like a loaf, with a brass nose at both ends; its wheels stand at height 0"""
-    P = [(-1.45, 0), (-1.75, .8), (-1.7, 2.1), (-1.2, 2.9), (0, 3.15), (1.2, 2.9), (1.7, 2.1), (1.75, .8), (1.45, 0)]
-    ys = (-5.6, -5.2, -4.2, 4.2, 5.2, 5.6)
-    sc = (.55, .82, 1, 1, .82, .55)
-    Q = np.array([(x * s, y, .4 + (z - 1.3) * (.35 + .65 * s) + 1.3 * (.8 + .2 * s)) for y, s in zip(ys, sc) for x, z in P])
-    n = len(P)
-    F = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(5) for j in range(n)] + [tuple(range(n)), tuple(5 * n + j for j in range(n))[::-1]]
-    k.add(Q, F, 'red'), k.box((0, 0, .55), (3.62, 8.6, .5), 'cream'), k.box((0, 0, 3.5), (1.6, 6.4, .3), 'charcoal')
-    for s in (-1, 1):
-        with k.push((s * 1.74, 0, 0), 90 * s):
-            for x in np.arange(-3.6, 3.7, 1.2):
-                k.window(x, 1.95, .86, 1.0, 0, 'cream')
-        with k.push((0, s * 5.66, 0), 0 if s < 0 else 180):
-            k.lathe([(.46, 0), (.40, .25), (.1, .3)], 'bronze', (0, 0, 1.1), 14, (0, -1, 0)), k.lathe([(.24, .3), (.24, .34)], 'lamp', (0, 0, 1.1), 10, (0, -1, 0)), k.quad((0, .1, 2.2), 1.2, .7, 'glass', 'glass')
-        for y in (-3.2, 3.2):
-            k.lathe([(.42, -.12), (.42, .12)], 'charcoal', (s * 1.5, y, .3), 12, (1, 0, 0))
-    k.block((0, 0, 1.8), (3.5, 11, 3.0))
-
-
-@prop(far=0)
-def station(k, v):
-    """a stop of the tram: a platform at track height with stairs, a vaulted roof and a clock. The track runs along Y at x = 0"""
-    for y in (-10, 0, 10):
-        k.lathe_house([(1.3, -.6), (1.0, .8), (.8, 1.6), (.8, 8.4), (1.5, 9.2)], 'wall', (4.2, y, 0), 14)
-    k.box((4.2, 0, 9.5), (4.2, 26, .6), 'wall2', solid=True), k.box((2.2, 0, 9.85), (.3, 26, .12), 'red')
-    k.rail([(6.2, -12.8, 9.8), (6.2, -3.5, 9.8)], 1.05, False, 2), k.rail([(6.2, -.5, 9.8), (6.2, 12.6, 9.8)], 1.05, False, 2)
-    for y in (-9, -3, 3, 9):
-        k.cyl((5.6, y, 9.8), (5.6, y, 13.2), .14, 'bronze', solid=True), k.cyl((5.6, y, 12.4), (3.2, y, 13.9), .1, 'bronze')
-    k.vault(2.0, 6.8, -11.5, 11.5, 13.1, 1.5, 'teal', 9, t=.2, solid=False)
-    for y in (-6, 0, 6):
-        k.pod((3.6, y, 12.8), .26)
-    k.stairs((9.4, 12.6, 0), 180, 2.8, 9.8, 13.2, 'wall3'), k.box((8.55, -1.95, 9.65), (4.5, 2.9, .3), 'wall2', solid=True)
-    k.rbox((3.6, 0), (3.4, 9), .8, -.4, 3.4, 'wall', .1)
-    with k.push((1.9, 0, 0), -90):
-        k.board((0, -.05, 2.9), 6, .7, (4, 1, 4, 1)), k.door(-2.6, 1.3, 2.3, 0, 'red'), k.window(1.4, 1.7, 2.6, 1.0, 0)
-    with k.push((4.2, -13.1, 11.6)):
-        k.ring((0, 0, 0), .8, .12, 'bronze', (0, 1, 0), 18, 6), k.lathe([(.7, 0), (.7, .08)], 'ivory', (0, .05, 0), 16, (0, -1, 0)), k.box((.1, -.08, .2), (.07, .04, .6), 'charcoal', R=rot(0, 20, 0)), k.cyl((0, 0, -.8), (0, 0, -2), .06, 'charcoal')
-
-
 @prop(2, 420)
 def hauler(k, v):
     """a wagon that floats a hand above the sand: a cab, a bed and three lift pods a side"""

@@ -63,6 +63,9 @@ public:
 	/** The clip in hand, at which moment, and the share of the one before it that still shows. */
 	void Play(const UDHCivilKit& Kit, EDHCivilClip Clip, float Time, EDHCivilClip Was, float WasTime, float Blend, float HeadYaw, float HeadPitch);
 
+	/** What the face does. Open 0 to 1; Round -1 for ee, 1 for oo; Smile, Frown and Lid 0 to 1. */
+	void Emote(float Open, float Round, float Smile, float Frown, float Lid);
+
 	/** Which of the crowd's people this is right now; -1: nobody. */
 	int32 Person = -1;
 	bool bStops = false;
@@ -73,4 +76,7 @@ public:
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Civilian") TObjectPtr<UCapsuleComponent> Body;
 	UPROPERTY(VisibleAnywhere, Category = "Civilian") TArray<TObjectPtr<USkeletalMeshComponent>> Parts;
+	/** Which parts have a face or a beard to move, one bit each; and what the face shows now, so that nothing is sent twice. */
+	uint32 Faces = 0;
+	float Shape[6] = {};
 };

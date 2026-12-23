@@ -21,6 +21,8 @@ public:
 	void Construct(const FArguments& InArgs);
 	/** They speak about this; a farewell ends the talk after it has been read. */
 	FText Show(EDHTalkTopic Topic);
+	/** What can be said or asked now: the kit's questions by number, and -1 for goodbye. */
+	const TArray<TPair<int32, FText>>& GetChoices() const { return Topics; }
 	/** Everything is written out and the answers are there to be picked. */
 	bool IsWaiting() const { return !bLeaving && Since() > 0.f; }
 
@@ -49,7 +51,14 @@ private:
 	TSharedPtr<SWidget> Balloon;
 	FVector2f Hang = FVector2f::ZeroVector, Mouth = FVector2f::ZeroVector;
 	bool bPlaced = false;
-	TArray<TPair<EDHTalkTopic, FText>> Topics;
+	TArray<TPair<int32, FText>> Topics;
+	TSharedPtr<class SVerticalBox> Answers;
+	/** Puts up what can be said now. */
+	void Offer();
+	/** They say this: it is written out letter by letter. */
+	void Write(const FText& Words, bool bLast);
+	/** The mouth forms the letters as they appear. */
+	void Lips();
 	FString Line;
 	/** When each letter appears, in seconds from the beginning of the line: a breath at a comma, a longer one at the end of a sentence. */
 	TArray<float> When;

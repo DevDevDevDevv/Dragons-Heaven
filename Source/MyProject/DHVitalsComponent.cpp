@@ -9,10 +9,27 @@ UDHVitalsComponent* UDHVitalsComponent::Of(const AActor* Actor)
 	return Actor ? Actor->FindComponentByClass<UDHVitalsComponent>() : nullptr;
 }
 
+UDHVitalsComponent::UDHVitalsComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
+	PrimaryComponentTick.TickInterval = 0.05f;
+}
+
+void UDHVitalsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (IsResting())
+	{
+		Heal(RestRate * FMath::Min((SinceHit() - RestDelay) / 1.5f, 1.f) * DeltaTime);
+	}
+}
+
 void UDHVitalsComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	Health = MaxHealth;
+	SetComponentTickEnabled(RestRate > 0.f);
 	AActor* A = GetOwner();
 	A->OnTakePointDamage.AddDynamic(this, &UDHVitalsComponent::TookPoint);
 	A->OnTakeRadialDamage.AddDynamic(this, &UDHVitalsComponent::TookRadial);

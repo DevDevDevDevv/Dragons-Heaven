@@ -220,6 +220,26 @@ float n = N.f3(float3(u * 4.2 - T * 13.0, UV0.y * 8.0, Seed * 9.0 + 3.0));
 return 0.5 + (n + 0.62 - u * 1.05) * 4.0;
 '''
 
+SCAR_COL = r'''
+float2 p = UV * 2 - 1;
+float r = length(p), a = atan2(p.y, p.x);
+float n = N.f3(float3(cos(a) * 2.6, sin(a) * 2.6, 3.0)) - 0.5;
+float k = r + n * 0.42;
+float3 c = lerp(float3(0.030, 0.024, 0.022), float3(0.115, 0.080, 0.060), step(0.34, k));
+return lerp(c, float3(0.24, 0.17, 0.12), step(0.60, k));
+'''
+SCAR_MASK = r'''
+float2 p = UV * 2 - 1;
+float r = length(p), a = atan2(p.y, p.x);
+float n = N.f3(float3(cos(a) * 2.6, sin(a) * 2.6, 3.0)) - 0.5;
+float lick = pow(saturate(N.f3(float3(cos(a) * 7.0, sin(a) * 7.0, 9.0))), 2.0) * 0.42;
+float k = r + n * 0.42 - lick;
+float grit = N.f3(float3(p * 16.0, 1.0));
+float m = (1 - smoothstep(0.62, 0.66, k)) * lerp(0.90, 0.55, step(0.34, k)) * step(grit * 0.5, 1.02 - k);
+return m * (1 - smoothstep(0.90, 0.99, r)) * Fade;
+'''
+
+
 
 
 def materials(only=None):
@@ -260,6 +280,25 @@ def materials(only=None):
         g.out(g.custom('return lerp(Deep.rgb, Sand.rgb, step(0.42, T));', [('T', (vc, 'R')), ('Deep', g.vp('Deep', lin('#A97B45'))), ('Sand', g.vp('Sand', lin('#DDBB78')))], desc='clod'), MP.MP_BASE_COLOR)
         g.flat_pbr()
         out['clod'] = g.done()
+
+    if todo('MI_DH_Chip'):                                                    # the same lumps off a wall: plaster and stone
+        at = unreal.AssetToolsHelpers.get_asset_tools()
+        mi = load(FXD + '/MI_DH_Chip') if eal.does_asset_exist(FXD + '/MI_DH_Chip') else at.create_asset('MI_DH_Chip', FXD, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, load(FXD + '/M_DH_Clod'))
+        mel.set_material_instance_vector_parameter_value(mi, 'Deep', lin('#8A7360'))
+        mel.set_material_instance_vector_parameter_value(mi, 'Sand', lin('#D8C7AB'))
+        mel.update_material_instance(mi)
+        eal.save_loaded_asset(mi)
+        out['chip'] = mi
+
+    if todo('M_DH_Scar'):                                                     # what a blast leaves on stone and plaster: soot in the middle, a ragged edge, a few long licks
+        g = begin('M_DH_Scar', blend=BM.BLEND_TRANSLUCENT)
+        g.m.set_editor_property('material_domain', unreal.MaterialDomain.MD_DEFERRED_DECAL)
+        fade = g.node(unreal.MaterialExpressionDecalLifetimeOpacity)
+        ins = [('UV', g.uv(0)), ('Fade', fade)]
+        g.out(g.custom(NOISE + SCAR_COL, ins, desc='soot'), MP.MP_BASE_COLOR)
+        g.out(g.custom(NOISE + SCAR_MASK, ins, out_type=F1, desc='ragged edge'), MP.MP_OPACITY)
+        out['scar'] = g.done()
 
     if todo('M_DH_Shot'):
         g = begin('M_DH_Shot', blend=BM.BLEND_OPAQUE)

@@ -90,16 +90,7 @@ void SDHTalkCard::Construct(const FArguments& InArgs)
 		return;
 	}
 	const FDHResident& P = S->GetPeople()[Person];
-	Topics.Add({EDHTalkTopic::City, LOCTEXT("City", "Tell me about this part of the city.")});
-	Topics.Add({EDHTalkTopic::Work, P.Job == EDHCivilJob::Merchant ? LOCTEXT("Wares", "What are you selling?") : P.Job == EDHCivilJob::Guard ? LOCTEXT("Watch", "How is the watch going?") : LOCTEXT("Work", "What do you do here?")});
-	Topics.Add({EDHTalkTopic::News, LOCTEXT("News", "Any news?")});
-	Topics.Add({EDHTalkTopic::Farewell, LOCTEXT("Bye", "Goodbye.")});
-
-	const TSharedRef<SVerticalBox> Answers = SNew(SVerticalBox);
-	for (int32 I = 0; I < Topics.Num(); ++I)
-	{
-		Answers->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, I ? 4 : 0, 0, 0)[Choice(I)];
-	}
+	SAssignNew(Answers, SVerticalBox);
 	const auto Shown = [this](float From) { return FMath::Clamp((float(FSlateApplication::Get().GetCurrentTime() - Opened) - From) / 0.16f, 0.f, 1.f); };
 	ChildSlot.HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 	[
@@ -145,11 +136,76 @@ void SDHTalkCard::Construct(const FArguments& InArgs)
 						]
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(20, 11, 0, 0)[Answers]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(20, 11, 0, 0)[Answers.ToSharedRef()]
 			]
 		]
 	];
 	Show(EDHTalkTopic::Greeting);
+}
+
+void SDHTalkCard::Offer()
+{
+	UDHCrowdSubsystem* S = Owner.Get();
+	if (!S || !Answers.IsValid() || !S->GetPeople().IsValidIndex(Person) || !S->GetKit())
+	{
+		return;
+	}
+	const FDHResident& P = S->GetPeople()[Person];
+	TArray<int32> Open;
+	S->Choices(Person, Open);
+	Topics.Reset();
+	for (const int32 A : Open)
+	{
+		Topics.Add({A, S->GetKit()->Asks[A].Text});
+	}
+	// goodbye is not the same to everybody either
+	const FText Bye = P.Job == EDHCivilJob::Guard ? LOCTEXT("ByeGuard", "I'll move along.") : P.Job == EDHCivilJob::Merchant ? LOCTEXT("ByeMerchant", "Just looking. Thank you.")
+		: P.Job == EDHCivilJob::Worker ? LOCTEXT("ByeWorker", "I'll let you get back to it.") : P.Job == EDHCivilJob::Porter ? LOCTEXT("ByePorter", "Don't let me hold you up.")
+		: P.Look.bOld ? LOCTEXT("ByeOld", "Take care of yourself.") : LOCTEXT("Bye", "Goodbye.");
+	Topics.Add({-1, Bye});
+	Answers->ClearChildren();
+	for (int32 I = 0; I < Topics.Num(); ++I)
+	{
+		Answers->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, I ? 4 : 0, 0, 0)[Choice(I)];
+	}
+}
+
+void SDHTalkCard::Lips()
+{
+	UDHCrowdSubsystem* S = Owner.Get();
+	if (!S)
+	{
+		return;
+	}
+	const float T = float(FSlateApplication::Get().GetCurrentTime() - Began);
+	const int32 At = Algo::UpperBound(When, T) - 1;
+	if (At < 0 || T > When.Last() + .08f || T - When[At] > .13f)
+	{
+		S->Mouth(0.f, 0.f);                                                // before, after, and at a comma the lips meet
+		return;
+	}
+	// nobody shapes every letter: the vowel that is nearest rules, and lips that meet for a b, an m or a p close it
+	float Open = 0.f, Round = 0.f, Weight = 0.f;
+	for (int32 I = FMath::Max(At - 2, 0); I <= FMath::Min(At + 2, Line.Len() - 1); ++I)
+	{
+		float O = -1.f, R = 0.f;
+		switch (FChar::ToUpper(Line[I]))
+		{
+		case 'A': O = 1.f; break;
+		case 'E': O = .62f; R = -.75f; break;
+		case 'I': case 'Y': O = .5f; R = -1.f; break;
+		case 'O': O = .95f; R = .7f; break;
+		case 'U': case 'W': O = .7f; R = 1.f; break;
+		case 'B': case 'M': case 'P': O = 0.f; break;
+		case 'F': case 'V': O = .12f; R = -.3f; break;
+		default: O = FChar::IsAlpha(Line[I]) ? .28f : .05f; break;
+		}
+		const float W = I == At ? 1.f : FMath::Abs(I - At) == 1 ? .45f : .1f;
+		Open += O * W;
+		Round += R * W;
+		Weight += W;
+	}
+	S->Mouth(FMath::Clamp((Open / Weight - .2f) * 2.1f, 0.f, 1.1f), FMath::Clamp(Round / Weight * 1.4f, -1.f, 1.f));
 }
 
 int32 SDHTalkCard::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const FSlateRect& Clip, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
@@ -226,6 +282,7 @@ int32 SDHTalkCard::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const F
 void SDHTalkCard::Tick(const FGeometry& Geo, const double Now, const float Dt)
 {
 	SCompoundWidget::Tick(Geo, Now, Dt);
+	Lips();
 	const UDHCrowdSubsystem* S = Owner.Get();
 	const APlayerController* PC = S && S->GetWorld() ? S->GetWorld()->GetFirstPlayerController() : nullptr;
 	int32 W = 0, H = 0;
@@ -278,6 +335,12 @@ FText SDHTalkCard::Show(EDHTalkTopic Topic)
 		return FText::GetEmpty();
 	}
 	const FText T = S->Say(Person, Topic);
+	Write(T, Topic == EDHTalkTopic::Farewell);
+	return T;
+}
+
+void SDHTalkCard::Write(const FText& T, bool bLast)
+{
 	Line = DHTalkInk::Wrap(T.ToString().ToUpper());
 	const FVector2f Whole = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Line, DHTalkInk::Speech());
 	Wide = FMath::Max(Whole.X + 13.f, 170.f);                              // slanted letters lean out of their measure
@@ -293,12 +356,15 @@ FText SDHTalkCard::Show(EDHTalkTopic Topic)
 	}
 	Began = FSlateApplication::Get().GetCurrentTime();
 	Cursor = -1;
-	if (Topic == EDHTalkTopic::Farewell)
+	if (!bLast)
+	{
+		Offer();
+	}
+	else
 	{
 		bLeaving = true;
 		RegisterActiveTimer(At + 1.1f, FWidgetActiveTimerDelegate::CreateSP(this, &SDHTalkCard::Leave));
 	}
-	return T;
 }
 
 bool SDHTalkCard::Hurry()
@@ -362,7 +428,16 @@ void SDHTalkCard::Pick(int32 Index)
 {
 	if (!bLeaving && Topics.IsValidIndex(Index) && !Hurry())
 	{
-		Show(Topics[Index].Key);
+		const int32 Ask = Topics[Index].Key;
+		UDHCrowdSubsystem* S = Owner.Get();
+		if (Ask < 0 || !S)
+		{
+			Show(EDHTalkTopic::Farewell);
+		}
+		else
+		{
+			Write(S->Answer(Person, Ask), false);
+		}
 	}
 }
 

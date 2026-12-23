@@ -19,6 +19,8 @@ class APlayerController;
 class SDHTalkCard;
 class UAnimSequenceTransformProviderDataInstance;
 class UCanvas;
+class ADHTram;
+class UDHTramLine;
 class UInstancedSkinnedMeshComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FDHTalkEvent, int32, Person, EDHTalkTopic, Topic, FText, Line);
@@ -42,7 +44,7 @@ struct FDHResident
 	/** How far to the right they like to walk, and how briskly. */
 	float Lane = 0.5f, Pace = 1.f;
 
-	enum class EState : uint8 { Stay, Walk, Flee, Speak };
+	enum class EState : uint8 { Stay, Walk, Flee, Speak, Ride };
 	EState State = EState::Stay;
 	/** Seconds until they think of something else. */
 	float Left = 0, Seated = 0;
@@ -66,8 +68,26 @@ struct FDHResident
 	int32 Batch(int32 K, int32 NumPieces) const { return Look.Piece[K] + (bFaint ? NumPieces : 0); }
 	FPrimitiveInstanceId Shown[FDHCivilLook::MaxPieces];
 	int32 Track[FDHCivilLook::MaxPieces] = {-1, -1, -1, -1, -1, -1, -1};
+	/** On the tram, or on the way in or out: what they are at; which train, which place there or on the platform, and which stop. */
+	enum class ERide : uint8 { None, Climb, Wait, Board, Aboard, Alight };
+	ERide Ride = ERide::None;
+	int32 Train = -1, Place = -1, Stop = -1;
+	/** The way ahead and where they are on it: in a carriage's own measures while bInCar, otherwise in the world. Leaves: the point at which it goes through the door. */
+	TArray<FVector> Path;
+	int32 Step = 0, Leaves = -1;
+	FVector Where = FVector::ZeroVector;
+	float Local = 0, WantLocal = 0, Delay = 0, Patience = 0;
+	bool bInCar = false, bSits = false, bMoved = false;
 	/** What has been said to the player, one bit a line. */
 	TSet<int32> Said;
+	/** What the player has asked them, in order; and how often they have spoken with each other. */
+	TArray<FName> Asked;
+	int32 Met = 0;
+	/** The face: how far the mouth is open and its shape, the lids, the smile, the brows, each easing after what is wanted. */
+	float Open = 0, Round = 0, Smile = 0, Frown = 0;
+	double Blink = 0;
+	/** 0, or until when they go on talking to whoever is beside them. */
+	double Chat = 0;
 };
 
 UCLASS(Config = Game)
@@ -105,7 +125,13 @@ public:
 	/** For tests: the answers are there to be picked. */
 	UFUNCTION(BlueprintPure, Category = "DH|Crowd") bool IsWaitingForAnswer() const;
 	/** What this person says about a topic; not the same thing twice until they run out. */
-	FText Say(int32 Person, EDHTalkTopic Topic);
+	FText Say(int32 Person, EDHTalkTopic Topic, FName Ask = NAME_None);
+	/** What the player can say to this person now, the best fitting first: indices into the kit's Asks. */
+	void Choices(int32 Person, TArray<int32>& Out, int32 Most = 4) const;
+	/** The player says it, and is answered. */
+	FText Answer(int32 Person, int32 Ask);
+	/** The one speaking to the player forms the words with their mouth: how wide it opens (0 to 1), and whether towards ee (-1) or oo (1). */
+	void Mouth(float Open, float Round) { MouthOpen = Open; MouthRound = Round; }
 	/** Raised with every line, for quests and other stories to listen to. */
 	UPROPERTY(BlueprintAssignable, Category = "DH|Crowd") FDHTalkEvent OnTalk;
 
@@ -115,6 +141,10 @@ public:
 	/** For tests: opens the talk with whoever is nearest. Returns who it is. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Crowd") FString TalkToNearest();
 	UFUNCTION(BlueprintCallable, Category = "DH|Crowd") FString Ask(EDHTalkTopic Topic);
+	/** The questions on the card now; and picking one by its number, from 1. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Crowd") TArray<FString> Offers() const;
+	/** For tests: who somebody is and what they could be asked now. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Crowd") TArray<FString> OffersOf(int32 Person) const;
 
 	const TArray<FDHResident>& GetPeople() const { return People; }
 	const UDHCityData* GetCity() const { return City; }
@@ -122,6 +152,8 @@ public:
 	int32 GetInReach() const { return bAwake && Speaker < 0 ? InReach() : -1; }
 	const UDHCivilKit* GetKit() const { return Kit; }
 	static FText Trade(const FDHResident& P);
+	/** For tests: the trains and who is on them. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Crowd") FString ReportRiders() const;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -156,6 +188,24 @@ private:
 	bool TalkShot(FVector& At, FRotator& Way, float& Lens) const;
 	bool Occupied(int32 Spot) const { return Owner.IsValidIndex(Spot) && Owner[Spot] >= 0; }
 
+	// the passengers of the tram: DHCrowdRide.cpp
+	void RideAll(float Dt);
+	void RideOn(int32 I, float Dt);
+	void SeedRiders();
+	void Release(int32 I);
+	bool Climb(int32 I, int32 Stop);
+	void TakePlace(int32 I);
+	bool Enter(int32 I, int32 TrainIndex, float Delay);
+	void Leave(int32 I, float Delay);
+	int32 PlatformPlace(int32 Stop);
+	ADHTram* TrainOf(const FDHResident& P) const;
+	UPROPERTY(Transient) TObjectPtr<UDHTramLine> Line;
+	TArray<int32> Riders, Boards, Served;
+	/** Who has which place, for every platform and every train. */
+	TArray<TArray<int32>> Waiting, Seated;
+	double NextRider = 0;
+	int32 CallRider = 0;
+
 	UPROPERTY(Transient) TObjectPtr<UDHCityData> City;
 	UPROPERTY(Transient) TObjectPtr<UDHCivilKit> Kit;
 	UPROPERTY(Transient) TObjectPtr<AActor> Host;
@@ -185,6 +235,10 @@ private:
 	bool bAwake = false;
 	double SpentMs = 0;
 	int32 Speaker = -1;
+	float MouthOpen = 0.f, MouthRound = 0.f;
+	bool Suits(const FDHTalkWho& Who, const FDHResident& P, float& Fits) const;
+	/** Lids, mouth and brows of someone near enough to be looked in the face. */
+	void Face(int32 I, float Dt);
 	double TalkClosed = -10;
 	TSharedPtr<SDHTalkCard> Card;
 	UPROPERTY(Transient) TObjectPtr<class ACameraActor> TalkView;

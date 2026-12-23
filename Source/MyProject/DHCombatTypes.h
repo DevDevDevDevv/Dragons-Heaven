@@ -69,6 +69,8 @@ struct FDHHit
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") FName React;
 	/** Set by the one who was hit: the blow landed on a guard. */
 	UPROPERTY(BlueprintReadWrite, Category = "Hit") bool bBlocked = false;
+	/** Set by the one who was hit: the blow was beaten aside just as it arrived. */
+	UPROPERTY(BlueprintReadWrite, Category = "Hit") bool bParried = false;
 };
 
 /**

@@ -62,6 +62,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Aim") float AimFieldOfView = 56.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Aim") float AimLook = 0.6f;
 
+	/** Fighting hand to hand the view comes in over the same shoulder, a little further back, so that whoever she fights is seen past her. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float FightArmLength = 240.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") FVector FightOffset = FVector(0.f, 122.f, 26.f);
+	/** In a fight the view is turned in by so many degrees, so that whoever she fights stands in the middle and she beside them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float FightTurnIn = 15.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float FightFieldOfView = 70.f;
+
 	/** Takes Dragon's Fire in both hands, or lets go of it. With it she cannot strike or sprint; the left mouse button begins the shot. */
 	UFUNCTION(BlueprintCallable, Category = "Avocet") ADHDragonsFire* TakeDragon(bool bTake);
 	UFUNCTION(BlueprintPure, Category = "Avocet") ADHDragonsFire* GetDragon() const { return Dragon; }

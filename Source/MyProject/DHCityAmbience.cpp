@@ -8,6 +8,7 @@
 #include "DHCityData.h"
 #include "DHCrowdSubsystem.h"
 #include "DHTitleSubsystem.h"
+#include "DHTram.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -57,10 +58,6 @@ void UDHCityAmbience::Listen()
 	UWorld* W = GetWorld();
 	if (!bFound)
 	{
-		for (TActorIterator<ADHTram> It(W); It; ++It)
-		{
-			Line = *It;
-		}
 		for (TActorIterator<ADHCityCell> It(W); It; ++It)
 		{
 			TInlineComponentArray<UInstancedStaticMeshComponent*> All(*It);
@@ -87,6 +84,10 @@ void UDHCityAmbience::Listen()
 		return;
 	}
 	const FVector Ear = PC->PlayerCameraManager->GetCameraLocation();
+	if (const UDHTramLine* Trams = W->GetSubsystem<UDHTramLine>())
+	{
+		Line = Trams->GetNearest(Ear);
+	}
 	double Ground = Ear.Z;
 	const double Out = FVector2D::Distance(FVector2D(Ear), City->Center);
 	City->Ground(Ear.X, Ear.Y, Ground);
@@ -118,7 +119,7 @@ void UDHCityAmbience::Listen()
 	Want[Works] = .60f * Full(Trade, 7.f) * FMath::Lerp(.4f, 1.f, Low) * In;
 	Want[Wind] = FMath::Lerp(.42f, .30f - .20f * Full(Voices, 9.f) + .16f * (1.f - Low), In);
 	Want[Water] = Fountains.Num() ? .55f : 0.f;
-	Want[Tram] = Line.IsValid() ? .16f + .55f * FMath::Clamp(Line->GetPace() / 950.f, 0.f, 1.f) : 0.f;
+	Want[Tram] = Line.IsValid() ? .16f + .55f * FMath::Clamp(Line->GetPace() / 1350.f, 0.f, 1.f) : 0.f;
 	if (Fountains.Num() && Loops[Water])
 	{
 		FVector Best = Fountains[0];
@@ -147,7 +148,7 @@ void UDHCityAmbience::Tick(float Dt)
 		float Yaw;
 		Line->Where(At, Yaw);
 		Loops[Tram]->SetWorldLocation(At);
-		Loops[Tram]->SetPitchMultiplier(.72f + .34f * FMath::Clamp(Line->GetPace() / 950.f, 0.f, 1.f));
+		Loops[Tram]->SetPitchMultiplier(.72f + .34f * FMath::Clamp(Line->GetPace() / 1350.f, 0.f, 1.f));
 	}
 	const float Quiet = UDHTitleSubsystem::IsUp(GetWorld()) ? .35f : 1.f;
 	for (int32 I = 0; I < Num; ++I)

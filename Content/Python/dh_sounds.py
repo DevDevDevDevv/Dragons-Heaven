@@ -5,11 +5,12 @@ from dhkit import *
 
 ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'ArtCollection', 'FX', 'Sounds')
 BLOWS = 'HitLight1 HitLight2 HitLight3 HitHeavy1 HitHeavy2 HitGuard HitHook SwingLight SwingHeavy BodyFall'.split()
+DEEDS = 'Parry TramBell TramDoor TramChime'.split()
 LOOPS = 'LoopCrowd LoopMarket LoopWorks LoopWater LoopTram LoopWind'.split()
 
 
 def build(names=None):
-    for n in names or BLOWS + LOOPS:
+    for n in names or BLOWS + DEEDS + LOOPS:
         import_file(os.path.join(ART, 'SW_DH_%s.wav' % n), ROOT + '/Audio', 'SW_DH_' + n)
         s = load(ROOT + '/Audio/SW_DH_' + n)
         if n in LOOPS:

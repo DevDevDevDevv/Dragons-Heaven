@@ -53,9 +53,14 @@ class Kit:
         self.n = 0
         self.xf = [(np.eye(3), np.zeros(3))]
         self.col = []                       # convex blocks: arrays of points
+        self.bits = []                      # convex pieces that are only drawn: what a person could walk into gets a block of its own at the end
+        self.quiet = 0                      # inside parts that lie flat on a wall or have their own blocks
+        self.zones = ((-.2, 3.2),)          # heights where people walk about
         self.r = np.random.default_rng(seed)
         self.k = 0
         self.sz = 0                         # how large the window in hand is: the rooms behind the glass are built from it
+        self.lights = []                    # warm lamps that light a room: place, reach, strength
+        self.indoor = 0                     # what is drawn now stands in a room: no sand settles on it
 
     # ---- placing
     def push(self, t=(0, 0, 0), yaw=0., pitch=0., roll=0., R=None):
@@ -84,7 +89,7 @@ class Kit:
             self.c.append(rgb + (a,))
             self.uv.append(uv[i] if uv is not None else None)
             self.wid.append(self.k)
-            self.wsz.append(self.sz if kind == 'glass' else 0)
+            self.wsz.append(self.sz if kind == 'glass' else 1 if self.indoor else 0)
             self.big.append(self.mass)
         self.n += len(P)
 
@@ -102,6 +107,8 @@ class Kit:
         bm.verts.index_update()
         bm.verts.ensure_lookup_table()
         self.add([v.co[:] for v in bm.verts], [tuple(v.index for v in f.verts) for f in bm.faces], paint, kind)
+        if kind != 'leaf':
+            self.bit(P)
         bm.free()
 
     # ---- solids
@@ -116,6 +123,13 @@ class Kit:
         self.mass = was
         if solid:
             self.hull(P)
+        else:
+            self.bit(P)
+
+    def bit(self, P):
+        if not self.quiet:
+            R, t = self.xf[-1]
+            self.bits.append(np.asarray(P, float) @ R.T + t)
 
     def hull(self, P):
         R, t = self.xf[-1]
@@ -127,9 +141,11 @@ class Kit:
         P = np.array([[a * x, b * y, d * z] for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)]) @ rot(yaw).T + np.asarray(c, float)
         self.hull(P)
 
-    def drum(self, o, r, z0, z1, n=10, r1=None):
+    def drum(self, o, r, z0, z1, n=0, r1=None):
         """collision only: an upright cylinder"""
         r1 = r if r1 is None else r1
+        n = max(n, 10 if max(r, r1) < 2 else 16 if max(r, r1) < 9 else 24)
+        r, r1 = r * (1 + 1.4 / n ** 2), r1 * (1 + 1.4 / n ** 2)                 # between the circle inside and the one outside its corners
         self.hull([(o[0] + q * math.cos(TAU * i / n), o[1] + q * math.sin(TAU * i / n), z) for z, q in ((z0, r), (z1, r1)) for i in range(n)])
 
     def prism(self, poly, z0, z1, paint, bevel=0., kind=None, solid=True, top=None, foot=0.):
@@ -155,6 +171,8 @@ class Kit:
             q = P[:n].copy(), P[-2 * n:-n].copy() if bevel else P[-n:].copy()
             q[1][:, 2] = z1
             self.hull(np.concatenate(q))
+        else:
+            self.bit(P)
 
     def rbox(self, c, s, r, z0, z1, paint, bevel=0., seg=4, **k):
         """a block with rounded corners: c (x, y), s (x, y)"""
@@ -183,6 +201,9 @@ class Kit:
         was, self.mass = self.mass, self.mass or kind == 'wall'
         self.add(P, F, paint, kind)
         self.mass = was
+        if full and kind not in ('leaf', 'cloth'):
+            for a in range(m - 1):                                               # a turned piece narrows and widens: one block for every stretch of it
+                self.bit(P[a * n:(a + 2) * n])
 
     def cyl(self, a, b, r, paint, r1=None, n=8, kind=None, solid=False, cap=True):
         a, b = np.asarray(a, float), np.asarray(b, float)
@@ -287,9 +308,11 @@ class Kit:
 
         class In:
             def __enter__(s):
+                kit.quiet += 1
                 s.a = len(kit.v), len(kit.f)
 
             def __exit__(s, *_):
+                kit.quiet -= 1
                 R, t = kit.xf[-1]
                 kit.fit.append(dict(v=(s.a[0], len(kit.v)), f=(s.a[1], len(kit.f)), R=R.copy(), t=t.copy(), x=x, z=z, w=w, h=h, door=door))
         return In()
@@ -326,6 +349,9 @@ class Kit:
                 drop.update(range(*q['f']))
                 self.gone.append([round(float(c), 1) for c in q['R'] @ V(q['x'], 0, q['z']) + q['t']])
                 continue
+            if q['door']:                                                        # a door and its frame stand out from the wall
+                w, h = q['w'] / 2, q['h']
+                self.col.append(np.array([q['R'] @ V(q['x'] + a * (w + .28), b, c) + q['t'] + n * e for a in (-1, 1) for b in (-.24, .3) for c in (-.1, h + .3)]))
             if abs(e) > .015:
                 self.moved += 1
                 for i in range(*q['v']):
@@ -398,73 +424,13 @@ class Kit:
         if step:
             self.box((x, -.62, -.12), (w + 1.1, 1.0, .44), 'wall3', solid=False)
 
-    def shop(self, x, w=5., h=3., d=3., goods=0, cell=(0, 0, 4, 1), awn=True, lamp=True, top=None):
-        """an open shop front: a real room d deep with shelves and wares, a counter, an awning and a painted board. The wall must be left open for it.
-        top: how high the wall begins that stands over it; everything between the ceiling and there is closed"""
-        if top:
-            self.box((x, d / 2 - .12, (h + top) / 2 + .06), (w + .5, d + .30, top - h + .10), 'wall')
-        self.box((x, d - .1, h / 2), (w, .2, h), 'wall3')
-        for s in (-1, 1):
-            self.box((x + s * (w / 2 + .0), d / 2, h / 2), (.24, d, h), 'wall3')
-        self.box((x, d / 2, .06), (w, d, .12), 'wood')
-        self.box((x, d / 2, h), (w, d, .14), 'soot')
-        for z in (.95, 1.65, 2.3):                                              # shelves
-            self.box((x, d - .45, z), (w - .5, .5, .07), 'wood2')
-            n = int(w / .5)
-            for i in range(n):
-                if self.r.random() < .82:
-                    q = x - w / 2 + .5 + (w - 1.) * (i + .5) / n
-                    p = [('clay', 'clay2', 'cream', 'teal'), ('red', 'ochre', 'indigo', 'rose'), ('fruit', 'melon', 'plum', 'cream'), ('steel', 'bronze', 'charcoal', 'red')][goods][self.r.integers(4)]
-                    s = self.r.uniform(.14, .21)
-                    if goods in (0, 2):
-                        self.lathe([(s * .6, 0), (s, s * .8), (s * .8, s * 1.6), (s * .4, s * 1.9), (s * .5, s * 2.2)], p, (q, d - .45, z + .03), 8, kind='goods')
-                    else:
-                        self.box((q, d - .45, z + .04 + s), (s * 1.7, .32, s * 2), p, 'goods')
-        self.box((x - w * .16, .55, .55), (w * .56, .62, 1.0), 'wood')          # counter
-        self.box((x - w * .16, .55, 1.09), (w * .60, .80, .09), 'trim')
-        self.wares(x - w * .42, x + w * .10, .55, 1.135, goods)
-        if lamp:
-            for s in (-.25, .25):
-                self.cyl((x + s * w, d * .5, h), (x + s * w, d * .5, h - .45), .02, 'charcoal', n=4)
-                self.pod((x + s * w, d * .5, h - .75), .16)
-        if awn:
-            self.awning(x, h + .15, w + .5, 1.7)
-        if cell:
-            self.board((x, -.18, h + .85), w * .92, .9, cell)
+    def light(self, p, reach, strength):
+        R, t = self.xf[-1]
+        self.lights.append([round(float(q), 2) for q in R @ np.asarray(p, float) + t] + [reach, strength])
 
-    def wares(self, x0, x1, y, z, goods):
-        """what lies out on a counter: bowls of fruit, rolls of cloth, jars, or machine parts, and a pair of scales"""
-        r, q = self.r, x0
-        P = [('clay', 'clay2', 'cream', 'teal'), ('red', 'ochre', 'indigo', 'rose'), ('fruit', 'melon', 'plum', 'red'), ('steel', 'bronze', 'charcoal', 'rust')][goods % 4]
-        i = int(r.integers(4))
-        while q < x1 - .3:
-            p = P[i % 4]
-            if i % 5 == 3:                                                  # the scales
-                c = (q + .25, y, z)
-                self.cyl(c, (c[0], y, z + .46), .02, 'bronze', n=6), self.lathe([(.11, 0), (.09, .03)], 'charcoal', c, 10), self.cyl((c[0] - .2, y, z + .44), (c[0] + .2, y, z + .44), .014, 'bronze', n=5)
-                for s in (-1, 1):
-                    self.lathe([(.02, 0), (.10, .035), (.105, .04)], 'bronze', (c[0] + s * .2, y, z + .2 + s * .03), 10), self.cyl((c[0] + s * .2, y, z + .23), (c[0] + s * .2, y, z + .44), .006, 'charcoal', n=3)
-                q += .62
-            elif goods % 4 == 0:
-                s = r.uniform(.10, .15)
-                self.lathe([(s * .55, 0), (s, s * .9), (s * .85, s * 1.7), (s * .35, s * 2.1), (s * .5, s * 2.5)], p, (q + s, y + r.uniform(-.12, .12), z), 10, kind='goods')
-                q += s * 2 + .08
-            elif goods % 4 == 1:                                            # rolls of cloth, piled
-                for a, b in ((0, 0), (.17, 0), (.085, .145)):
-                    self.cyl((q + .1 + a, y - .28, z + .08 + b), (q + .1 + a, y + .28, z + .08 + b), .08, P[int(r.integers(4))], n=9, kind='goods')
-                q += .48
-            elif goods % 4 == 2:                                            # a basket, heaped
-                self.lathe([(.13, 0), (.20, .13), (.215, .13)], 'wood2', (q + .2, y, z), 12, cap=False)
-                for a in range(8):
-                    t = TAU * a / 7
-                    k = .0 if a == 7 else .115
-                    self.ball((q + .2 + math.cos(t) * k, y + math.sin(t) * k, z + (.21 if a == 7 else .135)), .068, p if a % 3 else P[(i + 1) % 4], 7, 5, 'goods')
-                q += .5
-            else:
-                s = r.uniform(.10, .14)
-                self.lathe([(s, 0), (s, s * .5), (s * .5, s * .55), (s * .5, s * 1.3), (s * .8, s * 1.35), (s * .8, s * 1.7), (s * .2, s * 1.75)], p, (q + s, y + r.uniform(-.1, .1), z), 10, kind='goods')
-                q += s * 2 + .1
-            i += 1
+    def shop(self, *a, **k):
+        import cityrooms
+        cityrooms.shop(self, *a, **k)
 
     def awning(self, x, z, w, d=1.6, drop=.75):
         self.sheet([(x - w / 2, 0, z), (x + w / 2, 0, z)], [(x - w / 2, -d, z - drop), (x + w / 2, -d, z - drop)], 'cloth', 6, .10)
@@ -490,9 +456,11 @@ class Kit:
 
     def pod(self, c, r, hang=False):
         """the city's lantern: the same long drop that hangs from its towers, with a lit belt"""
+        self.quiet += 1
         self.lathe([(r * .10, -r * 1.7), (r * .8, -r * .7)], 'ivory', c, 8, cap=False)
         self.lathe([(r * .8, -r * .7), (r, r * .25)], 'lamp', c, 8, cap=False)
         self.lathe([(r * 1.08, r * .25), (r * .95, r * .5), (r * .35, r * 1.3), (r * .05, r * 2.1)], 'teal', c, 8)
+        self.quiet -= 1
 
     def balcony(self, x, z, w=2.6, d=1.2, style=0):
         self.box((x, -d / 2, z - .10), (w, d, .20), 'wall2', solid=False)
@@ -565,7 +533,7 @@ class Kit:
         if solid:
             for (r0, z0), (r1, z1) in zip(prof[:-1], prof[1:]):
                 if z1 - z0 > .8:
-                    self.drum(o, r0, z0, z1, 10, r1)
+                    self.drum(o, r0, z0, z1, r1=r1)
 
     def around(self, o, r, z, n, fn, a0=0., skip=()):
         """calls fn(i) in the frame of a wall that curves round o: place windows and doors on a drum"""
@@ -607,6 +575,7 @@ class Kit:
     def stairs(self, o, yaw, w, rise, run, paint='wall3', side='wall2'):
         """a flight that climbs along +y of its frame; one ramp stands for it in collision so nobody stumbles"""
         with self.push(o, yaw):
+            self.quiet += 1
             n = max(2, int(round(rise / .19)))
             for i in range(n):
                 y0 = run * i / n
@@ -617,10 +586,140 @@ class Kit:
                 self.add(P, F if s > 0 else [f[::-1] for f in F], side)
                 self.hull(P)
             self.hull([(s * w / 2, y, z) for s in (-1, 1) for y, z in ((-.25, -.3), (-.05, .02), (run, rise), (run, -.3))])
+            self.quiet -= 1
+
+    # ---- what stands in the way
+    @staticmethod
+    def planes(P):
+        """the sides of the convex block over some points: outward normals and distances, and its volume"""
+        bm = bmesh.new()
+        for p in P:
+            bm.verts.new(p)
+        try:
+            bmesh.ops.convex_hull(bm, input=bm.verts)
+        except Exception:
+            bm.free()
+            return None
+        m = np.asarray(P, float).mean(0)
+        N, D, vol = [], [], 0.
+        for f in bm.faces:
+            f.normal_update()
+            n = np.array(f.normal)
+            if np.linalg.norm(n) < .5:
+                continue
+            d = float(n @ np.array(f.verts[0].co))
+            if n @ m > d:
+                n, d = -n, -d
+            N.append(n), D.append(d)
+            vol += f.calc_area() * (d - n @ m) / 3
+        bm.free()
+        return (np.array(N), np.array(D), vol) if len(N) > 3 else None
+
+    def close_gaps(self):
+        """everything a person could walk into becomes solid: pieces that are drawn and lie in the way, and are not inside a block already.
+        Small neighbours are taken together, so that a bench or a shelf of jars is one block and not forty"""
+        H = [q for q in (self.planes(c) for c in self.col) if q]
+        inside = lambda S, q, e: (S @ q[0].T <= q[1] + e).all(1)
+        out = []
+        for P in self.bits:
+            for z0, z1 in self.zones:
+                lo, hi = P.min(0), P.max(0)
+                if hi[2] < z0 + .12 or lo[2] > z1:
+                    continue
+                s = np.sort(hi - lo)
+                if s[2] < .30 or s[1] < .05 or (s[1] < .14 and s[2] < .7) or hi[2] - lo[2] < .03:
+                    continue
+                Q = P
+                m = (Q.min(0) + Q.max(0)) / 2
+                far = np.linalg.norm(Q - m, axis=1)[:, None] + 1e-6
+                S = np.concatenate([m + (Q - m) * np.maximum(1 - .06 / far, .5), m + (Q - m) * .45, m[None]])
+                held = np.zeros(len(S), bool)
+                for q in H:
+                    held |= inside(S, q, .09)
+                if held.all():
+                    continue
+                out.append(Q)
+                break
+        n0 = len(out)
+        L = [(P, self.planes(P)) for P in out]
+        L = [(P, q[2]) for P, q in L if q]
+        again = True
+        while again:                                                            # what lies side by side and leaves hardly any air between becomes one
+            again = False
+            L.sort(key=lambda e: e[1])
+            i = 0
+            while i < len(L):
+                P, v = L[i]
+                a0, a1 = P.min(0), P.max(0)
+                best = None
+                for j in range(i + 1, len(L)):
+                    Q, w = L[j]
+                    if (Q.min(0) > a1 + .22).any() or (Q.max(0) < a0 - .22).any():
+                        continue
+                    b = self.planes(np.concatenate([P, Q]))
+                    if b and b[2] < (v + w) * 1.15 + .035 and (best is None or b[2] - v - w < best[0]):
+                        best = (b[2] - v - w, j, b[2])
+                if best:
+                    Q = np.concatenate([P, L[best[1]][0]])
+                    if len(Q) > 60:                                             # only the corners of the block are kept
+                        bm = bmesh.new()
+                        for p in Q:
+                            bm.verts.new(p)
+                        r = bmesh.ops.convex_hull(bm, input=bm.verts)
+                        Q = np.array([v.co[:] for v in {v for f in bm.faces for v in f.verts}])
+                        bm.free()
+                    L[best[1]] = (Q, best[2])
+                    del L[i]
+                    again = True
+                else:
+                    i += 1
+        self.col += [P for P, _ in L]
+        self.closed = n0, len(L)
+
+    def audit(self):
+        """square metres of what is drawn between knee and brow that no block covers, and where most of it is"""
+        H = [q for q in (self.planes(c) for c in self.col) if q]
+        V0 = np.concatenate(self.v)
+        soft = [KIND[q] for q in ('cloth', 'leaf', 'glass') if q in KIND]
+        P, A, C = [], [], []
+        words = list(PAINT)
+        names = {tuple(round(q, 3) for q in hexrgb(PAINT[w])): i for i, w in enumerate(words)}
+        for f, c in zip(self.f, self.c):
+            q = V0[list(f)]
+            if min(abs(c[3] - s) for s in soft) < .01:
+                continue
+            for i in range(1, len(f) - 1):
+                a, b, d = q[0], q[i], q[i + 1]
+                x = np.cross(b - a, d - a)
+                ar = np.linalg.norm(x) / 2
+                if ar < 1e-5 or abs(x[2]) > ar * 1.6:
+                    continue
+                n = min(int(ar / .04) + 1, 300)
+                u = self.r.random((n, 2))
+                u = np.where(u.sum(1)[:, None] > 1, 1 - u, u)
+                P.append(a + u[:, :1] * (b - a) + u[:, 1:] * (d - a)), A.append(np.full(n, ar / n)), C.append(np.full(n, names.get(tuple(round(q, 3) for q in c[:3]), 0)))
+        if not P:
+            return 0., []
+        P, A, C = np.concatenate(P), np.concatenate(A), np.concatenate(C)
+        k = np.zeros(len(P), bool)
+        for z0, z1 in self.zones:
+            k |= (P[:, 2] > max(z0, 0) + .45) & (P[:, 2] < max(z0, 0) + 1.8)
+        P, A, C = P[k], A[k], C[k]
+        held = np.zeros(len(P), bool)
+        for q in H:
+            held |= (P @ q[0].T <= q[1] + .14).all(1)
+        P, A, C = P[~held], A[~held], C[~held]
+        spots = {}
+        for p, ar, c in zip(np.round(P), A, C):
+            p = tuple(int(q) for q in p) + (words[c],)
+            spots[p] = spots.get(p, 0) + ar
+        return float(A.sum()), sorted(((round(float(v), 2), k) for k, v in spots.items()), reverse=True)[:12]
 
     # ---- out
     def build(self, name, export=True):
         self.settle()
+        if self.zones:
+            self.close_gaps()
         me = bpy.data.meshes.new(name)
         P = np.concatenate(self.v) * [1, -1, 1]
         me.from_pydata(P.tolist(), [], [tuple(reversed(f)) for f in self.f])
@@ -694,4 +793,4 @@ class Kit:
         for o in obs[1:]:
             bpy.data.objects.remove(o)
         lo, hi = P.min(0), P.max(0)
-        return ob, dict(moved=self.moved, gone=len(self.gone), tris=int(ob['tris']), col=len(self.col), lo=[round(float(x), 2) for x in lo * [1, 1, 1]], hi=[round(float(x), 2) for x in hi])
+        return ob, dict(lights=self.lights, moved=self.moved, gone=len(self.gone), tris=int(ob['tris']), col=len(self.col), lo=[round(float(x), 2) for x in lo * [1, 1, 1]], hi=[round(float(x), 2) for x in hi])

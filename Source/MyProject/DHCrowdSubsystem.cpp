@@ -7,6 +7,7 @@
 #include "DHMechSubsystem.h"
 #include "DHMech.h"
 #include "DHTitleSubsystem.h"
+#include "DHTram.h"
 #include "SDHTalkCard.h"
 #include "Animation/AnimSequenceTransformProviderData.h"
 #include "Camera/CameraActor.h"
@@ -182,6 +183,7 @@ void UDHCrowdSubsystem::Populate()
 		case EDHSpot::Carry: Loads.Add(S); break;
 		case EDHSpot::Guard: GuardNodes.Add(K.Node); break;
 		case EDHSpot::Sell: break;
+		case EDHSpot::Board: break;
 		default: Public.Add(S);
 		}
 	}
@@ -535,6 +537,18 @@ void UDHCrowdSubsystem::Settle(int32 I)
 		return;
 	}
 	const FDHCitySpot& S = City->Spots[P.Spot];
+	if (S.Kind == EDHSpot::Board)
+	{
+		// up to the tram, or, if the platform is full, on to something else
+		const int32 Stop = Boards.Find(P.Spot);
+		if (Stop < 0 || !Climb(I, Stop))
+		{
+			P.Spot = -1;
+			P.Node = S.Node;
+			P.Left = .2f;
+		}
+		return;
+	}
 	P.At = S.At;
 	P.WantYaw = S.Yaw;
 	P.Quarter = S.Quarter;
@@ -573,7 +587,7 @@ void UDHCrowdSubsystem::Settle(int32 I)
 void UDHCrowdSubsystem::Flee(int32 I, const FVector& From)
 {
 	FDHResident& P = People[I];
-	if (P.State == DHCrowd::EState::Flee || I == Speaker)
+	if (P.State == DHCrowd::EState::Flee || P.State == DHCrowd::EState::Ride || I == Speaker)
 	{
 		return;
 	}
@@ -779,6 +793,10 @@ void UDHCrowdSubsystem::Live(int32 I, float Dt, bool bNear)
 {
 	using EState = DHCrowd::EState;
 	FDHResident& P = People[I];
+	if (P.State == EState::Ride)
+	{
+		return;		// RideAll sees to them
+	}
 	const double Now = GetWorld()->GetTimeSeconds();
 	switch (P.State)
 	{
@@ -834,7 +852,7 @@ void UDHCrowdSubsystem::Live(int32 I, float Dt, bool bNear)
 			}
 		}
 		break;
-	case EState::Speak:
+	default:
 		break;
 	}
 	// a body turns no faster than a body can
@@ -933,7 +951,7 @@ void UDHCrowdSubsystem::Mind(int32 I, float Dt)
 	P.HeadYaw += (Yaw - P.HeadYaw) * K;
 	P.HeadPitch += (Pitch - P.HeadPitch) * K;
 
-	if (Pawn && P.State != EState::Flee && P.State != EState::Speak)
+	if (Pawn && P.State != EState::Flee && P.State != EState::Speak && P.State != EState::Ride)
 	{
 		const double Speed = Pawn->GetVelocity().Size2D();
 		if (bBig && D < Pawn->GetSimpleCollisionRadius() + 260.0 && Speed > 120.0)
@@ -1170,6 +1188,7 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 	bAwake = true;
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
 
+	RideAll(Dt);
 	// those out of sight: a thirtieth of them each frame, for the time that has gone by since
 	const int32 Slice = 30;
 	Turn = (Turn + 1) % Slice;
@@ -1186,7 +1205,7 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 		FDHResident& P = People[I];
 		// far off, every other frame is enough
 		const bool bRare = FVector::DistSquared(P.At, Eye) > FMath::Square(7000.f);
-		if (bRare && ((I + Turn) & 1))
+		if (bRare && ((I + Turn) & 1) && !P.bMoved)
 		{
 			continue;
 		}
@@ -1196,8 +1215,9 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 		P.Aside = P.Aside * .97f;
 		Live(I, FMath::Min(float(Now - P.Behind), .2f), false);
 		P.Behind = Now;
-		if (!P.At.Equals(Before, .01) || P.Yaw != YawBefore)
+		if (P.bMoved || !P.At.Equals(Before, .01) || P.Yaw != YawBefore)
 		{
+			P.bMoved = false;
 			const FTransform T(FRotator(0, P.Yaw, 0), P.At, P.Look.Scale);
 			for (int32 K = 0; K < P.Look.Num; ++K)
 			{
@@ -1217,12 +1237,13 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 	{
 		FDHResident& P = People[I];
 		Mind(I, Dt);
+		Face(I, Dt);
 		Live(I, Dt, true);
 		P.Behind = Now;
 		if (ADHCivilian* F = Figures.IsValidIndex(P.Figure) ? Figures[P.Figure].Get() : nullptr)
 		{
 			F->SetActorLocationAndRotation(P.At + FVector(0, 0, 84.f), FRotator(0, P.Yaw, 0));
-			F->SetSolid(bOnFoot);
+			F->SetSolid(bOnFoot && (P.State != DHCrowd::EState::Ride || (P.Ride == FDHResident::ERide::Wait && !P.bSits)));
 			// whoever brushes past the camera is left out for that moment instead of filling the picture
 			const bool bBrushes = FVector::DistSquared2D(P.At, Eye) < FMath::Square(F->IsHidden() ? 115.f : 100.f) && Eye.Z > P.At.Z - 20.f && Eye.Z < P.At.Z + 215.f;
 			// and so is whoever walks between the player and the one they talk to
@@ -1267,6 +1288,12 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 		FRotator Way;
 		float Wide = 60.f;
 		TalkFor += DeltaSeconds;
+		if (const ADHTram* T = People[Speaker].bInCar ? TrainOf(People[Speaker]) : nullptr)
+		{
+			// the eye rides along
+			const FTransform Step = T->GetStep();
+			TalkView->SetActorLocationAndRotation(Step.TransformPosition(TalkView->GetActorLocation()), Step.TransformRotation(TalkView->GetActorQuat()));
+		}
 		if (TalkShot(At, Way, Wide))
 		{
 			TalkView->SetActorLocationAndRotation(FMath::VInterpTo(TalkView->GetActorLocation(), At, DeltaSeconds, 5.f), FMath::RInterpTo(TalkView->GetActorRotation(), Way, DeltaSeconds, 5.f));
@@ -1297,7 +1324,59 @@ FText UDHCrowdSubsystem::Trade(const FDHResident& P)
 	}
 }
 
-FText UDHCrowdSubsystem::Say(int32 Person, EDHTalkTopic Topic)
+bool UDHCrowdSubsystem::Suits(const FDHTalkWho& T, const FDHResident& P, float& Fits) const
+{
+	if ((T.Jobs.Num() && !T.Jobs.Contains(P.Job)) || (T.Quarters.Num() && !T.Quarters.Contains(P.Quarter)) || (T.Goods >= 0 && (P.Job != EDHCivilJob::Merchant || T.Goods != P.Goods))
+		|| (T.bOldOnly && !P.Look.bOld) || (T.bRiding && P.State != DHCrowd::EState::Ride && P.Ride == FDHResident::ERide::None) || (T.bSeated && P.Seated == 0) || (T.bAgain && P.Met < 2))
+	{
+		return false;
+	}
+	Fits = (T.Jobs.Num() ? 1.f : 0.f) + (T.Quarters.Num() ? 1.2f : 0.f) + (T.Goods >= 0 ? 1.3f : 0.f) + (T.bOldOnly ? 1.f : 0.f) + (T.bRiding ? 1.6f : 0.f) + (T.bSeated ? 1.f : 0.f) + (T.bAgain ? 4.f : 0.f);
+	return true;
+}
+
+void UDHCrowdSubsystem::Choices(int32 Person, TArray<int32>& Out, int32 Most) const
+{
+	Out.Reset();
+	if (!People.IsValidIndex(Person) || !Kit)
+	{
+		return;
+	}
+	const FDHResident& P = People[Person];
+	TArray<TPair<float, int32>, TInlineAllocator<48>> Fit;
+	for (int32 A = 0; A < Kit->Asks.Num(); ++A)
+	{
+		const FDHTalkAsk& T = Kit->Asks[A];
+		float Fits = 0.f;
+		if (P.Asked.Contains(T.Name) || (!T.After.IsNone() && !P.Asked.Contains(T.After)) || !Suits(T, P, Fits))
+		{
+			continue;
+		}
+		// what follows from the last answer comes first, then what belongs to who they are; the rest is their own order
+		const float Follows = T.After.IsNone() ? 0.f : P.Asked.Num() && P.Asked.Last() == T.After ? 6.f : 2.f;
+		Fit.Add({DHCrowd::Hash01(Person, 700 + A) + Fits * .8f + Follows, A});
+	}
+	Fit.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key > B.Key; });
+	for (const TPair<float, int32>& F : Fit)
+	{
+		if (Out.Num() < Most)
+		{
+			Out.Add(F.Value);
+		}
+	}
+}
+
+FText UDHCrowdSubsystem::Answer(int32 Person, int32 Ask)
+{
+	if (!People.IsValidIndex(Person) || !Kit || !Kit->Asks.IsValidIndex(Ask))
+	{
+		return FText::GetEmpty();
+	}
+	People[Person].Asked.Add(Kit->Asks[Ask].Name);
+	return Say(Person, EDHTalkTopic::Answer, Kit->Asks[Ask].Name);
+}
+
+FText UDHCrowdSubsystem::Say(int32 Person, EDHTalkTopic Topic, FName Ask)
 {
 	if (!People.IsValidIndex(Person) || !Kit)
 	{
@@ -1310,7 +1389,8 @@ FText UDHCrowdSubsystem::Say(int32 Person, EDHTalkTopic Topic)
 		for (int32 L = 0; L < Kit->Lines.Num(); ++L)
 		{
 			const FDHTalkLine& T = Kit->Lines[L];
-			if (T.Topic != Topic || (T.Jobs.Num() && !T.Jobs.Contains(P.Job)) || (T.Quarters.Num() && !T.Quarters.Contains(P.Quarter)) || (T.Goods >= 0 && (P.Job != EDHCivilJob::Merchant || T.Goods != P.Goods)) || (T.bOldOnly && !P.Look.bOld))
+			float Fits = 0.f;
+			if (T.Topic != Topic || (Topic == EDHTalkTopic::Answer && T.Ask != Ask) || !Suits(T, P, Fits))
 			{
 				continue;
 			}
@@ -1321,7 +1401,6 @@ FText UDHCrowdSubsystem::Say(int32 Person, EDHTalkTopic Topic)
 			if (!P.Said.Contains(L))
 			{
 				// what fits them best comes first; the order among equals is their own
-				const float Fits = (T.Jobs.Num() ? 1.f : 0.f) + (T.Quarters.Num() ? 1.2f : 0.f) + (T.Goods >= 0 ? 1.3f : 0.f) + (T.bOldOnly ? 1.f : 0.f);
 				Fit.Add({DHCrowd::Hash01(Person, L) + Fits * .55f, L});
 			}
 		}
@@ -1332,13 +1411,95 @@ FText UDHCrowdSubsystem::Say(int32 Person, EDHTalkTopic Topic)
 	}
 	Fit.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key > B.Key; });
 	P.Said.Add(Fit[0].Value);
-	const FText Line = Kit->Lines[Fit[0].Value].Text;
+	FString Words = Kit->Lines[Fit[0].Value].Text.ToString();
+	if (Words.Contains(TEXT("{")) && City && City->Stops.Num())
+	{
+		int32 Stop = 0;
+		for (int32 S = 1; S < City->Stops.Num(); ++S)
+		{
+			Stop = FVector::DistSquared2D(City->Stops[S].At.GetLocation(), P.At) < FVector::DistSquared2D(City->Stops[Stop].At.GetLocation(), P.At) ? S : Stop;
+		}
+		const FVector To = City->Stops[Stop].At.GetLocation() - P.At;
+		static const TCHAR* Winds[8] = {TEXT("east"), TEXT("south-east"), TEXT("south"), TEXT("south-west"), TEXT("west"), TEXT("north-west"), TEXT("north"), TEXT("north-east")};
+		const UDHTramLine* Trams = GetWorld()->GetSubsystem<UDHTramLine>();
+		const float Due = Trams ? Trams->GetDue(Stop) : 60.f;
+		Words.ReplaceInline(TEXT("{stop}"), *City->Stops[Stop].Name);
+		Words.ReplaceInline(TEXT("{way}"), To.Size2D() < 2500.0 ? TEXT("just over there") : *FString::Printf(TEXT("to the %s"), Winds[(FMath::RoundToInt(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) / 45.f) + 8) % 8]));
+		Words.ReplaceInline(TEXT("{due}"), Due < 20.f ? TEXT("any moment now") : Due < 50.f ? TEXT("in half a minute or so") : Due < 90.f ? TEXT("in about a minute") : TEXT("in a couple of minutes"));
+		Words.ReplaceInline(TEXT("{name}"), *P.Look.Name);
+	}
+	const FText Told = FText::FromString(Words);
 	if (Person == Speaker)
 	{
 		Use(P, P.Seated != 0 ? EDHCivilClip::SitTalk : DHCrowd::Hash01(Person, Fit[0].Value) < .5f ? EDHCivilClip::TalkA : EDHCivilClip::TalkB, 1.f);
 	}
-	OnTalk.Broadcast(Person, Topic, Line);
-	return Line;
+	OnTalk.Broadcast(Person, Topic, Told);
+	return Told;
+}
+
+/** Lids, mouth and brows. Whoever speaks to the player forms the very words that appear; people deep in talk with each other move their lips by turns. */
+void UDHCrowdSubsystem::Face(int32 I, float Dt)
+{
+	FDHResident& P = People[I];
+	ADHCivilian* F = Figures.IsValidIndex(P.Figure) ? Figures[P.Figure].Get() : nullptr;
+	if (!F)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	float WantOpen = 0.f, WantRound = 0.f, WantSmile = 0.f, WantFrown = 0.f;
+	if (I == Speaker)
+	{
+		WantOpen = MouthOpen;
+		WantRound = MouthRound;
+		WantSmile = P.Job == EDHCivilJob::Guard ? .1f : MouthOpen > .02f ? .2f : .55f;
+	}
+	else
+	{
+		const bool bTalks = P.Clip == EDHCivilClip::TalkA || P.Clip == EDHCivilClip::TalkB || P.Clip == EDHCivilClip::SitTalk || P.Clip == EDHCivilClip::Sell;
+		if (bTalks)
+		{
+			// a phrase, a pause for the answer, a phrase
+			const float Own = DHCrowd::Hash01(I, 31), T = float(Now) + Own * 40.f;
+			const bool bSays = FMath::Frac(T / (3.1f + Own)) < .62f;
+			const float Beat = T * (6.6f + 1.3f * Own);
+			const float Syllable = DHCrowd::Hash01(I, 900 + int32(Beat) % 977);
+			WantOpen = bSays && Syllable > .16f ? FMath::Sin(FMath::Frac(Beat) * UE_PI) * (.35f + .65f * Syllable) : 0.f;
+			WantRound = FMath::Frac(Syllable * 13.f) * 2.f - 1.f;
+			WantSmile = bSays ? .15f : .4f;
+		}
+		else if (P.Clip == EDHCivilClip::Wave)
+		{
+			WantSmile = .9f;
+			WantOpen = .25f;
+		}
+		else if (P.Clip == EDHCivilClip::Flee || P.Clip == EDHCivilClip::Startle)
+		{
+			WantOpen = .8f;
+		}
+		else if (P.Clip == EDHCivilClip::SitEat)
+		{
+			WantOpen = .22f * FMath::Max(FMath::Sin(float(Now) * 7.f + I), 0.f);
+		}
+		else
+		{
+			WantSmile = DHCrowd::Hash01(I, 32) * .35f;
+			WantFrown = P.Job == EDHCivilJob::Guard ? .45f : 0.f;
+		}
+	}
+	const auto Ease = [Dt](float& X, float To, float Rate) { X += (To - X) * (1.f - FMath::Exp(-Rate * Dt)); };
+	Ease(P.Open, WantOpen, 26.f);
+	Ease(P.Round, WantRound, 18.f);
+	Ease(P.Smile, WantSmile, 5.f);
+	Ease(P.Frown, WantFrown, 5.f);
+	// a blink takes a sixth of a second; now and then there are two in a row
+	if (Now > P.Blink + .17)
+	{
+		const float R = FMath::FRand();
+		P.Blink = Now + (R < .14f ? .22 : 1.6 + 4.2 * FMath::FRand());
+	}
+	const float B = float(Now - P.Blink) / .17f, Lid = B > 0.f && B < 1.f ? FMath::Sin(B * UE_PI) : 0.f;
+	F->Emote(P.Open, P.Round, P.Smile, P.Frown, FMath::Min(Lid * 1.25f, 1.f));
 }
 
 int32 UDHCrowdSubsystem::InReach() const
@@ -1359,7 +1520,7 @@ int32 UDHCrowdSubsystem::InReach() const
 		const float D = V.Size2D();
 		// a counter stands between a merchant and the street
 		const float Reach = P.Job == EDHCivilJob::Merchant ? 330.f : 230.f;
-		if (P.State == DHCrowd::EState::Flee || D > Reach || FMath::Abs(V.Z) > 260.f)
+		if (P.State == DHCrowd::EState::Flee || P.Path.Num() || D > Reach || FMath::Abs(V.Z) > 260.f)
 		{
 			continue;
 		}
@@ -1478,8 +1639,18 @@ void UDHCrowdSubsystem::OpenTalk(int32 I)
 	}
 	FDHResident& P = People[I];
 	Speaker = I;
-	P.State = P.State == DHCrowd::EState::Stay ? DHCrowd::EState::Stay : DHCrowd::EState::Speak;
-	if (P.State == DHCrowd::EState::Stay)
+	++P.Met;
+	MouthOpen = MouthRound = 0.f;
+	{
+		// someone who has been asked nearly everything can be asked again
+		TArray<int32> Open;
+		Choices(I, Open);
+		if (Open.Num() < 2)
+		{
+			P.Asked.Reset();
+		}
+	}
+	if (P.State != DHCrowd::EState::Ride)
 	{
 		P.Left = FMath::Max(P.Left, 5.f);
 		P.State = DHCrowd::EState::Speak;
@@ -1546,7 +1717,16 @@ void UDHCrowdSubsystem::CloseTalk()
 	FDHResident& P = People[Speaker];
 	Speaker = -1;
 	TalkClosed = GetWorld()->GetRealTimeSeconds();
-	if (P.Way.IsValidIndex(P.Next))
+	if (P.Ride != FDHResident::ERide::None)
+	{
+		P.NextFidget = GetWorld()->GetTimeSeconds() + 1.5;
+		if (!P.Path.Num() && !P.bSits)
+		{
+			TakePlace(int32(&P - People.GetData()));
+			P.NextFidget = GetWorld()->GetTimeSeconds() + 1.5;
+		}
+	}
+	else if (P.Way.IsValidIndex(P.Next))
 	{
 		P.State = DHCrowd::EState::Walk;
 	}
@@ -1589,33 +1769,33 @@ void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		return;
 	}
-	// a small plate over their head: the key, the name, the trade
+	// nothing is drawn over the person: a quiet line low on the screen says who it is and which key speaks to them
 	const FDHResident& P = People[I];
 	const float Scale = FMath::Max(Canvas->SizeY / 900.f, .5f);
-	const FVector Over = Canvas->Project(P.At + FVector(0, 0, P.Seated != 0 ? 165.f : 196.f * P.Look.Scale.Z), false);
-	if (Over.Z <= 0.f)
-	{
-		return;
-	}
-	const auto Font = [Scale](const ANSICHAR* Face, float Size) { return FCoreStyle::GetDefaultFontStyle(FName(Face), FMath::Max(FMath::RoundToInt(Size * Scale), 6)); };
-	const FText Texts[3] = {NSLOCTEXT("DHCrowd", "TalkKey", "F"), FText::FromString(P.Look.Name), Trade(P)};
-	const FSlateFontInfo Fonts[3] = {Font("Bold", 11), Font("Bold", 11), Font("Regular", 9)};
+	const auto Font = [Scale](const ANSICHAR* Face, float Size) { return DHCombatDraw::Type(Face, Size * Scale); };
+	const FText Texts[3] = {NSLOCTEXT("DHCrowd", "TalkKey", "F"), FText::Format(NSLOCTEXT("DHCrowd", "TalkTo", "Talk to {0}"), FText::FromString(P.Look.Name)), Trade(P)};
+	const FSlateFontInfo Fonts[3] = {Font("Bold", 11), Font("Bold", 12), Font("Regular", 10)};
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 	FVector2D Size[3];
 	for (int32 K = 0; K < 3; ++K)
 	{
 		Size[K] = FVector2D(Measure->Measure(Texts[K], Fonts[K]));
 	}
-	const float Pad = 7.f * Scale, High = 24.f * Scale, Key = High;
-	const float Width = Key + Pad + Size[1].X + Pad + Size[2].X + Pad * 1.3f;
-	const FVector2D At(FMath::RoundToFloat(FMath::Clamp(Over.X - Width * .5f, 8.f, Canvas->SizeX - Width - 8.f)), FMath::RoundToFloat(FMath::Clamp(Over.Y - High, Canvas->SizeY * .06f, Canvas->SizeY * .86f)));
-	DHCombatDraw::Box(Canvas, At, FVector2D(Width, High), DHCombatDraw::Ink(.86f));
-	DHCombatDraw::Box(Canvas, At, FVector2D(Key, High), DHCombatDraw::Red());
+	const float Pad = 9.f * Scale, Key = 22.f * Scale, Edge = FMath::Max(FMath::RoundToFloat(1.6f * Scale), 1.f);
+	const float Width = Key + Pad + Size[1].X + Pad + Size[2].X;
+	const FVector2D At(FMath::RoundToFloat((Canvas->SizeX - Width) * .5f), FMath::RoundToFloat(Canvas->SizeY * .80f));
+	// the key cap: paper with an inked edge
+	DHCombatDraw::Box(Canvas, At - FVector2D(Edge), FVector2D(Key + Edge * 2.f), DHCombatDraw::Ink(.9f));
+	DHCombatDraw::Box(Canvas, At, FVector2D(Key), DHCombatDraw::Paper(.95f));
 	const float X[3] = {float(At.X + (Key - Size[0].X) * .5f), float(At.X + Key + Pad), float(At.X + Key + Pad * 2.f + Size[1].X)};
-	const FLinearColor Colour[3] = {DHCombatDraw::Paper(), DHCombatDraw::Paper(), DHCombatDraw::Hex(TEXT("D9B66E"))};
+	const FLinearColor Colour[3] = {DHCombatDraw::Ink(), DHCombatDraw::Paper(), DHCombatDraw::Paper(.72f)};
 	for (int32 K = 0; K < 3; ++K)
 	{
-		FCanvasTextItem T(FVector2D(X[K], At.Y + (High - Size[K].Y) * .5f), Texts[K], Fonts[K], Colour[K]);
+		FCanvasTextItem T(FVector2D(X[K], At.Y + (Key - Size[K].Y) * .5f), Texts[K], Fonts[K], Colour[K]);
+		if (K > 0)
+		{
+			T.EnableShadow(DHCombatDraw::Ink(.85f), FVector2D(FMath::Max(1.2f * Scale, 1.f)));
+		}
 		Canvas->DrawItem(T);
 	}
 }
@@ -1623,7 +1803,7 @@ void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 // ---------------------------------------------------------------------------------------------- tests
 FString UDHCrowdSubsystem::Report() const
 {
-	int32 Count[4] = {}, Jobs[5] = {}, Pieces = 0, Parts = 0;
+	int32 Count[5] = {}, Jobs[5] = {}, Pieces = 0, Parts = 0;
 	for (const FDHResident& P : People)
 	{
 		++Count[int32(P.State)];
@@ -1639,8 +1819,8 @@ FString UDHCrowdSubsystem::Report() const
 	{
 		Around += P.State == DHCrowd::EState::Stay && OnSquare.IsValidIndex(P.Spot) && OnSquare[P.Spot];
 	}
-	return FString::Printf(TEXT("%d residents (%d citizens, %d merchants, %d workers, %d watch, %d porters); %d stay (%d on squares), %d walk, %d flee, %d speak; %d figures, %d in the crowd as %d instances of %d pieces; %.3f ms"), People.Num(),
-		Jobs[0], Jobs[1], Jobs[2], Jobs[3], Jobs[4], Count[0], Around, Count[1], Count[2], Count[3], Close.Num(), Drawn.Num(), Parts, Pieces, SpentMs);
+	return FString::Printf(TEXT("%d residents (%d citizens, %d merchants, %d workers, %d watch, %d porters); %d stay (%d on squares), %d walk, %d flee, %d speak, %d ride; %d figures, %d in the crowd as %d instances of %d pieces; %.3f ms"), People.Num(),
+		Jobs[0], Jobs[1], Jobs[2], Jobs[3], Jobs[4], Count[0], Around, Count[1], Count[2], Count[3], Count[4], Close.Num(), Drawn.Num(), Parts, Pieces, SpentMs);
 }
 
 void UDHCrowdSubsystem::SetCounts(int32 Near, int32 Far)
@@ -1677,4 +1857,34 @@ FString UDHCrowdSubsystem::Ask(EDHTalkTopic Topic)
 		return FString();
 	}
 	return Card->Show(Topic).ToString();
+}
+
+TArray<FString> UDHCrowdSubsystem::OffersOf(int32 Person) const
+{
+	TArray<FString> Out;
+	if (People.IsValidIndex(Person) && Kit)
+	{
+		const FDHResident& P = People[Person];
+		Out.Add(FString::Printf(TEXT("%s, %s"), *P.Look.Name, *Trade(P).ToString()));
+		TArray<int32> Open;
+		Choices(Person, Open);
+		for (const int32 A : Open)
+		{
+			Out.Add(Kit->Asks[A].Text.ToString());
+		}
+	}
+	return Out;
+}
+
+TArray<FString> UDHCrowdSubsystem::Offers() const
+{
+	TArray<FString> Out;
+	if (Card.IsValid())
+	{
+		for (const TPair<int32, FText>& T : Card->GetChoices())
+		{
+			Out.Add(T.Value.ToString());
+		}
+	}
+	return Out;
 }

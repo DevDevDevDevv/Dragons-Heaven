@@ -196,7 +196,30 @@ void UDHCombatComponent::OnHud(AHUD* Hud, UCanvas* Canvas)
 	}
 	const float Scale = Canvas->SizeY / 900.f;
 	const FVector2D At(48.f * Scale, Canvas->SizeY - 58.f * Scale), Size(250.f * Scale, 11.f * Scale);
-	DHCombatDraw::Bar(Canvas, At, Size, Vitals->GetFraction());
+	const float Now = Vitals->GetFraction();
+	const float Step = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.05f);
+	Shown = Now > Shown ? Now : Vitals->SinceHit() > 0.45f ? FMath::Max(Shown - Step * 0.8f, Now) : Shown;
+	DHCombatDraw::Bar(Canvas, At, Size, Now);
+	if (Shown > Now)
+	{
+		DHCombatDraw::Box(Canvas, At + FVector2D(Size.X * Now, 0.f), FVector2D(Size.X * (Shown - Now), Size.Y), DHCombatDraw::Hex(TEXT("D98C5F"), 0.9f));
+	}
+	if (Vitals->IsResting())
+	{
+		// getting better: a soft light runs along what there is, and its end glows
+		const float In = FMath::Clamp(Vitals->SinceHit() - Vitals->RestDelay, 0.f, 1.f), Run = FMath::Frac(GetWorld()->GetTimeSeconds() * 0.7f);
+		for (int32 i = 0; i < 9; ++i)
+		{
+			const float X = Run * 1.3f - 0.15f + (i - 4) * 0.018f, Wide = 0.019f;
+			const float From = FMath::Clamp(X, 0.f, Now), To = FMath::Clamp(X + Wide, 0.f, Now);
+			if (To > From)
+			{
+				DHCombatDraw::Box(Canvas, At + FVector2D(Size.X * From, 0.f), FVector2D(Size.X * (To - From), Size.Y), DHCombatDraw::Hex(TEXT("F3D9A0"), 0.55f * In * (1.f - FMath::Abs(i - 4) / 5.f)));
+			}
+		}
+		const float Edge = 3.f * Scale;
+		DHCombatDraw::Box(Canvas, At + FVector2D(Size.X * Now - Edge * 0.5f, -Edge * 0.5f), FVector2D(Edge, Size.Y + Edge), DHCombatDraw::Hex(TEXT("F3D9A0"), In * (0.65f + 0.3f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f))));
+	}
 	// a blow shows as a pale flash over the strip
 	const float Flash = 1.f - FMath::Clamp(Vitals->SinceHit() / 0.3f, 0.f, 1.f);
 	if (Flash > 0.f)

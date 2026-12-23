@@ -139,12 +139,27 @@ def beard(f, kind):
         if np.sum(c * n) < 0:
             p.F, p.C, p.U = p.F[:, ::-1].copy(), p.C[:, ::-1].copy(), p.U[:, ::-1].copy()
         p.fixed = True
-        p.morph['open'] = pose(p.V, dict(open=1.))
-        p.morph['smile'] = pose(p.V, dict(smile=1.))
+        for q, m in SHAPES.items():
+            p.morph[q] = pose(p.V, m)
         skin(p, None, 'head')
         p.V = fit(p.V)
         p.morph = {q: fit(v) for q, v in p.morph.items()}
     return P2
+
+
+# what a face can do: the shapes of speech, and of what is felt
+SHAPES = dict(open=dict(open=1.), wide=dict(open=.45, smile=.55), round=dict(open=.62), smile=dict(smile=1.), brow=dict(brow=1.))
+
+
+def mouth_as(op, w):
+    """the open mouth, drawn wider or narrower: ee and oo"""
+    global MW
+    k = MW
+    MW = k * w
+    try:
+        return mouth(op)
+    finally:
+        MW = k
 
 
 def build_civil(f):
@@ -153,12 +168,13 @@ def build_civil(f):
     Ld.morph['blink'] = shut
     cards = [eye_white(), iris(), Ld, lash(), brow()] if LOD < 3 else [eye_white(), iris(), lash(), brow()]
     Mo = mouth()
-    Mo.morph['open'] = mouth(1.)
+    Mo.morph['open'] = mouth_as(1.15, 1.22)
+    Mo.morph['wide'], Mo.morph['round'] = mouth_as(.46, 1.42), mouth_as(.66, .66)
     st = strokes(f) if LOD < 2 else [q for q in strokes(f) if q[0].name in ('nose_side', 'fold_l')]
     for p in [F, Mo] + cards + [s for s, _ in st]:
-        for q in ('open', 'smile', 'brow'):
+        for q, m in SHAPES.items():
             if q not in p.morph:
-                p.morph[q] = pose(p.V, {q: 1.})
+                p.morph[q] = pose(p.V, m)
     P = [F, neck(), Mo, ear(1), ear(-1)]
     for p in cards:
         P += [p, left(p)]

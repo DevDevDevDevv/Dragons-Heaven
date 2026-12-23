@@ -9,7 +9,7 @@
 
 /** What somebody does at a place. */
 UENUM(BlueprintType)
-enum class EDHSpot : uint8 { Stand, Talk, Sit, Stool, Sell, Buy, Work, Carry, Guard, Look };
+enum class EDHSpot : uint8 { Stand, Talk, Sit, Stool, Sell, Buy, Work, Carry, Guard, Look, Board };
 
 UENUM(BlueprintType)
 enum class EDHQuarter : uint8 { Core, Terrace, Gate, Bazaar, South, Works, Garrison, Old };
@@ -67,6 +67,8 @@ struct FDHTramStop
 
 	UPROPERTY(VisibleAnywhere, Category = "City") FString Name;
 	UPROPERTY(VisibleAnywhere, Category = "City") float Along = 0.f;
+	/** The station: its foot on the paving, its track along Y, its platform towards +X. */
+	UPROPERTY(VisibleAnywhere, Category = "City") FTransform At;
 };
 
 UCLASS(BlueprintType)
@@ -81,8 +83,9 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "City") TArray<FDHCityEdge> Edges;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") TArray<FDHCitySpot> Spots;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "City") TArray<FDHCityPlace> Places;
-	/** The tram's rail, a point every four metres, world cm. */
+	/** The rail of the tram: evenly spaced points all round a closed ring, world cm, and how long that ring is. */
 	UPROPERTY(VisibleAnywhere, Category = "City") TArray<FVector> Rail;
+	UPROPERTY(VisibleAnywhere, Category = "City") float RailLength = 0.f;
 	UPROPERTY(VisibleAnywhere, Category = "City") TArray<FDHTramStop> Stops;
 	/** Height of what one walks on, a value for every metre from Center - 560 m; metres = v / 256 - 64. */
 	UPROPERTY() TArray<uint16> Walk;

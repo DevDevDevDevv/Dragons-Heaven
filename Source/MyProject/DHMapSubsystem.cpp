@@ -2,6 +2,7 @@
 
 #include "DHBlast.h"
 #include "DHCityCell.h"
+#include "DHTram.h"
 #include "DHCombatTestSubsystem.h"
 #include "DHCrowdSubsystem.h"
 #include "DHGraphicsSubsystem.h"

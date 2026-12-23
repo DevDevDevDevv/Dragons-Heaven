@@ -503,3 +503,30 @@ def through_gate(start=(838, 30), secs=16., n=5):
     steps = [(4.0, go), (8.0, lambda: p.key('W', secs)())]
     steps += [(8.2 + i * secs / 8, where) for i in range(9)] + [(9.0 + i * secs / n, p.shot('gatewalk_%d' % i)) for i in range(n)]
     _go(steps + [(8.8 + secs, lambda: p.throttle(True))])
+
+
+ROOMS = dict(
+    row0=('shop_row_a', (-6.4, -7.4, 1.75), (-8.2, -1.0, 1.3), 75), row1=('shop_row_a', (1.4, -7.4, 1.75), (-.3, -1.0, 1.3), 75), row2=('shop_row_a', (9.3, -7.4, 1.75), (7.5, -1.0, 1.3), 75), row3=('shop_row_b', (9.3, -7.4, 1.75), (7.5, -1.0, 1.3), 75),
+    in0=('shop_row_a', (-5.6, -3.4, 1.7), (-9.6, -.4, 1.3), 88), in1=('shop_row_a', (2.3, -3.4, 1.7), (-1.7, -.4, 1.3), 88), in2=('shop_row_a', (10.1, -3.4, 1.7), (6.1, -.4, 1.3), 88), in3=('shop_row_b', (10.1, -3.4, 1.7), (6.1, -.4, 1.3), 88),
+    corner=('shop_corner', (1.5, -9.0, 1.75), (0, 0, 1.7), 75), workshop=('workshop', (4.5, -9.5, 1.8), (-2, 2, 1.8), 80), workshop2=('workshop', (-8, -5, 1.8), (6, 4, 1.4), 80), hangar=('hangar', (6, -12, 2.0), (-3, 8, 5), 80), market=('market_hall', (0, -9, 1.8), (-9, 2, 2), 80), market2=('market_hall', (-4, 0, 1.8), (-16, 1, 2.6), 80),
+    inn=('inn', (3.5, -12, 1.8), (-1, -5, 2), 75))
+
+
+def rooms(names=None, name='room', which=0, gap=3.2):
+    """into the open shops and halls, from places given in each house's own measure (metres, y runs into the house)"""
+    P = [b for b in json.load(open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'ArtCollection/Environment/City/city_plan.json')))['buildings']]
+    steps, t = [(3.5, dl.calm(0))], 4.5
+    for n in names or ROOMS:
+        m, eye, to, fov = ROOMS[n]
+        L = [b for b in P if b['m'] == m]
+        b = L[which % len(L)]
+        f = unreal.Transform(unreal.Vector((1400 + b['x']) * 100, (30 + b['y']) * 100, b['z'] * 100), unreal.Rotator(roll=0, pitch=0, yaw=b['yaw']))
+        e, g = (f.transform_location(unreal.Vector(*[q * 100 for q in v])) for v in (eye, to))
+
+        def go(e=e, g=g, fov=fov):
+            stand(((e.x / 100, e.y / 100, 2), (g.x / 100, g.y / 100, 2), fov))()
+            p.R['eye'].set_actor_location_and_rotation(e, unreal.MathLibrary.find_look_at_rotation(e, g), False, True)
+        steps += [(t, go), (t + gap - .5, lambda n=n: p.cmd('HighResShot 1600x900 filename=%s_%s' % (name, n)))]
+        t += gap
+    _go(steps + [(t + .3, lambda: p.throttle(True))])
+    return t

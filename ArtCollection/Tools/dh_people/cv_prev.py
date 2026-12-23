@@ -14,9 +14,13 @@ tot = []
 for i, sp in enumerate(specs):
     n = 0
     for nm in sp.split('+'):
+        nm, _, look = nm.partition('~')                                      # beard_full_m2~wide, face_f1~blink,open: with that look on it
         nm, _, lod = nm.partition('@')                                       # face_f1@2: as it is drawn further off
         for p in cv_kit.piece(nm, int(lod or 0)):
             p.done()
+            V0 = p.V
+            for q in filter(None, look.split(',')):
+                p.V = p.V + (p.morph.get(q, V0) - V0)
             F = [list(dict.fromkeys(map(int, f))) for f in p.F]
             ok = [len(f) > 2 for f in F]
             me = bpy.data.meshes.new(p.name)

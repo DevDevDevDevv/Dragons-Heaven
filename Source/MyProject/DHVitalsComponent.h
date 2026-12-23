@@ -24,6 +24,9 @@ class MYPROJECT_API UDHVitalsComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	UDHVitalsComponent();
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float MaxHealth = 100.f;
 	/** Blows are divided by this before they stagger: 1 is ordinary, 2 takes twice the blow to move. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float Poise = 1.f;
@@ -31,6 +34,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") uint8 Team = 0;
 	/** Feels every hit and loses no health. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") bool bInvulnerable = false;
+	/** Health won back by itself, in points a second, once nothing has struck for RestDelay seconds; 0 for nothing. It begins slowly. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float RestRate = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float RestDelay = 5.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Vitals") float Health = 0.f;
 
 	UPROPERTY(BlueprintAssignable, Category = "Vitals") FDHVitalsHit OnHit;
@@ -43,6 +49,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Vitals") float GetFraction() const { return MaxHealth > 0.f ? FMath::Clamp(Health / MaxHealth, 0.f, 1.f) : 0.f; }
 	/** Seconds since the last hit that was felt. */
 	UFUNCTION(BlueprintPure, Category = "Vitals") float SinceHit() const;
+
+	/** Getting better by itself just now. */
+	UFUNCTION(BlueprintPure, Category = "Vitals") bool IsResting() const { return RestRate > 0.f && IsAlive() && Health < MaxHealth && SinceHit() > RestDelay; }
 
 	/** The one way in. Returns the health lost. */
 	UFUNCTION(BlueprintCallable, Category = "Vitals") float ApplyHit(FDHHit Hit);

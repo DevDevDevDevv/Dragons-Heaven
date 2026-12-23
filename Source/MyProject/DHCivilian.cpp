@@ -119,6 +119,15 @@ ADHCivilian::ADHCivilian()
 void ADHCivilian::Wear(const UDHCivilKit& Kit, const FDHCivilLook& Look, int32 InPerson)
 {
 	Person = InPerson;
+	Faces = 0;
+	for (float& S : Shape)
+	{
+		S = 0.f;
+	}
+	for (USkeletalMeshComponent* P : Parts)
+	{
+		P->ClearMorphTargets();
+	}
 	Parts[0]->SetRelativeLocation(FVector(0, 0, -84.f));
 	Parts[0]->SetRelativeScale3D(Look.Scale);
 	for (int32 I = 0; I < Parts.Num(); ++I)
@@ -136,6 +145,10 @@ void ADHCivilian::Wear(const UDHCivilKit& Kit, const FDHCivilLook& Look, int32 I
 			{
 				Parts[I]->SetLeaderPoseComponent(Parts[0], true);
 			}
+		}
+		if (M && M->FindMorphTarget(TEXT("open")))
+		{
+			Faces |= 1u << I;
 		}
 		Parts[I]->SetComponentTickEnabled(I == 0);          // the face leads; clothes and hair only follow, and need no tick of their own
 	}
@@ -163,6 +176,30 @@ void ADHCivilian::Play(const UDHCivilKit& Kit, EDHCivilClip Clip, float Time, ED
 		A->Pose.Blend = Blend;
 		A->Pose.Yaw = HeadYaw;
 		A->Pose.Pitch = HeadPitch;
+	}
+}
+
+void ADHCivilian::Emote(float Open, float Round, float Smile, float Frown, float Lid)
+{
+	// three mouths share the opening: ah in the middle, ee to one side, oo to the other
+	static const FName Names[6] = {TEXT("open"), TEXT("wide"), TEXT("round"), TEXT("smile"), TEXT("brow"), TEXT("blink")};
+	// driven past their full measure: the drawn mouths are small, and speech has to read from two steps away
+	const float Want[6] = {1.7f * Open * (1.f - FMath::Abs(Round)), 1.8f * Open * FMath::Max(-Round, 0.f), 1.6f * Open * FMath::Max(Round, 0.f), Smile * (1.f - .6f * Open), Frown, Lid};
+	for (int32 S = 0; S < 6; ++S)
+	{
+		const float To = Want[S] < .02f ? 0.f : Want[S];
+		if (FMath::Abs(To - Shape[S]) < .015f && (To > 0.f || Shape[S] == 0.f))
+		{
+			continue;
+		}
+		Shape[S] = To;
+		for (int32 I = 0; I < Parts.Num(); ++I)
+		{
+			if (Faces & (1u << I))
+			{
+				Parts[I]->SetMorphTarget(Names[S], To, true);
+			}
+		}
 	}
 }
 

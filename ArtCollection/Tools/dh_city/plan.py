@@ -602,4 +602,5 @@ print('houses', len(B), count)
 import pickle
 TMP = os.path.join(os.environ.get('TEMP', '.'), 'dh_city_plan.pkl')
 pickle.dump({k: globals()[k] for k in 'B PROPS ST SQ POI STOPS SD MAIN TER WALKZ GROUND OCC IN TOWERS TR Lt RZ count CORNER'.split()}, open(TMP, 'wb'))
+exec(open(os.path.join(W, 'plan_tram.py')).read())
 exec(open(os.path.join(W, 'plan_life.py')).read())

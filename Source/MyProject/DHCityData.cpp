@@ -67,7 +67,7 @@ FString UDHCityData::ReadPlan(const FString& JsonFile, const FString& WalkFile)
 		S.Seat = float(O->GetNumberField(TEXT("h")) * 100.0);
 		S.Group = int32(O->GetNumberField(TEXT("g")));
 		S.Node = int32(O->GetNumberField(TEXT("n")));
-		S.Kind = EDHSpot(Which(O->GetStringField(TEXT("k")), {TEXT("stand"), TEXT("talk"), TEXT("sit"), TEXT("stool"), TEXT("sell"), TEXT("buy"), TEXT("work"), TEXT("carry"), TEXT("guard"), TEXT("look")}));
+		S.Kind = EDHSpot(Which(O->GetStringField(TEXT("k")), {TEXT("stand"), TEXT("talk"), TEXT("sit"), TEXT("stool"), TEXT("sell"), TEXT("buy"), TEXT("work"), TEXT("carry"), TEXT("guard"), TEXT("look"), TEXT("board")}));
 		S.Quarter = EDHQuarter(Which(O->GetStringField(TEXT("q")), {TEXT("core"), TEXT("terrace"), TEXT("gate"), TEXT("bazaar"), TEXT("south"), TEXT("works"), TEXT("mil"), TEXT("old")}));
 		S.Goods = uint8(Which(O->GetStringField(TEXT("s")), {TEXT("jars"), TEXT("cloth"), TEXT("food"), TEXT("parts"), TEXT("fruit")}));
 	}
@@ -86,6 +86,7 @@ FString UDHCityData::ReadPlan(const FString& JsonFile, const FString& WalkFile)
 		const TArray<TSharedPtr<FJsonValue>>& E = V->AsArray();
 		Rail.Add(FVector(World(E[0]->AsNumber(), E[1]->AsNumber()), E[2]->AsNumber() * 100.0));
 	}
+	RailLength = float(Root->GetNumberField(TEXT("ring")) * 100.0);
 	Stops.Reset();
 	for (const TSharedPtr<FJsonValue>& V : Root->GetArrayField(TEXT("stops")))
 	{
@@ -93,6 +94,7 @@ FString UDHCityData::ReadPlan(const FString& JsonFile, const FString& WalkFile)
 		FDHTramStop& S = Stops.AddDefaulted_GetRef();
 		S.Name = O->GetStringField(TEXT("n"));
 		S.Along = float(O->GetNumberField(TEXT("d")) * 100.0);
+		S.At = FTransform(FRotator(0, O->GetNumberField(TEXT("yaw")), 0), FVector(World(O->GetNumberField(TEXT("px")), O->GetNumberField(TEXT("py"))), O->GetNumberField(TEXT("pz")) * 100.0));
 	}
 	Stops.Sort([](const FDHTramStop& A, const FDHTramStop& B) { return A.Along < B.Along; });
 	MarkPackageDirty();

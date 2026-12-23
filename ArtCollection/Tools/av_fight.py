@@ -546,6 +546,42 @@ def block_hit():
     return Clip(ks, .38, marks=dict(free=.24))
 
 
+def parry():
+    """beaten aside: the lead forearm crosses in, whips outward with the whole trunk behind it and takes the blow along; the rear fist is
+    already back at the ribs for the answer"""
+    S = .06
+    ks = [
+        (0, key(BLOCK, sp=(-10, 0, 14), hl=('u', .020, -.270, .200))),
+        (.045, key(BLOCK, hip=(-.010, .036, -.112), sp=(-20, 0, 13), hl=('u', -.055, -.290, .165), hr=('u', -.120, -.180, .150), pl=(.7, .2, -.9)), .5),
+        (.105, key(BLOCK, root=(S * .7, 0), hip=(.006, .004, -.104), hipr=(-14, 0, 5), sp=(14, 0, 9), gaze=(0, 9, 0), fl=foot('l', S, lift=.010), hl=('u', .330, -.330, .175), hr=('u', -.150, -.050, .040),
+                   pl=(1, .1, -.5), al=(24, .6), sh=(12, 8, 3, -5)), .5),
+        (.175, key(BLOCK, root=(S, 0), hip=(.010, -.004, -.108), hipr=(-10, 0, 5), sp=(20, 0, 10), gaze=(0, 9, 0), fl=foot('l', S), hl=('u', .385, -.255, .120), hr=('u', -.155, -.030, .030),
+                   pl=(1, .2, -.4), al=(28, .5), sh=(12, 6, 3, -6)), .6),
+        (.34, key(stand(S), hip=(.004, .012, -.092), sp=(2, 0, 9), hl=('u', .180, -.320, .150), hr=('u', -.140, -.120, .120))),
+        (.50, stand(S)),
+    ]
+    return Clip(ks, .50, lead=dict(hips=.012, trunk=.006), marks=dict(free=.19))
+
+
+def stagger_open(D=.50):
+    """whoever was parried: the arms are flung up and apart, the chest lies open, two steps back, and it takes a long breath to get the hands up again"""
+    f, r = -1, 0
+    a, b = _order(f, r)
+    at = lambda q: (f * D * q, 0)
+    ks = [
+        (0, GUARD),
+        (.060, key(GUARD, hip=(.0, .070, -.066), sp=(6, 0, -14), gaze=(0, -14, 0), hl=('u', .300, -.200, .330), hr=('u', -.300, -.170, .320), pl=(1, .5, -.2), pr=(-1, .5, -.2), al=(0, .4), ar=(0, .4), sh=(14, 0, 14, 0)), .6),
+        (.20, key(GUARD, root=at(.42), hip=(.0, .052, -.112), sp=(10, 0, -22), gaze=(0, -6, 0), **{'f' + a: foot(a, *at(.74)), 'f' + b: foot(b, pitch=30)},
+                  hl=('u', .430, -.090, .270), hr=('u', -.440, -.040, .230), pl=(1, .7, -.2), pr=(-1, .7, -.2), al=(0, .1), ar=(0, .1), sh=(14, -6, 14, -6))),
+        (.40, key(GUARD, root=at(.86), hip=(.0, .030, -.150), sp=(4, 0, -4), gaze=(0, 6, 0), **{'f' + a: foot(a, *at(1.)), 'f' + b: foot(b, *at(.88), lift=.036, pitch=18)},
+                  hl=('u', .390, -.150, .010), hr=('u', -.400, -.090, -.020), al=(0, .2), ar=(0, .2), sh=(6, -4, 6, -4))),
+        (.66, key(stand(*at(1.)), hip=(.0, .034, -.140), sp=(-4, 0, 14), gaze=(0, 12, 0), hl=('u', .290, -.200, -.120), hr=('u', -.300, -.140, -.140), al=(0, .3), ar=(0, .3))),
+        (.92, key(stand(*at(1.)), hip=(.0, .030, -.126), sp=(-7, 0, 13), gaze=(0, 9, 0), hl=('u', .230, -.240, -.060), hr=('u', -.250, -.150, -.080), al=(0, .5), ar=(0, .5))),
+        (1.25, stand(*at(1.))),
+    ]
+    return Clip(ks, 1.25, lead=dict(hips=.0, head=-.028, left=-.030, right=-.040), marks=dict(free=1.02))
+
+
 def _order(f, r):
     """the foot that goes first: the one on the side she is going to"""
     a = ('l' if r < 0 else 'r') if abs(r) > abs(f) else ('l' if f > 0 else 'r')
@@ -837,6 +873,20 @@ def armed(fn, *a, kit=None, **kw):
 def hstand(f=0., r=0., **kw):
     """the hook's stance, f ahead and r to the right of where the clip began"""
     return key(HGUARD, root=(f, r), fl=foot('l', f, r), fr=foot('r', f, r), **kw)
+
+
+def hook_parry():
+    """the shaft meets the blow slantwise and is swept across from her left to her right: the other weapon goes with it"""
+    S = .06
+    sh = dict(pl=(.9, .2, -.6), pr=(-.6, .3, -1), span=.66)
+    ks = [
+        (0, hold(BLOCK, ('u', -.285, -.215, -.110), (.70, .06, .71), sp=(-14, 0, 14), **sh)),
+        (.05, hold(BLOCK, ('u', -.300, -.170, -.140), (.62, .16, .77), hip=(-.010, .040, -.114), sp=(-22, 0, 13), **sh), .5),
+        (.115, hold(BLOCK, ('u', -.180, -.330, -.030), (.80, -.52, .30), root=(S * .7, 0), hip=(.006, .0, -.104), hipr=(-14, 0, 5), sp=(12, 0, 10), fl=foot('l', S, lift=.010), **sh), .5),
+        (.19, hold(BLOCK, ('u', -.120, -.340, .000), (.86, -.50, .08), root=(S, 0), hip=(.010, -.006, -.108), hipr=(-10, 0, 5), sp=(20, 0, 10), fl=foot('l', S), **sh), .6),
+        (.52, hstand(S)),
+    ]
+    return Clip(ks, .52, lead=dict(hips=.012, trunk=.006), marks=dict(free=.21))
 
 
 def hook_light_1():
@@ -1194,7 +1244,7 @@ def pistol_holster():
 
 
 CLIPS = {}
-KIT = ('Guard', 'Block', 'Block_Hit', 'Dodge_F', 'Dodge_B', 'Dodge_L', 'Dodge_R', 'Flinch_F', 'Flinch_B', 'Flinch_L', 'Flinch_R', 'Stagger_F', 'Stagger_B', 'Stagger_L', 'Stagger_R', 'Flinch_Head', 'Flinch_Gut', 'Stagger_Gut', 'Stagger_Spin_L', 'Stagger_Spin_R', 'Stagger_Up',
+KIT = ('Guard', 'Block', 'Block_Hit', 'Dodge_F', 'Dodge_B', 'Dodge_L', 'Dodge_R', 'Flinch_F', 'Flinch_B', 'Flinch_L', 'Flinch_R', 'Stagger_F', 'Stagger_B', 'Stagger_L', 'Stagger_R', 'Flinch_Head', 'Flinch_Gut', 'Stagger_Gut', 'Stagger_Spin_L', 'Stagger_Spin_R', 'Stagger_Up', 'Stagger_Open',
        'Knockdown', 'Get_Up', 'Guard_F', 'Guard_B', 'Guard_L', 'Guard_R')
 
 
@@ -1205,14 +1255,14 @@ def clips():
                     Dodge_F=(dodge, 1, 0, 1.30), Dodge_B=(dodge, -1, 0), Dodge_L=(dodge, 0, -1), Dodge_R=(dodge, 0, 1),
                     Flinch_F=(flinch, -1, 0), Flinch_B=(flinch, 1, 0), Flinch_L=(flinch, 0, 1), Flinch_R=(flinch, 0, -1),
                     Stagger_F=(stagger, -1, 0), Stagger_B=(stagger, 1, 0), Stagger_L=(stagger, 0, 1), Stagger_R=(stagger, 0, -1),
-                    Flinch_Head=(flinch_head,), Flinch_Gut=(flinch_gut,), Stagger_Gut=(stagger_gut,), Stagger_Spin_L=(stagger_spin, 1), Stagger_Spin_R=(stagger_spin, -1), Stagger_Up=(stagger_up,),
+                    Flinch_Head=(flinch_head,), Flinch_Gut=(flinch_gut,), Stagger_Gut=(stagger_gut,), Stagger_Spin_L=(stagger_spin, 1), Stagger_Spin_R=(stagger_spin, -1), Stagger_Up=(stagger_up,), Stagger_Open=(stagger_open,), Parry=(parry,),
                     Knockdown=(knockdown,), Get_Up=(get_up,), Fall_Front=(fall_front,), Get_Up_Front=(get_up_front,),
                     Guard_F=(strafe, 1, 0), Guard_B=(strafe, -1, 0), Guard_L=(strafe, 0, -1), Guard_R=(strafe, 0, 1))
         CLIPS.update({n: f(*a) for n, (f, *a) in made.items()})
         CLIPS.update(Finished=finished())
         # the same with the salvage hook in her hands, and what only the hook does
         CLIPS.update({'Hook_' + n: armed(made[n][0], *made[n][1:]) for n in KIT})
-        CLIPS.update(Hook_Light_1=hook_light_1(), Hook_Light_2=hook_light_2(), Hook_Light_3=hook_light_3(), Hook_Heavy=hook_heavy(), Hook_Heavy_Fwd=hook_heavy_fwd(),
+        CLIPS.update(Hook_Parry=hook_parry(), Hook_Light_1=hook_light_1(), Hook_Light_2=hook_light_2(), Hook_Light_3=hook_light_3(), Hook_Heavy=hook_heavy(), Hook_Heavy_Fwd=hook_heavy_fwd(),
                      Hook_Finish=hook_finish(), Hook_Carry=hook_carry(), Hook_Draw=hook_draw(), Hook_Holster=hook_holster())
         # and with the signal pistol: it has no blows of its own, it is aimed and fired
         CLIPS.update({'Pistol_' + n: armed(made[n][0], *made[n][1:], kit=PKIT) for n in KIT})

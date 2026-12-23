@@ -2,6 +2,7 @@
 The front looks along -Y, the origin is the middle of the plot on the ground. Shapes follow the towers that were here first: turned drums,
 ribbed domes, rings, long lantern drops, thick rounded walls, and machines bolted on wherever somebody needed them."""
 from citykit import *
+import cityrooms as rooms
 
 CATALOG = {}
 
@@ -357,18 +358,15 @@ def shop_corner(k, v):
     """a round shop under a stack of rings and lanterns"""
     foot(k, 13.6, 13.6, 5, .3)
     R = 5.6
-    k.lathe_house([(R, .3), (R, .9)], 'wood')
     k.lathe_house([(R * .55, .3), (R * .55, 3.6)], 'wall3')
     for i in range(10):
         a = TAU * (i + .5) / 10
         k.cyl((math.cos(a) * R * .97, math.sin(a) * R * .97, .3), (math.cos(a) * R * .97, math.sin(a) * R * .97, 3.7), .17, 'trim', n=8)
-    for i in range(20):
-        a = TAU * i / 20
-        k.ball((math.cos(a) * R * .93, math.sin(a) * R * .93, 1.08), .2, ('fruit', 'melon', 'clay', 'plum')[i % 4], 7, 5, 'goods')
     k.lathe_house([(R + .1, 3.5), (R + 1.1, 3.55), (R + 1.1, 3.75), (R * .98, 4.4), (R * .94, 7.6), (R * 1.12, 8.0), (R * 1.12, 8.5), (R * .8, 8.9), (R * .62, 9.6)])
     k.around((0, 0, 0), R * .95, 6.0, 9, lambda i: k.window(0, 0, 1.2, 1.5, 2 if i % 2 else 1))
     k.dome((0, 0, 9.5), R * .62, 2.8, 'red', 10, 'trim')
     k.around((0, 0, 0), R + 1.0, 3.2, 10, lambda i: k.pod((0, 0, -.35), .2))
+    rooms.corner(k, R)
     for i in range(10):                                                     # a skirt of cloth all round
         with k.push((0, 0, 0), 36 * i):
             q = (R + 1.05) * math.tan(PI / 10)
@@ -438,6 +436,7 @@ def inn(k, v):
     for x in (-8.4, 8.4):
         for j in range(2):
             table(k, (x + (1.2 if j else -.6), -6.6 - 1.6 * j, .7))
+    rooms.inn(k)
     k.stairs((0, -10.7, 0), 0, 4.2, .68, 1.2)
 
 
@@ -472,6 +471,7 @@ def market_hall(k, v):
         for s in (-1, 1):
             with k.push((x, s * 4.4, .35), 0 if s < 0 else 180):
                 stall_body(k, (i + (s > 0) * 2) % 4, cloth=False)
+    rooms.market(k)
 
 
 @house(31, 25, 'formal')
@@ -622,14 +622,7 @@ def workshop(k, v):
     k.box((0, 0, 6.5), (22.6, 17.2, .5), 'wall2', solid=True)
     for x in (-3.7, 3.7):
         k.lathe([(.6, .2), (.45, .8), (.4, 5.4), (.7, 6.2)], 'bronze', (x, -7.6, 0), 10), k.drum((x, -7.6), .5, .2, 6.2, 6)
-    with k.push((0, 4.5, .2)):
-        for i, x in enumerate((-8, -4.6, 5, 8.4)):
-            k.box((x, -.6, .5), (2.6, 1.1, 1.0), 'wood'), k.box((x, -.6, 1.05), (2.8, 1.3, .1), 'steel')
-            for q in range(4):
-                k.box((x - .9 + q * .6, -.6, 1.25), (.3, .3, .3 + .1 * q), ('red', 'steel', 'bronze', 'charcoal')[q], 'goods')
-        for x in np.arange(-9, 9.4, .7):
-            k.box((x, -.08, 2.8 + .25 * math.sin(x * 3)), (.16, .06, .9), 'steel' if int(x * 3) % 2 else 'rust')
-        k.box((0, -.05, 4.8), (20, .1, .1), 'charcoal')
+    rooms.workshop(k)
     with k.push((-1, -1.4, .2)):                                             # an engine on trestles
         k.lathe([(.5, -2.2), (1.0, -1.9), (1.1, -.6), (.8, -.4), (.8, .5), (1.15, .7), (1.15, 1.8), (.4, 2.4)], 'green', (0, 0, 1.7), 14, (1, 0, 0))
         k.block((0, 0, 1.4), (4.6, 2.2, 2.6))
@@ -787,8 +780,7 @@ def hangar(k, v):
         k.pod((x, -14.8, 11.4), .7)
     with k.push((0, -14.0, 0)):
         k.box((0, .3, 21.4), (15, .8, 3.2), 'wall3'), k.board((0, -.2, 21.4), 13, 2.4, (0, 5, 4, 1))
-    for x, y in ((-6, 13), (-2, 13.4), (6, 13)):
-        crates(k, (x, y, .15))
+    rooms.hangar(k)
 
 
 @house(13, 13, 'mil', 'tower')
@@ -824,7 +816,7 @@ def table(k, o, stools=3):
     for i in range(stools):
         a = TAU * i / stools + .4
         k.lathe([(.18, 0), (.14, .06), (.12, .4), (.22, .44), (.22, .50)], 'red', (x + math.cos(a) * .95, y + math.sin(a) * .95, z), 8)
-    k.lathe([(.07, 0), (.10, .08), (.05, .2), (.06, .24)], 'clay', (x + .15, y, z + .8), 7)
+    rooms.laid(k, (x, y, z + .8), stools)
 
 
 def crates(k, o, n=5):
@@ -873,40 +865,5 @@ def agave(k, o, r=.7, n=12):
 
 
 def stall_body(k, g, cloth=True):
-    """a market stall: 0 fruit and jars, 1 cloth, 2 food with a stove, 3 machine parts"""
-    w, d = 3.8, 2.0
-    k.box((0, .1, .48), (w, 1.1, .95), 'wood', solid=True), k.box((0, .02, .98), (w + .2, 1.4, .09), 'wood2')
-    for s in (-1, 1):
-        for y in (-d / 2 - .1, d / 2 + .3):
-            k.cyl((s * (w / 2 + .12), y, 0), (s * (w / 2 + .12), y, 2.75 if y > 0 else 2.4), .055, 'wood', n=6)
-    if cloth:
-        k.sheet([(-w / 2 - .4, d / 2 + .5, 2.85), (w / 2 + .4, d / 2 + .5, 2.85)], [(-w / 2 - .4, -d / 2 - .7, 2.35), (w / 2 + .4, -d / 2 - .7, 2.35)], 'cloth', 6, .12)
-        k.sheet([(-w / 2 - .4, -d / 2 - .7, 2.35), (w / 2 + .4, -d / 2 - .7, 2.35)], [(-w / 2 - .4, -d / 2 - .74, 2.05), (w / 2 + .4, -d / 2 - .74, 2.05)], 'cloth', 4, 0, wave=.1)
-    if g == 0:
-        for i in range(4):
-            x = -1.45 + i * .97
-            k.box((x, -.1, 1.12), (.86, 1.0, .2), 'wood')
-            for a in range(3):
-                for b in range(3):
-                    k.ball((x - .26 + a * .26, -.42 + b * .3, 1.27 + .05 * ((a + b) % 2)), .13, ('fruit', 'melon', 'plum', 'ochre')[i], 14, 10, 'goods')
-        for x in (-1.2, .1, 1.3):
-            k.lathe([(.16, 0), (.27, .28), (.2, .6), (.1, .7), (.13, .8)], 'clay', (x, .95, 0), 9)
-    elif g == 1:
-        for i in range(6):
-            k.lathe([(.11, 0), (.11, .95)], ('red', 'indigo', 'ochre', 'teal', 'rose', 'cream')[i], (-1.6 + i * .5, -.4 + .1 * (i % 2), 1.14), 8, (.12, .98, .1), 'goods')
-        k.cyl((-w / 2, .9, 2.25), (w / 2, .9, 2.25), .04, 'wood', n=5)
-        for i in range(4):
-            k.sheet([(-1.75 + i * .92, .88, 2.25), (-1.0 + i * .92, .88, 2.25)], [(-1.75 + i * .92, .95, 1.15), (-1.0 + i * .92, .95, 1.15)], ('rose', 'teal', 'ochre', 'indigo')[i], 4, .02, 'goods', wave=.03)
-    elif g == 2:
-        k.lathe([(.44, 0), (.5, .3), (.42, .5), (.46, .52)], 'charcoal', (-1.1, .05, 1.02), 12), k.lathe([(.40, .46), (.05, .5)], 'fruit', (-1.1, .05, 1.02), 12, cap=False)
-        k.lathe([(.34, 0), (.4, .4), (.36, .42)], 'bronze', (.0, .1, 1.02), 12), k.cyl((1.0, .5, 1), (1.0, .5, 3.6), .09, 'charcoal')
-        for i in range(5):
-            k.lathe([(.05, 0), (.13, .08), (.12, .09)], 'cream', (.5 + i * .3, -.4, 1.03), 8)
-        for i in range(3):
-            k.lathe([(.17, 0), (.13, .05), (.12, .42), (.2, .46), (.2, .52)], 'red', (-1.2 + i * 1.2, -1.25, 0), 8)
-    else:
-        for i in range(12):
-            x, y = -1.7 + .31 * i, -.35 + .32 * (i % 3)
-            (k.ring((x, y, 1.1), .12, .045, 'steel', n=9, m=5) if i % 3 == 0 else k.cyl((x, y, 1.03), (x, y, 1.3), .09, 'bronze', n=6) if i % 3 == 1 else k.box((x, y, 1.13), (.2, .24, .2), 'red', 'goods'))
-        k.lathe([(.28, 0), (.32, .1), (.32, .6), (.2, .75)], 'green', (1.3, .95, 0), 9)
-    k.cyl((0, -d / 2 - .2, 2.3), (0, -d / 2 - .2, 2.15), .02, 'charcoal', n=4), k.pod((0, -d / 2 - .2, 1.9), .13)
+    """a market stall: 0 fruit, 1 cloth, 2 food with a stove, 3 machine parts"""
+    rooms.stall(k, g, cloth)

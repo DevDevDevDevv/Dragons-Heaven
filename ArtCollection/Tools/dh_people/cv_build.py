@@ -85,6 +85,8 @@ def shade(p):
 def mesh(n, M=RM, k=100.):
     P = [p for p in crowd_piece(n)]
     V, NN, F, UV, CO, off = [], [], [], [], [], 0
+    keys = sorted({q for p in P for q in p.morph}) if n.startswith(('face_', 'beard_')) and k > 1 else []
+    MO = {q: [] for q in keys}
     W = {}
     total = sum(len(p.V) for p in P)
     for p in P:
@@ -119,6 +121,10 @@ def mesh(n, M=RM, k=100.):
                 r = np.exp(-((np.abs(v[..., 0]) - .043) / .017) ** 2 - ((v[..., 2] - 1.532) / .012) ** 2) * (v[..., 1] < 0) + .8 * np.exp(-((np.abs(v[..., 0]) - .085) / .010) ** 2) * (np.abs(v[..., 2] - 1.55) < .03)
                 col[i, :, 1] *= 1 - .20 * np.clip(r, 0, 1)
                 col[i, :, 2] *= 1 - .22 * np.clip(r, 0, 1)
+        for g in keys:
+            v = p.morph.get(g)
+            assert v is None or v.shape == p.V.shape, (n, p.name, g)
+            MO[g].append(p.V if v is None else v)
         V.append(p.V), NN.append(p.normals()), F.append(q + off), UV.append(uv), CO.append(col)
         assert p.W, n + ' ' + p.name + ' has no weights'
         for b, w in p.W.items():
@@ -138,6 +144,12 @@ def mesh(n, M=RM, k=100.):
     me.normals_split_custom_set((NN[F] @ M.T).reshape(-1, 3).tolist())
     ob = bpy.data.objects.new('SK_Civ_' + n, me)
     bpy.context.scene.collection.objects.link(ob)
+    if keys:
+        ob.shape_key_add(name='Basis', from_mix=False)
+        for q in keys:
+            v = np.concatenate(MO[q])[used]
+            if np.abs(v - V[used]).max() > 2e-5:
+                ob.shape_key_add(name=q, from_mix=False).data.foreach_set('co', (v @ M.T * k).astype(np.float32).ravel())
     tot = sum(W.values())[used]
     assert tot.min() > .2, n + ' weak weights'
     for b, w in W.items():

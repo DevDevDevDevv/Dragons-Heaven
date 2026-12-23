@@ -55,7 +55,7 @@ for b in B:
         block_rect(b['x'], b['y'], math.radians(b['yaw']), b['w'] - .3, b['d'] - .3)
 #            how much room a thing takes: radius, or (w, d, offset x, offset y)
 ROOM = dict(lamp=.35, lamp_twin=.5, bench_a=(2.4, .7, 0, 0), bench_b=1.65, planter_a=.95, planter_b=(3.5, 1.1, 0, 0), planter_c=.75, palms_a=1.25, palms_b=1.25, crate_a=1.6, crate_b=1.9, jars=1.1, tables=2.3, sign_a=(3.4, .4, 0, 0),
-            sign_b=.3, sign_c=.9, billboard=(9.4, 3, 0, 1), banner=.45, fountain_a=7.5, fountain_b=1.1, notice=(2.6, .5, 0, 0), rack=(5, .5, 0, 0), arch=0, station=(4.6, 27, 9.3, 0), tram_leg=1.45, tram_beam=0, bridge=0, hauler_a=(3.8, 8.8, 0, 0),
+            sign_b=.3, sign_c=.9, billboard=(9.4, 3, 0, 1), banner=.45, fountain_a=7.5, fountain_b=1.1, notice=(2.6, .5, 0, 0), rack=(5, .5, 0, 0), arch=0, station=(5.0, 28, 9.5, 0), tram_arch=0, tram_leg=1.45, tram_beam=0, bridge=0, hauler_a=(3.8, 8.8, 0, 0),
             hauler_b=(3.8, 8.8, 0, 0), skiff_a=(2.7, 4.5, 0, 0), skiff_b=(2.7, 4.5, 0, 0), cart=(1.8, 3.6, 0, -.6), pole=.3, wire=0, barrier=(3.8, 1.1, 0, 0), bollard=.3, pipes_a=(10, 1.7, 0, .3), pipes_b=1.4, rug=(5.6, 3.4, 0, 0), sunwheel=7.6, canopy_a=0, canopy_b=0)
 ROOM.update({'stall_' + c: (4.7, 3.2, 0, 0) for c in 'abcd'})
 
@@ -70,6 +70,13 @@ def occupy(p):
     if p['m'] == 'bridge':
         for s_ in (-1, 1):
             block_rect(*loc(p, s_ * 8.9, 0), a, 1.9, 4.2), block_rect(*loc(p, s_ * 6.7, 6.4), a, 3.5, 9.8)
+    if p['m'] == 'station':
+        for y in (-10, 0, 10):
+            block(*loc(p, 6.55, y), .95)
+    if p['m'] == 'tram_arch':
+        for y in (-19, 19):
+            for x in (-3.7, 3.7):
+                block(*loc(p, x, y), 1.7)
     if p['m'] == 'arch':
         for s_ in (-1, 1):
             block(*loc(p, s_ * 7.4 * p['s'][0], 0), 1.6)
@@ -639,6 +646,8 @@ for p in list(PROPS):
         for a in range(9):
             a = TAU * (a + .3) / 9
             ofs(p, 'sit', math.cos(a) * 5.75, math.sin(a) * 5.75, math.degrees(a) + 90, .37, h=.44)
+    elif m == 'station':                                                      # the foot of its stairs: whoever wants to ride comes here
+        any(ofs(p, 'board', x, y, 180, g=-1, role='rider', name=p['stop']) for y in (14.6, 14.0, 15.4, 16.2) for x in (9.5, 8.9, 10.2, 8.2)) or print('no way to the stop', p['stop'], [clear(*loc(p, x, 14.6), .3) for x in (6, 7, 8, 9, 10, 11, 12)])
     elif m == 'rug':
         ofs(p, 'sell', .2, .9, 0, .05, role='merchant', name='cloth', g=group(), link=False)
     elif m == 'cart':
@@ -711,9 +720,9 @@ print('steps inside an obstacle', bad)
 # ---------------------------------------------------------------- write
 for b in B:
     b.pop('w', 0), b.pop('d', 0)
-plan = dict(center=[CX, CY], stops=[dict(n=n, d=round(d, 1), x=round(p[0], 1), y=round(p[1], 1)) for n, d, p in STOPS], buildings=B, props=PROPS, poi=POI,
+plan = dict(center=[CX, CY], stops=[dict(n=n, d=round(d, 3), x=round(p[0], 1), y=round(p[1], 1), **[dict(px=round(q['x'], 3), py=round(q['y'], 3), pz=q['z'], yaw=q['yaw']) for q in PROPS if q['m'] == 'station' and q['stop'] == n][0]) for n, d, p in STOPS], buildings=B, props=PROPS, poi=POI,
             nodes=[[round(x, 2), round(y, 2)] for x, y in ND], edges=[[a, b, l, h] for a, b, l, h in ED], spots=SPOT, squares=[dict(n=s['n'], x=round(s['p'][0], 1), y=round(s['p'][1], 1), r=s['r'], q=s['d']) for s in SQ],
-            tram=[[round(float(track(d)[0][0]), 2), round(float(track(d)[0][1]), 2), round(rail_z(d) + 9.92, 3)] for d in np.arange(0, Lt[-1], 4.)],
+            tram=[[round(float(track(d)[0][0]), 3), round(float(track(d)[0][1]), 3), round(rail_z(d) + 9.92, 4)] for d in np.linspace(0, Lt[-1], int(round(Lt[-1] / 4)), endpoint=False)], ring=round(float(Lt[-1]), 3),
             streets=[dict(n=s['n'], hw=s['hw'], c=s['c'], P=[[round(float(x), 1), round(float(y), 1)] for x, y in resample(s['P'], 12)]) for s in ST])
 json.dump(plan, open(os.path.join(OUT, 'city_plan.json'), 'w'), separators=(',', ':'))
 np.savez_compressed(os.path.join(OUT, 'city_ground.npz'), GROUND=GROUND.astype(np.float32), WALKZ=WALKZ.astype(np.float32), SD=SD.astype(np.float32), MAIN=MAIN.astype(np.float32), TER=TER.astype(np.float32))

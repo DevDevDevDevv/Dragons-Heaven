@@ -25,7 +25,7 @@ enum class EDHCivilJob : uint8 { Citizen, Merchant, Worker, Guard, Porter };
 
 /** What a line is about. Quests and longer stories can add topics of their own at the end. */
 UENUM(BlueprintType)
-enum class EDHTalkTopic : uint8 { Greeting, Farewell, City, Work, News, Busy, Afraid };
+enum class EDHTalkTopic : uint8 { Greeting, Farewell, City, Work, News, Busy, Afraid, Answer };
 
 USTRUCT(BlueprintType)
 struct FDHCivilPiece
@@ -38,18 +38,44 @@ struct FDHCivilPiece
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Civilians") TObjectPtr<UAnimSequenceTransformProviderData> Crowd;
 };
 
-/** One line of talk, and who may say it. Empty lists mean anybody, anywhere. */
+/** Which people something is meant for. Empty lists mean anybody, anywhere. */
 USTRUCT(BlueprintType)
-struct FDHTalkLine
+struct FDHTalkWho
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") EDHTalkTopic Topic = EDHTalkTopic::Greeting;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") TArray<EDHCivilJob> Jobs;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") TArray<EDHQuarter> Quarters;
 	/** For merchants: only those who sell this; -1: any. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") int32 Goods = -1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") bool bOldOnly = false;
+	/** Only on the tram, or waiting for it; only at a table or on a bench; only someone the player has talked to before. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") bool bRiding = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") bool bSeated = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") bool bAgain = false;
+};
+
+/** One line of talk, and who may say it. In the text {stop} is the nearest tram stop, {way} where it lies, {due} when the next tram comes, {name} the speaker. */
+USTRUCT(BlueprintType)
+struct FDHTalkLine : public FDHTalkWho
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") EDHTalkTopic Topic = EDHTalkTopic::Greeting;
+	/** For answers: the question they belong to. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") FName Ask;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") FText Text;
+};
+
+/** Something the player can say or ask, and to whom. */
+USTRUCT(BlueprintType)
+struct FDHTalkAsk : public FDHTalkWho
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") FName Name;
+	/** Only once this other question has been answered. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") FName After;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") FText Text;
 };
 
@@ -85,6 +111,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Civilians") TArray<FString> MenNames;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Civilians") TArray<FString> FamilyNames;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") TArray<FDHTalkLine> Lines;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Talk") TArray<FDHTalkAsk> Asks;
 
 	void Dress(int32 Seed, EDHCivilJob Job, EDHQuarter Quarter, int32 Goods, FDHCivilLook& Out) const;
 	float Length(EDHCivilClip Clip) const;
