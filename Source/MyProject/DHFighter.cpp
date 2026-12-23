@@ -3,11 +3,13 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "DHArmsComponent.h"
 #include "DHAvocet.h"
 #include "DHCombatComponent.h"
 #include "DHFightComponent.h"
 #include "DHFighterBrain.h"
 #include "DHFootMovement.h"
+#include "DHGunComponent.h"
 #include "DHPhysiqueComponent.h"
 #include "DHVitalsComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -60,6 +62,10 @@ ADHFighter::ADHFighter(const FObjectInitializer& Initializer)
 	Combat->bShowHealth = false;
 	Fight = CreateDefaultSubobject<UDHFightComponent>(TEXT("Fight"));
 	Physique = CreateDefaultSubobject<UDHPhysiqueComponent>(TEXT("Physique"));
+	Arms = CreateDefaultSubobject<UDHArmsComponent>(TEXT("Arms"));
+	Gun = CreateDefaultSubobject<UDHGunComponent>(TEXT("Gun"));
+	Gun->bShowSights = false;
+	Gun->bEndless = true;
 	Brain = CreateDefaultSubobject<UDHFighterBrain>(TEXT("Brain"));
 }
 

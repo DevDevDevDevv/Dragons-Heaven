@@ -2,6 +2,7 @@
 
 #include "DHArmsComponent.h"
 #include "DHAvocet.h"
+#include "DHFactions.h"
 #include "DHFighter.h"
 #include "DHGunComponent.h"
 #include "DHHealthComponent.h"
@@ -363,8 +364,15 @@ void UDHPlayerProgress::Felled(AActor* Victim, AActor* Causer, AController* By)
 	else if (const UDHVitalsComponent* V = UDHVitalsComponent::Of(Victim); V && V->Team != 0)
 	{
 		Note(TEXT("People"));
-		Xp = 18;
-		Marks = FMath::RandRange(2, 9);
+		const ADHFighter* Who = Cast<ADHFighter>(Victim);
+		const FDHUnitDef* Kind = Who ? FDHFactionBook::Get().Unit(Who->Unit) : nullptr;
+		Xp = Kind ? Kind->Xp : 18;
+		Marks = Kind ? FMath::RandRange(Kind->Marks / 2, Kind->Marks * 3 / 2) : FMath::RandRange(2, 9);
+		if (Kind)
+		{
+			Note(Kind->Faction);
+			Loot(TEXT("Orders"), Kind->bOrders ? 1 : 0, Kind->bOrders ? 1 : 0, Lines);
+		}
 		Loot(TEXT("Notes"), 0, FMath::RandRange(0, 9) == 0 ? 1 : 0, Lines);
 	}
 	else

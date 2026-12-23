@@ -878,6 +878,38 @@ def TramChime():
 
 
 
+# ---------------------------------------------------------------- guns that people carry
+def shot(s, low, snap, body, tail, bright=9000):
+    """a gun in the hand, out of doors: the snap, a short push of air, and what the walls give back"""
+    x = np.zeros(int(s * R))
+    put(x, band(noise(.05), 900, bright + 4000) * decay(.05, .007, .0004), 0, snap)
+    put(x, tone(.3, drop(.3, low, low * .34, .022)) * decay(.3, .05, .0008), 0, 1.3)
+    put(x, sweep_low(noise(s), bright, 380, body) * decay(s, body * 1.3, .0006), 0, .75)
+    put(x, band(noise(s), 160, 2400) * decay(s, tail, .02) * rough(s, 17, .4), .03, .10)
+    return x
+
+
+@snd
+def FootPistol():
+    x = shot(1.1, 190, 1.0, .06, .24)
+    put(x, metal(.25, [980, 1660, 2710], .04, 8), .09, .08)
+    return room(drive(x, 2.4), 1.0, .22)
+
+
+@snd
+def FootGun():
+    x = shot(1.3, 135, .8, .10, .34, 7000)
+    put(x, sweep_low(noise(.4), 5200, 240, .09) * decay(.4, .12, .001), .012, .6)
+    return room(drive(x, 2.8), 1.1, .25)
+
+
+@snd
+def FootRepeater():
+    x = shot(.5, 240, .9, .035, .10, 10500)
+    put(x, metal(.16, [1510, 2240, 3380], .025, 5), .03, .16)
+    return room(drive(x, 2.4), .5, .16)
+
+
 def save(name, x):
     x = x - np.mean(x)
     n = min(len(x), int(.02 * R))

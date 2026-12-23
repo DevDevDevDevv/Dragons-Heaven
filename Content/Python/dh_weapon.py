@@ -22,7 +22,7 @@ WEAPONS = dict(SalvageHook=('Weapon01_SalvageHook', 'Salvage Hook', dict(Head='A
 # a gun has pieces of its own that move: each is a mesh beside the main one
 PIECES = dict(SignalPistol=('Barrel', 'Shell'), DustGun=('Barrel', 'Shell'), Repeater=('Shell',))
 # what a gun does, where it differs from what the code assumes
-GUNS = dict(SignalPistol=dict(capacity=1, spare=12, damage=55., stagger=1.7, push=380., shot_speed=15000., shot_gravity=.5, flash=.35,
+GUNS = dict(SignalPistol=dict(capacity=1, spare=12, damage=55., stagger=1.7, push=380., shot_speed=15000., shot_gravity=.5, flash=.35, shot_sound='SW_DH_FootPistol',
                               muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall'),
             # both barrels one after the other, a handful of scrap each: murder at arm's length, a sting across the street
             DustGun=dict(capacity=2, spare=24, damage=8., pellets=6, stagger=.42, push=120., shot_speed=11000., shot_gravity=.8, range=4200., spread=4.2, spread_quick=6.5, climb=4., shake=1.8, flash=.42, magazine=True,

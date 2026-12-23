@@ -127,6 +127,15 @@ def hit_small():
     return s.finish()
 
 
+def hit_body():
+    """a bullet that strikes somebody: a hand's breadth of dust and a few grains"""
+    s = Sys('NS_DH_HitBody')
+    one(s, 'Star', 1, (0.035, 0.055), (24, 42), 'M_DH_Flash')
+    _burst(s, 'Puff', 2, (0.18, 0.36), SAND + (0.5,), (12, 24), 4, (30, 130), (0, 0, 40), 2.6, (0.5, 1.2, 1.7), offset_z=-6.0)
+    _burst(s, 'Kick', 7, (0.18, 0.42), PALE + (0.95,), (2, 9, 5, 28), 4, (200, 620), (0, 0, -900), 0.8, (1.0, 1.0, 0.4), streak=True, offset_z=-8.0)
+    return s.finish()
+
+
 def blow(name, k, puffs, bits, star):
     """a fist or a boot that lands: dust beaten out of cloth and a few grains, the size of a hand and gone in a third of a second"""
     s = Sys(name)

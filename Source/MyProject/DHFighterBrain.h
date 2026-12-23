@@ -1,5 +1,7 @@
 // Fights for anyone on foot who is not the player. It only wants things, as a player's keys do: a way to go, a blow, a raised guard, a
 // dodge; the fight component does them. Several who fight the same person take turns: two at most go in, the others go round and wait.
+// With a gun in its belt it keeps its distance: it looks for a place it can shoot from, if there is one behind something low, aims, lets
+// off a burst, and goes elsewhere. Nobody about, it keeps its post, walks its round, or goes where whoever leads it goes.
 
 #pragma once
 
@@ -9,6 +11,26 @@
 
 class ADHFighter;
 class UDHFightComponent;
+
+/** How somebody uses a gun. Distances in cm. */
+USTRUCT(BlueprintType)
+struct FDHShooting
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") float Near = 900.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") float Far = 2200.f;
+	/** Seconds of taking aim before the first shot, shots in a burst, and seconds between bursts. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") float Aim = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") int32 Burst = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") float Rest = 1.8f;
+	/** Degrees its aim is off once it has settled. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") float Wander = 1.8f;
+	/** How many may be firing at one enemy at the same time. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") int32 Together = 2;
+	/** Chance that it looks for another place after a burst. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") float Restless = 0.5f;
+};
 
 UCLASS(ClassGroup = (DragonsHeaven))
 class MYPROJECT_API UDHFighterBrain : public UActorComponent
@@ -38,13 +60,41 @@ public:
 	/** A machine this near is run from. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brain") float MachineFear = 2600.f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brain") FDHShooting Shooting;
+
+	/** Where it belongs: it comes back here, looks this way, and does not follow anybody further than Leash from it. */
+	FVector Post = FVector::ZeroVector;
+	float PostYaw = 0.f, Leash = 5000.f;
+	bool bPosted = false;
+	/** Strolls about its post this far, cm; 0 stands. */
+	float Beat = 0.f;
+	/** Or walks round these, one after the other. Those with a leader keep beside him instead: ahead and to the right of him, cm. */
+	TArray<FVector> Route;
+	TWeakObjectPtr<ADHFighter> Leader;
+	FVector2D Station = FVector2D::ZeroVector;
+	/** Those with the same number, other than 0, tell each other what they see. */
+	int32 Squad = 0;
+
+	/** Somebody has said where the enemy is. */
+	void Rouse(AActor* Who);
+	/** Knows of an enemy, or has just lost one. */
+	bool IsAlert() const { return Enemy.IsValid() || Alert > 0.f; }
 	AActor* GetEnemy() const { return Enemy.Get(); }
 	FString Mood() const;
 
 private:
-	enum class EMood : uint8 { Idle, Close, Wait, Attack, Back, Flee };
+	enum class EMood : uint8 { Idle, Close, Wait, Attack, Back, Flee, Shoot, Seek };
 	void Look(ADHFighter* Me);
 	bool MayAttack(const ADHFighter* Me) const;
+	bool MayShoot(const ADHFighter* Me) const;
+	void Shout(ADHFighter* Me);
+	/** What is done while nobody is about. */
+	void Rest(ADHFighter* Me, float DeltaTime);
+	void Shoot(ADHFighter* Me, AActor* E, float Gap, const FVector& Dir, float DeltaTime);
+	/** A place to shoot from, or with bHide one to load behind. */
+	void PickSpot(ADHFighter* Me, const AActor* E, bool bHide);
+	/** The slot to have in hand now. */
+	int32 Hand(const ADHFighter* Me, const AActor* E, float Gap);
 	/** Bends the way round people of its own side, walls and drops. */
 	FVector Path(ADHFighter* Me, const FVector& Want);
 	void Go(ADHFighter* Me, const FVector& Way, float Speed, float DeltaTime);
@@ -55,4 +105,15 @@ private:
 	int32 Blows = 0;
 	bool bSeenBlow = false, bBroke = false;
 	float LastHealth = -1.f;
+
+	// with a gun
+	int32 GunSlot = -1, BladeSlot = -1, ShotsLeft = 0, LastLoaded = 0;
+	bool bKnowsArms = false, bNearby = false, bSees = false, bMoving = false, bFiring = false;
+	float Blind = 0.f, SinceSee = 1.f, OnTarget = 0.f, Pause = 0.f, SpotAge = 100.f, Travel = 0.f;
+	FVector Spot = FVector::ZeroVector, LastSeen = FVector::ZeroVector;
+	// at rest
+	float Alert = 0.f, Stand = 0.f, SinceShout = 10.f;
+	int32 Leg = 0;
+	FVector Stroll = FVector::ZeroVector, Here = FVector::ZeroVector;
+	bool bStrolls = false, bHere = false;
 };

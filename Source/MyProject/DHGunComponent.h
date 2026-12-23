@@ -43,6 +43,12 @@ public:
 	/** Draws the mark and what is loaded on the screen while a player drives the owner. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") bool bShowSights = true;
 
+	/** For whoever is not the player: degrees the aim is off, over the gun's own scatter; the pouch never empties; and a mark that moves is led. */
+	float Wander = 0.f;
+	/** Share of the gun's harm that its shots do. */
+	float Harm = 1.f;
+	bool bEndless = false;
+
 	/** Held: the gun comes up and stays up. */
 	UFUNCTION(BlueprintCallable, Category = "Gun") void SetAim(bool bHeld) { bHold = bHeld; }
 	UFUNCTION(BlueprintCallable, Category = "Gun") void Trigger() { Pulled = BufferTime; }

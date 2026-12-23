@@ -139,9 +139,9 @@ void UDHHoverBrain::Drive(ADHHoverVehicle* V, float Share, bool bRush)
 	H->Steering = FMath::Clamp(Off / 32.f, -1.f, 1.f);
 	const float Close = FMath::Clamp((Away - 300.f) / FMath::Max(FMath::Square(FMath::Max(Speed, 0.f)) / FMath::Max(H->Braking, 1.f) * 0.6f, 400.f), 0.f, 1.f);
 	const float Ahead = FMath::Cos(FMath::DegreesToRadians(FMath::Min(FMath::Abs(Off), 90.f)));
-	H->Throttle = Share * FMath::Max(Ahead, 0.12f) * (Tactics.bRuns && bRush ? 1.f : Close);
+	H->Throttle = Share * FMath::Max(Ahead, 0.12f) * (Tactics.bRuns ? 1.f : Close);
 	H->bBoost = bRush && Ahead > 0.85f && Away > 2500.f;
-	H->bBrake = Share < 0.05f || (!bRush && Close <= 0.f);
+	H->bBrake = Share < 0.05f || (!bRush && !Tactics.bRuns && Close <= 0.f);
 }
 
 void UDHHoverBrain::Think(float DeltaTime)
@@ -194,9 +194,15 @@ void UDHHoverBrain::Think(float DeltaTime)
 		{
 			// keeps the flank it chose while the enemy moves
 			const FVector Dir = (Me - Enemy->GetActorLocation()).GetSafeNormal2D(), Across(-Dir.Y, Dir.X, 0.);
-			Goal = Away > 1800.f ? Enemy->GetActorLocation() + Across * Side * 900.f : Goal;
+			// nose on it while there is room to shoot, then aside
+			Goal = Away > 2600.f ? Enemy->GetActorLocation() + Across * Side * 250.f : Away > 1500.f ? Enemy->GetActorLocation() + Across * Side * 900.f - Dir * 1500.f : Goal;
 		}
-		Drive(V, 1.f, true);
+		// full speed only over a distance: a run at full speed is over before a shot is aimed
+		Drive(V, Away > Tactics.Far * 1.5f ? 1.f : 0.62f, Away > Tactics.Far * 1.5f);
+		if (V->Hover->GetForwardSpeed() > 1800.f && FMath::Abs(FMath::FindDeltaAngleDegrees(V->GetActorRotation().Yaw, (Goal - Me).Rotation().Yaw)) > 65.f)
+		{
+			V->Hover->bBrake = true;
+		}
 	}
 	else
 	{

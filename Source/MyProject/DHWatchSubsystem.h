@@ -38,6 +38,10 @@ public:
 	/** Over the game, the settings or the title. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Watch") void OpenControls();
 	UFUNCTION(BlueprintCallable, Category = "DH|Watch") void CloseControls();
+	/** Any other sheet that wants the whole screen and every key: the guild's board, the engineers' table. */
+	void OpenSheet(const TSharedRef<SWidget>& What);
+	UFUNCTION(BlueprintCallable, Category = "DH|Watch") void CloseSheet();
+	bool IsSheetOpen() const { return Other.IsValid(); }
 	bool IsWatchOpen() const { return Watch.IsValid(); }
 	bool IsControlsOpen() const { return Controls.IsValid(); }
 	bool HandleKey(const FKey& Key);
@@ -65,6 +69,7 @@ private:
 	TSharedPtr<IInputProcessor> Input;
 	TSharedPtr<DHUi::SDHWatch> Watch;
 	TSharedPtr<DHUi::SDHControls> Controls;
+	TSharedPtr<SWidget> Other;
 	TMap<FString, TSharedPtr<FSlateBrush>> Brushes;
 	UPROPERTY() TArray<TObjectPtr<UTexture2D>> Kept;
 	FDelegateHandle HudHandle, NoticeHandle;

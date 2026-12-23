@@ -10,6 +10,8 @@
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
 #include "DHKeys.h"
+#include "DHEncounters.h"
+#include "DHMissions.h"
 #include "DHMech.h"
 #include "DHMechSubsystem.h"
 #include "DHTitleSubsystem.h"
@@ -387,6 +389,14 @@ void UDHMapSubsystem::Look()
 		{
 			Add(A, EDHMapIcon::Walker, true);
 		}
+	}
+	if (const UDHEncounterSubsystem* Wild = UDHEncounterSubsystem::Get(this))
+	{
+		Wild->AddMarks(Movers);
+	}
+	if (const UDHMissionSubsystem* Work = UDHMissionSubsystem::Get(this))
+	{
+		Work->AddMarks(Movers);
 	}
 	if (const UDHCrowdSubsystem* Crowd = W->GetSubsystem<UDHCrowdSubsystem>())
 	{

@@ -54,6 +54,14 @@ public:
 	/** 1 throws someone of ordinary poise off balance, 2 knocks them down. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float Stagger = 1.7f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float Push = 380.f;
+	/** How many pieces fly at each pull: a handful of scrap is still one shot. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") int32 Pellets = 1;
+	/** One reload fills it, as far as the pouch goes, instead of putting in a single shot. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") bool bMagazine = false;
+	/** Least seconds from one shot to the next. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float Refire = 0.f;
+	/** The name of what is heard when it goes off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") FString ShotSound;
 	/** Speed of the shot in cm/s, how much of gravity it feels, and how far it flies before it is spent, in cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float ShotSpeed = 15000.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float ShotGravity = 0.5f;

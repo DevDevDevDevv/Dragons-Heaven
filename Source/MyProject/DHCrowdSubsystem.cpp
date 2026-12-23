@@ -5,6 +5,7 @@
 #include "DHCityData.h"
 #include "DHCivilian.h"
 #include "DHCombatDraw.h"
+#include "DHMissions.h"
 #include "DHHoverVehicle.h"
 #include "DHMechSubsystem.h"
 #include "DHMech.h"
@@ -1804,33 +1805,11 @@ void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	}
 	// nothing is drawn over the person: a quiet line low on the screen says who it is and which key speaks to them
 	const FDHResident& P = People[I];
-	const float Scale = FMath::Max(Canvas->SizeY / 900.f, .5f);
-	const auto Font = [Scale](const ANSICHAR* Face, float Size) { return DHCombatDraw::Type(Face, Size * Scale); };
-	const FText Texts[3] = {FDHKeys::Label(EDHAct::Use), FText::Format(NSLOCTEXT("DHCrowd", "TalkTo", "Talk to {0}"), FText::FromString(P.Look.Name)), Trade(P)};
-	const FSlateFontInfo Fonts[3] = {Font("Bold", 11), Font("Bold", 12), Font("Regular", 10)};
-	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-	FVector2D Size[3];
-	for (int32 K = 0; K < 3; ++K)
+	if (const UDHMissionSubsystem* Work = UDHMissionSubsystem::Get(this); Work && Work->HasPrompt())
 	{
-		Size[K] = FVector2D(Measure->Measure(Texts[K], Fonts[K]));
+		return;		// the desk comes before the clerk
 	}
-	const float Pad = 9.f * Scale, Key = 22.f * Scale, Edge = FMath::Max(FMath::RoundToFloat(1.6f * Scale), 1.f);
-	const float Width = Key + Pad + Size[1].X + Pad + Size[2].X;
-	const FVector2D At(FMath::RoundToFloat((Canvas->SizeX - Width) * .5f), FMath::RoundToFloat(Canvas->SizeY * .80f));
-	// the key cap: paper with an inked edge
-	DHCombatDraw::Box(Canvas, At - FVector2D(Edge), FVector2D(Key + Edge * 2.f), DHCombatDraw::Ink(.9f));
-	DHCombatDraw::Box(Canvas, At, FVector2D(Key), DHCombatDraw::Paper(.95f));
-	const float X[3] = {float(At.X + (Key - Size[0].X) * .5f), float(At.X + Key + Pad), float(At.X + Key + Pad * 2.f + Size[1].X)};
-	const FLinearColor Colour[3] = {DHCombatDraw::Ink(), DHCombatDraw::Paper(), DHCombatDraw::Paper(.72f)};
-	for (int32 K = 0; K < 3; ++K)
-	{
-		FCanvasTextItem T(FVector2D(X[K], At.Y + (Key - Size[K].Y) * .5f), Texts[K], Fonts[K], Colour[K]);
-		if (K > 0)
-		{
-			T.EnableShadow(DHCombatDraw::Ink(.85f), FVector2D(FMath::Max(1.2f * Scale, 1.f)));
-		}
-		Canvas->DrawItem(T);
-	}
+	DHCombatDraw::Prompt(Canvas, FDHKeys::Label(EDHAct::Use), FText::Format(NSLOCTEXT("DHCrowd", "TalkTo", "Talk to {0}"), FText::FromString(P.Look.Name)), Trade(P));
 }
 
 // ---------------------------------------------------------------------------------------------- tests

@@ -60,6 +60,22 @@ struct FDHMechRecord
 	UPROPERTY() float BuildLeft = 0.f;
 };
 
+/** The one piece of work she has taken on. */
+USTRUCT()
+struct FDHMissionRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	/** The camp or the street it is about, when it is about one that has a name. */
+	UPROPERTY() FName Site;
+	UPROPERTY() FText Place;
+	UPROPERTY() FVector2D At = FVector2D::ZeroVector;
+	UPROPERTY() float Yaw = 0.f;
+	UPROPERTY() int32 Seed = 0;
+	UPROPERTY() int32 Step = 0;
+};
+
 USTRUCT()
 struct FDHWorldRecord
 {
@@ -74,6 +90,9 @@ struct FDHWorldRecord
 	UPROPERTY() TMap<FName, int32> Standing;
 	/** Missions done, by name and how often; places and camps found; who holds which part of the city. */
 	UPROPERTY() TMap<FName, int32> Missions;
+	UPROPERTY() FDHMissionRecord Mission;
+	/** Which papers hang on the guild's board: goes up whenever they are changed. */
+	UPROPERTY() int32 Board = 1;
 	UPROPERTY() TArray<FName> Found;
 	UPROPERTY() TMap<FName, FName> Holds;
 	UPROPERTY() float Hour = 9.f;

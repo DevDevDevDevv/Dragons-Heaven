@@ -31,6 +31,12 @@ namespace DHCombatDraw
 		return FSlateFontInfo(Roboto.Get(), FMath::Max(FMath::RoundToInt(Size), 6), FName(Face));
 	}
 
+	/** The quiet line low on the screen: a key, what it does, and a word about it. */
+	void Prompt(UCanvas* Canvas, const FText& Key, const FText& What, const FText& About);
+	/** Writes and says how wide it was. Align: 0 from the left, 0.5 about the middle, 1 to the right. */
+	float Write(UCanvas* Canvas, const FVector2D& At, const FText& Text, const FSlateFontInfo& Font, const FLinearColor& Colour, float Align = 0.f, float Shadow = 0.f);
+	FVector2D Measure(const FText& Text, const FSlateFontInfo& Font);
+
 	inline void Box(UCanvas* Canvas, const FVector2D& At, const FVector2D& Size, const FLinearColor& Colour)
 	{
 		FCanvasTileItem T(At, Size, Colour);

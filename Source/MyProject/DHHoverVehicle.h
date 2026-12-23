@@ -71,6 +71,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Vehicle") void Board(APlayerController* Player);
 	UFUNCTION(BlueprintCallable, Category = "Vehicle") void Leave();
+	/** Puts somebody in the open seat who only sits there: the brain does the driving. */
+	void Man(const class ACharacter* Model, class USkeletalMesh* Who);
 	UFUNCTION(BlueprintPure, Category = "Vehicle") bool IsWrecked() const { return bWrecked; }
 	/** Comes in by itself, over the ground and down, and stops here. Called once, right after it was made; physics begins when it is there. */
 	void Arrive(const FVector& At, float Yaw, float Seconds);

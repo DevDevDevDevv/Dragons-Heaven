@@ -54,7 +54,7 @@ UDHWatchSubsystem* UDHWatchSubsystem::Get(const UObject* Context)
 bool UDHWatchSubsystem::IsOpen(const UWorld* World)
 {
 	const UDHWatchSubsystem* S = Get(World);
-	return S && (S->Watch.IsValid() || S->Controls.IsValid());
+	return S && (S->Watch.IsValid() || S->Controls.IsValid() || S->Other.IsValid());
 }
 
 APlayerController* UDHWatchSubsystem::Player() const { return GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr; }
@@ -98,6 +98,11 @@ void UDHWatchSubsystem::Deinitialize()
 			V->RemoveViewportWidgetContent(StaticCastSharedPtr<SWidget>(Controls).ToSharedRef());
 		}
 	}
+	if (Other.IsValid() && GetWorld() && GetWorld()->GetGameViewport())
+	{
+		GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Other.ToSharedRef());
+	}
+	Other.Reset();
 	Watch.Reset();
 	Controls.Reset();
 	Super::Deinitialize();
@@ -115,7 +120,7 @@ bool UDHWatchSubsystem::Free() const
 
 bool UDHWatchSubsystem::HandleKey(const FKey& Key)
 {
-	if (Controls.IsValid())
+	if (Controls.IsValid() || Other.IsValid())
 	{
 		return false;		// the sheet hears every key itself: one of them may be the new one
 	}
@@ -214,6 +219,41 @@ void UDHWatchSubsystem::CloseWatch()
 	Sound(TEXT("SW_DH_PaperClose"));
 }
 
+void UDHWatchSubsystem::OpenSheet(const TSharedRef<SWidget>& What)
+{
+	UGameViewportClient* V = GetWorld()->GetGameViewport();
+	if (!V || !Free() || GetWorld()->GetRealTimeSeconds() - Closed < 0.15)
+	{
+		return;
+	}
+	if (UDHMapSubsystem* Map = UDHMapSubsystem::Get(GetWorld()))
+	{
+		Map->LendMouse(false);
+	}
+	const UDHVitalsComponent* Hp = UDHVitalsComponent::Of(Player()->GetPawn());
+	HealthThen = Hp ? Hp->Health : 0.f;
+	Other = What;
+	V->AddViewportWidgetContent(What, 48);
+	TakeMouse(What);
+	Sound(TEXT("SW_DH_PaperOpen"));
+}
+
+void UDHWatchSubsystem::CloseSheet()
+{
+	if (!Other.IsValid())
+	{
+		return;
+	}
+	if (UGameViewportClient* V = GetWorld()->GetGameViewport())
+	{
+		V->RemoveViewportWidgetContent(Other.ToSharedRef());
+	}
+	Other.Reset();
+	Closed = GetWorld()->GetRealTimeSeconds();
+	GiveMouse();
+	Sound(TEXT("SW_DH_PaperClose"));
+}
+
 void UDHWatchSubsystem::OpenControls()
 {
 	UGameViewportClient* V = GetWorld()->GetGameViewport();
@@ -258,7 +298,7 @@ void UDHWatchSubsystem::CloseControls()
 void UDHWatchSubsystem::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (Watch.IsValid())
+	if (Watch.IsValid() || Other.IsValid())
 	{
 		// nobody reads the time while being shot at
 		const APawn* Me = Player() ? Player()->GetPawn() : nullptr;
@@ -266,6 +306,7 @@ void UDHWatchSubsystem::Tick(float DeltaSeconds)
 		if (!Me || (Hp && Hp->Health < HealthThen - 0.5f))
 		{
 			CloseWatch();
+			CloseSheet();
 		}
 		else if (Hp)
 		{

@@ -90,8 +90,8 @@ ADHSpeeder::ADHSpeeder()
 	Health->ExplosionShake = UDHShakeHeavy::StaticClass();
 	EngineLoop = TEXT("SW_DH_LoopSkim");
 	Brain->Tactics.bRuns = true;
-	Brain->Tactics.Far = 9000.f;
-	Brain->Tactics.Slack = 3.f;
+	Brain->Tactics.Far = 6500.f;
+	Brain->Tactics.Slack = 4.f;
 	Brain->Tactics.Wander = 380.f;
 	DustRate = 15.f;
 	SeatBone = TEXT("seat");
@@ -300,7 +300,7 @@ void ADHSpeeder::Animate(UDHVehicleAnimInstance* Anim, float DeltaTime)
 	{
 		const FRotator R = AimFrom(TEXT("gun"));
 		const bool bAhead = FMath::Abs(R.Yaw) < 50.f;
-		Swing.Yaw = FMath::FInterpConstantTo(Swing.Yaw, bAhead ? FMath::Clamp(R.Yaw, -0.25f * GunSwing, GunSwing) : 0.f, DeltaTime, 90.f);
+		Swing.Yaw = FMath::FInterpConstantTo(Swing.Yaw, bAhead ? FMath::Clamp(R.Yaw, (bAIEnabled ? -1.f : -0.25f) * GunSwing, GunSwing) : 0.f, DeltaTime, 90.f);
 		Swing.Pitch = FMath::FInterpConstantTo(Swing.Pitch, bAhead ? FMath::Clamp(R.Pitch, -7.f, 22.f) : 0.f, DeltaTime, 90.f);
 	}
 	Anim->SetBone(TEXT("gun"), Swing, FVector(-Gun->GetRecoil(), 0, 0));

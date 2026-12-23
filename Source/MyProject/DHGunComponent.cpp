@@ -6,12 +6,14 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DHArmsComponent.h"
+#include "DHBlast.h"
 #include "DHCameraShake.h"
 #include "DHCombatComponent.h"
 #include "DHCombatDraw.h"
 #include "DHCombatTypes.h"
 #include "DHCrowdSubsystem.h"
 #include "DHFightComponent.h"
+#include "DHMech.h"
 #include "DHMoveSet.h"
 #include "DHVitalsComponent.h"
 #include "DHWeaponComponent.h"
@@ -301,7 +303,15 @@ void UDHGunComponent::Parts(float DeltaTime)
 		if (LastReload < In1 && T >= In1 && S->Spare > 0)
 		{
 			--S->Spare;
-			S->Loaded = FMath::Min(S->Loaded + 1, W.Capacity);
+			++S->Loaded;
+			if (W.bMagazine)
+			{
+				const int32 More = FMath::Min(W.Capacity - S->Loaded, S->Spare);
+				S->Loaded += More;
+				S->Spare -= More;
+			}
+			S->Loaded = FMath::Min(S->Loaded, W.Capacity);
+			S->Spare = bEndless ? W.Spare : S->Spare;
 			S->bBreech = true;
 		}
 		LastReload = T;
@@ -356,7 +366,8 @@ FVector UDHGunComponent::Mark(const UDHWeaponData& Gun) const
 	if (const AActor* L = Locked.Get())
 	{
 		const ACharacter* C = Cast<ACharacter>(L);
-		return C && C->GetMesh() ? C->GetMesh()->GetSocketLocation(TEXT("spine_03")) : L->GetActorLocation();
+		const FVector Middle = C && C->GetMesh() && C->GetMesh()->DoesSocketExist(TEXT("spine_03")) ? C->GetMesh()->GetSocketLocation(TEXT("spine_03")) : ADHMech::MiddleOf(L);
+		return bEndless ? Middle + L->GetVelocity() * (FVector::Dist(Middle, Body->GetActorLocation()) / FMath::Max(Gun.ShotSpeed, 1.f)) : Middle;
 	}
 	if (!bView)
 	{
@@ -409,12 +420,19 @@ void UDHGunComponent::Fire(const UDHWeaponData& Gun, FStock& S)
 	const FVector From = Muzzle.GetLocation(), To = Mark(Gun) - From;
 	// what she means to hit may be nearer than her arm is long: then the bore decides
 	FVector Dir = To.Size() > 120.f && (Machine.IsValid() || (To.GetSafeNormal() | Body->GetActorForwardVector()) > 0.3f) ? To.GetSafeNormal() : Muzzle.GetUnitAxis(EAxis::X);
-	Dir = FMath::VRandCone(Dir, FMath::DegreesToRadians(bHold ? Gun.Spread : Gun.SpreadQuick));
-	FShot Shot;
-	Shot.At = From;
-	Shot.Speed = Dir * Gun.ShotSpeed;
-	Shot.Gun = &Gun;
-	Shots.Add(Shot);
+	Dir = Wander > 0.f ? FMath::VRandCone(Dir, FMath::DegreesToRadians(Wander)) : Dir;
+	for (int32 i = 0; i < FMath::Max(Gun.Pellets, 1); ++i)
+	{
+		FShot Shot;
+		Shot.At = From;
+		Shot.Speed = FMath::VRandCone(Dir, FMath::DegreesToRadians(bHold ? Gun.Spread : Gun.SpreadQuick)) * Gun.ShotSpeed * (Gun.Pellets > 1 ? FMath::FRandRange(0.88f, 1.05f) : 1.f);
+		Shot.Gun = &Gun;
+		Shots.Add(Shot);
+	}
+	if (!Gun.ShotSound.IsEmpty())
+	{
+		FDHStock::Play(this, *Gun.ShotSound, From, 0.85f, FMath::FRandRange(0.95f, 1.05f), 26000.f);
+	}
 	--S.Loaded;
 	SinceShot = 0.f;
 	UDHCrowdSubsystem::Noise(this, From, 3200.f);
@@ -487,7 +505,7 @@ void UDHGunComponent::Fly(float DeltaTime)
 		{
 			const UDHDamageType* Kind = GetDefault<UDHDamageType>(UDHDamageBullet::StaticClass());
 			FDHHit Hit;
-			Hit.Damage = Gun->Damage;
+			Hit.Damage = Gun->Damage * Harm;
 			Hit.Kind = EDHHitKind::Bullet;
 			Hit.Stagger = Gun->Stagger;
 			Hit.Push = Gun->Push;
@@ -501,7 +519,8 @@ void UDHGunComponent::Fly(float DeltaTime)
 			Hit.Causer = Body;
 			Hit.By = By;
 			UDHVitalsComponent::Of(Struck)->ApplyHit(Hit);
-			UDHWeaponComponent::Blast(this, To - Dir * 6.f, 220.f, Gun->HitEffect, nullptr, Gun->Flash * 0.8f, (-Dir).Rotation());
+			// a hit on somebody is a hand's breadth of dust: she must stay visible under fire
+			UDHWeaponComponent::Blast(this, To - Dir * 6.f, 220.f, FDHStock::Fx(TEXT("NS_DH_HitBody")), nullptr, Gun->Flash * 0.8f, (-Dir).Rotation());
 			if (APlayerController* P = Cast<APlayerController>(By))
 			{
 				P->ClientStartCameraShake(UDHShakeLight::StaticClass(), Gun->Shake * 0.5f);
@@ -512,7 +531,7 @@ void UDHGunComponent::Fly(float DeltaTime)
 		{
 			if (AActor* A = H.GetActor())
 			{
-				UGameplayStatics::ApplyPointDamage(A, Gun->Damage, Dir, H, By, Body, UDHDamageBullet::StaticClass());
+				UGameplayStatics::ApplyPointDamage(A, Gun->Damage * Harm, Dir, H, By, Body, UDHDamageBullet::StaticClass());
 			}
 			UDHWeaponComponent::Blast(this, H.ImpactPoint + H.ImpactNormal * 8.f, 260.f, Gun->HitEffect, nullptr, Gun->Flash, FRotationMatrix::MakeFromZ(H.ImpactNormal).Rotator());
 			Shots.RemoveAtSwap(i);
@@ -609,7 +628,7 @@ void UDHGunComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	Pitch = FMath::FInterpTo(Pitch, FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(To.Z, To.Size2D())), -60.f, 60.f), DeltaTime, 14.f);
 	const FVector Way = To.GetSafeNormal2D();
 	Fight->SetAim(!Machine.IsValid() && (bWants || Raise > 0.05f), Way);
-	if (Pulled > 0.f && S->Loaded > 0 && bCalm && !bLoading && Raise >= 0.92f && (Machine.IsValid() ? bSteady : (Way | Body->GetActorForwardVector()) > 0.9f))
+	if (Pulled > 0.f && S->Loaded > 0 && SinceShot >= W->Refire && bCalm && !bLoading && Raise >= 0.92f && (Machine.IsValid() ? bSteady : (Way | Body->GetActorForwardVector()) > 0.9f))
 	{
 		Fire(*W, *S);
 		Pulled = 0.f;

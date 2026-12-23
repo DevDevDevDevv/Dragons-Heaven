@@ -9,6 +9,7 @@
 #include "DHHoverVehicle.h"
 #include "DHKeys.h"
 #include "DHMech.h"
+#include "DHMissions.h"
 #include "DHTitleSubsystem.h"
 #include "DHWatchSubsystem.h"
 #include "Engine/Canvas.h"
@@ -231,6 +232,11 @@ bool UDHMechSubsystem::HandleUseKey()
 		return true;
 	}
 	if (ClimbIn())
+	{
+		return true;
+	}
+	UDHMissionSubsystem* Work = GetWorld()->GetSubsystem<UDHMissionSubsystem>();
+	if (Work && Work->HandleUseKey())
 	{
 		return true;
 	}

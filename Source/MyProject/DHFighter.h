@@ -4,9 +4,11 @@
 #include "GameFramework/Character.h"
 #include "DHFighter.generated.h"
 
+class UDHArmsComponent;
 class UDHCombatComponent;
 class UDHFightComponent;
 class UDHFighterBrain;
+class UDHGunComponent;
 class UDHPhysiqueComponent;
 class UDHVitalsComponent;
 class UStaticMeshComponent;
@@ -29,10 +31,16 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHFightComponent> Fight;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHPhysiqueComponent> Physique;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHFighterBrain> Brain;
+	/** What it carries: fill in Arms->Carried before the fighter begins to play. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHArmsComponent> Arms;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UDHGunComponent> Gun;
 	/** The dark patch on the sand under the feet, as under the Avocet. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Fighter") TObjectPtr<UStaticMeshComponent> GroundShadow;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fighter") FText DisplayName;
+	/** Which kind of person this is in factions.json, and what felling them is worth. */
+	UPROPERTY(BlueprintReadOnly, Category = "Fighter") FName Unit;
+	int32 Marks = 0, Xp = 0;
 	/** Off, the fighter stands where it is and only takes what it is given. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fighter") bool bAIEnabled = true;
 

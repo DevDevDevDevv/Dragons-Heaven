@@ -363,6 +363,24 @@ void ADHHoverVehicle::SeatRider(APawn* Who)
 	}
 }
 
+void ADHHoverVehicle::Man(const ACharacter* Model, USkeletalMesh* Who)
+{
+	const USkeletalMeshComponent* M = Model ? Model->GetMesh() : nullptr;
+	if (!M || !Who || SeatBone.IsNone())
+	{
+		return;
+	}
+	Rider->SetVisibility(true);
+	Rider->SetSkeletalMeshAsset(Who);
+	Rider->SetAnimInstanceClass(M->AnimClass);
+	Rider->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SeatBone);
+	FaceAtRest(Rider, SeatBone, FQuat::Identity);
+	if (UDHAvocetAnimInstance* A = Cast<UDHAvocetAnimInstance>(Rider->GetAnimInstance()))
+	{
+		A->bSeated = true;
+	}
+}
+
 void ADHHoverVehicle::Leave()
 {
 	APlayerController* Player = Cast<APlayerController>(GetController());
@@ -420,6 +438,10 @@ void ADHHoverVehicle::UnPossessed()
 void ADHHoverVehicle::Wreck(AActor* Killer)
 {
 	bWrecked = true;
+	if (!Driver)
+	{
+		Rider->SetVisibility(false);
+	}
 	Hover->bPowered = false;
 	Hover->Throttle = Hover->Steering = 0.f;
 	Body->AddImpulse(FVector(0, 0, 320), NAME_None, true);
