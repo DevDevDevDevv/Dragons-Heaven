@@ -393,7 +393,7 @@ bool UDHCombatTestSubsystem::HasDragon() const
 	const APlayerController* PC = Player();
 	const ADHMech* M = PC ? Cast<ADHMech>(PC->GetPawn()) : nullptr;
 	const ADHAvocet* A = PC ? Cast<ADHAvocet>(PC->GetPawn()) : nullptr;
-	return (M && M->GetDragon()) || (A && A->GetDragon());
+	return (M && M->GetDragon()) || (A && A->bKeepsDragon);
 }
 
 bool UDHCombatTestSubsystem::ToggleDragon()
@@ -406,6 +406,7 @@ bool UDHCombatTestSubsystem::ToggleDragon()
 	}
 	if (ADHAvocet* A = PC ? Cast<ADHAvocet>(PC->GetPawn()) : nullptr)
 	{
+		A->bKeepsDragon = bGive;
 		return A->TakeDragon(bGive) != nullptr;
 	}
 	return false;

@@ -156,7 +156,7 @@ void UDHGunComponent::Mount(APawn* On, USkeletalMeshComponent* With)
 	Pulled = Up = Raise = 0.f;
 	if (Arms)
 	{
-		Arms->ActRate = On ? 1.5f : 1.f;
+		Arms->ActRate = On ? 1.5f : HandRate;
 	}
 }
 
@@ -211,6 +211,14 @@ int32 UDHGunComponent::GetSpare() const
 {
 	const FStock* S = Arms ? Stock(Arms->GetDrawn()) : nullptr;
 	return S ? S->Spare : 0;
+}
+
+bool UDHGunComponent::Count(int32 Slot, int32& Loaded, int32& Spare) const
+{
+	const FStock* S = Arms ? Stock(Slot) : nullptr;
+	Loaded = S ? S->Loaded : -1;
+	Spare = S ? S->Spare : 0;
+	return S != nullptr;
 }
 
 bool UDHGunComponent::IsReloading() const

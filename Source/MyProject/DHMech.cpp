@@ -1227,10 +1227,11 @@ void ADHMech::Board(APlayerController* Player)
 	bAIEnabled = false;
 	if (Driver)
 	{
-		if (ADHAvocet* A = Cast<ADHAvocet>(Driver); A && A->GetDragon())
+		if (ADHAvocet* A = Cast<ADHAvocet>(Driver); A && (A->GetDragon() || A->bKeepsDragon))
 		{
 			// what she carried is hung on the machine
 			A->TakeDragon(false);
+			A->bKeepsDragon = false;
 			CarryDragon(true);
 		}
 		Driver->SetActorHiddenInGame(true);

@@ -206,6 +206,22 @@ void UDHHoverBrain::Think(float DeltaTime)
 	if (!Enemy.IsValid())
 	{
 		V->Triggers(false, false);
+		SinceLed += DeltaTime;
+		if (SinceLed < 1.f)
+		{
+			// its place in the band runs ahead of it; what it is behind by, it makes up
+			const FVector Fore = V->GetActorForwardVector().GetSafeNormal2D(), Off = LedTo - V->GetActorLocation();
+			Goal = LedTo + Fore * (900.f + LedSpeed * 0.8f);
+			Drive(V, 1.f, false);
+			if (Back <= 0.f)
+			{
+				const float Want = FMath::Max(LedSpeed + FMath::Clamp(float(Off | Fore) * 0.55f, -LedSpeed, 1100.f), 0.f), Speed = V->Hover->GetForwardSpeed();
+				V->Hover->Throttle = FMath::Clamp((Want - Speed) / 350.f, -0.5f, 1.f);
+				V->Hover->bBrake = Want < 80.f;
+			}
+			V->AimPoint = V->GetActorLocation() + V->GetActorForwardVector() * 15000.f + FVector(0, 0, 150);
+			return;
+		}
 		if (Roam <= 0.f)
 		{
 			Goal = Home;

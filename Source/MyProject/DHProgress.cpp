@@ -10,6 +10,8 @@
 #include "DHMech.h"
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
+#include "DHWeaponData.h"
+#include "EngineUtils.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -263,12 +265,47 @@ void UDHPlayerProgress::Note(FName Deed, int32 Number)
 	Changed();
 }
 
+static UDHWeaponData* DHWeaponNamed(FName Name)
+{
+	const FString N = Name.ToString();
+	return LoadObject<UDHWeaponData>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Weapons/%s/DA_%s.DA_%s"), *N, *N, *N), nullptr, LOAD_Quiet | LOAD_NoWarn);
+}
+
+bool UDHPlayerProgress::GiveWeapon(FName Weapon)
+{
+	UDHWeaponData* D = DHWeaponNamed(Weapon);
+	if (!D || Now().Weapons.Contains(Weapon))
+	{
+		return false;
+	}
+	for (TActorIterator<ADHAvocet> It(GetWorld()); It; ++It)
+	{
+		if (It->Arms->Carried.Contains(D))
+		{
+			return false;
+		}
+		It->Arms->Take(D);
+	}
+	Book->Data().Player.Weapons.Add(Weapon);
+	Changed();
+	return true;
+}
+
 void UDHPlayerProgress::Dress(APawn* Pawn)
 {
 	const ADHAvocet* A = Cast<ADHAvocet>(Pawn);
 	if (!A || !A->Vitals)
 	{
 		return;
+	}
+	const int32 First = CastChecked<ADHAvocet>(A->GetArchetype())->Arms->Carried.Num();
+	if (A->Arms->Carried.Num() > First + Now().Weapons.Num())
+	{
+		A->Arms->Leave(First);
+	}
+	for (const FName& N : Now().Weapons)
+	{
+		A->Arms->Take(DHWeaponNamed(N));
 	}
 	const float Most = CastChecked<ADHAvocet>(A->GetArchetype())->Vitals->MaxHealth + HealthAt(Now().Level);
 	if (!FMath::IsNearlyEqual(Most, A->Vitals->MaxHealth))
@@ -375,6 +412,16 @@ void UDHPlayerProgress::Felled(AActor* Victim, AActor* Causer, AController* By)
 			Loot(TEXT("Orders"), Kind->bOrders ? 1 : 0, Kind->bOrders ? 1 : 0, Lines);
 		}
 		Loot(TEXT("Notes"), 0, FMath::RandRange(0, 9) == 0 ? 1 : 0, Lines);
+		// a weapon she has none of is worth bending down for
+		for (int32 I = 0; Who && Kind && I < Who->Arms->Carried.Num(); ++I)
+		{
+			const UDHWeaponData* W = Who->Arms->Carried[I];
+			if (W && GiveWeapon(FName(*W->GetName().RightChop(3))))
+			{
+				Lines.Insert(FText::Format(LOCTEXT("Took", "{0}, now yours"), W->DisplayName), 0);
+				break;
+			}
+		}
 	}
 	else
 	{

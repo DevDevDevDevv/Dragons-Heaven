@@ -48,6 +48,8 @@ public:
 	/** Share of the gun's harm that its shots do. */
 	float Harm = 1.f;
 	bool bEndless = false;
+	/** How fast the hands draw and load on foot: 1 as the clips were drawn. */
+	float HandRate = 1.f;
 
 	/** Held: the gun comes up and stays up. */
 	UFUNCTION(BlueprintCallable, Category = "Gun") void SetAim(bool bHeld) { bHold = bHeld; }
@@ -74,6 +76,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Gun") bool IsAiming() const { return bHold && GetGun() != nullptr; }
 	UFUNCTION(BlueprintPure, Category = "Gun") int32 GetLoaded() const;
 	UFUNCTION(BlueprintPure, Category = "Gun") int32 GetSpare() const;
+	/** The same for any slot, in hand or not. False for what is not a gun. */
+	bool Count(int32 Slot, int32& Loaded, int32& Spare) const;
 	UFUNCTION(BlueprintPure, Category = "Gun") bool IsReloading() const;
 
 	/** For whoever poses the body: how far the gun is up, how many degrees above level it points, and seconds since the last

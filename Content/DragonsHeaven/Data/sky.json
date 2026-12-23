@@ -5,6 +5,8 @@
   "lampsOn": 18.2, "lampsOff": 6.1, "lampLights": 26, "lampRange": 95,
 
   "stormFirst": 32, "stormEvery": 75, "stormSpread": 35, "stormLasts": 3.5, "stormLastsSpread": 1.5, "stormRise": 40, "stormHazeDensity": 0.0052,
+  "stormPace": 24, "stormStarts": 3200, "stormReach": 15000, "sandStays": 20,
+  "stormHaze": "D8B988", "stormHazeSun": "F2D8A8", "stormShadow": "CDBCC0", "stormLit": "FFF0DA", "stormSkyA": "E0C292", "stormSkyB": "CFB48C",
 
   "hours": [
     { "place": "research_desk", "opens": 6.5, "closes": 22 }

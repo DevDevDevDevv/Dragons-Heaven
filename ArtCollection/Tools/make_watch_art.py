@@ -13,7 +13,11 @@ OUT = os.path.join(ART, 'UI', 'Watch')
 # file, turned (degrees), seen from above (degrees)
 MACHINES = dict(Castellan=('Mecha/Blender/Mech07_Castellan.blend', -32, 5), Whimbrel=('Vehicles/Blender/Vehicle02_Whimbrel.blend', -48, 14),
                 Breakwater=('Vehicles/Blender/Vehicle01_Breakwater.blend', -44, 14), Tollkeeper=('Mecha/Blender/Mech01_Tollkeeper.blend', -32, 5))
-WEAPONS = dict(SalvageHook=('Weapons/Blender/Weapon01_SalvageHook.blend', -14, 6, -38), SignalPistol=('Weapons/Blender/Weapon02_SignalPistol.blend', -12, 10, -8))
+# file, turned, seen from above, rolled; and what is left out of the picture: 'shell', the loose one lying beside a gun, or everything below a height
+WEAPONS = dict(SalvageHook=('Weapons/Blender/Weapon01_SalvageHook.blend', -14, 6, -38, 1.18), SignalPistol=('Weapons/Blender/Weapon02_SignalPistol.blend', -12, 10, -8, 'shell'),
+               DustGun=('Weapons/Blender/Weapon05_DustGun.blend', -12, 10, -8, 'shell'), Repeater=('Weapons/Blender/Weapon06_Repeater.blend', -12, 10, -8, 'shell'),
+               Reaver=('Weapons/Blender/Weapon07_Reaver.blend', -14, 6, -38, .92), WardStaff=('Weapons/Blender/Weapon08_WardStaff.blend', -14, 6, -38, 1.075),
+               DragonsFire=('Weapons/Blender/Weapon03_DragonsFire.blend', -62, 14, -14, None))
 
 
 def clear():
@@ -85,14 +89,14 @@ def machine(name):
 
 
 def weapon(name):
-    f, az, el, roll = WEAPONS[name]
+    f, az, el, roll, cut_at = WEAPONS[name]
     bpy.ops.wm.open_mainfile(filepath=os.path.join(ART, f))
     obs = [o for o in shown() if o.name.split('.')[0] != 'Backdrop']
     for o in obs:                                                   # (the pistol's loose shell lies beside it; a pole is too long for a square, so its head stands for it)
         import bmesh
         b = bmesh.new()
         b.from_mesh(o.data)
-        bmesh.ops.delete(b, geom=[v for v in b.verts if v.co.y > .2 or (name == 'SalvageHook' and v.co.z < 1.18)], context='VERTS')
+        bmesh.ops.delete(b, geom=[v for v in b.verts if cut_at is not None and (v.co.y > .2 if cut_at == 'shell' else v.co.z < cut_at)], context='VERTS')
         b.to_mesh(o.data)
         b.free()
     shot(obs, os.path.join(OUT, 'T_DH_Item_DA_%s.png' % name), 256, az, el, roll)

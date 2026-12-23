@@ -30,6 +30,8 @@ struct FDHPlayerRecord
 	UPROPERTY() int32 Xp = 0;
 	UPROPERTY() int32 Marks = 0;
 	UPROPERTY() TMap<FName, int32> Items;
+	/** Weapons that came to her after the ones she set out with, by the short names of their assets. */
+	UPROPERTY() TArray<FName> Weapons;
 	/** Deeds by name: People, Mechs, Vehicles, Missions, Failed, Camps, Parries ... A new one needs no new field. */
 	UPROPERTY() TMap<FName, int32> Tally;
 	/** Seconds in the game. */
@@ -188,7 +190,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "DH|Player") FText Use(FName Item);
 	UFUNCTION(BlueprintPure, Category = "DH|Player") int32 GetLevel() const { return Now().Level; }
 	UFUNCTION(BlueprintPure, Category = "DH|Player") int32 GetMarks() const { return Now().Marks; }
-	/** Gives a figure the health of its level. */
+	/** A weapon of her own from now on. False when she had it. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Player") bool GiveWeapon(FName Weapon);
+	/** Gives a figure the health of its level, and what she owns to carry. */
 	void Dress(APawn* Pawn);
 
 private:

@@ -332,9 +332,15 @@ float3 c = Base.rgb * lerp(0.72, 1.0, ORM.r);
 c = lerp(c, c * 0.85 + 0.05, ORM.b * 0.6);
 float4 n1 = Texture2DSample(PaintTex, PaintTexSampler, WP.xy * 0.01 / 3.0);
 float skirt = 1 - smoothstep(0.1, 1.3 + n1.r * 1.2, LocalZ);
+skirt = max(skirt, Settled * 0.62 * smoothstep(0.46, 0.66, n1.r * 0.6 + n1.g * 0.4 + (1 - smoothstep(1.0, 9.0, LocalZ)) * 0.10));      // what a storm has left (dh_storm)
 c = lerp(c, SandCol.rgb, skirt * 0.55);
 return c;
 '''
+
+
+def _settled(g):
+    import dh_night
+    return dh_night.ask(g, 'Settled')
 
 
 def make_mech():
@@ -357,7 +363,7 @@ def make_mech():
     base = tparam('BaseColorTex', 'BaseColor')
     orm = tparam('ORMTex', 'ORM')
     nrm = tparam('NormalTex', 'Normal')
-    c = g.custom(MECH_CODE, [('WP', wp), ('ObjPos', g.objpos()), ('Base', base), ('ORM', orm),
+    c = g.custom(MECH_CODE, [('Settled', _settled(g)), ('WP', wp), ('ObjPos', g.objpos()), ('Base', base), ('ORM', orm),
                              ('PaintTex', g.tobj('T_DH_PaintNoise')), ('SandCol', g.col('SandCol', 'SandA')), ('SkirtBase', g.sp('SkirtBase', 0.0)), ('SkirtScale', g.sp('SkirtScale', 1.0))], desc='DH Mech Colour')
     g.out(c, MP.MP_BASE_COLOR)
     # keep only a hint of the baked normal detail so the ink pass draws form edges, not every rivet

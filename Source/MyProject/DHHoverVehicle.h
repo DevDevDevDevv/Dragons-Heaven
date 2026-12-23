@@ -31,6 +31,8 @@ class MYPROJECT_API ADHHoverVehicle : public APawn
 public:
 	ADHHoverVehicle();
 	virtual void Tick(float DeltaTime) override;
+	/** Set down in full ride: takes this speed over as soon as it is awake, cm/s. */
+	FVector Running = FVector::ZeroVector;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
 
@@ -97,8 +99,10 @@ protected:
 	UFUNCTION() virtual void Wreck(AActor* Killer);
 	virtual void SeatRider(APawn* Who);
 
+public:
 	/** A bone's place in the mesh before anything moves. */
 	FTransform Rest(FName Bone) const;
+protected:
 	/** Turns a component attached to a bone so that it faces this way, in the mesh's axes, while the bone is at rest. */
 	void FaceAtRest(USceneComponent* Component, FName Bone, const FQuat& Facing) const;
 	/** Turret and gun angles, in the mesh's own axes, that point a bone's pivot at the aim point. */

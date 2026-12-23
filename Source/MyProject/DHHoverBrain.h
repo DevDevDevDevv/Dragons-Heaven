@@ -42,6 +42,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brain") float Roam = 2500.f;
 
 	void Think(float DeltaTime);
+	/** Rides in a band: as long as nobody is attacked, it keeps to the place it is told, at the speed it is told, cm/s. Told again and again. */
+	void Follow(const FVector& Place, float Speed) { LedTo = Place; LedSpeed = Speed; SinceLed = 0.f; }
 	void Felt(AActor* Causer);
 	AActor* GetEnemy() const { return Enemy.Get(); }
 	bool IsAwake() const { return Enemy.IsValid(); }
@@ -58,5 +60,7 @@ private:
 	FVector Goal = FVector::ZeroVector, Held = FVector::ZeroVector;
 	float Clock = 0.f, SinceChoice = 10.f, SincePath = 1.f, Left = 0.f, Bend = 0.f, Side = 1.f, Stuck = 0.f, Back = 0.f;
 	bool bSees = false, bComing = true;
+	FVector LedTo = FVector::ZeroVector;
+	float LedSpeed = 0.f, SinceLed = 100.f;
 	TArray<TWeakObjectPtr<AActor>> Mates;
 };

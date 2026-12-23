@@ -262,6 +262,18 @@ int32 UDHForceSubsystem::Place(FName Group, const FDHForceOrder& Order)
 	return F.Id;
 }
 
+int32 UDHForceSubsystem::PlaceThese(FName Faction, const TArray<FDHForceMember>& Members, const FVector& At)
+{
+	FDHForce& F = Forces.AddDefaulted_GetRef();
+	F.Id = Next++;
+	F.Group = TEXT("Convoy");
+	F.Faction = Faction;
+	F.Members = Members;
+	F.Order.At = At;
+	F.Order.Range = 90000.f;
+	return F.Id;
+}
+
 void UDHForceSubsystem::Dismiss(int32 Id, bool bNow)
 {
 	for (int32 I = 0; I < Forces.Num(); ++I)
@@ -313,12 +325,12 @@ UClass* UDHForceSubsystem::MachineClass(FName Id)
 	return LoadClass<ADHMech>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Mecha/%s/BP_DH_%s.BP_DH_%s_C"), *N, *N, *N));
 }
 
-static USkeletalMesh* DHBodyOf(const FDHUnitDef& U)
+USkeletalMesh* UDHForceSubsystem::BodyOf(const FDHUnitDef& U)
 {
 	return LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Characters/%s/SK_%s.SK_%s"), *U.Body, *U.Body, *U.Body));
 }
 
-static const ACharacter* DHModelOf(const UWorld* W)
+const ACharacter* UDHForceSubsystem::ModelOf(const UWorld* W)
 {
 	const UDHMechSubsystem* Mech = W->GetSubsystem<UDHMechSubsystem>();
 	const UClass* Pilot = Mech ? Mech->PilotClass.LoadSynchronous() : nullptr;
@@ -342,7 +354,7 @@ ADHFighter* UDHForceSubsystem::Spawn(FName Unit, const FVector& Ground, float Ya
 		return nullptr;
 	}
 	// everybody is built on the Avocet's skeleton: they take her clips and wear a body of their own
-	F->DressAs(DHModelOf(W), DHBodyOf(*U));
+	F->DressAs(ModelOf(W), BodyOf(*U));
 	F->DisplayName = U->Name;
 	F->Unit = Unit;
 	F->Marks = U->Marks;
@@ -416,7 +428,7 @@ APawn* UDHForceSubsystem::SpawnMachine(FName Machine, FName Crew, uint8 Team, co
 	{
 		if (const FDHUnitDef* U = FDHFactionBook::Get().Unit(Crew))
 		{
-			V->Man(DHModelOf(GetWorld()), DHBodyOf(*U));
+			V->Man(ModelOf(GetWorld()), BodyOf(*U));
 		}
 	}
 	return P;

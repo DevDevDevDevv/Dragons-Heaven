@@ -9,6 +9,7 @@
 #include "DHGunComponent.h"
 #include "DHHoverVehicle.h"
 #include "DHMech.h"
+#include "DHSky.h"
 #include "DHSpeeder.h"
 #include "DHVitalsComponent.h"
 #include "DHWeaponData.h"
@@ -37,7 +38,10 @@ void UDHFighterBrain::Look(ADHFighter* Me)
 	AActor* Fear = nullptr;
 	const bool bKnows = IsAlert() || Me->Vitals->SinceHit() < 4.f, bGun = GunSlot >= 0;
 	const FVector Ahead = Me->GetActorForwardVector();
-	float Least = FMath::Square(bKnows ? ChaseRange : SightRange), Dread = FMath::Square(MachineFear);
+	// flying sand hides whoever keeps his distance
+	const UDHSkySubsystem* Sky = UDHSkySubsystem::Get(Me);
+	const float Clear = Sky ? 1.f - .55f * Sky->GetStorm() : 1.f;
+	float Least = FMath::Square((bKnows ? ChaseRange : SightRange) * Clear), Dread = FMath::Square(MachineFear);
 	for (TActorIterator<APawn> It(Me->GetWorld()); It; ++It)
 	{
 		APawn* P = *It;
@@ -77,7 +81,7 @@ void UDHFighterBrain::Look(ADHFighter* Me)
 			continue;
 		}
 		// who suspects nothing sees what is before them, and hears what is right behind
-		if (!bKnows && D > FMath::Square(SightRange * 0.28f) && ((P->GetActorLocation() - At).GetSafeNormal2D() | Ahead) < 0.15f)
+		if (!bKnows && D > FMath::Square(SightRange * Clear * 0.28f) && ((P->GetActorLocation() - At).GetSafeNormal2D() | Ahead) < 0.15f)
 		{
 			continue;
 		}

@@ -45,6 +45,10 @@ public:
 	/** Asks for the weapon of a slot: what is in hand is put away first, then the other is drawn; -1 is bare hands. False for a
 	 *  slot that holds nothing. */
 	UFUNCTION(BlueprintCallable, Category = "Arms") bool Draw(int32 Slot);
+	/** One more to carry, during play: the slot it got, or the one it already had. */
+	int32 Take(UDHWeaponData* Weapon);
+	/** Only the first so many stay with her: a new game. */
+	void Leave(int32 Count);
 	/** The next slot round, bare hands among them. */
 	UFUNCTION(BlueprintCallable, Category = "Arms") bool Cycle(int32 Step = 1);
 	/** The slot in hand, and the one asked for. */
@@ -79,6 +83,9 @@ private:
 		float Share = 1.f;
 	};
 
+	void Hang(int32 Slot);
+	/** There is one place for a gun and one for a blade: of several kept there, only the one last used is seen. */
+	void Show();
 	void Place(int32 Slot, bool bInHand, bool bSettle);
 	bool Play(const UDHWeaponData* Weapon, const TCHAR* Name, float Blend);
 	void Hold(int32 Slot);
@@ -87,6 +94,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<ACharacter> Body;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	TArray<FSettle> Settling;
+	TArray<int32> Used;
+	int32 Uses = 0;
 	int32 Drawn = INDEX_NONE, Want = INDEX_NONE, Moving = INDEX_NONE;
 	EPhase Phase = EPhase::None;
 	FDHUpperPose Upper[2];

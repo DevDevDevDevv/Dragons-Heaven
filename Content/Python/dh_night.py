@@ -11,8 +11,9 @@ Dust        and smoke are as dark as the hour.
 from dhkit import *
 import dh_materials as dm
 
-SCALARS = [('Crease', 0.), ('Bounce', 0.), ('Shine', 0.), ('Retro', 0.), ('Night', 0.), ('Late', 0.), ('Rich', 0.), ('CloudShade', 0.), ('Beams', 0.), ('Grade', 0.), ('Detail', 0.), ('Front', 0.), ('Soft', 0.)]
-VECTORS = [('Anchor', (0, 0, 0, 0)), ('Turn', (1, 0, 0, 0)), ('CloudTint', (1, 1, 1, 1)), ('BandTint', None), ('FxTint', (1, 1, 1, 1))]
+SCALARS = [('Crease', 0.), ('Bounce', 0.), ('Shine', 0.), ('Retro', 0.), ('Night', 0.), ('Late', 0.), ('Rich', 0.), ('CloudShade', 0.), ('Beams', 0.), ('Grade', 0.), ('Detail', 0.), ('Front', 0.), ('Soft', 0.),
+           ('Wall', 0.), ('Middle', 0.), ('Loom', 0.), ('Settled', 0.), ('Dust', 1.), ('Roof', 0.)]
+VECTORS = [('Anchor', (0, 0, 0, 0)), ('Turn', (1, 0, 0, 0)), ('CloudTint', (1, 1, 1, 1)), ('BandTint', None), ('FxTint', (1, 1, 1, 1)), ('March', (0.26, 0.9656, 0, 0))]
 
 
 def params():

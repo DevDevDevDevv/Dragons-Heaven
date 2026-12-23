@@ -25,6 +25,7 @@
 #include "DHRestComponent.h"
 #include "DHTram.h"
 #include "DHVitalsComponent.h"
+#include "DHWheel.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -105,6 +106,91 @@ ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
 	Gun = CreateDefaultSubobject<UDHGunComponent>(TEXT("Gun"));
 	Physique = CreateDefaultSubobject<UDHPhysiqueComponent>(TEXT("Physique"));
 	Rest = CreateDefaultSubobject<UDHRestComponent>(TEXT("Rest"));
+	Gun->HandRate = 1.2f;
+	Arms->ActRate = Gun->HandRate;
+}
+
+FString ADHAvocet::ReportView() const
+{
+	return FString::Printf(TEXT("%s arm %.0f offset %.0f %.0f fov %.0f turn %.0f shoulder %.2f foes %d nearest %.0f cm away, %.0f tall"), bBrawling ? TEXT("brawl") : TEXT("calm"), Arm->TargetArmLength, Arm->SocketOffset.Y,
+		Arm->SocketOffset.Z, Camera->FieldOfView, Camera->GetRelativeRotation().Yaw, Shoulder, Foes, FoeAway, FoeTall);
+}
+
+void ADHAvocet::Watchful(float DeltaTime)
+{
+	// whoever the lock holds, otherwise the nearest of those who mean her harm
+	const float Reach = bBrawling ? 720.f : 520.f;
+	const FVector Me = GetActorLocation();
+	AActor* Near = LockOn->GetTarget();
+	float Best = Near ? -1.f : Reach;
+	Foes = 0;
+	bool bFaced = false;
+	for (TActorIterator<ADHFighter> It(GetWorld()); It; ++It)
+	{
+		const float D = FVector::Dist(It->GetActorLocation(), Me);
+		if (D > Reach || !It->Vitals->IsAlive() || !(It->bAIEnabled || It->Fight->IsFighting()))
+		{
+			continue;
+		}
+		bFaced = true;
+		++Foes;
+		// the one she is already looking at counts as a little nearer, so that the view does not hop between two
+		const float Seems = D - (Foe == *It ? 90.f : 0.f);
+		if (Seems < Best)
+		{
+			Best = Seems;
+			Near = *It;
+		}
+	}
+	Foe = Near;
+	if (bFaced)
+	{
+		// nobody strolls through a brawl
+		UDHCrowdSubsystem::Noise(this, Me, 1100.f);
+	}
+	// the view goes to the shoulder as soon as somebody squares up to her, not only once she strikes back
+	bBrawling = !IsValid(Dragon) && !Gun->GetGun() && Vitals->IsAlive() && (Fight->IsFighting() || LockOn->GetTarget() || bFaced);
+	SinceSwap += DeltaTime;
+	if (!bBrawling)
+	{
+		Hidden = 0.f;
+		FoeTall = 176.f;
+		FoeAway = 200.f;
+		Crowd = 0.f;
+	}
+	else
+	{
+		const float Tall = Near ? FMath::Clamp(Near->GetSimpleCollisionHalfHeight() * 2.f, 150.f, 1400.f) : 176.f;
+		FoeTall = FMath::FInterpTo(FoeTall, Tall, DeltaTime, 2.f);
+		FoeAway = FMath::FInterpTo(FoeAway, Near ? FMath::Clamp(static_cast<float>(FVector::Dist2D(Near->GetActorLocation(), Me)), 120.f, 1200.f) : 200.f, DeltaTime, 2.2f);
+		Crowd = FMath::FInterpTo(Crowd, FMath::Clamp(Foes - 1.f, 0.f, 3.f), DeltaTime, 1.6f);
+		// Over one shoulder her own body can stand before the one she fights, or a wall can push the view into her back. When that
+		// lasts, and the other side is better, the view goes round once, and stays there for a while
+		const FRotator Flat(0, GetControlRotation().Yaw, 0);
+		const FVector Eye = Arm->GetComponentLocation(), Right = Flat.RotateVector(FVector::RightVector), Back = -Flat.Vector();
+		const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShoulder), false, this);
+		const auto Open = [&](float Side)
+		{
+			FHitResult H;
+			const FVector To = Eye + Back * CloseArmLength + Right * (CloseOffset.Y * Side) + FVector(0, 0, CloseOffset.Z);
+			return GetWorld()->SweepSingleByChannel(H, Eye, To, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(14.f), Q) ? H.Time : 1.f;
+		};
+		const float Mine = Open(WantShoulder);
+		bool bBad = Mine < 0.62f && Open(-WantShoulder) > Mine + 0.25f;
+		if (Near && !LockOn->GetTarget() && FoeAway < 420.f)
+		{
+			// seen from over her right shoulder, one who stands well to the left is behind her back
+			const FVector To = (Near->GetActorLocation() - Me).GetSafeNormal2D();
+			bBad |= (To | Right) * WantShoulder < -0.45f && (To | Back) < 0.35f && Open(-WantShoulder) > 0.8f;
+		}
+		Hidden = bBad ? Hidden + DeltaTime : FMath::Max(Hidden - DeltaTime * 2.f, 0.f);
+		if (Hidden > 0.7f && SinceSwap > 2.2f)
+		{
+			WantShoulder = -WantShoulder;
+			SinceSwap = Hidden = 0.f;
+		}
+	}
+	Shoulder = FMath::FInterpTo(Shoulder, WantShoulder, DeltaTime, 4.5f);
 }
 
 void ADHAvocet::ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow)
@@ -241,19 +327,13 @@ void ADHAvocet::Tick(float DeltaTime)
 		bEaseOffset = true;
 		EaseOffset = Arm->SocketOffset;
 	}
-	// the view goes to the shoulder as soon as somebody squares up to her, not only once she strikes back
-	bool bFaced = false;
-	const double Reach = Camera->GetRelativeRotation().Yaw < -1. ? 720. : 520.;
-	for (TActorIterator<ADHFighter> It(GetWorld()); It && !bFaced; ++It)
+	if (FDHKeys::Hit(P, EDHAct::Shoulder))
 	{
-		bFaced = It->Vitals->IsAlive() && (It->bAIEnabled || It->Fight->IsFighting()) && FVector::DistSquared(It->GetActorLocation(), GetActorLocation()) < Reach * Reach;
+		WantShoulder = -WantShoulder;
+		SinceSwap = 0.f;
 	}
-	const bool bBrawl = !IsValid(Dragon) && !Gun->GetGun() && Vitals->IsAlive() && (Fight->IsFighting() || LockOn->GetTarget() || bFaced);
-	if (bFaced)
-	{
-		// nobody strolls through a brawl
-		UDHCrowdSubsystem::Noise(this, GetActorLocation(), 1100.f);
-	}
+	Watchful(DeltaTime);
+	const bool bBrawl = bBrawling;
 	const UDHTramLine* Trams = GetWorld()->GetSubsystem<UDHTramLine>();
 	const bool bAboard = Trams && Trams->GetRidden();
 	// aboard, the view must move with the carriage and not swim after it
@@ -269,17 +349,14 @@ void ADHAvocet::Tick(float DeltaTime)
 	else
 	{
 		Behold = 1.f;
-		// hand to hand, over the shoulder; an enemy held far off lets the view stand back a little
+		// hand to hand, over the shoulder: further back as the other steps away, for one who is taller, and for every one more
 		float Length = ArmLength;
-		FVector Offset = EaseOffset;
+		FVector Offset = EaseOffset * FVector(1.f, Shoulder, 1.f);
 		if (bBrawl)
 		{
-			Length = FightArmLength;
-			if (const AActor* Held = LockOn->GetTarget())
-			{
-				Length += FMath::Clamp((FVector::Dist(Held->GetActorLocation(), GetActorLocation()) - 250.f) * 0.10f, 0.f, 90.f);
-			}
-			Offset = FightOffset;
+			const float Over = FMath::Clamp((FoeTall - 190.f) / 600.f, 0.f, 1.f);
+			Length = CloseArmLength + FMath::Clamp((FoeAway - 210.f) * 0.2f, -14.f, 120.f) + 34.f * Crowd + 210.f * Over;
+			Offset = FVector(0.f, (CloseOffset.Y + 6.f * Crowd) * Shoulder, CloseOffset.Z + 9.f * Crowd + 46.f * Over);
 		}
 		if (Rest->GetShare() > 0.01f && !bBrawl)
 		{
@@ -294,10 +371,11 @@ void ADHAvocet::Tick(float DeltaTime)
 			Length = FMath::Min(Length, 185.f);
 			Offset = FVector(0.f, 40.f, 26.f);
 		}
-		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bSighting ? AimArmLength : Length, DeltaTime, bSighting ? 9.f : bBrawl ? 5.f : 3.f);
-		Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, bSighting ? AimOffset : Offset, DeltaTime, bSighting ? 9.f : bBrawl ? 5.5f : 3.5f);
+		const FVector Sight(AimOffset.X, AimOffset.Y * Shoulder, AimOffset.Z);
+		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bSighting ? AimArmLength : Length, DeltaTime, bSighting ? 9.f : bBrawl ? 4.2f : 2.8f);
+		Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, bSighting ? Sight : Offset, DeltaTime, bSighting ? 9.f : bBrawl ? 5.f : 3.2f);
 	}
-	Camera->SetRelativeRotation(FRotator(0.f, FMath::FInterpTo(static_cast<float>(Camera->GetRelativeRotation().Yaw), bBrawl && !bAboard && !bSighting ? -FightTurnIn : 0.f, DeltaTime, 5.f), 0.f));
+	Camera->SetRelativeRotation(FRotator(0.f, FMath::FInterpTo(static_cast<float>(Camera->GetRelativeRotation().Yaw), bBrawl && !bAboard && !bSighting ? -CloseTurnIn * Shoulder : 0.f, DeltaTime, 4.f), 0.f));
 
 	const bool bSprint = FDHKeys::Down(P, EDHAct::Sprint);
 	const bool bWalk = FDHKeys::Down(P, EDHAct::Walk);
@@ -331,7 +409,7 @@ void ADHAvocet::Tick(float DeltaTime)
 		Hold = FMath::Clamp((GetVelocity() | -Flat.Vector()) / FMath::Max(GetCharacterMovement()->MaxWalkSpeed, 1.f) * 2.f, -0.6f, 0.6f);
 	}
 	const FVector Move = (Flat.RotateVector(FVector::ForwardVector) * (Fwd + Hold) + Flat.RotateVector(FVector::RightVector) * Side).GetClampedToMaxSize(1.f);
-	// ---- what she has in her hands. Until the weapon wheel is made: 1 puts everything away, 2 and up draw, the pad's cross goes round
+	// ---- what she has in her hands: 1 puts everything away, 2 and up draw, and the wheel goes through all of it
 	for (int32 i = 0; i < 5; ++i)
 	{
 		if (FDHKeys::Hit(P, static_cast<EDHAct>(static_cast<int32>(EDHAct::Slot1) + i)))
@@ -340,10 +418,9 @@ void ADHAvocet::Tick(float DeltaTime)
 			Arms->Draw(i - 1);
 		}
 	}
-	if (FDHKeys::Hit(P, EDHAct::NextArm) || FDHKeys::Hit(P, EDHAct::LastArm))
+	if (UDHWheelSubsystem* Wheel = UDHWheelSubsystem::Get(this))
 	{
-		TakeDragon(false);
-		Arms->Cycle(FDHKeys::Hit(P, EDHAct::NextArm) ? 1 : -1);
+		Wheel->Listen(P, this, false);
 	}
 	// ---- the fight: what she is told to do, and who she is watching
 	Fight->SetTarget(LockOn->GetTarget());
@@ -404,7 +481,7 @@ void ADHAvocet::Tick(float DeltaTime)
 		StopJumping();
 	}
 	const float Kick = 5.f * FMath::Square(FMath::Clamp(1.f - Fight->SinceParry() / 0.35f, 0.f, 1.f));
-	const float Fov = bSighting ? AimFieldOfView : bBrawl ? FightFieldOfView - Kick : FieldOfView * (1.f + 0.07f * (Behold - 1.f)) * (1.f + 0.08f * FMath::Clamp((GetVelocity().Size2D() - RunSpeed) / 200.f, 0.f, 1.f));
+	const float Fov = bSighting ? AimFieldOfView : bBrawl ? CloseFieldOfView - Kick : FieldOfView * (1.f + 0.07f * (Behold - 1.f)) * (1.f + 0.08f * FMath::Clamp((GetVelocity().Size2D() - RunSpeed) / 200.f, 0.f, 1.f));
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, bSighting ? 9.f : 4.f));
 }
 

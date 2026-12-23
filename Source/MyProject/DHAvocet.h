@@ -80,16 +80,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Aim") float AimFieldOfView = 56.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Aim") float AimLook = 0.6f;
 
-	/** Fighting hand to hand the view comes in over the same shoulder, a little further back, so that whoever she fights is seen past her. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float FightArmLength = 240.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") FVector FightOffset = FVector(0.f, 122.f, 26.f);
-	/** In a fight the view is turned in by so many degrees, so that whoever she fights stands in the middle and she beside them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float FightTurnIn = 15.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float FightFieldOfView = 70.f;
+	/** Fighting hand to hand the view stands over her shoulder, far enough back for the feet of both, high enough to see past her.
+	 *  It gives way as the other steps back, with the size of whoever she fights and with their number. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float CloseArmLength = 292.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") FVector CloseOffset = FVector(0.f, 88.f, 40.f);
+	/** The view is turned in by so many degrees, so that whoever she fights stands in the middle and she beside them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float CloseTurnIn = 9.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float CloseFieldOfView = 73.f;
+	/** The shoulder the view stands over: 1 the right, -1 the left, and on the way between them. */
+	float GetShoulder() const { return Shoulder; }
+	/** For tests: the numbers of the view as they stand. */
+	UFUNCTION(BlueprintPure, Category = "Avocet|Fight") FString ReportView() const;
 
 	/** Takes Dragon's Fire in both hands, or lets go of it. With it she cannot strike or sprint; the left mouse button begins the shot. */
 	UFUNCTION(BlueprintCallable, Category = "Avocet") ADHDragonsFire* TakeDragon(bool bTake);
 	UFUNCTION(BlueprintPure, Category = "Avocet") ADHDragonsFire* GetDragon() const { return Dragon; }
+	/** It is hers for now, in her hands or not: the wheel offers it among her weapons. */
+	UPROPERTY(BlueprintReadWrite, Category = "Avocet") bool bKeepsDragon = false;
 
 	/** Lays a ground patch under any figure on foot; it shrinks as they leave the ground. Enemies use it too. */
 	static void ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow);
@@ -102,4 +109,11 @@ private:
 	float Behold = 1.f;
 	FVector EaseOffset = FVector::ZeroVector;
 	bool bEaseOffset = false;
+
+	/** Finds whom the view of a brawl is about, and which shoulder shows it best. */
+	void Watchful(float DeltaTime);
+	TWeakObjectPtr<AActor> Foe;
+	int32 Foes = 0;
+	bool bBrawling = false;
+	float Shoulder = 1.f, WantShoulder = 1.f, Hidden = 0.f, SinceSwap = 10.f, FoeTall = 176.f, FoeAway = 200.f, Crowd = 0.f;
 };

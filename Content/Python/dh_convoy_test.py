@@ -1,0 +1,90 @@
+"""Bands on speeders and the dust behind them, seen in the game (DHConvoys, DHDust).
+
+    import dh_convoy_test as c, dh_chain
+    dh_chain.go([lambda: c.far('cv', 1600), lambda: c.near()])
+
+far(name, away)    one band crosses the view so many metres off: pictures <name>_0.. every few seconds, and how fast the game runs
+near()             a band comes up to the player: the drawn machines become real ones, look about and ride on
+fight()            the same, and she shoots at them
+alone(seconds)     nobody is called: says who rides where"""
+import unreal
+import dh_play as p
+import dh_watch_test as w
+import dh_sky_test as t
+import dh_gfx_test as g
+from dh_storm_test import say, fps
+
+
+def bands():
+    return p.sub(unreal.DHConvoySubsystem)
+
+
+def dust():
+    return p.sub(unreal.DHDustSubsystem)
+
+
+def report(what=''):
+    return lambda: say('%s bands: %s dust: %s' % (what, bands().report(), dust().report()))
+
+
+# a dune with two thirds of the land round it in sight, the city in the back
+t.SPOTS['dune'] = ((46000, 28000), (180, 2), 400)
+ID = [0]
+
+
+def call(away, machines, faction='Raiders'):
+    def f():
+        bands().set_editor_property('bQuiet', True)
+        bands().clear()
+        ID[0] = bands().call(faction, away, machines)
+    return f
+
+
+def watch(up=0., off=13.):
+    """she looks a little to the side of where they are, or she would stand before them herself"""
+    def f():
+        import math
+        at, me = bands().where_is(ID[0]), p.me().get_actor_location()
+        if at.x or at.y:
+            g.turn((math.degrees(math.atan2(at.y - me.y, at.x - me.x)) - off, up))()
+    return f
+
+
+def far(name='cv', away=1600, machines=5, hour=10, preset=None, spot='dune', look=200, faction='Raiders', times=(4, 12, 22, 34), up=2.):
+    s = [(0.3, g._keep), (0.4, lambda: p.cmd('dh.DaySpeed 0')), (0.45, lambda: p.cmd('dh.Hour %s' % hour))]
+    if preset is not None:
+        s.append((0.5, lambda: g.g_preset(preset)))
+    s += [(1, t.stand(spot)), (2.5, t.stand(spot)), (2.6, g.turn((look, up))), (3, call(away, machines, faction))]
+    for i, k in enumerate(times):
+        s += [(3 + k - .8, watch(up)), (3 + k, fps('%s %d' % (name, i))), (3 + k + .05, report(name)), (3 + k + .1, p.shot('%s_%d' % (name, i)))]
+    k = 3 + times[-1] + .6
+    w.go(s + [(k, lambda: bands().clear()), (k + .1, g._back), (k + .5, lambda: say('CONVOY OVER'))])
+
+
+def near(name='cn', away=520, machines=4, hour=10, preset=None, spot='dune', look=200, seconds=30, every=4, up=0., then=()):
+    s = [(0.3, g._keep), (0.4, lambda: p.cmd('dh.DaySpeed 0')), (0.45, lambda: p.cmd('dh.Hour %s' % hour))]
+    if preset is not None:
+        s.append((0.5, lambda: g.g_preset(preset)))
+    s += [(1, t.stand(spot)), (2.5, t.stand(spot)), (2.6, g.turn((look, up))), (3, call(away, machines))]
+    for i in range(int(seconds / every)):
+        k = 3 + every * (i + 1)
+        s += [(k - .4, watch(up)), (k, fps('%s %d' % (name, i))), (k + .05, report(name)), (k + .1, p.shot('%s_%d' % (name, i)))]
+    s += [(3 + a, f) for a, f in then]
+    k = 3 + seconds + .6
+    w.go(sorted(s, key=lambda a: a[0]) + [(k, lambda: bands().clear()), (k + .1, g._back), (k + .5, lambda: say('CONVOY OVER'))])
+
+
+def alone(seconds=50, spot='dune'):
+    w.go([(1, t.stand(spot)), (2.5, t.stand(spot))] + [(k, report('%d s' % k)) for k in range(8, seconds, 7)] + [(seconds, lambda: say('CONVOY OVER'))])
+
+
+def hurt():
+    """one of the real ones is hit by her: all of them turn on her"""
+    for v in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHSpeeder):
+        if v.get_distance_to(p.me()) < 60000 and v.get_controller() is None:
+            say('hit %s' % v.get_name())
+            return unreal.GameplayStatics.apply_damage(v, 60, p.pc(), p.me(), None)
+
+
+def fight(name='cf', **k):
+    near(name, 330, 4, seconds=40, every=5, then=((17, hurt),), **k)

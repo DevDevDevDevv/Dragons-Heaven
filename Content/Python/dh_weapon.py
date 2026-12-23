@@ -19,6 +19,8 @@ WEAPONS = dict(SalvageHook=('Weapon01_SalvageHook', 'Salvage Hook', dict(Head='A
                Repeater=('Weapon06_Repeater', 'Garrison Repeater', dict(Metal='A', Stock='B')),
                Reaver=('Weapon07_Reaver', 'Reaver', dict(Head='A', Shaft='B')),
                WardStaff=('Weapon08_WardStaff', 'Ward Staff', dict(Head='A', Shaft='B')))
+# what sort each is: the wheel and the belongings are sorted by it
+KINDS = dict(SignalPistol='PISTOL', Repeater='RIFLE', DustGun='FIREARM')
 # a gun has pieces of its own that move: each is a mesh beside the main one
 PIECES = dict(SignalPistol=('Barrel', 'Shell'), DustGun=('Barrel', 'Shell'), Repeater=('Shell',))
 # what a gun does, where it differs from what the code assumes
@@ -78,6 +80,7 @@ def data(short):
         f.set_editor_property('data_asset_class', unreal.DHWeaponData)
         w = dv.tools.create_asset('DA_' + short, folder, unreal.DHWeaponData, f)
     s = json.load(open('%sExports/SM_%s.json' % (SRC, short)))
+    w.set_editor_property('kind', getattr(unreal.DHArmKind, KINDS.get(short, 'MELEE')))
     for k, v in dict(display_name=label, mesh=unreal.load_asset('%s/SM_%s' % (folder, short)), prefix=s['prefix'], hand_bone=s['hand']['bone'], hand=seat(s['hand']),      # InHand: Unreal's Python drops the In
                      back_bone=s['back']['bone'], on_back=seat(s['back'])).items():
         w.set_editor_property(k, v)

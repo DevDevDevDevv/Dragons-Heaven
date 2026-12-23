@@ -232,6 +232,10 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 		Body->SetSimulatePhysics(true);
 		Body->SetMassOverrideInKg(NAME_None, MassKg, true);
 		Body->SetCenterOfMass(CentreOfMass);
+		if (!Running.IsNearlyZero())
+		{
+			Body->SetPhysicsLinearVelocity(Running);
+		}
 	}
 	SinceBoarding += DeltaTime;
 	APlayerController* Player = Cast<APlayerController>(GetController());

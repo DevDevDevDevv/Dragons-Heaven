@@ -15,7 +15,7 @@ enum class EDHAct : uint8
 {
 	// on foot
 	Forward, Back, Left, Right, Sprint, Walk, Jump,
-	Lock, NextFoe, LastFoe, Dodge, Slot1, Slot2, Slot3, Slot4, Slot5, NextArm, LastArm,
+	Lock, NextFoe, LastFoe, Dodge, Slot1, Slot2, Slot3, Slot4, Slot5, NextArm, LastArm, TakeArm, Cover, Shoulder,
 	Strike, Heavy, Guard,
 	Aim, Fire, Reload,
 	// with the world

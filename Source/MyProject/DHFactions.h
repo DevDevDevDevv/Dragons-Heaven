@@ -9,8 +9,10 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "DHFactions.generated.h"
 
+class ACharacter;
 class ADHFighter;
 class APawn;
+class USkeletalMesh;
 
 USTRUCT()
 struct FDHFactionDef
@@ -167,6 +169,16 @@ struct FDHWildDef
 	UPROPERTY() TArray<FName> Wild;
 	UPROPERTY() TArray<FName> WildFar;
 	FVector2D WildWait = FVector2D(110, 260);
+	/** Bands that ride about the desert all the time, seen from far off by their dust: how many of the raiders and of the army, how many machines
+	 * in one, and how fast they go, m/s. */
+	UPROPERTY() int32 Convoys = 3;
+	UPROPERTY() int32 ArmyConvoys = 1;
+	UPROPERTY() int32 ConvoyLeast = 3;
+	UPROPERTY() int32 ConvoyMost = 7;
+	UPROPERTY() float ConvoySlow = 19.f;
+	UPROPERTY() float ConvoyFast = 31.f;
+	/** Seconds until another takes the place of one that has been beaten. */
+	UPROPERTY() float ConvoyAgain = 420.f;
 };
 
 USTRUCT()
@@ -246,6 +258,9 @@ public:
 
 	/** Sets a group down. 0 when there is no such group. */
 	int32 Place(FName Group, const FDHForceOrder& Order);
+	/** The same with a list of who it is, each at a place of its own; awake at once and as long as whoever called keeps them. */
+	int32 PlaceThese(FName Faction, const TArray<FDHForceMember>& Members, const FVector& At);
+	FDHForce* Edit(int32 Id) { return Forces.FindByPredicate([Id](const FDHForce& F) { return F.Id == Id; }); }
 	/** Takes it away; those the player can see go when they are out of sight. */
 	void Dismiss(int32 Id, bool bNow = false);
 	const FDHForce* Find(int32 Id) const { return Forces.FindByPredicate([Id](const FDHForce& F) { return F.Id == Id; }); }
@@ -262,6 +277,9 @@ public:
 	/** One machine with somebody in it. */
 	APawn* SpawnMachine(FName Machine, FName Crew, uint8 Team, const FVector& Ground, float Yaw, float Health);
 	static UClass* MachineClass(FName Id);
+	/** Whose skeleton and clips everybody has, and the body a kind of person wears. */
+	static const ACharacter* ModelOf(const UWorld* W);
+	static USkeletalMesh* BodyOf(const FDHUnitDef& U);
 
 	/** For tests: sets a group down before the player, this many metres off, and says what there is. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Factions") int32 Test(FName Group, float Away = 30.f, bool bHunts = false);

@@ -123,7 +123,8 @@ void UDHCityAmbience::Listen()
 	{
 		// sand in the air: the wind takes over, and what is said in the street is lost in it
 		const float Blows = Sky->GetStorm();
-		Want[Storm] = .95f * Blows * FMath::Lerp(1.f, .8f, In);
+		const float Loom = Sky->GetLoom();
+		Want[Storm] = FMath::Max(.95f * Blows, .42f * Loom * Loom) * FMath::Lerp(1.f, .8f, In);		// its wall is heard before it is there
 		Want[Wind] = FMath::Lerp(Want[Wind], .55f, Blows);
 		Want[Crowd] *= 1.f - .6f * Blows;
 		Want[Market] *= 1.f - .5f * Blows;

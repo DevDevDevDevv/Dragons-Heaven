@@ -7,6 +7,10 @@
 class UNiagaraSystem;
 class UStaticMesh;
 
+/** What sort of weapon it is: the wheel and the belongings are sorted by it. */
+UENUM(BlueprintType)
+enum class EDHArmKind : uint8 { Pistol, Rifle, Firearm, Melee, Special };
+
 /**
  * One thing a person carries to fight with: what it looks like, where it sits in the hand and where it hangs when it is put
  * away, and which moves go with it. The places are written for the figure standing at rest, in the space of its mesh, so one
@@ -19,6 +23,7 @@ class MYPROJECT_API UDHWeaponData : public UDataAsset
 
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") FText DisplayName;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") EDHArmKind Kind = EDHArmKind::Melee;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") TObjectPtr<UStaticMesh> Mesh;
 
 	/** The bone that carries it when it is drawn, and where the mesh is when the figure stands at rest. */

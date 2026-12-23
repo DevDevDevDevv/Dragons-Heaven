@@ -39,4 +39,6 @@ namespace DHSheet
 	void Sheet(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2f& At, const FVector2f& Size, float K, float Seed);
 	void Disc(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2f& Middle, float Radius, const FLinearColor& Rim, const FLinearColor& Centre);
 	void Ring(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2f& Middle, float Radius, const FLinearColor& Colour, float Thick);
+	/** A piece of a ring between two radii and two angles, in degrees from the right, clockwise. */
+	void Wedge(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2f& Middle, float Inner, float Outer, float From, float To, const FLinearColor& Colour);
 }

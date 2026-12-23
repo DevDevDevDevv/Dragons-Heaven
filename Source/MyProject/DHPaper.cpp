@@ -208,6 +208,28 @@ namespace DHSheet
 		FSlateDrawElement::MakeCustomVerts(Out, Layer, White(), V, Idx, nullptr, 0, 0);
 	}
 
+	void Wedge(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2f& Middle, float Inner, float Outer, float From, float To, const FLinearColor& Colour)
+	{
+		const int32 N = FMath::Max(FMath::CeilToInt((To - From) / 5.f), 1);
+		const FSlateRenderTransform& RT = Geo.GetAccumulatedRenderTransform();
+		const FColor Col = Colour.ToFColor(true);
+		TArray<FSlateVertex> V;
+		TArray<SlateIndex> Idx;
+		for (int32 I = 0; I <= N; ++I)
+		{
+			const float A = FMath::DegreesToRadians(FMath::Lerp(From, To, static_cast<float>(I) / N));
+			const FVector2f D(FMath::Cos(A), FMath::Sin(A));
+			V.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(RT, Middle + D * Inner, FVector2f(0, 0), Col));
+			V.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(RT, Middle + D * Outer, FVector2f(0, 0), Col));
+			if (I)
+			{
+				const SlateIndex B = SlateIndex(I * 2);
+				Idx.Append({SlateIndex(B - 2), SlateIndex(B - 1), B, SlateIndex(B - 1), SlateIndex(B + 1), B});
+			}
+		}
+		FSlateDrawElement::MakeCustomVerts(Out, Layer, White(), V, Idx, nullptr, 0, 0);
+	}
+
 	void Ring(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2f& Middle, float Radius, const FLinearColor& Colour, float Thick)
 	{
 		TArray<FVector2f> P;

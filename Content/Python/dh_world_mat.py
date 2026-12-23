@@ -10,6 +10,7 @@ import dh_materials as dm
 import dh_ink
 import dh_night
 import dh_rich
+import dh_storm
 
 LAYERS = ('Slip', 'Crest', 'Windward', 'Rock', 'Gravel', 'Wadi', 'Path')
 F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
@@ -286,7 +287,7 @@ def fast_pp_code():
               '  bl = smoothstep(0.06, 0.45, bl + wob * 0.5);\n  col += BaseColor.rgb * float3(0.20, 0.15, 0.09) * bl * (1 - lit) * Bounce;\n}\n'
               '[branch] if (Shine > 0.01) {\n  float mt = SceneTextureLookup(uv, 7, false).r;\n  col = lerp(col, scene * 1.5, smoothstep(0.5, 0.9, mt) * 0.65 * Shine);\n}\n'
               'if (lb < 0.004) col = scene;')
-    return dh_rich.paint(dh_night.paint(dh_ink.repaint(s)))
+    return dh_storm.paint(dh_rich.paint(dh_night.paint(dh_ink.repaint(s))))
 
 
 CREASE = r'''float crease = 0;
@@ -383,7 +384,7 @@ def make_pp_world():
     for k in ('Crease', 'Bounce', 'Shine', 'Retro', 'Anchor', 'Turn'):
         ins.append((k, g.node(unreal.MaterialExpressionCollectionParameter, collection=col, parameter_name=k)))
     ins += [('MetalTex', st(S.PPI_METALLIC))]      # named so the engine binds them; read in the code
-    ins += dh_ink.inputs(g) + dh_night.inputs(g) + dh_rich.inputs(g)
+    ins += dh_ink.inputs(g) + dh_night.inputs(g) + dh_rich.inputs(g) + dh_storm.inputs(g)
     c = g.custom(fast_pp_code(), ins, desc='DH Paint World')
     sp = g.node(unreal.MaterialExpressionScreenPosition)
     c2 = g.custom(dm.PP_GRAIN, [('Col', c), ('ScreenUV', sp), ('PaintTex', g.tobj('T_DH_PaintNoise'))], desc='DH Grain')
