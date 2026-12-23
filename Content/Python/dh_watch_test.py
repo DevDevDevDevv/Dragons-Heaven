@@ -181,6 +181,8 @@ def kept(first=True):
     """twice: a new game that is written down, and a second start that goes on with it. Leaves no file behind the second time."""
     import os
     path = unreal.Paths.project_saved_dir() + 'SaveGames'
+    if first and os.path.isfile(path + '/DragonsHeaven.sav'):
+        return print('KEPT refused: there is a saved game of the person; put it aside first')
     p.begin(menu=True, save=True)
     H, T = {}, {'t': 0}
 

@@ -1866,7 +1866,13 @@ bool UDHCrowdSubsystem::TalkShot(FVector& At, FRotator& Way, float& Lens) const
 	}
 	const FDHResident& P = People[Speaker];
 	const FVector Me = Pawn->GetActorLocation();
-	const FVector To = FVector(P.At.X - Me.X, P.At.Y - Me.Y, 0).GetSafeNormal(UE_SMALL_NUMBER, Pawn->GetActorForwardVector());
+	FVector To = FVector(P.At.X - Me.X, P.At.Y - Me.Y, 0).GetSafeNormal(UE_SMALL_NUMBER, Pawn->GetActorForwardVector());
+	if (P.Seated != 0)
+	{
+		// whoever stays on a bench does not turn round: the eye comes round to them, so that nobody is spoken to from behind
+		const float Off = FMath::FindDeltaAngleDegrees(P.WantYaw, float((-To).Rotation().Yaw));
+		To = -FRotator(0, P.WantYaw + FMath::Clamp(Off, -50.f, 50.f), 0).Vector();
+	}
 	const FVector Side = FVector(-To.Y, To.X, 0) * TalkSide;
 	const float Face = FaceOf(P).Z;
 	// the eye goes up to them, past the player, and creeps a little closer still while they talk
@@ -1917,7 +1923,7 @@ void UDHCrowdSubsystem::OpenTalk(int32 I)
 	if (PC->GetPawn())
 	{
 		const FVector V = PC->GetPawn()->GetActorLocation() - P.At;
-		if (P.Seated == 0)
+		if (P.Seated == 0 || (City->Spots.IsValidIndex(P.Spot) && City->Spots[P.Spot].Kind == EDHSpot::Stool))
 		{
 			P.WantYaw = FMath::RadiansToDegrees(FMath::Atan2(V.Y, V.X));
 		}

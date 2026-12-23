@@ -78,3 +78,10 @@ def go():
          # and home
          (104, lambda: C('dh.Hour 12')), (104.5, t.stand('square')), (106, t.stand('square')), (110, part('city, noon again')), (118, part(None)), (118.1, P('a_home')), (125, count('at the end')), (125.2, lambda: w.say('marks %s' % w.books()[0].get_marks())), (125.4, lambda: C('dh.DaySpeed 1')), (125.6, off)]
     w.go(s)
+
+
+def wrecks():
+    """machines struck down before her, then she looks the other way: what is left after a minute"""
+    s = [(1.8, f.go_to(OPEN, 0.)), (3.8, f.tough(20000.)), (4.2, lambda: w.say(f.force().test('RaiderRiders', 60., False))), (4.4, lambda: w.say(f.force().test('Armour', 90., False))), (8, count('alive')), (8.5, f.fell()), (10, count('struck down'))]
+    s += [(20 + i * 10, count('looking on, %d s' % (12 + i * 10))) for i in range(5)] + [(62, lambda: p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=0, yaw=p.pc().get_control_rotation().yaw + 180))), (75, count('turned away'))]
+    w.go(s)

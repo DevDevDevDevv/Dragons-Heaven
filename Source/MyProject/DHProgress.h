@@ -155,6 +155,8 @@ private:
 	UPROPERTY() TObjectPtr<UDHSave> Save;
 	bool bStored = false;
 	float Dirty = 0.f, Second = 0.f;
+	/** Settled when the game begins: one that began without the saved game must never be written over it. */
+	bool bKeeps = true;
 	FTSTicker::FDelegateHandle Ticker;
 };
 

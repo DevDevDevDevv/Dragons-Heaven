@@ -57,7 +57,8 @@ bool FDHFeats::IsPlayers(const AActor* Causer, const AController* By)
 void UDHSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-	if (CVarDHSave.GetValueOnGameThread() != 0 && UGameplayStatics::DoesSaveGameExist(DHSaveSlot, 0))
+	bKeeps = CVarDHSave.GetValueOnGameThread() != 0;
+	if (bKeeps && UGameplayStatics::DoesSaveGameExist(DHSaveSlot, 0))
 	{
 		Save = Cast<UDHSave>(UGameplayStatics::LoadGameFromSlot(DHSaveSlot, 0));
 		bStored = Save != nullptr;
@@ -132,7 +133,7 @@ void UDHSaveSubsystem::NewGame()
 	Fresh();
 	Dirty = 0.f;
 	bStored = false;
-	if (CVarDHSave.GetValueOnGameThread() != 0)
+	if (bKeeps)
 	{
 		UGameplayStatics::DeleteGameInSlot(DHSaveSlot, 0);
 	}
@@ -142,7 +143,7 @@ void UDHSaveSubsystem::NewGame()
 void UDHSaveSubsystem::Write()
 {
 	Dirty = 0.f;
-	if (CVarDHSave.GetValueOnGameThread() == 0)
+	if (!bKeeps)
 	{
 		return;
 	}

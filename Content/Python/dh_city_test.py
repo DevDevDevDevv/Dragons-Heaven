@@ -530,3 +530,30 @@ def rooms(names=None, name='room', which=0, gap=3.2):
         t += gap
     _go(steps + [(t + .3, lambda: p.throttle(True))])
     return t
+
+
+def sitters(kinds=('STOOL', 'SIT'), n=2, name='sitter'):
+    """steps up from behind to people who sit, and speaks to them: their faces must be seen, not their backs"""
+    say = lambda s: p.LOG.append('%.1f %s' % (p.R['t'], s))
+    H = {'used': set()}
+
+    def near(kind):
+        def f():
+            d = unreal.load_asset('/Game/DragonsHeaven/City/DA_DH_City')
+            k, o = getattr(unreal.DHSpot, kind), p.me().get_actor_location()
+            for i, s in sorted(((i, s) for i, s in enumerate(d.spots) if s.kind == k and i not in H['used'] and crowd().is_spot_taken(i)), key=lambda x: (x[1].at - o).length()):
+                H['used'].add(i)
+                r = math.radians(s.yaw)
+                q = s.at - unreal.Vector(math.cos(r), math.sin(r), 0) * 120
+                p.me().set_actor_location(q + unreal.Vector(0, 0, 110), False, True)
+                p.me().set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=s.yaw), True)
+                p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=s.yaw))
+                return say('%s %d' % (kind, i))
+            say('nobody sits on a %s' % kind)
+        return f
+    steps, t = [(4.0, p.on_foot), (7.0, walk_to('bazaar'))], 10.0
+    for kind in kinds:
+        for i in range(n):
+            steps += [(t, near(kind)), (t + 2.5, lambda: say(crowd().talk_to_nearest())), (t + 5.5, p.shot('%s_%s_%d' % (name, kind.lower(), i))), (t + 6, lambda: say(crowd().ask(unreal.DHTalkTopic.FAREWELL)))]
+            t += 9.5
+    _go(steps + [(t, lambda: p.throttle(True))])

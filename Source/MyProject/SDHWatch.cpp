@@ -879,16 +879,16 @@ TSharedRef<SWidget> SDHWatch::Call()
 				SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Light()).Padding(FMargin(18, 16))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Picture(TEXT("T_DH_Cut_") + Id.ToString(), FVector2D(512, 512)), 280, 250, bMine ? FLinearColor::White : FLinearColor(0.12f, 0.09f, 0.07f, 0.8f))]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Picture(TEXT("T_DH_Cut_") + Id.ToString(), FVector2D(512, 512)), 200, 178, bMine ? FLinearColor::White : FLinearColor(0.12f, 0.09f, 0.07f, 0.8f))]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 6)[Words(D.Name, 19, true, FSlateColor(Ink()), true)]
 					+ SVerticalBox::Slot().FillHeight(1.f)[Words(D.Text, 14, false, FSlateColor(Ink()), true)]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
 					[
-						Words(TAttribute<FText>::CreateLambda([Men, Mine, Id] { const FText Why = Mine->Owns(Id) ? Men->Describe(Id) : Mine->WhyNotAcquire(Id); return Why.IsEmpty() ? LOCTEXT("ForSale", "The works can deliver one") : Why; }), 14, true, TAttribute<FSlateColor>::CreateLambda([Ready] { return FSlateColor(Ready() ? Green() : Red()); }))
+						Words(TAttribute<FText>::CreateLambda([Men, Mine, Id] { const FText Why = Mine->Owns(Id) ? Men->Describe(Id) : Mine->WhyNotAcquire(Id); return Why.IsEmpty() ? LOCTEXT("ForSale", "The works can deliver one") : Why; }), 14, true, TAttribute<FSlateColor>::CreateLambda([Ready] { return FSlateColor(Ready() ? Green() : Red()); }), true)
 					]
 					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
 					[
-						Plate(bMine ? LOCTEXT("Send", "Send for it") : FText::Format(LOCTEXT("Acquire", "Take into service, {0} marks"), D.Marks), Ask, TAttribute<bool>::CreateLambda(Ready))
+						Plate(bMine ? LOCTEXT("Send", "Send for it") : FText::Format(LOCTEXT("Acquire", "Buy, {0} marks"), D.Marks), Ask, TAttribute<bool>::CreateLambda(Ready))
 					]
 				]
 			]

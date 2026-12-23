@@ -36,3 +36,30 @@ def stop():
     if Q['h']:
         unreal.unregister_slate_post_tick_callback(Q['h'])
         Q['h'] = None
+
+
+def inside(test, pictures=True):
+    """for tests that expect play to be on already: begins it, runs the test, prints what it wrote, ends play.   dh_chain.go([inside(lambda: tram.ride())])"""
+    def f():
+        T = {'t': 0.0, 'on': False}
+        p.throttle(False)
+        p.begin()
+
+        def step(dt):
+            if not p.world() or not unreal.GameplayStatics.get_player_controller(p.world(), 0) or not p.me():
+                return
+            T['t'] += dt
+            if not T['on'] and T['t'] > 3.0:
+                T['on'] = True
+                try:
+                    test()
+                except Exception as e:
+                    print('INSIDE failed: %s' % e)
+            elif T['on'] and p.done() and T['t'] > 5.0:
+                unreal.unregister_slate_post_tick_callback(T['h'])
+                p.report()
+                p.throttle(True)
+                p.LOG.clear()
+                p.end()
+        T['h'] = unreal.register_slate_post_tick_callback(step)
+    return f
