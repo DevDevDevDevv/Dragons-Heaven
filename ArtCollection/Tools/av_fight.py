@@ -16,13 +16,13 @@ pi = np.pi
 
 FIELDS = (('root', 2), ('hip', 3), ('hipr', 3), ('sp', 3), ('gaze', 3), ('fl', 5), ('fr', 5), ('kl', 3), ('kr', 3),
           ('hlu', 3), ('hlm', 3), ('pl', 3), ('al', 2), ('wl', 1), ('hru', 3), ('hrm', 3), ('pr', 3), ('ar', 2), ('wr', 1), ('sh', 4),
-          ('td', 3), ('th', 1), ('tl', 1), ('ts', 1), ('tr', 2), ('tb', 3), ('tf', 1), ('tg', 1))
+          ('td', 3), ('th', 1), ('tl', 1), ('ts', 1), ('tr', 2), ('tb', 3), ('tf', 1), ('tg', 1), ('pt', 2))
 AT, _n = {}, 0
 for _f, _k in FIELDS:
     AT[_f] = slice(_n, _n + _k)
     _n += _k
 SIZE = _n
-GROUPS = dict(hips=('hip', 'hipr'), trunk=('sp',), head=('gaze',), feet=('fl', 'fr', 'kl', 'kr'), left=('hlu', 'hlm', 'pl', 'al', 'wl'), right=('hru', 'hrm', 'pr', 'ar', 'wr'), sh=('sh',), tool=('td', 'th', 'tl', 'ts', 'tr', 'tb', 'tf', 'tg'))
+GROUPS = dict(hips=('hip', 'hipr'), trunk=('sp',), head=('gaze',), feet=('fl', 'fr', 'kl', 'kr', 'pt'), left=('hlu', 'hlm', 'pl', 'al', 'wl'), right=('hru', 'hrm', 'pr', 'ar', 'wr'), sh=('sh',), tool=('td', 'th', 'tl', 'ts', 'tr', 'tb', 'tf', 'tg'))
 FOREARM = J['hand'] - J['lowerarm']
 # ---- a tool in her hands: the shaft lies across the palm in the curl of the fingers, its head on the thumb's side. td is the way the head points,
 # th and tl say whether the right and the left hand hold it (the right is the rear hand and carries it: `hr` is then where its grip is, not
@@ -133,8 +133,8 @@ def flip(k):
     return q
 
 
-def _foot(p, S, x, y, lift, pitch, yaw, pole):
-    """as Pose.foot, with the knee pointed by the key: lying down, a knee points at the sky"""
+def _foot(p, S, x, y, lift, pitch, yaw, pole, pt=0.):
+    """as Pose.foot, with the knee pointed by the key: lying down, a knee points at the sky. pt stretches the foot along its shin, however the leg lies"""
     s = 1 if S == 'l' else -1
     m = v3(s, 1, 1)
     R = Z(yaw * s) @ X(pitch)
@@ -142,7 +142,9 @@ def _foot(p, S, x, y, lift, pitch, yaw, pole):
     ank = J['foot'] * m
     p.ik('thigh_' + S, 'calf_' + S, 'foot_' + S, v3(x * s, y, lift) + piv + R @ (ank - piv), pole, R)
     if pitch > 0:                                            # toes stay flat while the heel comes up
-        p.Q['ball_' + S] = X(-min(pitch, 42.) * (1. - .5 * sm(0., .06, lift)))
+        p.Q['ball_' + S] = X(-min(pitch, 42.) * (1. - .5 * sm(0., .06, lift)) * (1. - min(max(pt, 0.), 1.)))
+    if pt > .001:
+        p.Q['foot_' + S] = slerp(p.Q['foot_' + S], X(50.), min(pt, 1.))
 
 
 def pose(k):
@@ -151,7 +153,7 @@ def pose(k):
     fwd, right = k[AT['root']]
     for S, s in (('l', 1), ('r', -1)):
         x, y, lift, pitch, yaw = k[AT['f' + S]]
-        _foot(p, S, x + right * s, y + fwd, max(lift, 0.), pitch, yaw, k[AT['k' + S]])
+        _foot(p, S, x + right * s, y + fwd, max(lift, 0.), pitch, yaw, k[AT['k' + S]], float(k[AT['pt']][0 if S == 'l' else 1]))
     G, o = p.world('spine_03')
     gy, gp, gr = k[AT['gaze']]
     R = G.T @ (Z(gy) @ X(gp) @ Y(gr))
@@ -385,13 +387,13 @@ def light_4():
         (0, GUARD),
         (.12, key(GUARD, root=(S * .45, .02), hip=(.020, .010, -.120), hipr=(-34, 0, 5), sp=(-20, -3, 11), gaze=(2, 9, 0), fl=foot('l', S * .8, lift=.020, yaw=20), fr=foot('r', pitch=26),
                   hl=('u', .060, -.360, .170), hr=('u', -.170, -.170, .130), sh=(5, 5, 4, -5)), .7),
-        (.23, key(GUARD, root=(S * .95, .03), hip=(.044, -.040, -.062), hipr=(12, 9, -2), sp=(-4, 4, 4), gaze=(0, 10, 0), fl=foot('l', S, yaw=52), fr=(.150, -.330 - S, .620, 46, 10), kr=(-.75, -.75, .25),
+        (.23, key(GUARD, root=(S * .95, .03), hip=(.044, -.040, -.062), hipr=(12, 9, -2), sp=(-4, 4, 4), gaze=(0, 10, 0), fl=foot('l', S, yaw=52), fr=(.150, -.330 - S, .620, 46, 10), kr=(-.75, -.75, .25), pt=(0, .7),
                   hl=('u', .110, -.260, .190), hr=('u', -.260, -.130, .020), pr=(-1, .4, -.5), sh=(6, 0, 4, 4))),
-        (.30, key(GUARD, root=(S, .03), hip=(.050, -.066, -.048), hipr=(58, 16, -7), sp=(10, 9, 0), gaze=(-4, 12, 0), fl=foot('l', S, pitch=10, yaw=74), fr=(-.030, -.900 - S, .960, 52, -48), kr=(-.35, -.80, .30),
+        (.30, key(GUARD, root=(S, .03), hip=(.050, -.066, -.048), hipr=(58, 16, -7), sp=(10, 9, 0), gaze=(-4, 12, 0), fl=foot('l', S, pitch=10, yaw=74), fr=(-.030, -1.000 - S, .980, 30, -48), kr=(-.75, -.20, .62), pt=(0, 1),
                   hl=('u', .150, -.180, .190), hr=('u', -.330, .040, -.140), pr=(-1, .6, -.4), sh=(6, 0, 4, 6)), .8),
-        (.37, key(GUARD, root=(S, .03), hip=(.050, -.062, -.052), hipr=(80, 15, -6), sp=(16, 8, 4), gaze=(-10, 12, 0), fl=foot('l', S, pitch=12, yaw=82), fr=(-.330, -.780 - S, .900, 48, -66), kr=(.10, -.85, .25),
+        (.37, key(GUARD, root=(S, .03), hip=(.050, -.062, -.052), hipr=(80, 15, -6), sp=(16, 8, 4), gaze=(-10, 12, 0), fl=foot('l', S, pitch=12, yaw=82), fr=(-.330, -.860 - S, .930, 30, -66), kr=(-.60, -.45, .66), pt=(0, 1),
                   hl=('u', .160, -.170, .180), hr=('u', -.340, .060, -.150), pr=(-1, .6, -.4), sh=(6, 0, 4, 6)), .2),
-        (.56, key(GUARD, root=(S + .02, .02), hip=(.030, -.030, -.096), hipr=(34, 5, 4), sp=(8, 3, 11), gaze=(-3, 10, 0), fl=foot('l', S, yaw=44), fr=(.000, -.260 - S, .200, 14, 0),
+        (.56, key(GUARD, root=(S + .02, .02), hip=(.030, -.030, -.096), hipr=(34, 5, 4), sp=(8, 3, 11), gaze=(-3, 10, 0), fl=foot('l', S, yaw=44), fr=(.000, -.260 - S, .200, 14, 0), kr=(-.30, -.90, .30),
                   hl=('u', .110, -.250, .175), hr=('u', -.200, -.130, .070))),
         (.74, key(stand(S), root=(S, .0), hip=(.010, .000, -.108), hipr=(-14, 1, 6), sp=(-5, 1, 11), fl=foot('l', S, yaw=8), fr=foot('r', S * .85, lift=.012, pitch=22, yaw=30))),
         (1.00, stand(S)),
@@ -502,19 +504,19 @@ def heavy_up():
 def heavy_fwd():
     """push kick with the rear leg: she rocks onto the lead foot, the knee comes up to the chest, and the hips go in behind the sole. Whoever is
     there is walked over: the leg comes down ahead of her and the other foot follows"""
-    S = .36
+    S = .36                                                              # the knee is told to point up: once the foot is higher than the hip, "ahead" would fold it backwards
     ks = [
         (0, GUARD),
         (.10, key(GUARD, root=(.02, 0), hip=(.006, .020, -.124), hipr=(-28, 0, 6), sp=(-10, 0, 14), gaze=(0, 9, 0), fr=foot('r', pitch=34), hl=('u', .060, -.330, .180), hr=('u', -.150, -.130, .140))),
-        (.19, key(GUARD, root=(S * .22, 0), hip=(.034, -.060, -.070), hipr=(-18, 5, -2), sp=(-8, -3, 8), fl=foot('l', S * .15, lift=.010, yaw=6), fr=(-.010, -.250 - S * .22, .520, 16, 0),
+        (.19, key(GUARD, root=(S * .22, 0), hip=(.034, -.060, -.070), hipr=(-18, 5, -2), sp=(-8, -3, 8), fl=foot('l', S * .15, lift=.010, yaw=6), fr=(-.010, -.250 - S * .22, .520, 16, 0), kr=(-.10, -.80, .60),
                   hl=('u', .070, -.300, .180), hr=('u', -.180, -.080, .080))),
-        (.275, key(GUARD, root=(S * .60, 0), hip=(.038, -.064, -.052), hipr=(-14, 6, -8), sp=(-6, -4, 2), fl=foot('l', S * .65, lift=.014, yaw=10), fr=(-.020, -.430 - S * .60, .760, -30, 0),
+        (.275, key(GUARD, root=(S * .60, 0), hip=(.038, -.064, -.052), hipr=(-14, 6, -8), sp=(-6, -4, 2), fl=foot('l', S * .65, lift=.014, yaw=10), fr=(-.020, -.430 - S * .60, .760, -34, 0), kr=(-.12, -.45, .90),
                    hl=('u', .080, -.280, .170), hr=('u', -.230, .000, -.010))),
-        (.355, key(GUARD, root=(S, 0), hip=(.038, -.130, -.056), hipr=(-6, 7, -16), sp=(-2, -5, -10), gaze=(0, 13, 0), fl=foot('l', S, pitch=6, yaw=14), fr=(-.030, -1.030 - S, .900, -55, 0),
+        (.355, key(GUARD, root=(S, 0), hip=(.038, -.130, -.056), hipr=(-6, 7, -16), sp=(-2, -5, -10), gaze=(0, 13, 0), fl=foot('l', S, pitch=6, yaw=14), fr=(-.030, -1.090 - S, .905, -74, 0), kr=(-.12, -.45, .90),
                    hl=('u', .110, -.230, .150), hr=('u', -.270, .070, -.110), ar=(0, .7), sh=(6, 0, 3, -6)), .7),
-        (.425, key(GUARD, root=(S, 0), hip=(.038, -.140, -.058), hipr=(-4, 7, -18), sp=(-1, -5, -12), gaze=(0, 13, 0), fl=foot('l', S, pitch=8, yaw=14), fr=(-.030, -1.060 - S, .880, -55, 0),
+        (.425, key(GUARD, root=(S, 0), hip=(.038, -.140, -.058), hipr=(-4, 7, -18), sp=(-1, -5, -12), gaze=(0, 13, 0), fl=foot('l', S, pitch=8, yaw=14), fr=(-.030, -1.120 - S, .885, -74, 0), kr=(-.12, -.45, .90),
                    hl=('u', .115, -.220, .145), hr=('u', -.280, .080, -.120), ar=(0, .7), sh=(6, 0, 3, -6)), 0),
-        (.60, key(GUARD, root=(S, 0), hip=(.030, -.060, -.082), hipr=(-14, 4, 0), sp=(-7, -2, 9), fl=foot('l', S, yaw=8), fr=(-.010, -.340 - S, .360, 6, 0), hl=('u', .080, -.290, .170), hr=('u', -.190, -.070, .080))),
+        (.60, key(GUARD, root=(S, 0), hip=(.030, -.060, -.082), hipr=(-14, 4, 0), sp=(-7, -2, 9), fl=foot('l', S, yaw=8), fr=(-.010, -.340 - S, .360, 6, 0), kr=(-.10, -.80, .60), hl=('u', .080, -.290, .170), hr=('u', -.190, -.070, .080))),
         (.80, key(stand(S), hip=(.006, .012, -.116), hipr=(-30, 0, 6), sp=(-9, 0, 12), fr=foot('r', S, pitch=20))),
         (1.02, stand(S)),
     ]
