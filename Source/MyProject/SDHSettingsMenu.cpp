@@ -223,7 +223,8 @@ TSharedRef<SWidget> SDHSettingsMenu::Row(int32 Index)
 		.BorderBackgroundColor_Lambda([this, Line] { return FSlateColor(Cursor == Line ? Wash() : FLinearColor::Transparent); })
 		.OnMouseMove_Lambda([this, Line](const FGeometry&, const FPointerEvent&) { Cursor = Line; return FReply::Unhandled(); })
 		[
-			SNew(SBox).HeightOverride(58).VAlign(VAlign_Center)
+			// a full page moves closer together, so that the last line never runs into the words below
+			SNew(SBox).HeightOverride_Lambda([this] { return FOptionalSize(FMath::Min(58.f, 440.f / FMath::Max(1, Shown.Num()))); }).VAlign(VAlign_Center)
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)

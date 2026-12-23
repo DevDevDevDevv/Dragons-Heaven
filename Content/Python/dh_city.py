@@ -197,6 +197,32 @@ if (kind > 4.5 || (kind < 2.5 && kind > 0.5))
     float dust = saturate(smoothstep(0.72, 0.97, N.z) * smoothstep(0.30, 0.70, n1.r + n2.r * 0.4) * (kind < 1.5 ? 0.25 : 0.62) + skirt * 0.70);
     c = lerp(c, SandCol.rgb, dust * (1 - inside));
 }
+// what shines, for the painter: glass and still water like a mirror, bare metal and paint a little; sand, rust and age take it away
+float bare = 1 - saturate(g.r * 1.3 + smoothstep(0.55, 0.9, N.z) * 0.75 + (1 - smoothstep(0.1, 1.2, LocalZ)) * step(-3.0, LocalZ) * 0.6);
+Rough = 1;
+if (kind > 3.5 && kind < 4.5) Rough = lerp(0.05, 0.28, smoothstep(0.50, 0.72, n1.g));
+else if (kind < 0.5) Rough = an.z > 0.6 ? 0.04 : 1.0;
+else if (kind > 7.5 && kind < 8.5) Rough = lerp(0.92, 0.50, bare);
+else if (kind > 8.5 && kind < 9.5) Rough = lerp(0.95, 0.66, bare);
+else if (kind > 4.5 && kind < 5.5) Rough = 0.74;
+Met = step(1.5, Shine) * step(Rough, 0.33);                             // traced mirrors want a true mirror (settings: Reflections, Lumen)
+// near by the plaster is not flat: patches, cracks and trowel marks catch the light (settings: Surfaces)
+Nrm = N;
+[branch] if (Detail > 0.5 && dist < 46.0 && (kind > 6.5 || (kind > 0.5 && kind < 2.5)))
+{
+    float4 f1 = Texture2DSample(PaintTex, PaintTexSampler, uvs / 2.7 + Data.a * 1.9);
+    float4 f2 = Texture2DSample(GrungeTex, GrungeTexSampler, uvs / 3.1 * float2(1, -1) + 0.37);
+    float soft = kind > 9.5 ? 1.0 : kind > 7.5 ? 0.35 : 0.55;
+    float hgt = (f1.g * 1.5 + f1.b * 0.9 - f2.b * 1.1 - g.b * 1.6 - smoothstep(0.70, 0.73, n1.r * 0.7 + n2.g * 0.3) * 0.9 * step(9.5, kind)) * soft;
+    float fade = (1 - smoothstep(16.0, 46.0, dist));
+    float3 dx3 = ddx(WP), dy3 = ddy(WP), r1 = cross(dy3, N), r2 = cross(N, dx3);
+    float det = dot(dx3, r1);
+    float3 slope = sign(det) * (ddx(hgt) * r1 + ddy(hgt) * r2) / max(abs(det), 0.00001);
+    slope *= min(1.0, 0.55 / max(length(slope), 0.0001));
+    Nrm = normalize(N - slope * fade);
+    c *= lerp(1.0, lerp(0.90, 1.07, f1.g) * lerp(1.0, 0.86, f2.b * 0.8), fade * soft);
+}
+own *= 1 - Met * step(kind, 0.5);                                       // traced water shines by what it mirrors
 Own = c * own;
 return c;
 '''
@@ -229,7 +255,23 @@ st = lerp(st, st * float3(0.90, 0.87, 0.84), wear * 0.6);
 float cover = 1 - smoothstep(-0.2, 1.5, d + (n1.r - 0.5) * 2.4 + (n2.r - 0.5) * 2.2);
 cover = max(cover, smoothstep(0.60, 0.74, n1.b * 0.55 + n2.a * 0.45) * 0.80);      // the desert comes back in drifts and tongues
 cover = max(cover, joint * smoothstep(0.45, 0.62, n2.g) * 0.7);
-return lerp(st, sand, saturate(cover));
+cover = saturate(cover);
+// stones stand out of their joints, worn hollow in the middle; what sand lies on them is rippled (settings: Surfaces)
+Nrm = N;
+[branch] if (Detail > 0.5 && dist < 60.0)
+{
+    float4 f1 = Texture2DSample(PaintTex, PaintTexSampler, p / 2.1);
+    float4 f2 = Texture2DSample(PaintTex, PaintTexSampler, p / 0.73 + 0.4);
+    float hgt = lerp((1 - joint) * 2.0 + tone * 0.9 + f1.g * 1.2 + f2.b * 0.35, f1.b * 1.3 + n1.r * 2.0 + 0.25 * sin((p.x * 0.55 + p.y + (n1.g - 0.5) * 2.4) * 27.0), cover) * lerp(1.0, 0.6, cover);
+    float fade = 1 - smoothstep(18.0, 60.0, dist);
+    float3 dx3 = ddx(WP), dy3 = ddy(WP), r1 = cross(dy3, N), r2 = cross(N, dx3);
+    float det = dot(dx3, r1);
+    float3 slope = sign(det) * (ddx(hgt) * r1 + ddy(hgt) * r2) / max(abs(det), 0.00001);
+    slope *= min(1.0, 0.45 / max(length(slope), 0.0001));
+    Nrm = normalize(N - slope * fade);
+    st *= lerp(1.0, lerp(0.88, 1.08, f1.g) * lerp(0.95, 1.04, f2.g), fade);
+}
+return lerp(st, sand, cover);
 '''
 
 
@@ -249,7 +291,7 @@ def _city_inputs(g):
     g.link(g.wp(), lp)
     col = lambda n, h: g.vp(n, dm.lin(h), 'Colours')
     import dh_night
-    return [('Night', dh_night.ask(g, 'Night')), ('Late', dh_night.ask(g, 'Late')), ('VC', rgba), ('N', g.vnorm()), ('WP', g.wp()), ('LP', lp), ('CamPos', g.cam()), ('Data', a3), ('UV', g.uv(0)), ('Id', g.uv(1)), ('Time', g.node(unreal.MaterialExpressionTime)),
+    return [('Shine', dh_night.ask(g, 'Shine')), ('Detail', dh_night.ask(g, 'Detail')), ('Night', dh_night.ask(g, 'Night')), ('Late', dh_night.ask(g, 'Late')), ('VC', rgba), ('N', g.vnorm()), ('WP', g.wp()), ('LP', lp), ('CamPos', g.cam()), ('Data', a3), ('UV', g.uv(0)), ('Id', g.uv(1)), ('Time', g.node(unreal.MaterialExpressionTime)),
             ('GrungeTex', g.tobj('T_DH_Grunge')), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('SignTex', g.node(unreal.MaterialExpressionTextureObject, texture=load(CITY + '/Textures/T_DH_CitySigns'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)),
             ('Rust', g.col('Rust')), ('Under', g.col('Under')), ('SandCol', col('SandCol', wm.LAND_TONES['SandA'])), ('Cream', col('Cream', '#F1E6C8')),
             ('Cloth1', col('Cloth1', '#B7573F')), ('Cloth2', col('Cloth2', '#4F8F88')), ('Cloth3', col('Cloth3', '#D59B3A')), ('Cloth4', col('Cloth4', '#4A5A86')), ('Cloth5', col('Cloth5', '#C98A78')), ('Cloth6', col('Cloth6', '#7C8A4C'))]
@@ -260,13 +302,20 @@ def materials():
     m = new_material('M_DH_City', CITY + '/Materials')
     g = dm.M(m)
     e = g.custom(CITY_CODE, _city_inputs(g), desc='DH City Colour')
-    o = unreal.CustomOutput()
-    o.set_editor_property('output_name', 'Own')
-    o.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    e.set_editor_property('additional_outputs', [o])
+    more = []
+    for name, kind in (('Own', 3), ('Nrm', 3), ('Rough', 1), ('Met', 1)):
+        o = unreal.CustomOutput()
+        o.set_editor_property('output_name', name)
+        o.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3 if kind == 3 else unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        more.append(o)
+    e.set_editor_property('additional_outputs', more)
+    m.set_editor_property('tangent_space_normal', False)
     g.out((e, 'return'), MP.MP_BASE_COLOR)
     g.out((e, 'Own'), MP.MP_EMISSIVE_COLOR)
     g.flat_pbr()
+    g.out((e, 'Rough'), MP.MP_ROUGHNESS)
+    g.out((e, 'Met'), MP.MP_METALLIC)
+    g.out((e, 'Nrm'), MP.MP_NORMAL)
     mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_NANITE)
     g.done()
@@ -275,9 +324,16 @@ def materials():
     col = lambda n, h: g.vp(n, dm.lin(h), 'Colours')
     vc = g.node(unreal.MaterialExpressionVertexColor)
     L = wm.LAND_TONES
-    e = g.custom(GROUND_CODE, [('VC', vc), ('WP', g.wp()), ('CamPos', g.cam()), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('PaveTex', g.node(unreal.MaterialExpressionTextureObject, texture=load(CITY + '/Textures/T_DH_Paving'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)),
+    import dh_night
+    e = g.custom(GROUND_CODE, [('Detail', dh_night.ask(g, 'Detail')), ('N', g.vnorm()), ('VC', vc), ('WP', g.wp()), ('CamPos', g.cam()), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('PaveTex', g.node(unreal.MaterialExpressionTextureObject, texture=load(CITY + '/Textures/T_DH_Paving'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)),
                                ('SandA', col('SandA', L['SandA'])), ('SandB', col('SandB', L['SandB'])), ('SandWarm', col('SandWarm', L['SandWarm'])), ('StoneA', col('StoneA', '#DCC9A4')), ('StoneB', col('StoneB', '#CDB78F')), ('StoneC', col('StoneC', '#B79C78')), ('JointCol', col('JointCol', '#8F7452'))], desc='DH City Ground')
-    g.out(e, MP.MP_BASE_COLOR)
+    o = unreal.CustomOutput()
+    o.set_editor_property('output_name', 'Nrm')
+    o.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    e.set_editor_property('additional_outputs', [o])
+    m.set_editor_property('tangent_space_normal', False)
+    g.out((e, 'return'), MP.MP_BASE_COLOR)
+    g.out((e, 'Nrm'), MP.MP_NORMAL)
     g.flat_pbr()
     mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_NANITE)
     g.done()

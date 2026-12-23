@@ -241,3 +241,13 @@ def fells():
                 if a != p.me():
                     say("%s takes %s" % (a.get_name(), unreal.GameplayStatics.apply_damage(a, 60000, p.pc(), p.me(), None)))
     go([(3.0, men), (4.5, hit), (5.0, p.shot("f_men")), (5.5, lambda: tally("after the men")), (6.0, mech), (9.0, hit), (9.6, p.shot("f_mech")), (10.0, lambda: tally("after the mech")), (12.0, p.note("end"))])
+
+
+def sheets():
+    """the settings sheet, page by page"""
+    s = [(3.0, press('M')), (4.2, p.shot('u_set_0'))]
+    t = 4.8
+    for i in range(1, 5):
+        s += [(t, press('E')), (t + 1.0, p.shot('u_set_%d' % i))]
+        t += 1.6
+    go(s + [(t, press('M')), (t + 1.0, press('N')), (t + 2.6, p.shot('u_map')), (t + 3.2, press('N')), (t + 4.0, p.note('end'))])

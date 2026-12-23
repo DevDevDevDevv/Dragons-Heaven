@@ -74,6 +74,11 @@ public:
 	/** Console variable at console priority, remembering the old value so the editor gets it back when play stops. Returns true if it changed. */
 	bool Cvar(const TCHAR* Name, const TCHAR* Value);
 	APostProcessVolume* Volume();
+	/** Traced shadows need the country as finely as it is drawn, or dunes seem to stand in their own shade. */
+	void SetFineLand(bool bFine);
+	/** The sky says when the street lamps burn. Their traced shadows cost nothing by day. */
+	void SetLampsBurn(bool bBurn);
+	bool DoLampsBurn() const { return bLampsBurn; }
 
 	TArray<FDHOption> Options;
 	static const TArray<FText>& PageNames();
@@ -90,6 +95,7 @@ private:
 	bool Tick(float Delta);
 	/** Tells the paint pass where the machine stands that matters most: the player's, or the one on the main menu. */
 	void Anchor();
+	void FineLand(class ULevel* Level) const;
 	void OpenMenu();
 	void CloseMenu();
 
@@ -100,5 +106,7 @@ private:
 	FTSTicker::FDelegateHandle TickHandle;
 	TWeakObjectPtr<APostProcessVolume> OverrideVolume;
 	TWeakObjectPtr<UWorld> AppliedWorld;
+	FDelegateHandle LevelHandle;
+	bool bFineLand = false, bLampsBurn = true;
 	UPROPERTY(Transient) TObjectPtr<UMaterialParameterCollection> Paints;
 };

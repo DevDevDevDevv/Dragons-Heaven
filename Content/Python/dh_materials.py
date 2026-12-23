@@ -364,6 +364,8 @@ def make_mech():
     nn = g.custom('return normalize(lerp(float3(0, 0, 1), N.xyz, Amount));', [('N', nrm), ('Amount', g.sp('NormalAmount', 0.22))], desc='soft normal')
     g.out(nn, MP.MP_NORMAL)
     g.flat_pbr()
+    # Gloss: 0 for cloth and skin, 1 for machines. What the texture calls smooth or bare metal then takes a stroke of light from the painter (dh_rich)
+    g.out(g.custom('return lerp(1.0, clamp(0.96 - 0.42 * (1 - ORM.g) - 0.26 * ORM.b, 0.42, 0.92), Gloss * lerp(0.4, 1.0, ORM.r));', [('ORM', orm), ('Gloss', g.sp('Gloss', 0.0))], out_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, desc='what shines'), MP.MP_ROUGHNESS)
     MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
     return g.done(), base, orm, nrm
 

@@ -5,12 +5,14 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "DHCityCell.h"
+#include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
 #include "DHMech.h"
 #include "DHMissions.h"
 #include "DHProgress.h"
 #include "DHTitleSubsystem.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -373,6 +375,13 @@ void UDHSkySubsystem::Weather(float Dt)
 }
 
 // ---------------------------------------------------------------------------------------------- lamps
+int32 UDHSkySubsystem::LampChoice() const
+{
+	const UGameInstance* I = GetWorld()->GetGameInstance();
+	const UDHGraphicsSubsystem* G = I ? I->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
+	return G ? G->GetOption(TEXT("Lamps")) : 1;
+}
+
 void UDHSkySubsystem::Lights(float Dt)
 {
 	if (Lamps.IsEmpty())
@@ -404,14 +413,23 @@ void UDHSkySubsystem::Lights(float Dt)
 		return;
 	}
 	const bool bBurn = LampsBurn();
+	if (UDHGraphicsSubsystem* Look = UGameInstance::GetSubsystem<UDHGraphicsSubsystem>(GetWorld()->GetGameInstance()))
+	{
+		Look->SetLampsBurn(bBurn);
+	}
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!PC || (!bBurn && Pool.IsEmpty()))
 	{
 		return;
 	}
-	if (Pool.IsEmpty())
+	const int32 Choice = FMath::Clamp(LampChoice(), 0, 3);
+	static const IConsoleVariable* Traced = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MegaLights.EnableForProject"));
+	const bool bTraced = Traced && Traced->GetInt() > 0;
+	static const float Share[] = {0.55f, 1.f, 1.7f, 1.7f}, Reach[] = {0.75f, 1.f, 1.55f, 1.55f};
+	const int32 Most = FMath::RoundToInt(Book.LampLights * Share[Choice]);
+	if (Pool.Num() < Most)
 	{
-		for (int32 I = 0; I < Book.LampLights; ++I)
+		for (int32 I = Pool.Num(); I < Most; ++I)
 		{
 			UPointLightComponent* L = NewObject<UPointLightComponent>(Host);
 			L->SetMobility(EComponentMobility::Movable);
@@ -431,7 +449,7 @@ void UDHSkySubsystem::Lights(float Dt)
 	FVector Eye;
 	FRotator Look;
 	PC->GetPlayerViewPoint(Eye, Look);
-	const float Range = Book.LampRange * 100.f;
+	const float Range = Book.LampRange * 100.f * Reach[Choice];
 	if (SinceLights > 0.3f)
 	{
 		SinceLights = 0.f;
@@ -450,9 +468,16 @@ void UDHSkySubsystem::Lights(float Dt)
 		}
 		Best.Sort([](const FBest& A, const FBest& B) { return A.K < B.K; });
 		TSet<int32> Chosen;
-		for (int32 K = 0; K < FMath::Min(Best.Num(), Pool.Num()); ++K)
+		for (int32 K = 0; K < FMath::Min(Best.Num(), Most); ++K)
 		{
 			Chosen.Add(Best[K].I);
+			// the two nearest throw shadows when the settings ask for it, and all of them when rays are traced
+			const int32 L = Lamps[Best[K].I].Light;
+			const bool bShadow = Choice == 3 && (K < 2 || bTraced);
+			if (L >= 0 && Pool[L]->CastShadows != bShadow)
+			{
+				Pool[L]->SetCastShadows(bShadow);
+			}
 		}
 		for (int32 K = 0; K < Pool.Num(); ++K)
 		{
@@ -482,7 +507,7 @@ void UDHSkySubsystem::Lights(float Dt)
 				Bright[K] = 0.f;
 				Pool[K]->ComponentTags.Reset();
 				Pool[K]->SetWorldLocation(Lamps[I].At);
-				Pool[K]->SetAttenuationRadius(Lamps[I].bTall ? 3000.f : 2200.f);
+				Pool[K]->SetAttenuationRadius((Lamps[I].bTall ? 3000.f : 2200.f) * (Choice >= 2 ? 1.45f : 1.f));
 				Pool[K]->SetVisibility(true);
 			}
 		}
@@ -526,6 +551,10 @@ void UDHSkySubsystem::Headlight(float Dt)
 		Beam->RegisterComponent();
 	}
 	Beam->SetVisibility(Want > 0.f);
+	if (Beam->CastShadows != (LampChoice() == 3))
+	{
+		Beam->SetCastShadows(LampChoice() == 3);
+	}
 	if (Want > 0.f)
 	{
 		const FVector Size = Me->GetComponentsBoundingBox(true).GetExtent();

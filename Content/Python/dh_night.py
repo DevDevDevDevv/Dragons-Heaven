@@ -11,7 +11,7 @@ Dust        and smoke are as dark as the hour.
 from dhkit import *
 import dh_materials as dm
 
-SCALARS = [('Crease', 0.), ('Bounce', 0.), ('Shine', 0.), ('Retro', 0.), ('Night', 0.), ('Late', 0.)]
+SCALARS = [('Crease', 0.), ('Bounce', 0.), ('Shine', 0.), ('Retro', 0.), ('Night', 0.), ('Late', 0.), ('Rich', 0.), ('CloudShade', 0.), ('Beams', 0.), ('Grade', 0.), ('Detail', 0.), ('Front', 0.), ('Soft', 0.)]
 VECTORS = [('Anchor', (0, 0, 0, 0)), ('Turn', (1, 0, 0, 0)), ('CloudTint', (1, 1, 1, 1)), ('BandTint', None), ('FxTint', (1, 1, 1, 1))]
 
 
@@ -70,7 +70,7 @@ float lampP = 0, glow = 0;
 }''')
     s = _after(s, 'float Lw = L + wob - crease * 0.50;', r'''
 lampP *= 1 + wob * 2.5 - crease * 0.6;
-lampP = Night * (0.42 * smoothstep(0.12, 0.15, lampP) + 0.58 * smoothstep(0.42, 0.48, lampP));''')
+lampP = Night * (0.42 * smoothstep(0.12, 0.15, lampP) + 0.58 * smoothstep(0.42, 0.48, lampP) + min(Rich, 1.0) * (0.13 * smoothstep(0.022, 0.050, lampP) * (1 - smoothstep(0.12, 0.15, lampP)) + 0.16 * smoothstep(0.24, 0.28, lampP) * (1 - smoothstep(0.42, 0.48, lampP)) + 0.14 * smoothstep(0.80, 0.90, lampP)));     // with depth of light: two steps more, and a faint first one that reaches far over the paving''')
     s = _swap(s, 'float3 col = BaseColor.rgb * tone;', '''tone = lerp(tone, LampTint.rgb * (0.28 + 0.72 * lampP), saturate(lampP * 2.1));
 lit = max(lit, saturate(lampP * 1.7));
 float3 col = BaseColor.rgb * tone;''')

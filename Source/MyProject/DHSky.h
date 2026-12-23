@@ -132,6 +132,8 @@ private:
 	void Lamp();
 	void Weather(float Dt);
 	void Lights(float Dt);
+	/** What the settings menu says about lamps: 0 few, 1 many, 2 whole streets, 3 with shadows. */
+	int32 LampChoice() const;
 	void Headlight(float Dt);
 	void Pass(float Seconds);
 	/** Hours that go by in a second of play, at this hour. */

@@ -6,6 +6,7 @@
 #include "SDHSettingsMenu.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/Level.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
 #include "Framework/Application/IInputProcessor.h"
@@ -69,11 +70,52 @@ void UDHGraphicsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Input = MakeShared<FDHMenuInput>(this);
 	FSlateApplication::Get().RegisterInputPreProcessor(Input);
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UDHGraphicsSubsystem::Tick));
+	LevelHandle = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel* Level, UWorld* World)
+	{
+		if (bFineLand && World == GetWorld())
+		{
+			FineLand(Level);
+		}
+	});
+}
+
+void UDHGraphicsSubsystem::FineLand(ULevel* Level) const
+{
+	// Nanite draws the country in full. Only the copy that rays meet goes by this number, and 1.6 lets it grow coarse a few steps away
+	static UClass* Land = FindObject<UClass>(nullptr, TEXT("/Script/Landscape.LandscapeProxy"));
+	static const FFloatProperty* Size = Land ? FindFProperty<FFloatProperty>(Land, TEXT("LOD0ScreenSize")) : nullptr;
+	if (!Level || !Size)
+	{
+		return;
+	}
+	const float Want = bFineLand ? 0.1f : 1.6f;
+	for (AActor* A : Level->Actors)
+	{
+		if (A && A->IsA(Land) && Size->GetPropertyValue_InContainer(A) != Want)
+		{
+			Size->SetPropertyValue_InContainer(A, Want);
+			A->MarkComponentsRenderStateDirty();
+		}
+	}
+}
+
+void UDHGraphicsSubsystem::SetFineLand(bool bFine)
+{
+	const bool bChanged = bFineLand != bFine;
+	bFineLand = bFine;
+	if (UWorld* World = GetWorld(); World && (bFine || bChanged))
+	{
+		for (ULevel* Level : World->GetLevels())
+		{
+			FineLand(Level);
+		}
+	}
 }
 
 void UDHGraphicsSubsystem::Deinitialize()
 {
 	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
+	FWorldDelegates::LevelAddedToWorld.Remove(LevelHandle);
 	if (Menu.IsValid())
 	{
 		CloseMenu();

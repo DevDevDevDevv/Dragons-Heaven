@@ -23,7 +23,7 @@ HOURS = (0.5, 5.3, 6.4, 7.5, 12, 17.0, 17.8, 18.5, 20.5)
 
 def stand(name):
     def f():
-        (x, y), (yaw, pitch), up = SPOTS[name]
+        (x, y), (yaw, pitch), up = SPOTS[name] if isinstance(name, str) else (name, (0, 0), 400)
         if name in NODES:                                           # on a street or a square of the city: the walking net knows how high it is
             n = min(CITY.nodes, key=lambda q: (q.x - x) ** 2 + (q.y - y) ** 2)
             p.me().set_actor_location(V(n.x, n.y, n.z + 100), False, True)

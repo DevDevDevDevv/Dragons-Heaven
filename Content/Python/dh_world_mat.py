@@ -9,6 +9,7 @@ from dhkit import *
 import dh_materials as dm
 import dh_ink
 import dh_night
+import dh_rich
 
 LAYERS = ('Slip', 'Crest', 'Windward', 'Rock', 'Gravel', 'Wadi', 'Path')
 F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
@@ -131,8 +132,11 @@ def make(name, source):
     g.out(g.custom(fast_land_code(), ins, desc='DH Land Colour'), dm.MP.MP_BASE_COLOR)
     if source == 'land':
         n = g.custom(fast_normal(), [('WP', wp), ('CamPos', cam), ('mGravel', mk['Gravel']), ('mWadi', mk['Wadi']), ('mRock', mk['Rock']), ('mPath', mk['Path']),
-                                   ('WindDir', g.mpc('WindDir')), ('RippleTex', g.tobj('T_DH_Ripple')), ('StreakTex', g.tobj('T_DH_WindStreak')), ('Strength', g.sp('RippleNormal', 0.15))], desc='DH Land Normal')
+                                   ('WindDir', g.mpc('WindDir')), ('RippleTex', g.tobj('T_DH_Ripple')), ('StreakTex', g.tobj('T_DH_WindStreak')), ('Detail', dh_night.ask(g, 'Detail')), ('Strength', g.sp('RippleNormal', 0.15))], desc='DH Land Normal')
         g.out(n, dm.MP.MP_NORMAL)
+        import dh_wild
+        if eal.does_asset_exist(dh_wild.DIR + '/GT_DH_Grass'):
+            dh_wild.output(g, mk, wp, nrm)
     g.flat_pbr()
     return g.done()
 
@@ -210,11 +214,27 @@ def fast_land_code():
     return s
 
 
+# settings, Surfaces: beyond the ripples at her feet the wind has laid longer ones, a stride and a house wide; low light finds them
+RIDGES = r'''float2 long2 = 0;
+[branch] if (Detail > 0.5) {
+  float bare = 1 - saturate(mGravel + mWadi + mRock + mPath * 0.5);
+  float2 ga = gx * 3.4, gb = gy * 3.4;
+  float4 rM = Texture2DSampleGrad(RippleTex, RippleTexSampler, rb / 13.0 + 0.27, ga / 13.0, gb / 13.0);
+  float4 rL = Texture2DSampleGrad(RippleTex, RippleTexSampler, float2(dot(rb, float2(0.97, 0.24)), dot(rb, float2(-0.24, 0.97))) / 52.0, ga / 52.0, gb / 52.0);
+  float4 where = Texture2DSampleLevel(StreakTex, StreakTexSampler, p / float2(310.0, 240.0) + 0.6, 0);
+  long2 = ((rM.gb * 2 - 1) * 0.10 * smoothstep(6.0, 26.0, dist) * (1 - smoothstep(90.0, 210.0, dist)) + (rL.gb * 2 - 1) * 0.13 * smoothstep(40.0, 110.0, dist) * (1 - smoothstep(260.0, 420.0, dist))) * bare * smoothstep(0.36, 0.60, where.b);
+}
+'''
+
+
 def fast_normal():
     s = LAND_NORMAL
     i = s.index('float4 rN = ')
     j = s.index('\n', i)
     s = s[:i] + '[branch] if (dist > 60.0) return float3(0, 0, 1);\n' + s[i:j].replace('Texture2DSample(', 'Texture2DSampleGrad(').replace('/ 3.4);', '/ 3.4, gx, gy);') + s[j:]
+    s = _swap(s, 'if (dist > 60.0) return float3(0, 0, 1);', 'if (dist > lerp(60.0, 420.0, saturate(Detail))) return float3(0, 0, 1);')
+    s = _swap(s, 'float fade = (1 - smoothstep(15.0, 60.0, dist))', RIDGES + 'float fade = (1 - smoothstep(lerp(15.0, 30.0, saturate(Detail)), lerp(60.0, 120.0, saturate(Detail)), dist))')
+    s = _swap(s, 'float2 nxy = (rN.gb * 2 - 1) * fade;', 'float2 nxy = (rN.gb * 2 - 1) * fade + long2;')
     return s.replace('float dist = length(WP - CamPos) * 0.01;', 'float dist = length(WP - CamPos) * 0.01;\nfloat2 px_ = ddx(p) / 3.4, py_ = ddy(p) / 3.4;\n'
                      'float2 gx = float2(dot(px_, wq), dot(px_, wd)), gy = float2(dot(py_, wq), dot(py_, wd));', 1)
 
@@ -266,7 +286,7 @@ def fast_pp_code():
               '  bl = smoothstep(0.06, 0.45, bl + wob * 0.5);\n  col += BaseColor.rgb * float3(0.20, 0.15, 0.09) * bl * (1 - lit) * Bounce;\n}\n'
               '[branch] if (Shine > 0.01) {\n  float mt = SceneTextureLookup(uv, 7, false).r;\n  col = lerp(col, scene * 1.5, smoothstep(0.5, 0.9, mt) * 0.65 * Shine);\n}\n'
               'if (lb < 0.004) col = scene;')
-    return dh_night.paint(dh_ink.repaint(s))
+    return dh_rich.paint(dh_night.paint(dh_ink.repaint(s)))
 
 
 CREASE = r'''float crease = 0;
@@ -331,7 +351,7 @@ def make_display_world():
     g = dm.M(m)
     a = g.node(unreal.MaterialExpressionSceneTexture, scene_texture_id=S.PPI_POST_PROCESS_INPUT0)
     b = g.node(unreal.MaterialExpressionSceneTexture, scene_texture_id=S.PPI_POST_PROCESS_INPUT2)
-    g.out(g.custom(DISPLAY, [('SceneColor', a), ('Glow', b), ('Exposure', g.mpc('Exposure')), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('Now', g.node(unreal.MaterialExpressionTime)),
+    g.out(g.custom(dh_rich.display(DISPLAY), dh_rich.display_inputs(g) + [('SceneColor', a), ('Glow', b), ('Exposure', g.mpc('Exposure')), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('Now', g.node(unreal.MaterialExpressionTime)),
                              ('Vignette', g.sp('Vignette', 0.55)),
                              ('Retro', g.node(unreal.MaterialExpressionCollectionParameter, collection=graphics_params(), parameter_name='Retro'))], desc='DH Display'),
           dm.MP.MP_EMISSIVE_COLOR)
@@ -363,7 +383,7 @@ def make_pp_world():
     for k in ('Crease', 'Bounce', 'Shine', 'Retro', 'Anchor', 'Turn'):
         ins.append((k, g.node(unreal.MaterialExpressionCollectionParameter, collection=col, parameter_name=k)))
     ins += [('MetalTex', st(S.PPI_METALLIC))]      # named so the engine binds them; read in the code
-    ins += dh_ink.inputs(g) + dh_night.inputs(g)
+    ins += dh_ink.inputs(g) + dh_night.inputs(g) + dh_rich.inputs(g)
     c = g.custom(fast_pp_code(), ins, desc='DH Paint World')
     sp = g.node(unreal.MaterialExpressionScreenPosition)
     c2 = g.custom(dm.PP_GRAIN, [('Col', c), ('ScreenUV', sp), ('PaintTex', g.tobj('T_DH_PaintNoise'))], desc='DH Grain')

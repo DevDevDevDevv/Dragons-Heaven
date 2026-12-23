@@ -5,6 +5,7 @@ levels, and the Blueprints the F6 bench and the code look for.
 """
 import unreal
 import dh_vehicle as dv
+import dh_night
 import dh_materials as dm
 from dhkit import *
 from dh_materials import M, new_material, lin, MEL, MP
@@ -14,10 +15,10 @@ MECHS = dict(Tollkeeper='Mech01_Tollkeeper', Carillon='Mech03_Carillon', Courser
 WORN = dict(Castellan=('Curfew', 'Weapon04_Curfew'))            # what it carries: part of its mesh, with textures of its own
 
 
-def glass():
+def glass(anew=False):
     """windows and lenses: dark, with the sky lying in them in two flat bands"""
     p = ROOT + '/Materials/M_DH_MechGlass'
-    if eal.does_asset_exist(p):
+    if eal.does_asset_exist(p) and not anew:
         return load(p)
     dm.MPC = dm.make_mpc()
     m = new_material('M_DH_MechGlass')
@@ -27,6 +28,8 @@ def glass():
                  [('R', r), ('Deep', g.vp('Deep', lin('#1E2A33'))), ('Mid', g.vp('Mid', lin('#2F6C7C'))), ('Sky', g.vp('Sky', lin('#BFE3DE')))], desc='sky in glass')
     g.out(c, MP.MP_BASE_COLOR)
     g.flat_pbr()
+    g.out(g.const(0.06), MP.MP_ROUGHNESS)              # a mirror, for the painter (dh_rich)
+    g.out(g.custom('return step(1.5, Shine);', [('Shine', dh_night.ask(g, 'Shine'))], unreal.CustomMaterialOutputType.CMOT_FLOAT1, desc='a true mirror when it is traced'), MP.MP_METALLIC)
     MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
     return g.done()
 
