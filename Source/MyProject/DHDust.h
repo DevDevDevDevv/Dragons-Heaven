@@ -21,8 +21,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHDustSubsystem, STATGROUP_Tickables); }
 
-	/** Whoever this is has moved to a place on the sand, world cm, at a speed, cm/s: leaves clouds along the way since last time. Weight: 1 for a speeder, more for heavy machines. */
-	void Ride(uint32 Who, const FVector& Ground, float Speed, float Weight = 1.f);
+	/** Whoever this is has moved to a place on the sand, world cm, at a speed, cm/s: leaves clouds along the way since last time. Weight: 1 for a speeder, more for heavy machines. Hang: how much of their time the clouds last. */
+	void Ride(uint32 Who, const FVector& Ground, float Speed, float Weight = 1.f, float Hang = 1.f);
 	/** One cloud: how wide it will get and how many seconds it lasts, metres. */
 	void Cloud(const FVector& Ground, float Wide, float Lasts, float Thick);
 	/** Height of the open desert at a place, cm; from the file, so also where the land itself has not been brought in. */

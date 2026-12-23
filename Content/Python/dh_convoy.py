@@ -58,7 +58,7 @@ float front = dot(s, v);
 c += HazeSunColor.rgb * FxTint.rgb * pow(saturate(-front), 3.0) * 0.5 * smoothstep(0.45, 0.95, length(p));
 // and it keeps its own light and shade, or it would be lost in the pale ground behind it
 float away = smoothstep(500.0, 1500.0, d);
-c = lerp(c, c * lerp(float3(0.56, 0.43, 0.36), float3(1.24, 1.20, 1.12), smoothstep(0.16, 0.66, sky + 0.35 * nl)), away);
+c = lerp(c, c * lerp(float3(0.60, 0.555, 0.53), float3(1.08, 1.09, 1.10), smoothstep(0.16, 0.66, sky + 0.35 * nl)), away);
 float fog = min(1 - exp(-d * HazeDensity), lerp(0.62, 0.20, away));
 return lerp(c, lerp(HazeColor.rgb, HazeSunColor.rgb, pow(saturate(-front), 4.0) * 0.6), fog);
 '''

@@ -25,6 +25,8 @@ namespace DHConvoyLocal
 {
 	/** Metres: closer than this the machines are real ones, further than that they are drawn again; drawn at all, and raising dust. */
 	constexpr double Real = 330., Drawn = 440., Seen = 2500., Dust = 5600.;
+	/** How far off a band that has been struck still goes after whoever it was, cm. */
+	constexpr float Hunt = 50000.f;
 	constexpr double TrackStep = 4.;
 	/** The city lies in the way of nobody: metres from its middle. */
 	constexpr double City = 690.;
@@ -501,9 +503,14 @@ void UDHConvoySubsystem::Near(FDHConvoy& C, float Dt)
 			}
 			R.Far.Reset();
 		}
-		if (ADHHoverVehicle* V = Cast<ADHHoverVehicle>(R.Live.Get()); V && C.State != EDHConvoy::Fight)
+		if (ADHHoverVehicle* V = Cast<ADHHoverVehicle>(R.Live.Get()))
 		{
-			V->Brain->Follow(R.At, C.Speed * 100.f);
+			// riding they only look about near by; once struck they go after whoever it was, also from far off
+			V->Brain->Awareness = C.State == EDHConvoy::Fight ? Hunt : 15000.f;
+			if (C.State != EDHConvoy::Fight)
+			{
+				V->Brain->Follow(R.At, C.Speed * 100.f);
+			}
 		}
 	}
 	if (F->IsAlert())

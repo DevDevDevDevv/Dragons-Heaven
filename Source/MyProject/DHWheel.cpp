@@ -51,9 +51,11 @@ public:
 			{
 				const float Thick = ((I < 5 ? 0.092f : 0.14f) + (Pass ? 0.f : 0.06f)) * Side;
 				const FVector2f From = Mid + Bones[I][0] * Side, To = Mid + Bones[I][1] * Side;
-				FSlateDrawElement::MakeLines(Out, Layer + Pass, Geo.ToPaintGeometry(), TArray<FVector2f>{From, To}, ESlateDrawEffect::None, C, true, Thick);
-				DHSheet::Disc(Out, Layer + Pass, Geo, From, Thick * 0.5f, C, C);
-				DHSheet::Disc(Out, Layer + Pass, Geo, To, Thick * 0.5f, C, C);
+				// round pieces close together: a line of the same width comes out thinner than its round ends
+				for (int32 S = 0; S <= 9; ++S)
+				{
+					DHSheet::Disc(Out, Layer + Pass, Geo, FMath::Lerp(From, To, S / 9.f), Thick * 0.5f, C, C);
+				}
 			}
 		}
 	}
@@ -149,7 +151,8 @@ public:
 		};
 		Write(Now.Name, "Bold", 17.f * U, 7.f, Fade(Ink()));
 		Write(Now.Line, "Regular", 12.5f * U, 35.f, Fade(Soft()));
-		Write(Now.bInHand ? LOCTEXT("InHand", "In hand") : FText::Format(LOCTEXT("Press", "{0}: take it in hand"), FDHKeys::Label(EDHAct::TakeArm)), "Bold", 11.f * U, 58.f, Fade(Now.bInHand ? Green() : Red()));
+		const bool bNone = Now.Slot == UDHWheelSubsystem::Hands;
+		Write(Now.bInHand ? (bNone ? LOCTEXT("Bare", "Hands are free") : LOCTEXT("InHand", "In hand")) : FText::Format(bNone ? LOCTEXT("PutAway", "{0}: put everything away") : LOCTEXT("Press", "{0}: take it in hand"), FDHKeys::Label(EDHAct::TakeArm)), "Bold", 11.f * U, 58.f, Fade(Now.bInHand ? Green() : Red()));
 		return Layer + 12;
 	}
 

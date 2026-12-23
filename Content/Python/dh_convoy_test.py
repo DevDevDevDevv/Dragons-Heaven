@@ -115,3 +115,18 @@ def why(name='cy', away=1650, machines=6, hour=10, spot='dune', look=200, after=
         s += [(k, eye(up, on)), (k + 1.2, report('up %d on %.1f' % (up, on))), (k + 1.25, p.shot('%s_%d' % (name, i)))]
         k += 1.8
     w.go(s + [(k, lambda: bands().clear()), (k + .1, g._back), (k + .5, lambda: say('CONVOY OVER'))])
+
+
+def machines(what=''):
+    """each real one of the band: how far off, how fast, how much is left of it; and she herself"""
+    def f():
+        me = p.me()
+        for v in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHSpeeder):
+            say('  %s %s %.0f m %.0f m/s health %.0f' % (what, v.get_name()[-8:], v.get_distance_to(me) / 100, v.get_velocity().length() / 100, v.health.health))
+        say('  %s she: health %.0f' % (what, me.get_component_by_class(unreal.DHVitalsComponent).health))
+    return f
+
+
+def clash(name='ck', away=130, seconds=36):
+    """a band rides by within sight; at 9 s one is hit, then they are to come and shoot. She takes no lasting harm: this is no saved game"""
+    near(name, away, 4, seconds=seconds, every=4, then=tuple([(9, hurt)] + [(a, machines('%d s' % a)) for a in range(6, seconds, 5)]))
