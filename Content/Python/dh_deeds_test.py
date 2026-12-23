@@ -191,3 +191,20 @@ def lips(m='shop_row_a', which=0, x=-5.55, y=-3.0, n=12, dt=.3, name='lip'):
     t = 13.2 + n * dt + .6
     f._go(s + [(t, lambda: p.LOG.append(str(c.crowd().ask(unreal.DHTalkTopic.FAREWELL)))), (t + 1, lambda: p.throttle(True))])
     return t + 1
+
+
+def climb(m='hangar', which=0, x=14.72, y=-7.5, secs=6.0, name='climb'):
+    """walks straight ahead inside a building and tells how high that led"""
+    f_, yaw = _in(m, which)
+
+    def put():
+        a = p.me()
+        a.set_actor_hidden_in_game(False)
+        a.set_actor_location(f_.transform_location(unreal.Vector(x * 100, y * 100, 130)), False, True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=yaw + 90))
+        p.pc().set_view_target_with_blend(a)
+
+    def where():
+        q = f_.inverse_transform_location(p.me().get_actor_location())
+        p.LOG.append('%.1f in the house at %.0f %.0f %.0f' % (p.R['t'], q.x, q.y, q.z))
+    f._go([(3.0, p.on_foot), (6.0, put), (7.4, where), (7.5, p.key('W', secs))] + [(7.6 + i, where) for i in range(int(secs) + 2)] + [(8.2 + secs, p.shot(name + '_0')), (8.6 + secs, p.look(by=180)), (9.6 + secs, p.shot(name + '_1')), (10.2 + secs, lambda: p.throttle(True))])

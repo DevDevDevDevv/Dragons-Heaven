@@ -599,14 +599,22 @@ void UDHCrowdSubsystem::Flee(int32 I, const FVector& From)
 		P.NextFidget = GetWorld()->GetTimeSeconds() + 5.0;
 		return;
 	}
-	// the nearest point of the net, then ten steps that each lead further away
+	// the nearest point of the net that is not past what frightens them, then ten steps that each lead further away
+	const auto Past = [&From](const FVector& A, const FVector& B)
+	{
+		return FMath::PointDistToSegmentSquared(FVector(From.X, From.Y, 0), FVector(A.X, A.Y, 0), FVector(B.X, B.Y, 0));
+	};
 	int32 N = P.Node;
 	if (P.State == DHCrowd::EState::Walk)
 	{
 		double Best = 1e30;
 		for (int32 K = 0; K < City->Nodes.Num(); ++K)
 		{
-			const double D = FVector::DistSquaredXY(City->Nodes[K], P.At);
+			double D = FVector::DistSquaredXY(City->Nodes[K], P.At);
+			if (D < Best && Past(P.At, City->Nodes[K]) < .8 * FVector::DistSquaredXY(P.At, From))
+			{
+				D = D * 6. + 4e6;                      // a way that leads nearer to it first is taken only for want of another
+			}
 			if (D < Best)
 			{
 				Best = D;
@@ -623,7 +631,7 @@ void UDHCrowdSubsystem::Flee(int32 I, const FVector& From)
 		double Far = -1;
 		for (const FLink& L : Net[Way.Last()])
 		{
-			const double D = FVector::DistSquaredXY(City->Nodes[L.To], From) * Dice.FRandRange(.8f, 1.2f);
+			const double D = FVector::DistSquaredXY(City->Nodes[L.To], From) * Dice.FRandRange(.8f, 1.2f) * (Past(City->Nodes[Way.Last()], City->Nodes[L.To]) < 500. * 500. ? .02 : 1.);
 			if (!Way.Contains(L.To) && D > Far)
 			{
 				Far = D;

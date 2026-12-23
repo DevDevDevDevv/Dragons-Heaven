@@ -94,3 +94,57 @@ def look(name='tram', at=((0, (22, -16, 13.5), (3, 0, 11.5), 62), (0, (3.6, -11.
         steps += [(t0, go), (t0 + 7.0, p.shot('%s_%d' % (name, i)))]
         t0 += 8.0
     c._go(steps + [(t0, lambda: p.throttle(True))])
+
+
+def clear(step=4.0):
+    """in play or not: does a train that goes round the whole ring meet anything? Boxes the size of a carriage are swept along the rails"""
+    import dh_city as c
+    W = p.world() or unreal.EditorLevelLibrary.get_editor_world()
+    d = unreal.load_asset('/Game/DragonsHeaven/City/DA_DH_City')
+    R = [q for q in d.get_editor_property('rail')]
+    hit = {}
+    for i in range(0, len(R)):
+        a, b = R[i], R[(i + 1) % len(R)]
+        if (b - a).length() < 1:
+            continue
+        rot = unreal.MathLibrary.find_look_at_rotation(a, b)
+        h = unreal.SystemLibrary.box_trace_multi(W, a + unreal.Vector(0, 0, 215), b + unreal.Vector(0, 0, 215), unreal.Vector(10, 150, 170), rot, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [], unreal.DrawDebugTrace.NONE, True)
+        for q in h or []:
+            t = q.to_tuple()
+            n = t[10].static_mesh.get_name() if t[10] and hasattr(t[10], 'static_mesh') and t[10].static_mesh else (t[9].get_name() if t[9] else '?')
+            hit.setdefault(n, []).append((i, round(t[5].x), round(t[5].y), round(t[5].z)))
+    print('rail points', len(R))
+    for n, L in hit.items():
+        print(n, len(L), L[:4])
+    if not hit:
+        print('the way is free all round')
+
+
+def round_trip(fast=3.0, secs=330.):
+    """aboard for the whole ring, time running faster: which stops it made, and how far the rider was shifted on the floor"""
+    G = dict(stops=[], first=None, off=0.0, lost=0, low=9e9, high=-9e9)
+
+    def aboard():
+        t = trains()[0]
+        f = car(t)
+        put(f.transform_location(unreal.Vector(0, 60, 210)), f.transform_location(unreal.Vector(0, 300, 210)))
+        unreal.GameplayStatics.set_global_time_dilation(p.world(), fast)
+
+    def look_():
+        t, a = trains()[0], p.me()
+        v = car(t).inverse_transform_location(a.get_actor_location())
+        if G['first'] is None:
+            G['first'] = v
+        G['off'] = max(G['off'], ((v.x - G['first'].x) ** 2 + (v.y - G['first'].y) ** 2) ** .5)
+        G['low'], G['high'] = min(G['low'], v.z), max(G['high'], v.z)
+        G['lost'] += not line().get_ridden()
+        s = t.get_at_stop()
+        if s >= 0 and (not G['stops'] or G['stops'][-1][0] != s):
+            G['stops'].append((s, round(p.R['t'])))
+            t.hurry()
+    def end():
+        unreal.GameplayStatics.set_global_time_dilation(p.world(), 1.)
+        p.LOG.append(str({k: str(v) for k, v in G.items()}))
+        p.throttle(True)
+    round_trip.G = G
+    c._go([(4.0, p.on_foot), (6.0, aboard)] + [(7.0 + .5 * i, look_) for i in range(int(secs * 2))] + [(7.5 + secs, end)], game=True)

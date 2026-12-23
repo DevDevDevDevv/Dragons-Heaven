@@ -58,10 +58,10 @@ namespace DHTalkInk
 	static FString Wrap(const FString& Text)
 	{
 		const TSharedRef<FSlateFontMeasure> M = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-		TArray<FString> Parts;
-		Text.ParseIntoArray(Parts, TEXT(" "));
+		TArray<FString> Pieces;
+		Text.ParseIntoArray(Pieces, TEXT(" "));
 		FString Out, Now;
-		for (const FString& W : Parts)
+		for (const FString& W : Pieces)
 		{
 			const FString Longer = Now.IsEmpty() ? W : Now + TEXT(" ") + W;
 			if (!Now.IsEmpty() && M->Measure(Longer, Speech()).X > Words)

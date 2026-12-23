@@ -636,7 +636,13 @@ void UDHFightComponent::Parry(const FDHHit& Hit, UDHFightComponent* Theirs, bool
 		Vitals->OnHit.Broadcast(Told, EDHReaction::None);
 	}
 	const bool bMetal = !Style.IsNone() || (Theirs && !Theirs->Style.IsNone());
-	const FVector At = Hit.Point + Body->GetActorForwardVector() * 12.f;
+	FVector At = Hit.Point + Body->GetActorForwardVector() * 12.f;
+	if (const APlayerController* Eyes = GetWorld()->GetFirstPlayerController(); Eyes && Eyes->PlayerCameraManager)
+	{
+		// seen from behind her shoulder, the clash lies hidden by her head: drawn a little nearer to the eye and to the open side
+		const FRotationMatrix View(Eyes->PlayerCameraManager->GetCameraRotation());
+		At += View.GetScaledAxis(EAxis::Y) * 34.f + (Eyes->PlayerCameraManager->GetCameraLocation() - At).GetSafeNormal() * 45.f;
+	}
 	FDHStock::Play(this, TEXT("SW_DH_Parry"), At, bHeavy ? 1.f : .85f, FMath::FRandRange(.96f, 1.05f), 4200.f);
 	FDHStock::Play(this, bMetal ? TEXT("SW_DH_HitHook") : TEXT("SW_DH_HitGuard"), At, .7f, FMath::FRandRange(1.05f, 1.15f), 2600.f);
 	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_Parry")))
