@@ -35,6 +35,19 @@ UDHShakeLight::UDHShakeLight(const FObjectInitializer& O) : Super(O.SetDefaultSu
 	}
 }
 
+UDHShakeBlow::UDHShakeBlow(const FObjectInitializer& O) : Super(O.SetDefaultSubobjectClass(TEXT("RootShakePattern"), UDHShakePattern::StaticClass()))
+{
+	bSingleInstance = true;
+	if (UDHShakePattern* P = Cast<UDHShakePattern>(GetRootShakePattern()))
+	{
+		P->Duration = 0.24f;
+		P->Frequency = 10.f;
+		P->Turn = FRotator(0.55f, 0.35f, 0.5f);
+		P->Move = FVector(4.f, 2.f, 2.5f);
+		P->Punch = -0.9f;
+	}
+}
+
 UDHShakeQuake::UDHShakeQuake(const FObjectInitializer& O) : Super(O.SetDefaultSubobjectClass(TEXT("RootShakePattern"), UDHShakePattern::StaticClass()))
 {
 	bSingleInstance = false;

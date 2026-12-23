@@ -16,11 +16,17 @@ SET = 'DA_DH_Avocet_Moves'
 K = unreal.DHHitKind
 # name: damage, kind, stagger (1 throws off balance, 2 knocks down), push in cm/s, seconds both hang still, camera jolt, the blow that follows
 BLOWS = dict(
-    Light_1=(7., K.LIGHT, 0.6, 110., 0.050, 0.35, 'Light_2'),
-    Light_2=(9., K.LIGHT, 0.7, 150., 0.060, 0.45, 'Light_3'),
-    Light_3=(13., K.LIGHT, 1.1, 260., 0.085, 0.70, ''),
-    Heavy=(24., K.HEAVY, 1.6, 400., 0.120, 1.00, ''),
-    Heavy_Fwd=(18., K.HEAVY, 2.1, 460., 0.130, 1.10, ''),
+    Light_1=(7., K.LIGHT, 0.6, 120., 0.050, 0.45, 'Light_2'),
+    Light_2=(9., K.LIGHT, 0.75, 160., 0.065, 0.60, 'Light_3'),
+    Light_3=(13., K.LIGHT, 1.1, 260., 0.090, 0.90, 'Light_4'),
+    Light_4=(17., K.HEAVY, 1.5, 380., 0.115, 1.15, ''),
+    # held in view, she slips to a side or gives ground with her first blow, and goes on from the hip that has just come round
+    Light_L=(10., K.LIGHT, 1.0, 150., 0.075, 0.70, 'Light_2'),
+    Light_R=(11., K.LIGHT, 1.0, 200., 0.075, 0.75, 'Light_3'),
+    Light_B=(6., K.LIGHT, 0.6, 170., 0.045, 0.40, 'Light_2'),
+    Heavy=(24., K.HEAVY, 1.6, 420., 0.130, 1.40, 'Light_3'),
+    Heavy_Up=(21., K.HEAVY, 1.7, 330., 0.125, 1.30, ''),
+    Heavy_Fwd=(18., K.HEAVY, 2.1, 520., 0.140, 1.45, 'Light_1'),
     # the salvage hook: slower and longer than a fist, and every blow of it throws off balance. What follows is named as with bare hands
     Hook_Light_1=(12., K.LIGHT, 0.8, 100., 0.070, 0.55, 'Light_2'),
     Hook_Light_2=(14., K.LIGHT, 1.0, 170., 0.080, 0.65, 'Light_3'),
@@ -64,7 +70,7 @@ def moves():
                     safe_start=mk.get('safe0', 0.), safe_end=mk.get('safe1', 0.),
                     limb=b.get('limb', 'None'), reach=b.get('reach', 0.) * 100., height=b.get('height', 0.) * 100.,
                     path=[unreal.Vector(*q) for q in b.get('path', [])], path2=[unreal.Vector(*q) for q in b.get('path2', [])],
-                    radius=b.get('radius', 0.) * 100., kill=mk.get('kill', 0.), branch=b.get('branch', 'None'), marks={k: float(v) for k, v in mk.items()})
+                    radius=b.get('radius', 0.) * 100., react=b.get('react', 'None'), kill=mk.get('kill', 0.), branch=b.get('branch', 'None'), marks={k: float(v) for k, v in mk.items()})
         if n in BLOWS:
             d, kind, st, push, stop, shake, nxt = BLOWS[n]
             vals.update(damage=d, kind=kind, stagger=st, push=push, hit_stop=stop, shake=shake, next=nxt or 'None')

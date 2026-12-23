@@ -1,5 +1,6 @@
 #include "DHMechSubsystem.h"
 
+#include "DHCrowdSubsystem.h"
 #include "CanvasItem.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHAvocet.h"
@@ -233,7 +234,12 @@ bool UDHMechSubsystem::HandleUseKey()
 		OpenExitMenu();
 		return true;
 	}
-	return ClimbIn();
+	if (ClimbIn())
+	{
+		return true;
+	}
+	UDHCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UDHCrowdSubsystem>();
+	return Crowd && Crowd->HandleUseKey();
 }
 
 void UDHMechSubsystem::OnOtherMenuKey()

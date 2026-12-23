@@ -65,6 +65,8 @@ struct FDHHit
 	 *  kg cm/s. Left empty, the limb is the one nearest to Point and the impulse is reckoned from Push. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") FName Limb;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") float Impulse = 0.f;
+	/** How a body gives to this blow in particular (Head, Gut, Up, Spin_L, Spin_R), when it comes from the front; none: by its direction alone. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit") FName React;
 	/** Set by the one who was hit: the blow landed on a guard. */
 	UPROPERTY(BlueprintReadWrite, Category = "Hit") bool bBlocked = false;
 };

@@ -4,6 +4,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "DHCameraShake.h"
 #include "DHCombatTypes.h"
+#include "DHCrowdSubsystem.h"
 #include "DHFlashLight.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/OverlapResult.h"
@@ -224,6 +225,7 @@ void UDHBlastSubsystem::Burst(EDHBlastTier Which, FVector At, FVector Normal, AA
 	}
 	FDHStock::Play(W, T.Sound, At, 1.f, 1.f, FMath::Max(T.ShakeRadius * 2.6f, 14000.f));
 	FDHStock::Shake(W, At, T.Shake, T.ShakeRadius);
+	UDHCrowdSubsystem::Noise(this, At, FMath::Clamp(T.Radius * 7.f, 3500.f, 16000.f));
 	if (T.Light > 0.f)
 	{
 		if (ADHFlashLight* F = W->SpawnActor<ADHFlashLight>(Out + Normal * T.Radius * 0.12f, FRotator::ZeroRotator))

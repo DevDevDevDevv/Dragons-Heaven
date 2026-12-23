@@ -50,6 +50,15 @@ public:
 	UDHShakeLight(const FObjectInitializer& O);
 };
 
+/** A fist or a boot that lands: one short nod of the camera and the view drawn in by a hair, over before the next blow. */
+UCLASS(Blueprintable)
+class MYPROJECT_API UDHShakeBlow : public UCameraShakeBase
+{
+	GENERATED_BODY()
+public:
+	UDHShakeBlow(const FObjectInitializer& O);
+};
+
 /** The ground itself moving: a long roll that takes seconds to die, for the largest blasts. */
 UCLASS(Blueprintable)
 class MYPROJECT_API UDHShakeQuake : public UCameraShakeBase

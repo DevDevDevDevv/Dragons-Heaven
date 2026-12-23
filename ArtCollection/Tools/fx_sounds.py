@@ -531,6 +531,263 @@ def PenTick():
     return x
 
 
+# ---------------------------------------------------------------- blows by hand
+def thump(s, f0, f1, tau, skin, cloth, seed):
+    """a fist or a foot on a dressed body: a slap of skin, cloth giving way, and the dull weight behind it"""
+    global rng
+    rng = np.random.default_rng(seed)
+    x = np.zeros(int(s * R))
+    put(x, band(noise(.035), 900, 6500) * decay(.035, .007, .0004), 0, skin * 3.2)
+    put(x, band(noise(.12), 260, 2400) * decay(.12, .024, .001), .001, cloth * 3.0)
+    put(x, tone(s, drop(s, f0, f1, .035)) * decay(s, tau, .0015), 0, 1.25)
+    put(x, band(noise(s), 60, 420) * decay(s, tau * .8, .002), 0, .9)
+    return room(drive(x * .9, 1.8), .35, .10, 2600, .008)
+
+
+@snd
+def HitLight1():
+    return thump(.30, 190, 82, .050, .60, .75, 11)
+
+
+@snd
+def HitLight2():
+    return thump(.30, 170, 74, .055, .45, .95, 12)
+
+
+@snd
+def HitLight3():
+    return thump(.32, 205, 78, .060, .75, .70, 13)
+
+
+@snd
+def HitHeavy1():
+    return thump(.55, 150, 46, .105, .70, 1.10, 14)
+
+
+@snd
+def HitHeavy2():
+    return thump(.55, 135, 42, .115, .55, 1.25, 15)
+
+
+@snd
+def HitGuard():
+    """forearms take it: harder, shorter, no depth"""
+    global rng
+    rng = np.random.default_rng(16)
+    x = np.zeros(int(.25 * R))
+    put(x, band(noise(.03), 1400, 7500) * decay(.03, .005, .0004), 0, .8)
+    put(x, band(noise(.10), 420, 2600) * decay(.10, .016, .0008), 0, 1.)
+    put(x, tone(.2, drop(.2, 260, 150, .02)) * decay(.2, .028), 0, .6)
+    return room(x, .3, .10, 2800, .006)
+
+
+@snd
+def HitHook():
+    """the salvage hook: the same weight with iron in it"""
+    x = thump(.6, 165, 52, .10, .7, 1., 17)
+    y = metal(.6, (1240, 1890, 2710, 3960), .05, 5) * .16
+    return put(x, y, .002)
+
+
+def whoosh(s, lo, hi, peak, seed):
+    global rng
+    rng = np.random.default_rng(seed)
+    t = T(s) / s
+    env = np.where(t < peak, (t / peak) ** 2.4, np.maximum(1 - (t - peak) / (1 - peak), 0) ** 1.8)
+    x = np.zeros(int(s * R))
+    for i, f in enumerate(np.geomspace(lo, hi, 6)):
+        w = np.exp(-((env - (i + .5) / 6) / .28) ** 2)
+        x += band(noise(s), f * .7, f * 1.5) * w * env / (1 + i * .3)
+    return x
+
+
+@snd
+def SwingLight():
+    return whoosh(.20, 420, 2400, .55, 21)
+
+
+@snd
+def SwingHeavy():
+    return whoosh(.36, 220, 1700, .60, 22)
+
+
+@snd
+def BodyFall():
+    """a body on packed sand: hips, shoulder, a hand after them"""
+    x = np.zeros(int(.9 * R))
+    put(x, thump(.5, 120, 40, .10, .1, 1.2, 23), 0, 1.)
+    put(x, thump(.4, 140, 55, .07, .15, 1., 24), .10, .55)
+    put(x, thump(.25, 190, 90, .04, .3, .6, 25), .24, .22)
+    put(x, band(noise(.5), 1500, 7000) * decay(.5, .12, .02), .02, .10)
+    return x
+
+
+# ---------------------------------------------------------------- the city: loops without a seam
+LOOPS = set()
+
+
+def loop(f):
+    LOOPS.add(f.__name__)
+    return snd(f)
+
+
+def turn(dst, x, at, g=1.):
+    """adds x at a moment of a loop; what runs past its end goes on at its beginning"""
+    i = (int(at * R) + np.arange(len(x))) % len(dst)
+    np.add.at(dst, i, x * g)
+    return dst
+
+
+def soft_room(x, s, wet, hi):
+    """a room for a loop: the wash too comes round again"""
+    n = band(noise(s), 90, hi) * np.exp(-T(s) / (s * .24))
+    n /= np.sqrt(np.sum(n ** 2))
+    k = np.zeros(len(x))
+    k[:len(n)] = n
+    return x + wet * np.fft.irfft(np.fft.rfft(x) * np.fft.rfft(k), len(x))
+
+
+VOWELS = ((700, 1150, 2500), (420, 1950, 2600), (300, 2200, 2900), (480, 880, 2450), (330, 760, 2300), (560, 1500, 2500))
+
+
+def babble(s, voices, seed, near=.0):
+    """people talking a street away: no words, only the tune of many voices"""
+    r = np.random.default_rng(seed)
+    x = np.zeros(int(s * R))
+    for v in range(voices):
+        f0 = r.uniform(95, 140) if v % 2 else r.uniform(175, 235)
+        gain = r.uniform(.25, 1.) ** 1.5
+        at = r.uniform(0, s)
+        end = at + s
+        while at < end:
+            n = int(r.integers(3, 11))                                      # a phrase, then a breath
+            for q in range(n):
+                d = r.uniform(.09, .24)
+                p = f0 * (1.12 - .25 * q / n + r.uniform(-.07, .07))
+                src = np.zeros(int(d * R))
+                for h in range(1, 16):
+                    src += tone(d, np.linspace(p, p * r.uniform(.9, 1.05), len(src)), r.uniform(0, 6)) / h
+                y = np.zeros(len(src))
+                for j, F in enumerate(VOWELS[r.integers(len(VOWELS))]):
+                    y += band(src, F * .84, F * 1.19, .22) * (1., .55, .2)[j]
+                y *= np.sin(np.pi * np.arange(len(y)) / len(y)) ** .6
+                turn(x, y, at % s, gain)
+                if r.random() < .35:
+                    turn(x, band(r.standard_normal(int(.05 * R)), 2500, 6500) * decay(.05, .02, .01), at % s, gain * .10)
+                at += d * r.uniform(.8, 1.25)
+            at += r.uniform(.4, 2.6)
+    return x
+
+
+@loop
+def LoopCrowd():
+    global rng
+    rng = np.random.default_rng(31)
+    s = 14.
+    x = soft_room(babble(s, 13, 31), 1.6, .85, 2600)
+    r = np.random.default_rng(32)
+    for i in range(70):                                                     # steps
+        turn(x, band(r.standard_normal(int(.05 * R)), 200, 1700) * decay(.05, .012), r.uniform(0, s), r.uniform(.05, .22))
+    return x
+
+
+@loop
+def LoopMarket():
+    """the same with pots, knives and a pan in it"""
+    global rng
+    rng = np.random.default_rng(33)
+    s = 13.
+    x = babble(s, 17, 34)
+    r = np.random.default_rng(35)
+    for i in range(26):
+        turn(x, metal(.35, r.uniform(1100, 2600) * np.array((1, 1.63, 2.4)), r.uniform(.02, .08), int(r.integers(99))), r.uniform(0, s), r.uniform(.04, .16))
+    for b in range(5):                                                      # a knife on a board
+        t0 = r.uniform(0, s)
+        for i in range(int(r.integers(4, 9))):
+            turn(x, thump(.12, 420, 260, .015, .3, .4, 40 + i), t0 + i * .17, .22)
+    siz = band(np.random.default_rng(36).standard_normal(int(s * R)), 3500, 9000)
+    siz *= .5 + .5 * np.sin(2 * np.pi * np.arange(len(siz)) / len(siz) * 3) ** 2
+    x += siz * .012
+    return soft_room(x, 1.1, .5, 3000)
+
+
+@loop
+def LoopWorks():
+    """the foundry quarter: a blower, a slow press, hammers far off, a hiss of steam"""
+    global rng
+    rng = np.random.default_rng(37)
+    s = 12.
+    n = int(s * R)
+    t = np.arange(n) / R
+    x = sum(np.sin(2 * np.pi * round(f * s) / s * t + i) / (1 + i) for i, f in enumerate((49, 98, 147, 221, 294))) * .16
+    x += band(noise(s), 60, 420) * .30
+    for i in range(6):
+        turn(x, thump(.9, 90, 34, .22, .2, 1.2, 60 + i), i * 2., .75)
+        turn(x, band(noise(.7), 2200, 9000) * decay(.7, .16, .03), i * 2. + .35, .10)
+    r = np.random.default_rng(38)
+    for b in range(4):
+        t0 = r.uniform(0, s)
+        for i in range(5):
+            turn(x, metal(.6, r.uniform(.97, 1.03) * np.array((740, 1180, 1960, 2840)), .10, 7), t0 + i * .52, .13)
+    return soft_room(x, 2.0, .5, 2400)
+
+
+@loop
+def LoopWater():
+    """a fountain: a rush and many small drops"""
+    global rng
+    rng = np.random.default_rng(39)
+    s = 8.
+    x = band(noise(s), 500, 6500) * .30 + band(noise(s), 150, 900) * .22
+    r = np.random.default_rng(40)
+    for i in range(700):
+        f = r.uniform(500, 2300)
+        turn(x, tone(.05, drop(.05, f * .7, f, .02)) * decay(.05, .010, .002), r.uniform(0, s), r.uniform(.02, .16))
+    return x
+
+
+@loop
+def LoopTram():
+    """the tram on its rail: a hum that carries, wheels, wind on the roof"""
+    global rng
+    rng = np.random.default_rng(41)
+    s = 6.
+    n = int(s * R)
+    t = np.arange(n) / R
+    x = sum(np.sin(2 * np.pi * round(f * s) / s * t + i * 1.7) / (1 + .8 * i) for i, f in enumerate((86, 172, 259, 344, 517, 689))) * .22
+    x *= 1 + .12 * np.sin(2 * np.pi * 9 / s * t)
+    x += band(noise(s), 200, 1400) * .24
+    for i in range(12):
+        turn(x, thump(.2, 180, 90, .03, .3, .5, 70 + i % 3), i * .5, .22)
+        turn(x, thump(.2, 180, 90, .03, .3, .5, 80 + i % 3), i * .5 + .11, .16)
+    return x
+
+
+@loop
+def LoopWind():
+    """wind between houses, sand ticking on shutters"""
+    global rng
+    rng = np.random.default_rng(42)
+    s = 15.
+    n = int(s * R)
+    k = np.arange(n) / n
+    a = .55 + .3 * np.sin(2 * np.pi * k) + .15 * np.sin(2 * np.pi * 3 * k + 1)
+    x = band(noise(s), 120, 700) * a + band(noise(s), 380, 520, .12) * a ** 3 * 1.1
+    x += band(noise(s), 3500, 9000) * a ** 2 * .07
+    return x
+
+
+def save_loop(name, x):
+    x = x - np.mean(x)
+    x = np.tanh(x / (np.std(x) * 4.2)) * .80
+    with wave.open(os.path.join(OUT, "SW_DH_%s.wav" % name), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(R)
+        w.writeframes((x * 32767).astype("<i2").tobytes())
+    print("%-13s %5.2f s, seam %.4f, level %.3f" % (name, len(x) / R, abs(x[0] - x[-1]), np.std(x)))
+
+
 def save(name, x):
     x = x - np.mean(x)
     n = min(len(x), int(.02 * R))
@@ -554,4 +811,4 @@ def save(name, x):
 want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 for k, f in S.items():
     if not want or k in want:
-        save(k, np.nan_to_num(f()))
+        (save_loop if k in LOOPS else save)(k, np.nan_to_num(f()))

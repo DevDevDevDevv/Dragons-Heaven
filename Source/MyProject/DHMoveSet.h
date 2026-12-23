@@ -58,6 +58,8 @@ struct FDHMove
 	/** Seconds both bodies hang still when the blow lands, and how hard the camera is jolted. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float HitStop = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Shake = 0.f;
+	/** What it does to whoever it lands on from the front: Head, Gut, Up, Spin_L, Spin_R, or none for a push the way it travels. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") FName React;
 	/** The blow that follows this one when the same button is pressed again in time. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") FName Next;
 

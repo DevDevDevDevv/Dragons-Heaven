@@ -524,8 +524,9 @@ bool UDHCombatTestSubsystem::Strike(bool bPlayer, int32 Strength)
 	}
 	else if (ADHFighter* F = Cast<ADHFighter>(From))
 	{
+		static const TCHAR* Quick[4] = {TEXT("Light_1"), TEXT("Light_2"), TEXT("Light_R"), TEXT("Light_L")};
 		// near enough, the enemy throws a real blow, which can be blocked and dodged like any other; further off the hit is simply dealt
-		if (Strength <= 1 && FVector::Dist2D(F->GetActorLocation(), Me->GetActorLocation()) < 190.f && F->Fight->Attack(Strength <= 0 ? TEXT("Light_1") : TEXT("Heavy"), Me))
+		if (Strength <= 1 && FVector::Dist2D(F->GetActorLocation(), Me->GetActorLocation()) < 190.f && F->Fight->Attack(Strength <= 0 ? Quick[FMath::RandHelper(4)] : FMath::RandBool() ? TEXT("Heavy") : TEXT("Heavy_Fwd"), Me))
 		{
 			return true;
 		}

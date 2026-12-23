@@ -53,6 +53,10 @@ public:
 	/** The exit menu is closed by whatever opens the settings sheet. */
 	void OnOtherMenuKey();
 	bool GameHasFocus() const;
+	/** The player's own walker. */
+	bool IsWalker(const APawn* Pawn) const { return IsMech(Pawn); }
+	/** The use key would climb in. */
+	bool CanClimbIn() const { return MechInReach() != nullptr; }
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;

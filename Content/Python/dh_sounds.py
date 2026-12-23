@@ -1,0 +1,19 @@
+"""The sounds of blows and of the city, from ArtCollection/Tools/fx_sounds.py.      import dh_sounds; dh_sounds.build()"""
+import os
+import unreal
+from dhkit import *
+
+ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'ArtCollection', 'FX', 'Sounds')
+BLOWS = 'HitLight1 HitLight2 HitLight3 HitHeavy1 HitHeavy2 HitGuard HitHook SwingLight SwingHeavy BodyFall'.split()
+LOOPS = 'LoopCrowd LoopMarket LoopWorks LoopWater LoopTram LoopWind'.split()
+
+
+def build(names=None):
+    for n in names or BLOWS + LOOPS:
+        import_file(os.path.join(ART, 'SW_DH_%s.wav' % n), ROOT + '/Audio', 'SW_DH_' + n)
+        s = load(ROOT + '/Audio/SW_DH_' + n)
+        if n in LOOPS:
+            s.set_editor_property('looping', True)
+            s.set_editor_property('virtualization_mode', unreal.VirtualizationMode.PLAY_WHEN_SILENT)
+        eal.save_loaded_asset(s)
+        print(n, round(s.get_editor_property('duration'), 2))

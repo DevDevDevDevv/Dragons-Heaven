@@ -127,6 +127,29 @@ def hit_small():
     return s.finish()
 
 
+def blow(name, k, puffs, bits, star):
+    """a fist or a boot that lands: dust beaten out of cloth and a few grains, the size of a hand and gone in a third of a second"""
+    s = Sys(name)
+    if star:
+        one(s, 'Star', 1, (0.035, 0.055), (24, 38), 'M_DH_Flash')
+    _burst(s, 'Puff', puffs, (0.18, 0.42), SAND + (0.5,), (7 * k, 15 * k), 3, (25, 95 * k), (0, 0, 30), 3.0, (0.5, 1.2, 1.7), offset_z=-4.0)
+    _burst(s, 'Grains', bits, (0.16, 0.38), PALE + (0.95,), (1.2, 7, 2.6, 20 * k), 3, (130, 380 * k), (0, 0, -760), 1.0, (1.0, 1.0, 0.4), streak=True, offset_z=-5.0)
+    return s.finish()
+
+
+def scuff():
+    """the ground under someone driven back by a hard blow"""
+    s = Sys('NS_DH_BlowScuff')
+    _burst(s, 'Puff', 6, (0.4, 0.9), SAND + (0.45,), (16, 34), 16, (40, 150), (0, 0, 24), 2.6, (0.5, 1.3, 1.9), offset_z=-10.0)
+    return s.finish()
+
+
+def blows():
+    blow('NS_DH_BlowLight', 1.0, 3, 7, False)
+    blow('NS_DH_BlowHeavy', 1.5, 5, 15, True)
+    scuff()
+
+
 def jet(name='NS_DH_Jet', k=1.0):
     """exhaust flame, carried with the machine: long tongues that overlap into one ragged shape"""
     s = Sys(name).user(Rate=20.0, Speed=700.0, Size=45.0)

@@ -1,0 +1,266 @@
+"""Pictures and frame costs of the city from fixed places, the same ones before and after a change.
+
+    import dh_city_test as c
+    c.measure('before')         # begins play if need be; c.p.done() is True at the end, then c.report('before')
+    c.take('before')            # pictures: Saved/Screenshots/WindowsEditor/city_<name>_<view>.png
+Numbers come from the engine's own CSV profiler (Saved/Profiling/CSV) and are kept in Saved/CityBench/<name>.json"""
+import csv
+import glob
+import json
+import math
+import os
+import unreal
+import dh_play as p
+import dh_looks as dl
+
+SAVED = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir())
+OUT = SAVED + 'CityBench/'
+# name: eye (x, y in metres, height over the ground), looks at (x, y, height), field of view
+VIEWS = dict(
+    plain=((250, -30, 9), (880, 30, 60), 70),              # the city from the desert, as the game begins to show it
+    gate=((800, 24, 2.2), (1000, 32, 18), 75),             # about to walk in
+    avenue=((930, 30, 2.2), (1440, 40, 30), 75),           # just inside, down the middle
+    plaza=((1350, 10, 2.2), (1500, 60, 16), 80),
+    north=((1290, -210, 2.2), (1500, -260, 14), 80),
+    south=((1300, 250, 2.2), (1560, 210, 14), 80),
+    above=((1080, -330, 190), (1440, 60, 0), 75),
+    dunes=((35, 12, 2.6), (400, -90, 0), 70),              # nothing of the city: the old desert must not get slower
+)
+COLS = ['FrameTime', 'GameThreadTime', 'RenderThreadTime', 'RHIThreadTime', 'GPUTime', 'RHI/DrawCalls', 'RHI/PrimitivesDrawn', 'MemoryFreeMB', 'PhysicalUsedMB', 'GPUMem/LocalUsedMB']
+
+
+def ground(x, y):
+    i, j = int(x - 1400 + 560), int(y - 30 + 560)
+    if 0 <= i < 1120 and 0 <= j < 1120:                                  # inside the walls: the walking height, never a roof
+        with open(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'ArtCollection/Environment/City/city_walk.r16', 'rb') as f:
+            f.seek((j * 1120 + i) * 2)
+            return int.from_bytes(f.read(2), 'little') / 256 - 64
+    w = p.world()
+    hit = unreal.SystemLibrary.line_trace_single(w, unreal.Vector(x * 100, y * 100, 3000), unreal.Vector(x * 100, y * 100, -3000), unreal.TraceTypeQuery.ECC_VISIBILITY, False,
+                                                 unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Pawn), unreal.DrawDebugTrace.NONE, True)
+    return hit.to_tuple()[4].z / 100 if hit else 5.0
+
+
+def stand(v):
+    (x, y, h), (tx, ty, th), fov = v
+
+    def f():
+        c = p.R.get('eye')
+        if not c or p.R.get('eye_world') != p.world():
+            c = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.CameraActor)[0]
+            c.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+            c.camera_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+            p.R['eye'], p.R['eye_world'] = c, p.world()
+        p.me().set_actor_hidden_in_game(True)
+        p.me().set_actor_location(unreal.Vector(x * 100 - 300, y * 100, (ground(x - 3, y) + 1.2) * 100), False, True)    # streaming and the crowd follow the player
+        eye = unreal.Vector(x * 100, y * 100, (ground(x, y) + h) * 100)
+        rot = unreal.MathLibrary.find_look_at_rotation(eye, unreal.Vector(tx * 100, ty * 100, (5.0 + th) * 100))
+        c.set_actor_location_and_rotation(eye, rot, False, True)
+        c.camera_component.set_editor_property('constrain_aspect_ratio', False)
+        c.camera_component.set_editor_property('field_of_view', fov)
+        p.pc().set_view_target_with_blend(c)
+    return f
+
+
+def _go(steps):
+    def go(dt=0.0):
+        if p.world() and p.me():
+            unreal.unregister_slate_post_tick_callback(go.h)
+            p.run(steps)
+    p.throttle(False)
+    p.begin()
+    go.h = unreal.register_slate_post_tick_callback(go)
+
+
+def take(name, views=None, settle=4.0, first=6.0):
+    steps, t = [], first
+    for k in (views or VIEWS):
+        steps += [(t, dl.calm(0)), (t, stand(VIEWS[k])), (t + settle, (lambda k: lambda: p.cmd('HighResShot 1600x900 filename=city_%s_%s' % (name, k)))(k))]
+        t += settle + 1.5
+    _go(steps + [(t, lambda: p.throttle(True))])
+
+
+def measure(name, views=None, secs=5.0, first=8.0, settle=4.0):
+    os.makedirs(OUT, exist_ok=True)
+    got = {}
+    steps, t = [(1, lambda: p.cmd('t.MaxFPS 0')), (1, lambda: p.cmd('r.VSync 0')), (1, lambda: p.cmd('r.GPUCsvStatsEnabled 1'))], first
+    seen = lambda: set(glob.glob(SAVED + 'Profiling/CSV/**/*.csv', recursive=True))
+
+    def start(k):
+        def f():
+            got['old'] = seen()
+            p.cmd('csvprofile start')
+        return f
+
+    def stop(k):
+        return lambda: p.cmd('csvprofile stop')
+
+    def keep(k):
+        def f():
+            new = seen() - got['old']
+            got[k] = max(new, key=os.path.getmtime) if new else None
+        return f
+    for k in (views or VIEWS):
+        steps += [(t, dl.calm(0)), (t, stand(VIEWS[k])), (t + settle, start(k)), (t + settle + secs, stop(k)), (t + settle + secs + 1.5, keep(k))]
+        t += settle + secs + 1.8
+
+    def end():
+        got.pop('old', None)
+        json.dump({k: read(f) for k, f in got.items() if f}, open(OUT + name + '.json', 'w'), indent=1)
+        for f in got.values():
+            if f:
+                os.remove(f)
+        p.throttle(True)
+    _go(steps + [(t, end)])
+
+
+def read(f):
+    rows = list(csv.reader(open(f, encoding='utf8', errors='replace')))
+    head = rows[0]
+    out = {'frames': len(rows) - 3}
+    for i, h in enumerate(head):
+        v = []
+        for r in rows[2:-2]:
+            try:
+                v.append(float(r[i]))
+            except Exception:
+                pass
+        if v and max(v) > 0:
+            v.sort()
+            out[h] = [round(v[len(v) // 2], 3), round(v[int(len(v) * .95)], 3)]
+    return out
+
+
+def report(*names):
+    for n in names:
+        d = json.load(open(OUT + n + '.json'))
+        print(n)
+        for k, r in d.items():
+            g = lambda c: r.get(c, [0, 0])[0]
+            print('  %-8s %5.1f fps  frame %5.1f (95%%: %5.1f)  game %5.1f  render %5.1f  rhi %5.1f  gpu %5.1f ms  draws %5d  tris %4.1fM  mem %5d MB' % (
+                k, 1000 / max(g('FrameTime'), .01), g('FrameTime'), r.get('FrameTime', [0, 0])[1], g('GameThreadTime'), g('RenderThreadTime'), g('RHIThreadTime'), g('GPUTime'), g('RHI/DrawCalls'),
+                g('RHI/PrimitivesDrawn') / 1e6, g('PhysicalUsedMB')))
+
+
+# ---------------------------------------------------------------------------------------------- the quarters at eye level
+STREETS = dict(bazaar=('Lantern Bazaar', 20), market=('Market Hall', 26), wheel=('Wheel Square', 20), assembly=('Assembly Square', 24), cistern=('Cistern Square', 24), terrace=('Terrace Square', 22),
+               parade=('Parade Ground', 26), works=('Works Yard', 24), caravan=('Caravan Yard', 24), oldwell=('Old Well', 20), palms=('Palm Garden', 22), stairs=('North Stairs', 24), inn=('Wheel Inn', 14))
+
+
+def book():
+    return json.load(open(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'ArtCollection/Environment/City/city_plan.json'))
+
+
+def streets(which=None, turn=0):
+    """views from the walking net near each place, 1.7 m above the paving, so that nobody ever looks out of a wall"""
+    b = book()
+    out = {}
+    for k in which or STREETS:
+        n, far = STREETS[k]
+        q = next(q for q in b['poi'] if q['n'] == n)
+        near = sorted(b['nodes'], key=lambda v: abs(((v[0] - q['x']) ** 2 + (v[1] - q['y']) ** 2) ** .5 - far))
+        x, y = near[turn][0], near[turn][1]
+        VIEWS['s_' + k] = out['s_' + k] = ((1400 + x, 30 + y, 1.75), (1400 + q['x'], 30 + q['y'], ground(1400 + q['x'], 30 + q['y']) - 5 + 2.2), 82)
+    return out
+
+
+def crowd():
+    for x in unreal.ObjectIterator(unreal.DHCrowdSubsystem):
+        if x.get_outer() == p.world():
+            return x
+
+
+def figures():
+    return [a for a in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHCivilian) if not a.get_editor_property('hidden')]
+
+
+def portrait(k, far=2.4, h=1.45, fov=45, side=25, aim=None):
+    """the camera in front of the k-th of the people nearby"""
+    def f():
+        a = figures()
+        if not a:
+            return
+        a = a[k % len(a)]
+        at, yaw = a.get_actor_location(), a.get_actor_rotation().yaw + side
+        r = unreal.MathLibrary.get_forward_vector(unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+        eye = unreal.Vector(at.x + r.x * far * 100, at.y + r.y * far * 100, at.z - 84 + h * 100)
+        c = p.R['eye']
+        c.set_actor_location_and_rotation(eye, unreal.MathLibrary.find_look_at_rotation(eye, unreal.Vector(at.x, at.y, at.z - 84 + (aim or h) * 100)), False, True)
+        c.camera_component.set_editor_property('field_of_view', fov)
+    return f
+
+
+def people(name, view='s_bazaar', ks=range(6), far=2.4, h=1.45, fov=45, side=25, aim=None):
+    if view[:2] == 's_':
+        streets([view[2:]])
+    steps, t = [(5.0, dl.calm(0)), (5.0, stand(VIEWS[view]))], 8.5
+    for k in ks:
+        steps += [(t, portrait(k, far, h, fov, side, aim)), (t + .35, (lambda k: lambda: p.cmd('HighResShot 800x900 filename=who_%s_%d' % (name, k)))(k))]
+        t += 1.1
+    _go(steps)
+
+
+def walk_to(place, turn=0, back=0.):
+    """puts the player, whatever they are in, on the walking net near a place, looking at it"""
+    def f():
+        v = streets([place], turn)['s_' + place]
+        (x, y, up), to, _ = v
+        a = p.me()
+        a.set_actor_hidden_in_game(False)
+        a.set_actor_location(unreal.Vector(x * 100, y * 100, ground(x, y) * 100 + 100 + (900 if isinstance(a, unreal.DHMech) or 'Mech' in a.get_name() else 0)), False, True)
+        yaw = math.degrees(math.atan2(to[1] - y, to[0] - x))
+        a.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=yaw), True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=yaw))
+        p.pc().set_view_target_with_blend(a)
+    return f
+
+
+def talk(place='bazaar', turn=0):
+    """on foot in the street: the prompt, the card, an answer, and people running from a shot"""
+    say = lambda s: p.LOG.append(str(s))
+    _go([(5.0, p.on_foot), (8.0, walk_to(place, turn)), (12.5, lambda: p.cmd('shot showui filename=talk_0')),
+         (13.5, lambda: say(crowd().talk_to_nearest())), (16.5, lambda: p.cmd('shot showui filename=talk_1')), (17.5, lambda: say(crowd().ask(unreal.DHTalkTopic.CITY))), (21.0, lambda: p.cmd('shot showui filename=talk_2')),
+         (22.0, lambda: say(crowd().ask(unreal.DHTalkTopic.NEWS))), (25.0, lambda: say(crowd().ask(unreal.DHTalkTopic.FAREWELL))), (30.0, lambda: say(crowd().report())), (30.5, lambda: p.throttle(True))])
+
+
+def sub(cls):
+    return next((s for s in unreal.ObjectIterator(cls) if s.get_world() == p.world()), None)
+
+
+def maps(place='bazaar', turn=0, goal='The Cistern'):
+    """on foot in the street: the small map, the big one with a place chosen, the desert sheet, and the pin back on the small one"""
+    say = lambda s: p.LOG.append(str(s))
+    m = lambda: sub(unreal.DHMapSubsystem)
+    shot = lambda n: (lambda: p.cmd('shot showui filename=map_%d' % n))
+    _go([(5.0, p.on_foot), (8.0, walk_to(place, turn)), (13.0, shot(0)), (14.0, lambda: m().open_map()), (15.5, shot(1)), (16.5, lambda: say(m().pick(goal))), (18.0, shot(2)),
+         (19.0, lambda: m().close_map()), (20.5, shot(3)), (21.5, lambda: m().lend_mouse(True)), (22.5, shot(4)), (23.5, lambda: m().lend_mouse(False)),
+         (24.0, lambda: say(sub(unreal.DHCityAmbience).report())), (24.5, lambda: say(crowd().report())), (25.0, lambda: p.throttle(True))])
+
+
+def spot_views(kind, n=4, name='', far=3.6, h=1.5, side=35, fov=55, near=None, skip=0):
+    """views of places where people stay: the camera stands a few steps off, in front of where the person looks"""
+    b, out, last = book(), [], []
+    q0 = next(q for q in b['poi'] if q['n'] == near) if near else None
+    for s in sorted(b['spots'], key=lambda s: math.hypot(s['x'] - q0['x'], s['y'] - q0['y'])) if q0 else b['spots']:
+        if s['k'] != kind or (name and s['s'] != name) or any(math.hypot(s['x'] - a, s['y'] - c) < (12 if near else 60) for a, c in last):
+            continue
+        last.append((s['x'], s['y']))
+        if len(last) <= skip:
+            continue
+        a = math.radians(s['yaw'] + side)
+        x, y = 1400 + s['x'], 30 + s['y']
+        k = '%s%s_%d' % (kind, name, len(out))
+        VIEWS[k] = ((x + far * math.cos(a), y + far * math.sin(a), h), (x, y, ground(x, y) - 5 + .95 + s['h'] * .3), fov)
+        out.append(k)
+        if len(out) >= n:
+            break
+    return out
+
+
+def flee(place='bazaar', turn=0):
+    """people in the street when a shot falls: before, one, two and four seconds after, and once it is quiet again"""
+    say = lambda s: p.LOG.append(str(s))
+    shot = lambda n: (lambda: p.cmd('HighResShot 1200x675 filename=flee_%d' % n))
+    at = lambda: p.me().get_actor_location()
+    _go([(5.0, p.on_foot), (8.0, walk_to(place, turn)), (13.0, shot(0)), (13.6, lambda: crowd().alarm(at(), 3200.0)), (14.4, shot(1)), (15.8, shot(2)), (18.0, shot(3)), (18.2, lambda: say(crowd().report())),
+         (34.0, shot(4)), (34.3, lambda: p.throttle(True))])

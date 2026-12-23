@@ -3,7 +3,9 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "DHBlast.h"
+#include "DHCrowdSubsystem.h"
 #include "DHGraphicsSubsystem.h"
+#include "DHMapSubsystem.h"
 #include "SDHTitleMenu.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
@@ -49,7 +51,8 @@ bool UDHTitleSubsystem::Covers(const UWorld* World)
 {
 	const UGameInstance* Game = World ? World->GetGameInstance() : nullptr;
 	const UDHGraphicsSubsystem* Settings = Game ? Game->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
-	return IsUp(World) || (Settings && Settings->IsMenuOpen());
+	const UDHCrowdSubsystem* Crowd = World ? World->GetSubsystem<UDHCrowdSubsystem>() : nullptr;
+	return IsUp(World) || (Settings && Settings->IsMenuOpen()) || (Crowd && Crowd->IsTalking()) || UDHMapSubsystem::IsOpen(World);
 }
 
 APlayerController* UDHTitleSubsystem::Player() const

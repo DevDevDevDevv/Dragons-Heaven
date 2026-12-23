@@ -283,8 +283,9 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 		A.bLoop = P.Move[i] && P.Move[i]->bLoop;
 		A.bFeet = P.bFeet[i];
 	}
-	State.Cross = P.Cross;
-	State.ActWeight = P.Weight;
+	// out of one movement and into the next without a corner at either end
+	State.Cross = FMath::SmoothStep(0.f, 1.f, P.Cross);
+	State.ActWeight = FMath::SmoothStep(0.f, 1.f, P.Weight);
 	State.GuardWeight = P.Guard;
 	State.BlockWeight = P.Block;
 	State.StrikeLimb = P.Limb;

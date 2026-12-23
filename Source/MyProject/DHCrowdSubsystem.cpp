@@ -1,0 +1,1474 @@
+#include "DHCrowdSubsystem.h"
+
+#include "DHCityData.h"
+#include "DHCivilian.h"
+#include "DHCombatDraw.h"
+#include "DHHoverVehicle.h"
+#include "DHMechSubsystem.h"
+#include "DHMech.h"
+#include "DHTitleSubsystem.h"
+#include "SDHTalkCard.h"
+#include "Animation/AnimSequenceTransformProviderData.h"
+#include "CanvasItem.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Widgets/SViewport.h"
+
+namespace DHCrowd
+{
+	static int32 GShow = 1;
+	static FAutoConsoleVariableRef CShow(TEXT("dh.Crowd"), GShow, TEXT("0: the city is empty, 1: the people are there."));
+
+	using EState = FDHResident::EState;
+
+	static float Hash01(int32 A, int32 B = 0)
+	{
+		return float(FCrc::MemCrc32(&A, 4, uint32(B) * 2654435761u + 77u) & 0xFFFFFF) / 16777215.f;
+	}
+
+	static FVector2f Right(const FVector2f& D) { return FVector2f(-D.Y, D.X); }
+
+	static bool Walking(EDHCivilClip C) { return C >= EDHCivilClip::WalkF; }
+}
+
+UDHCrowdSubsystem::UDHCrowdSubsystem() = default;
+
+bool UDHCrowdSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+APlayerController* UDHCrowdSubsystem::Player() const
+{
+	return GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+}
+
+void UDHCrowdSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	if (!InWorld.GetMapName().Contains(TEXT("DH_OpenWorld")))
+	{
+		return;
+	}
+	City = LoadObject<UDHCityData>(nullptr, TEXT("/Game/DragonsHeaven/City/DA_DH_City.DA_DH_City"));
+	Kit = LoadObject<UDHCivilKit>(nullptr, TEXT("/Game/DragonsHeaven/Characters/Civilians/DA_DH_Civil.DA_DH_Civil"));
+	if (!City || !Kit || City->Nodes.IsEmpty() || Kit->Pieces.IsEmpty() || Kit->Clips.Num() < int32(EDHCivilClip::Num))
+	{
+		City = nullptr;
+		return;
+	}
+	FActorSpawnParameters Spawn;
+	Spawn.ObjectFlags |= RF_Transient;
+	Host = InWorld.SpawnActor<AActor>(Spawn);
+	USceneComponent* Root = NewObject<USceneComponent>(Host, TEXT("Root"));
+	Host->SetRootComponent(Root);
+	Root->RegisterComponent();
+	Host->SetActorLocation(FVector(City->Center, 0));
+	Crowds.SetNum(Kit->Pieces.Num());
+	Players.SetNum(Kit->Pieces.Num());
+	for (const FDHCivilPiece& P : Kit->Pieces)
+	{
+		// glasses and jewels are not worth drawing across a street
+		const FString N = P.Name.ToString();
+		Small.Add(N == TEXT("gear_glasses") || N == TEXT("gear_earrings") || N == TEXT("gear_necklace"));
+	}
+	Populate();
+	for (int32 I = 0; I < NearCount + 2; ++I)
+	{
+		Figures.Add(InWorld.SpawnActor<ADHCivilian>(Spawn));
+	}
+	HudHandle = AHUD::OnHUDPostRender.AddUObject(this, &UDHCrowdSubsystem::OnHud);
+}
+
+void UDHCrowdSubsystem::Deinitialize()
+{
+	AHUD::OnHUDPostRender.Remove(HudHandle);
+	CloseTalk();
+	Super::Deinitialize();
+}
+
+// ---------------------------------------------------------------------------------------------- who lives here
+int32 UDHCrowdSubsystem::AddPerson(EDHCivilJob Job, int32 Spot, int32 Seed)
+{
+	const int32 I = People.AddDefaulted();
+	FDHResident& P = People[I];
+	P.Job = Job;
+	const FDHCitySpot* S = City->Spots.IsValidIndex(Spot) ? &City->Spots[Spot] : nullptr;
+	if (S)
+	{
+		P.Quarter = S->Quarter;
+		P.Goods = S->Goods;
+		P.At = S->At;
+		P.Node = S->Node;
+	}
+	P.Lane = Dice.FRand();
+	P.Pace = Dice.FRandRange(.90f, 1.08f);
+	// nobody may look like a neighbour, nor like the last few who were made
+	for (int32 Try = 0; Try < 10; ++Try)
+	{
+		Kit->Dress(Seed + Try * 100003, Job, P.Quarter, P.Goods, P.Look);
+		bool bTwin = false;
+		for (int32 K = I - 1; K >= 0 && !bTwin; --K)
+		{
+			const bool bNeighbour = I - K <= 24 || FVector::DistSquaredXY(People[K].At, P.At) < FMath::Square(2200.f);
+			bTwin = bNeighbour && P.Look.LooksLike(People[K].Look) && !(Job == EDHCivilJob::Guard && People[K].Look.Face != P.Look.Face);
+		}
+		if (!bTwin)
+		{
+			break;
+		}
+	}
+	return I;
+}
+
+void UDHCrowdSubsystem::Populate()
+{
+	Dice.Initialize(4171);
+	const int32 NumSpots = City->Spots.Num();
+	Owner.Init(-1, NumSpots);
+	Net.SetNum(City->Nodes.Num());
+	for (int32 E = 0; E < City->Edges.Num(); ++E)
+	{
+		const FDHCityEdge& G = City->Edges[E];
+		const float L = FVector::Dist2D(City->Nodes[G.A], City->Nodes[G.B]);
+		Net[G.A].Add({G.B, E, L});
+		Net[G.B].Add({G.A, E, L});
+	}
+	Cost.SetNum(Net.Num());
+	Came.SetNum(Net.Num());
+	Stamp.Init(0, Net.Num());
+	for (int32 S = 0; S < NumSpots; ++S)
+	{
+		const FDHCitySpot& K = City->Spots[S];
+		if (K.Group >= 0)
+		{
+			if (Groups.Num() <= K.Group)
+			{
+				Groups.SetNum(K.Group + 1);
+			}
+			Groups[K.Group].Add(S);
+		}
+		if (K.Node < 0)
+		{
+			continue;
+		}
+		switch (K.Kind)
+		{
+		case EDHSpot::Work: Works.Add(S); break;
+		case EDHSpot::Carry: Loads.Add(S); break;
+		case EDHSpot::Guard: GuardNodes.Add(K.Node); break;
+		case EDHSpot::Sell: break;
+		default: Public.Add(S);
+		}
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	const auto Station = [&](int32 I, int32 S, bool bHome)
+	{
+		FDHResident& P = People[I];
+		P.Spot = S;
+		P.Home = bHome ? S : -1;
+		Owner[S] = I;
+		Settle(I);
+		P.Yaw = P.WantYaw;
+		P.Left = Dice.FRandRange(4.f, 60.f);
+		P.Began = Now - Dice.FRandRange(0.f, 20.f);
+	};
+
+	int32 Seed = 1;
+	for (int32 S = 0; S < NumSpots; ++S)
+	{
+		const FDHCitySpot& K = City->Spots[S];
+		if (K.Kind == EDHSpot::Sell)
+		{
+			// one behind every counter, now and then two
+			bool bFirst = true;
+			if (Groups.IsValidIndex(K.Group))
+			{
+				for (int32 O : Groups[K.Group])
+				{
+					bFirst &= !(O < S && City->Spots[O].Kind == EDHSpot::Sell);
+				}
+			}
+			if (Dice.FRand() < (bFirst ? .88f : .22f))
+			{
+				Station(AddPerson(EDHCivilJob::Merchant, S, Seed++), S, true);
+			}
+		}
+		else if (K.Kind == EDHSpot::Guard)
+		{
+			Station(AddPerson(EDHCivilJob::Guard, S, Seed++), S, true);
+		}
+		else if (K.Kind == EDHSpot::Work && Dice.FRand() < .72f)
+		{
+			Station(AddPerson(EDHCivilJob::Worker, S, Seed++), S, Dice.FRand() < .45f);
+		}
+	}
+	TArray<int32> Way;
+	const auto OnTheRoad = [&](int32 I)
+	{
+		// somewhere along a way of their own
+		Decide(I);
+		FDHResident& P = People[I];
+		if (P.State == DHCrowd::EState::Walk)
+		{
+			Walk(P, Dice.FRandRange(0.f, 9000.f));
+			P.Yaw = P.WantYaw;
+		}
+	};
+	// patrols go in twos through the garrison, the gate and along the avenue
+	for (int32 K = 0; K < 14 && GuardNodes.Num(); ++K)
+	{
+		int32 Pair[2];
+		for (int32 J = 0; J < 2; ++J)
+		{
+			Pair[J] = AddPerson(EDHCivilJob::Guard, -1, Seed++);
+			FDHResident& P = People[Pair[J]];
+			P.Node = GuardNodes[K % GuardNodes.Num()];
+			P.At = City->Nodes[P.Node];
+			P.Lane = J ? .85f : .25f;
+			P.Pace = 1.f;
+		}
+		People[Pair[0]].Friend = Pair[1];
+		People[Pair[1]].Friend = Pair[0];
+		People[Pair[1]].bLeads = false;
+		OnTheRoad(Pair[0]);
+	}
+	for (int32 K = 0; K < Loads.Num() + 14 && Loads.Num(); ++K)
+	{
+		const int32 I = AddPerson(EDHCivilJob::Porter, Loads[K % Loads.Num()], Seed++);
+		OnTheRoad(I);
+	}
+	// everybody else: on a bench, in a chat, at a stall, or on the way there
+	for (int32 K = 0; K < Strollers && Public.Num(); ++K)
+	{
+		const bool bPair = Dice.FRand() < .26f && K + 1 < Strollers;
+		const int32 S = Public[Dice.RandHelper(Public.Num())];
+		const int32 I = AddPerson(EDHCivilJob::Citizen, S, Seed++);
+		if (bPair)
+		{
+			const int32 J = AddPerson(EDHCivilJob::Citizen, S, Seed++);
+			People[I].Friend = J;
+			People[J].Friend = I;
+			People[J].bLeads = false;
+			People[I].Lane = .2f;
+			People[J].Lane = .8f;
+			People[J].Pace = People[I].Pace;
+			++K;
+			OnTheRoad(I);
+		}
+		else if (Dice.FRand() < .55f && !Occupied(S))
+		{
+			Station(I, S, false);
+		}
+		else
+		{
+			OnTheRoad(I);
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- finding the way
+bool UDHCrowdSubsystem::FindWay(int32 From, int32 To, TArray<int32>& Out)
+{
+	Out.Reset();
+	if (!Net.IsValidIndex(From) || !Net.IsValidIndex(To))
+	{
+		return false;
+	}
+	++Search;
+	struct FOpen { float F; int32 N; bool operator<(const FOpen& O) const { return F < O.F; } };
+	TArray<FOpen, TInlineAllocator<256>> Open;
+	const FVector Goal = City->Nodes[To];
+	Cost[From] = 0;
+	Came[From] = -1;
+	Stamp[From] = Search;
+	Open.HeapPush({0, From});
+	int32 Steps = 0;
+	while (Open.Num() && ++Steps < 4000)
+	{
+		FOpen O;
+		Open.HeapPop(O, EAllowShrinking::No);
+		if (O.N == To)
+		{
+			for (int32 N = To; N >= 0; N = Came[N])
+			{
+				Out.Add(N);
+			}
+			Algo::Reverse(Out);
+			return true;
+		}
+		for (const FLink& L : Net[O.N])
+		{
+			// a little whim in the price of a street keeps them from all taking the same one
+			const float G = Cost[O.N] + L.Length * (1.f + .35f * DHCrowd::Hash01(L.Edge, Search));
+			if (Stamp[L.To] != Search || G < Cost[L.To])
+			{
+				Stamp[L.To] = Search;
+				Cost[L.To] = G;
+				Came[L.To] = O.N;
+				Open.HeapPush({G + float(FVector::Dist2D(City->Nodes[L.To], Goal)), L.To});
+			}
+		}
+	}
+	return false;
+}
+
+void UDHCrowdSubsystem::Lay(FDHResident& P, const TArray<int32>& Nodes, const FDHCitySpot* End)
+{
+	const auto Local = [this](const FVector& V) { return FVector2f(V.X - City->Center.X, V.Y - City->Center.Y); };
+	TArray<FVector2f, TInlineAllocator<128>> Raw;
+	Raw.Add(Local(P.At));
+	FVector2f In = FVector2f::ZeroVector;
+	float InOff = 0;
+	for (int32 I = 0; I < Nodes.Num(); ++I)
+	{
+		const FVector2f N = Local(City->Nodes[Nodes[I]]);
+		FVector2f Out = FVector2f::ZeroVector;
+		float Off = 0;
+		if (I + 1 < Nodes.Num())
+		{
+			Out = (Local(City->Nodes[Nodes[I + 1]]) - N).GetSafeNormal();
+			for (const FLink& L : Net[Nodes[I]])
+			{
+				if (L.To == Nodes[I + 1])
+				{
+					const FDHCityEdge& E = City->Edges[L.Edge];
+					Off = FMath::Lerp(E.Near, E.Far, P.Lane);
+				}
+			}
+		}
+		const FVector2f R0 = DHCrowd::Right(In), R1 = DHCrowd::Right(Out);
+		if (I == 0) { Raw.Add(N + R1 * Off); }
+		else if (I + 1 == Nodes.Num()) { Raw.Add(N + R0 * InOff); }
+		else
+		{
+			const float C = R0.X * R1.X + R0.Y * R1.Y;
+			if (C > -.3f) { Raw.Add(N + (R0 * InOff + R1 * Off) / (1.f + C)); }
+			else { Raw.Add(N + R0 * InOff); Raw.Add(N + R1 * Off); }
+		}
+		In = Out;
+		InOff = Off;
+	}
+	if (End)
+	{
+		Raw.Add(Local(End->At));
+	}
+	// corners are walked round, not turned on the spot
+	P.Way.Reset(Raw.Num() * 3);
+	P.Way.Add(Raw[0]);
+	for (int32 I = 1; I < Raw.Num(); ++I)
+	{
+		const FVector2f A = P.Way.Last(), B = Raw[I];
+		if (I + 1 == Raw.Num())
+		{
+			P.Way.Add(B);
+			break;
+		}
+		const FVector2f C = Raw[I + 1];
+		const float L0 = (B - A).Size(), L1 = (C - B).Size();
+		if (L0 < 5.f)
+		{
+			continue;
+		}
+		const float K = FMath::Min3(110.f, L0 * .48f, L1 * .48f);
+		const FVector2f S = B - (B - A) * (K / L0), T = L1 > 1.f ? B + (C - B) * (K / L1) : B;
+		P.Way.Add(S);
+		P.Way.Add(S * .5625f + B * .375f + T * .0625f);
+		P.Way.Add(S * .25f + B * .5f + T * .25f);
+		P.Way.Add(S * .0625f + B * .375f + T * .5625f);
+		P.Way.Add(T);
+	}
+	P.Next = 1;
+	P.State = DHCrowd::EState::Walk;
+	P.Seated = 0;
+}
+
+// ---------------------------------------------------------------------------------------------- what they do all day
+void UDHCrowdSubsystem::Decide(int32 I)
+{
+	FDHResident& P = People[I];
+	if (!P.bLeads && People.IsValidIndex(P.Friend))
+	{
+		// waits until the other one gets up
+		P.Left = 6.f;
+		return;
+	}
+	const bool bPair = P.Friend >= 0;
+	int32 Best = -1, Second = -1, Node = -1;
+	if (P.Job == EDHCivilJob::Guard)
+	{
+		if (P.Home >= 0 || GuardNodes.IsEmpty())
+		{
+			P.Left = 30.f;
+			return;
+		}
+		Node = Dice.FRand() < .7f ? GuardNodes[Dice.RandHelper(GuardNodes.Num())] : City->Spots[Public[Dice.RandHelper(Public.Num())]].Node;
+	}
+	else
+	{
+		const TArray<int32>& From = P.Job == EDHCivilJob::Worker ? Works : P.Job == EDHCivilJob::Porter ? (Dice.FRand() < .5f ? Loads : Works) : Public;
+		float Score = -1;
+		for (int32 T = 0; T < 14 && From.Num(); ++T)
+		{
+			const int32 S = From[Dice.RandHelper(From.Num())];
+			const FDHCitySpot& K = City->Spots[S];
+			if (S == P.Spot || K.Node < 0 || (Occupied(S) && P.Job != EDHCivilJob::Porter))
+			{
+				continue;
+			}
+			int32 Other = -1, Present = 0;
+			if (Groups.IsValidIndex(K.Group))
+			{
+				for (int32 O : Groups[K.Group])
+				{
+					if (Occupied(O)) { Present += City->Spots[O].Kind != EDHSpot::Sell; }
+					else if (O != S && City->Spots[O].Kind == K.Kind && City->Spots[O].Node >= 0) { Other = O; }
+				}
+			}
+			if (bPair && Other < 0)
+			{
+				continue;
+			}
+			const float D = FVector::Dist2D(K.At, P.At);
+			// not next door, not across the whole city; and rather to where somebody is already waiting for a chat
+			float V = FMath::Clamp(D / 5000.f, 0.f, 1.f) * FMath::Clamp((42000.f - D) / 22000.f, .02f, 1.f) * Dice.FRandRange(.5f, 1.f);
+			V *= !bPair && K.Kind == EDHSpot::Talk ? (Present ? 1.4f : .25f) : 1.f;
+			if (V > Score)
+			{
+				Score = V;
+				Best = S;
+				Second = Other;
+			}
+		}
+		if (Best < 0)
+		{
+			P.Left = 5.f;
+			return;
+		}
+		Node = City->Spots[Best].Node;
+	}
+	TArray<int32> Way;
+	if (!FindWay(P.Node, Node, Way))
+	{
+		P.Left = 5.f;
+		return;
+	}
+	const auto Send = [&](int32 Who, int32 Spot)
+	{
+		FDHResident& W = People[Who];
+		if (Owner.IsValidIndex(W.Spot) && Owner[W.Spot] == Who)
+		{
+			Owner[W.Spot] = -1;
+		}
+		W.Spot = Spot;
+		if (Spot >= 0 && Owner[Spot] < 0)
+		{
+			Owner[Spot] = Who;
+		}
+		Lay(W, Way, Spot >= 0 ? &City->Spots[Spot] : nullptr);
+		W.Node = Node;
+	};
+	Send(I, Best);
+	if (bPair)
+	{
+		Send(P.Friend, Second);
+	}
+}
+
+void UDHCrowdSubsystem::Settle(int32 I)
+{
+	FDHResident& P = People[I];
+	P.State = DHCrowd::EState::Stay;
+	P.Way.Reset();
+	P.Aside = 0;
+	P.Left = Dice.FRandRange(1.f, 4.f);
+	P.NextFidget = 0;
+	if (!City->Spots.IsValidIndex(P.Spot))
+	{
+		return;
+	}
+	const FDHCitySpot& S = City->Spots[P.Spot];
+	P.At = S.At;
+	P.WantYaw = S.Yaw;
+	P.Quarter = S.Quarter;
+	if (S.Node >= 0)
+	{
+		P.Node = S.Node;
+	}
+	switch (S.Kind)
+	{
+	case EDHSpot::Buy: P.Left = Dice.FRandRange(12.f, 30.f); break;
+	case EDHSpot::Look: P.Left = Dice.FRandRange(10.f, 24.f); break;
+	case EDHSpot::Sit: P.Left = Dice.FRandRange(45.f, 150.f); break;
+	case EDHSpot::Stool: P.Left = Dice.FRandRange(45.f, 120.f); break;
+	case EDHSpot::Talk: P.Left = Dice.FRandRange(35.f, 100.f); break;
+	case EDHSpot::Work: P.Left = Dice.FRandRange(30.f, 80.f); break;
+	case EDHSpot::Carry: P.Left = Dice.FRandRange(3.f, 8.f); break;
+	default: P.Left = Dice.FRandRange(15.f, 45.f);
+	}
+	if (S.Kind == EDHSpot::Sit || S.Kind == EDHSpot::Stool)
+	{
+		// the seated clips are made for a seat 46 cm high
+		P.Seated = S.Seat - 46.f * P.Look.Scale.Z;
+		P.At.Z += P.Seated;
+	}
+	if (P.Job == EDHCivilJob::Porter && S.Kind != EDHSpot::Carry)
+	{
+		P.Left = Dice.FRandRange(3.f, 8.f);
+	}
+}
+
+void UDHCrowdSubsystem::Flee(int32 I, const FVector& From)
+{
+	FDHResident& P = People[I];
+	if (P.State == DHCrowd::EState::Flee || I == Speaker)
+	{
+		return;
+	}
+	if (P.Node < 0 || P.Job == EDHCivilJob::Guard)
+	{
+		// behind the counter there is nowhere to run to, and the watch stays
+		Use(P, P.Job == EDHCivilJob::Guard ? EDHCivilClip::Guard : EDHCivilClip::Startle, 1.f);
+		P.WantYaw = (From - P.At).Rotation().Yaw;
+		P.NextFidget = GetWorld()->GetTimeSeconds() + 5.0;
+		return;
+	}
+	// the nearest point of the net, then ten steps that each lead further away
+	int32 N = P.Node;
+	if (P.State == DHCrowd::EState::Walk)
+	{
+		double Best = 1e30;
+		for (int32 K = 0; K < City->Nodes.Num(); ++K)
+		{
+			const double D = FVector::DistSquaredXY(City->Nodes[K], P.At);
+			if (D < Best)
+			{
+				Best = D;
+				N = K;
+			}
+		}
+	}
+	TArray<int32> Way;
+	Way.Add(N);
+	float Run = 0;
+	while (Way.Num() < 14 && Run < 5500.f)
+	{
+		int32 To = -1;
+		double Far = -1;
+		for (const FLink& L : Net[Way.Last()])
+		{
+			const double D = FVector::DistSquaredXY(City->Nodes[L.To], From) * Dice.FRandRange(.8f, 1.2f);
+			if (!Way.Contains(L.To) && D > Far)
+			{
+				Far = D;
+				To = L.To;
+			}
+		}
+		if (To < 0)
+		{
+			break;
+		}
+		Run += FVector::Dist2D(City->Nodes[To], City->Nodes[Way.Last()]);
+		Way.Add(To);
+	}
+	if (Owner.IsValidIndex(P.Spot) && Owner[P.Spot] == I)
+	{
+		Owner[P.Spot] = -1;
+	}
+	P.Spot = -1;
+	Lay(P, Way, nullptr);
+	P.State = DHCrowd::EState::Flee;
+	P.Node = Way.Last();
+}
+
+void UDHCrowdSubsystem::Alarm(const FVector& At, float Radius)
+{
+	if (!City)
+	{
+		return;
+	}
+	for (int32 I = 0; I < People.Num(); ++I)
+	{
+		// whoever runs already keeps running where they were going
+		if (People[I].State != DHCrowd::EState::Flee && FVector::DistSquared(People[I].At, At) < FMath::Square(Radius))
+		{
+			Flee(I, At);
+		}
+	}
+}
+
+void UDHCrowdSubsystem::Noise(const UObject* Context, const FVector& At, float Radius)
+{
+	const UWorld* W = Context ? Context->GetWorld() : nullptr;
+	UDHCrowdSubsystem* S = W ? W->GetSubsystem<UDHCrowdSubsystem>() : nullptr;
+	// a burst of fire is one alarm, not thirty
+	if (S && S->City && (W->GetTimeSeconds() - S->LastNoise > .25 || Radius > S->LastRadius * 1.5f))
+	{
+		S->LastNoise = W->GetTimeSeconds();
+		S->LastRadius = Radius;
+		S->Alarm(At, Radius);
+	}
+}
+
+void UDHCrowdSubsystem::Walk(FDHResident& P, float Distance)
+{
+	const FVector2f C(City->Center);
+	FVector2f At(P.At.X - City->Center.X, P.At.Y - City->Center.Y);
+	if (P.Aside != 0 && P.Way.IsValidIndex(P.Next))
+	{
+		const FVector2f D = (P.Way[P.Next] - P.Way[P.Next - 1]).GetSafeNormal();
+		At -= DHCrowd::Right(D) * P.Aside;
+	}
+	while (Distance > 0 && P.Next < P.Way.Num())
+	{
+		const FVector2f To = P.Way[P.Next] - At;
+		const float L = To.Size();
+		if (L > .5f)
+		{
+			P.WantYaw = FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X));
+		}
+		if (L > Distance)
+		{
+			At += To * (Distance / L);
+			break;
+		}
+		At = P.Way[P.Next++];
+		Distance -= L;
+	}
+	FVector2f Show = At;
+	if (P.Next < P.Way.Num())
+	{
+		Show += DHCrowd::Right((P.Way[P.Next] - P.Way[P.Next - 1]).GetSafeNormal()) * P.Aside;
+	}
+	P.At.X = City->Center.X + Show.X;
+	P.At.Y = City->Center.Y + Show.Y;
+	double Z = P.At.Z;
+	if (City->Ground(P.At.X, P.At.Y, Z))
+	{
+		P.At.Z = Z;
+	}
+}
+
+EDHCivilClip UDHCrowdSubsystem::Pose(int32 I) const
+{
+	const FDHResident& P = People[I];
+	const double Now = GetWorld()->GetTimeSeconds();
+	const EDHCivilClip Rest = P.Look.bOld ? EDHCivilClip::IdleOld : EDHCivilClip(int32(EDHCivilClip::IdleA) + int32(DHCrowd::Hash01(I, int32(Now / 9.0 + I)) * 2.99f));
+	if (!City->Spots.IsValidIndex(P.Spot))
+	{
+		return P.Job == EDHCivilJob::Guard ? EDHCivilClip::Guard : Rest;
+	}
+	const FDHCitySpot& S = City->Spots[P.Spot];
+	// a conversation has one speaker at a time; everybody in it works out the same one from the clock
+	int32 Company = 0, Speaks = -1;
+	if (Groups.IsValidIndex(S.Group))
+	{
+		TArray<int32, TInlineAllocator<8>> Here;
+		for (int32 O : Groups[S.Group])
+		{
+			if (Owner[O] >= 0 && People[Owner[O]].State == DHCrowd::EState::Stay)
+			{
+				Here.Add(Owner[O]);
+			}
+		}
+		Company = Here.Num();
+		if (Company > 1)
+		{
+			Speaks = Here[FMath::Min(int32(DHCrowd::Hash01(S.Group, int32(Now / 5.2 + S.Group * .37)) * Company), Company - 1)];
+		}
+	}
+	const bool bSpeaks = Speaks == I;
+	const EDHCivilClip Talk = DHCrowd::Hash01(I, int32(Now / 5.2)) < .5f ? EDHCivilClip::TalkA : EDHCivilClip::TalkB;
+	switch (S.Kind)
+	{
+	case EDHSpot::Sell: return bSpeaks || (Company <= 1 && DHCrowd::Hash01(I, int32(Now / 7.0)) < .35f) ? EDHCivilClip::Sell : Company > 1 ? EDHCivilClip::Listen : Rest;
+	case EDHSpot::Buy: return bSpeaks ? Talk : EDHCivilClip::Buy;
+	case EDHSpot::Look: return EDHCivilClip::Look;
+	case EDHSpot::Talk: return bSpeaks ? Talk : Company > 1 ? (DHCrowd::Hash01(I, int32(Now / 8.0)) < .6f ? EDHCivilClip::Listen : Rest) : Rest;
+	case EDHSpot::Sit: return bSpeaks ? EDHCivilClip::SitTalk : EDHCivilClip::SitA;
+	case EDHSpot::Stool: return bSpeaks ? EDHCivilClip::SitTalk : EDHCivilClip::SitEat;
+	case EDHSpot::Work: return DHCrowd::Hash01(P.Spot) < .6f ? EDHCivilClip::Bench : EDHCivilClip::Crank;
+	case EDHSpot::Guard: return EDHCivilClip::Guard;
+	default: return P.Job == EDHCivilJob::Guard ? EDHCivilClip::Guard : Rest;
+	}
+}
+
+void UDHCrowdSubsystem::Use(FDHResident& P, EDHCivilClip Clip, float Rate, bool bAnyMoment)
+{
+	if (P.Clip == Clip && FMath::IsNearlyEqual(P.Rate, Rate, .03f))
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	const float Length = Kit->Length(Clip);
+	double Moment = bAnyMoment && !DHCrowd::Walking(Clip) ? Dice.FRand() * Length * .3f : 0;
+	if (P.Clip == Clip)
+	{
+		// only the pace changes: the step goes on where it is
+		Moment = FMath::Fmod((Now - P.Began) * P.Rate, double(Length));
+	}
+	else
+	{
+		P.Was = P.Clip;
+		P.WasBegan = P.Began;
+		P.WasRate = P.Rate;
+		P.Changed = Now;
+	}
+	P.Clip = Clip;
+	P.Rate = Rate;
+	P.Began = Now - Moment / FMath::Max(Rate, .01f);
+	if (P.bDrawn)
+	{
+		SendTracks(P);
+	}
+}
+
+void UDHCrowdSubsystem::Live(int32 I, float Dt, bool bNear)
+{
+	using EState = DHCrowd::EState;
+	FDHResident& P = People[I];
+	const double Now = GetWorld()->GetTimeSeconds();
+	switch (P.State)
+	{
+	case EState::Walk:
+	case EState::Flee:
+	{
+		const bool bFlee = P.State == EState::Flee;
+		const EDHCivilClip C = bFlee ? EDHCivilClip::Flee : P.Job == EDHCivilJob::Porter ? EDHCivilClip::Carry : P.Look.bOld ? EDHCivilClip::WalkOld : P.Look.bFemale ? EDHCivilClip::WalkF : EDHCivilClip::WalkM;
+		if (P.Going < .15f)
+		{
+			Use(P, P.Job == EDHCivilJob::Porter ? EDHCivilClip::Carry : EDHCivilClip::IdleA, P.Job == EDHCivilJob::Porter ? .01f : 1.f);
+		}
+		else
+		{
+			Use(P, C, P.Pace, false);
+			Walk(P, Kit->Speed(C) * P.Look.Scale.Z * P.Pace * Dt);
+		}
+		if (P.Next >= P.Way.Num())
+		{
+			P.Going = 1;
+			if (bFlee)
+			{
+				P.State = EState::Stay;
+				P.Left = Dice.FRandRange(6.f, 14.f);
+				P.Way.Reset();
+				P.Aside = 0;
+				Use(P, EDHCivilClip::Startle, 1.f);
+				P.NextFidget = Now + 3.0;
+			}
+			else
+			{
+				Settle(I);
+			}
+		}
+		break;
+	}
+	case EState::Stay:
+		P.Left -= Dt;
+		if (Now > P.NextFidget)
+		{
+			P.NextFidget = Now + 1.2 + DHCrowd::Hash01(I, int32(Now)) * 1.4;
+			Use(P, Pose(I), P.Pace);
+		}
+		if (P.Left <= 0)
+		{
+			if (P.Home >= 0)
+			{
+				P.Left = 30.f;
+			}
+			else
+			{
+				Decide(I);
+			}
+		}
+		break;
+	case EState::Speak:
+		break;
+	}
+	// a body turns no faster than a body can
+	const float Off = FMath::FindDeltaAngleDegrees(P.Yaw, P.WantYaw);
+	const float Most = (P.State == EState::Walk || P.State == EState::Flee ? 420.f : 200.f) * Dt;
+	P.Yaw = FRotator::NormalizeAxis(P.Yaw + FMath::Clamp(Off * FMath::Min(Dt * 9.f, 1.f), -Most, Most));
+}
+
+/** What only those close by bother with: making room, glancing about, greeting. */
+void UDHCrowdSubsystem::Mind(int32 I, float Dt)
+{
+	using EState = DHCrowd::EState;
+	FDHResident& P = People[I];
+	const double Now = GetWorld()->GetTimeSeconds();
+	const APlayerController* PC = Player();
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	const FVector Seen = Pawn ? Pawn->GetActorLocation() : Eye;
+	const FVector2D To(Seen.X - P.At.X, Seen.Y - P.At.Y);
+	const double D = To.Size();
+	const bool bWalks = P.State == EState::Walk;
+
+	float Want = 0, Going = 1;
+	if (bWalks && P.Way.IsValidIndex(P.Next))
+	{
+		const FVector2f F = (P.Way[P.Next] - P.Way[P.Next - 1]).GetSafeNormal(), R = DHCrowd::Right(F);
+		const auto Meet = [&](const FVector& O, float Size, bool bStop)
+		{
+			const FVector2f V(O.X - P.At.X, O.Y - P.At.Y);
+			const float Along = V.X * F.X + V.Y * F.Y, Side = V.X * R.X + V.Y * R.Y;
+			if (Along > -20.f && Along < 230.f + Size && FMath::Abs(Side) < Size + 45.f)
+			{
+				Want += (Side > 2.f ? -1.f : 1.f) * (Size + 45.f - FMath::Abs(Side)) * FMath::Clamp(1.3f - Along / (260.f + Size), .3f, 1.f);
+				if (bStop && Along > 0 && Along < Size + 22.f && FMath::Abs(Side) < Size + 6.f)
+				{
+					Going = 0;
+				}
+			}
+		};
+		for (int32 O : Close)
+		{
+			if (O != I && O != P.Friend)
+			{
+				Meet(People[O].At, 26.f, false);
+			}
+		}
+		if (Pawn)
+		{
+			Meet(Seen, FMath::Min(Pawn->GetSimpleCollisionRadius() + 8.f, 400.f), true);
+		}
+	}
+	// a step to the side is added to the way ahead; it wears off once the way is free
+	const float Target = FMath::Clamp(P.Aside + Want, -95.f, 95.f) * (Want == 0 ? 0.f : 1.f);
+	const float NewAside = FMath::FInterpConstantTo(P.Aside, bWalks ? Target : 0.f, Dt, Want != 0 ? 95.f : 35.f);
+	if (bWalks && Going == 0 && NewAside != P.Aside)
+	{
+		// standing in front of somebody: the sidestep itself has to be walked
+		const FVector2f R = DHCrowd::Right((P.Way[P.Next] - P.Way[P.Next - 1]).GetSafeNormal()) * (NewAside - P.Aside);
+		P.At.X += R.X;
+		P.At.Y += R.Y;
+	}
+	P.Aside = bWalks ? NewAside : 0.f;
+	P.Going = Going;
+
+	// where the head turns
+	float Yaw = 0, Pitch = 0;
+	const auto LookAt = [&](const FVector& At)
+	{
+		const FVector V = At - (P.At + FVector(0, 0, 152.f * P.Look.Scale.Z - (P.Seated != 0 ? 38.f : 0.f)));
+		const float Y = FMath::FindDeltaAngleDegrees(P.Yaw, float(FMath::RadiansToDegrees(FMath::Atan2(V.Y, V.X))));
+		if (FMath::Abs(Y) < 105.f)
+		{
+			Yaw = FMath::Clamp(Y, -62.f, 62.f);
+			Pitch = FMath::Clamp(float(FMath::RadiansToDegrees(FMath::Atan2(V.Z, V.Size2D()))), -22.f, 28.f);
+		}
+	};
+	const bool bBig = Pawn && Pawn->GetSimpleCollisionRadius() > 90.f;
+	const bool bGlance = D < (bBig ? 2600.0 : 430.0) && (I == Speaker || bBig || DHCrowd::Hash01(I, int32(Now / 5.0)) < (D < 220.0 ? .85f : .5f));
+	if (bGlance)
+	{
+		LookAt(Seen + FVector(0, 0, bBig ? 250.f : 62.f));
+	}
+	else if (P.State == EState::Stay && City->Spots.IsValidIndex(P.Spot) && Groups.IsValidIndex(City->Spots[P.Spot].Group) && City->Spots[P.Spot].Kind != EDHSpot::Work)
+	{
+		// or to whoever is speaking
+		for (int32 O : Groups[City->Spots[P.Spot].Group])
+		{
+			const int32 W = Owner[O];
+			if (W >= 0 && W != I && People[W].State == EState::Stay && (People[W].Clip == EDHCivilClip::TalkA || People[W].Clip == EDHCivilClip::TalkB || People[W].Clip == EDHCivilClip::SitTalk || People[W].Clip == EDHCivilClip::Sell))
+			{
+				LookAt(People[W].At + FVector(0, 0, People[W].Seated != 0 ? 112.f : 150.f));
+				break;
+			}
+		}
+	}
+	const float K = FMath::Min(Dt * 4.5f, 1.f);
+	P.HeadYaw += (Yaw - P.HeadYaw) * K;
+	P.HeadPitch += (Pitch - P.HeadPitch) * K;
+
+	if (Pawn && P.State != EState::Flee && P.State != EState::Speak)
+	{
+		const double Speed = Pawn->GetVelocity().Size2D();
+		if (bBig && D < Pawn->GetSimpleCollisionRadius() + 260.0 && Speed > 120.0)
+		{
+			// out from under the walker's feet, and out of the speeder's way
+			Flee(I, Seen);
+		}
+		else if (P.Job == EDHCivilJob::Merchant && P.State == EState::Stay && D < 620.0 && D > 200.0 && Now - P.LastGreeting > 75.0 && !bBig && DHCrowd::Hash01(I, int32(Now)) < .02f)
+		{
+			P.LastGreeting = Now;
+			Use(P, EDHCivilClip::Wave, 1.f, false);
+			P.NextFidget = Now + Kit->Length(EDHCivilClip::Wave) - .15;
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- how they are shown
+void UDHCrowdSubsystem::SendTracks(FDHResident& P)
+{
+	const float Length = Kit->Length(P.Clip);
+	FAnimSequenceTrackAutoPlayData A;
+	A.SequenceIndex = int32(P.Clip);
+	A.Position = float(FMath::Fmod((GetWorld()->GetTimeSeconds() - P.Began) * P.Rate, double(Length)));
+	A.PlayRate = P.Rate;
+	A.BlendTime = .30f;
+	for (int32 K = 0; K < P.Look.Num; ++K)
+	{
+		if (P.Track[K] >= 0)
+		{
+			Players[P.Look.Piece[K]]->SetAutoPlayData(P.Track[K], 0, A);
+		}
+	}
+}
+
+void UDHCrowdSubsystem::Draw(int32 I)
+{
+	FDHResident& P = People[I];
+	if (P.bDrawn)
+	{
+		return;
+	}
+	P.bDrawn = true;
+	const FTransform T(FRotator(0, P.Yaw, 0), P.At, P.Look.Scale);
+	for (int32 K = 0; K < P.Look.Num; ++K)
+	{
+		const int32 N = P.Look.Piece[K];
+		if (Small[N] || !Kit->Pieces[N].Crowd || !Kit->Pieces[N].Mesh)
+		{
+			continue;
+		}
+		if (!Crowds[N])
+		{
+			UInstancedSkinnedMeshComponent* C = NewObject<UInstancedSkinnedMeshComponent>(Host, *FString::Printf(TEXT("Crowd_%s"), *Kit->Pieces[N].Name.ToString()));
+			C->SetupAttachment(Host->GetRootComponent());
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetSkinnedAssetAndUpdate(Kit->Pieces[N].Mesh);
+			C->SetNumCustomDataFloats(FDHCivilLook::NumData);
+			C->bRenderCustomDepth = true;
+			C->CustomDepthStencilValue = 2;
+			C->bReceivesDecals = false;
+			C->SetCanEverAffectNavigation(false);
+			Players[N] = UAnimSequenceTransformProviderDataInstance::CreateAnimSequenceTransformProviderDataInstance(Kit->Pieces[N].Crowd, C);
+			C->SetTransformProvider(Players[N]);
+			C->RegisterComponent();
+			Crowds[N] = C;
+		}
+		P.Track[K] = Players[N]->AllocateTrack();
+		P.Shown[K] = Crowds[N]->AddInstance(T, P.Track[K], true);
+		Crowds[N]->SetCustomData(P.Shown[K], MakeArrayView(P.Look.Data, FDHCivilLook::NumData));
+	}
+	SendTracks(P);
+}
+
+void UDHCrowdSubsystem::Undraw(int32 I)
+{
+	FDHResident& P = People[I];
+	if (!P.bDrawn)
+	{
+		return;
+	}
+	P.bDrawn = false;
+	for (int32 K = 0; K < P.Look.Num; ++K)
+	{
+		if (P.Track[K] >= 0)
+		{
+			Crowds[P.Look.Piece[K]]->RemoveInstance(P.Shown[K]);
+			Players[P.Look.Piece[K]]->DeallocateTrack(P.Track[K]);
+			P.Track[K] = -1;
+		}
+	}
+}
+
+void UDHCrowdSubsystem::Embody(int32 I)
+{
+	for (int32 F = 0; F < Figures.Num(); ++F)
+	{
+		if (Figures[F] && Figures[F]->Person < 0)
+		{
+			People[I].Figure = F;
+			Figures[F]->Wear(*Kit, People[I].Look, I);
+			return;
+		}
+	}
+}
+
+void UDHCrowdSubsystem::Disembody(int32 I)
+{
+	FDHResident& P = People[I];
+	if (Figures.IsValidIndex(P.Figure) && Figures[P.Figure])
+	{
+		Figures[P.Figure]->Release();
+	}
+	P.Figure = -1;
+	P.HeadYaw = P.HeadPitch = 0;
+	P.Going = 1;
+}
+
+/** Who is a figure, who is crowd, who is neither: worked out four times a second. */
+void UDHCrowdSubsystem::Choose()
+{
+	struct FKey { float K; int32 I; bool operator<(const FKey& O) const { return K < O.K; } };
+	static TArray<FKey> Near, Far;
+	Near.Reset();
+	Far.Reset();
+	for (int32 I = 0; I < People.Num(); ++I)
+	{
+		const FDHResident& P = People[I];
+		const float D = FVector::Dist(P.At, Eye);
+		const float Mine = D - (P.Figure >= 0 ? 300.f : 0.f);
+		if (Mine < NearRange)
+		{
+			Near.Add({I == Speaker ? -1.f : Mine, I});
+		}
+		if (D < FarRange)
+		{
+			// the crowd is thinned with distance rather than cut off, and always the same people are left out
+			Far.Add({D * FMath::Lerp(.5f, 1.5f, DHCrowd::Hash01(I, 5)) - (P.bDrawn ? 500.f : 0.f), I});
+		}
+	}
+	Near.Sort();
+	Far.Sort();
+	const int32 NumNear = FMath::Min(Near.Num(), NearCount);
+	TBitArray<> Is(false, People.Num()), Keep(false, People.Num());
+	for (int32 K = 0; K < NumNear; ++K)
+	{
+		Is[Near[K].I] = true;
+	}
+	int32 Left = FarCount;
+	// those who were near enough for a figure but found none left come first
+	for (int32 K = NumNear; K < Near.Num() && Left > 0; ++K, --Left)
+	{
+		Keep[Near[K].I] = true;
+	}
+	for (int32 K = 0; K < Far.Num() && Left > 0; ++K)
+	{
+		if (!Is[Far[K].I] && !Keep[Far[K].I])
+		{
+			Keep[Far[K].I] = true;
+			--Left;
+		}
+	}
+	for (int32 I = 0; I < People.Num(); ++I)
+	{
+		if (People[I].Figure >= 0 && !Is[I])
+		{
+			Disembody(I);
+		}
+		if (People[I].bDrawn && !Keep[I])
+		{
+			Undraw(I);
+		}
+	}
+	Close.Reset();
+	Drawn.Reset();
+	for (int32 I = 0; I < People.Num(); ++I)
+	{
+		if (Is[I])
+		{
+			if (People[I].Figure < 0)
+			{
+				Embody(I);
+			}
+			Close.Add(I);
+		}
+		else if (Keep[I])
+		{
+			Draw(I);
+			Drawn.Add(I);
+		}
+	}
+}
+
+void UDHCrowdSubsystem::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!City || People.IsEmpty())
+	{
+		return;
+	}
+	const double Start = FPlatformTime::Seconds();
+	TRACE_CPUPROFILER_EVENT_SCOPE(DHCrowd_Tick);
+	const APlayerController* PC = Player();
+	if (PC)
+	{
+		FRotator R;
+		PC->GetPlayerViewPoint(Eye, R);
+	}
+	const bool bWant = DHCrowd::GShow && FVector2D::Distance(FVector2D(Eye), City->Center) < 52000.0 + FarRange;
+	if (!bWant)
+	{
+		if (bAwake)
+		{
+			bAwake = false;
+			for (int32 I = 0; I < People.Num(); ++I)
+			{
+				Disembody(I);
+				Undraw(I);
+			}
+			Close.Reset();
+			Drawn.Reset();
+		}
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bWoke = !bAwake;
+	bAwake = true;
+	const float Dt = FMath::Min(DeltaSeconds, .1f);
+
+	// those out of sight: a thirtieth of them each frame, for the time that has gone by since
+	const int32 Slice = 30;
+	Turn = (Turn + 1) % Slice;
+	for (int32 I = Turn; I < People.Num(); I += Slice)
+	{
+		if (People[I].Figure < 0 && !People[I].bDrawn)
+		{
+			Live(I, float(FMath::Clamp(Now - People[I].Behind, 0.0, 3.0)), false);
+			People[I].Behind = Now;
+		}
+	}
+	for (int32 I : Drawn)
+	{
+		FDHResident& P = People[I];
+		// far off, every other frame is enough
+		const bool bRare = FVector::DistSquared(P.At, Eye) > FMath::Square(7000.f);
+		if (bRare && ((I + Turn) & 1))
+		{
+			continue;
+		}
+		const FVector Before = P.At;
+		const float YawBefore = P.Yaw;
+		P.Going = 1;
+		P.Aside = P.Aside * .97f;
+		Live(I, FMath::Min(float(Now - P.Behind), .2f), false);
+		P.Behind = Now;
+		if (!P.At.Equals(Before, .01) || P.Yaw != YawBefore)
+		{
+			const FTransform T(FRotator(0, P.Yaw, 0), P.At, P.Look.Scale);
+			for (int32 K = 0; K < P.Look.Num; ++K)
+			{
+				if (P.Track[K] >= 0)
+				{
+					Crowds[P.Look.Piece[K]]->SetInstanceTransform(P.Shown[K], T, true);
+				}
+			}
+		}
+	}
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	const bool bOnFoot = Pawn && Pawn->IsA<ACharacter>() && Pawn->GetSimpleCollisionRadius() < 60.f;
+	for (int32 I : Close)
+	{
+		FDHResident& P = People[I];
+		Mind(I, Dt);
+		Live(I, Dt, true);
+		P.Behind = Now;
+		if (ADHCivilian* F = Figures.IsValidIndex(P.Figure) ? Figures[P.Figure].Get() : nullptr)
+		{
+			F->SetActorLocationAndRotation(P.At + FVector(0, 0, 84.f), FRotator(0, P.Yaw, 0));
+			F->SetSolid(bOnFoot);
+			const auto Moment = [&](EDHCivilClip C, double Began, float Rate) { return float(FMath::Fmod(FMath::Max(Now - Began, 0.0) * Rate, double(Kit->Length(C)))); };
+			F->Play(*Kit, P.Clip, Moment(P.Clip, P.Began, P.Rate), P.Was, Moment(P.Was, P.WasBegan, P.WasRate), FMath::SmoothStep(0.f, 1.f, float((Now - P.Changed) / .34)), P.HeadYaw, P.HeadPitch);
+		}
+	}
+	if (Now > NextChoice || bWoke)
+	{
+		NextChoice = Now + .25;
+		Choose();
+	}
+	if (Speaker >= 0 && (!Pawn || FVector::Dist2D(Pawn->GetActorLocation(), People[Speaker].At) > 520.0))
+	{
+		CloseTalk();
+	}
+	if (APlayerController* PC = Speaker >= 0 ? Player() : nullptr; PC && Pawn && Pawn->GetSimpleCollisionRadius() < 90.f)
+	{
+		// the view comes round until the player stands to the left and the other's face is free
+		const FVector To = People[Speaker].At - Pawn->GetActorLocation();
+		PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), FRotator(-7.f, FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) - 34.f, 0.f), DeltaSeconds, 3.2f));
+	}
+	SpentMs = FMath::Lerp(SpentMs, (FPlatformTime::Seconds() - Start) * 1000.0, .05);
+}
+
+// ---------------------------------------------------------------------------------------------- talking to them
+FText UDHCrowdSubsystem::Trade(const FDHResident& P)
+{
+	switch (P.Job)
+	{
+	case EDHCivilJob::Merchant:
+		switch (P.Goods)
+		{
+		case 1: return NSLOCTEXT("DHCrowd", "Cloth", "Cloth merchant");
+		case 2: return NSLOCTEXT("DHCrowd", "Cook", "Cook");
+		case 3: return NSLOCTEXT("DHCrowd", "Parts", "Parts dealer");
+		case 4: return NSLOCTEXT("DHCrowd", "Fruit", "Fruit seller");
+		default: return NSLOCTEXT("DHCrowd", "Jars", "Potter");
+		}
+	case EDHCivilJob::Worker: return NSLOCTEXT("DHCrowd", "Worker", "Mechanic");
+	case EDHCivilJob::Porter: return NSLOCTEXT("DHCrowd", "Porter", "Porter");
+	case EDHCivilJob::Guard: return NSLOCTEXT("DHCrowd", "Guard", "City watch");
+	default: return P.Look.bOld ? NSLOCTEXT("DHCrowd", "Elder", "Elder") : NSLOCTEXT("DHCrowd", "Citizen", "Citizen");
+	}
+}
+
+FText UDHCrowdSubsystem::Say(int32 Person, EDHTalkTopic Topic)
+{
+	if (!People.IsValidIndex(Person) || !Kit)
+	{
+		return FText::GetEmpty();
+	}
+	FDHResident& P = People[Person];
+	TArray<TPair<float, int32>, TInlineAllocator<48>> Fit;
+	for (int32 Round = 0; Round < 2 && Fit.IsEmpty(); ++Round)
+	{
+		for (int32 L = 0; L < Kit->Lines.Num(); ++L)
+		{
+			const FDHTalkLine& T = Kit->Lines[L];
+			if (T.Topic != Topic || (T.Jobs.Num() && !T.Jobs.Contains(P.Job)) || (T.Quarters.Num() && !T.Quarters.Contains(P.Quarter)) || (T.Goods >= 0 && (P.Job != EDHCivilJob::Merchant || T.Goods != P.Goods)) || (T.bOldOnly && !P.Look.bOld))
+			{
+				continue;
+			}
+			if (Round && P.Said.Contains(L))
+			{
+				P.Said.Remove(L);
+			}
+			if (!P.Said.Contains(L))
+			{
+				// what fits them best comes first; the order among equals is their own
+				const float Fits = (T.Jobs.Num() ? 1.f : 0.f) + (T.Quarters.Num() ? 1.2f : 0.f) + (T.Goods >= 0 ? 1.3f : 0.f) + (T.bOldOnly ? 1.f : 0.f);
+				Fit.Add({DHCrowd::Hash01(Person, L) + Fits * .55f, L});
+			}
+		}
+	}
+	if (Fit.IsEmpty())
+	{
+		return FText::GetEmpty();
+	}
+	Fit.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key > B.Key; });
+	P.Said.Add(Fit[0].Value);
+	const FText Line = Kit->Lines[Fit[0].Value].Text;
+	if (Person == Speaker)
+	{
+		Use(P, P.Seated != 0 ? EDHCivilClip::SitTalk : DHCrowd::Hash01(Person, Fit[0].Value) < .5f ? EDHCivilClip::TalkA : EDHCivilClip::TalkB, 1.f);
+	}
+	OnTalk.Broadcast(Person, Topic, Line);
+	return Line;
+}
+
+int32 UDHCrowdSubsystem::InReach() const
+{
+	const APlayerController* PC = Player();
+	const ACharacter* C = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+	if (!C || C->GetSimpleCollisionRadius() > 60.f || !City)
+	{
+		return -1;
+	}
+	int32 Best = -1;
+	float Score = 1e9f;
+	const FVector At = C->GetActorLocation(), F = C->GetActorForwardVector();
+	for (int32 I : Close)
+	{
+		const FDHResident& P = People[I];
+		const FVector V = P.At - At;
+		const float D = V.Size2D();
+		// a counter stands between a merchant and the street
+		const float Reach = P.Job == EDHCivilJob::Merchant ? 330.f : 230.f;
+		if (P.State == DHCrowd::EState::Flee || D > Reach || FMath::Abs(V.Z) > 260.f)
+		{
+			continue;
+		}
+		const float Ahead = D > 1.f ? float(V.X * F.X + V.Y * F.Y) / D : 1.f;
+		const float S = D * (1.6f - Ahead);
+		if (Ahead > .25f && S < Score)
+		{
+			Score = S;
+			Best = I;
+		}
+	}
+	if (Best >= 0)
+	{
+		const UDHMechSubsystem* Mechs = GetWorld()->GetSubsystem<UDHMechSubsystem>();
+		if (Mechs && Mechs->CanClimbIn())
+		{
+			return -1;
+		}
+		// a machine that is as near wants the key for itself
+		for (TActorIterator<ADHHoverVehicle> It(GetWorld()); It; ++It)
+		{
+			if (!It->IsWrecked() && !It->GetController() && FVector::Dist2D(It->GetActorLocation(), At) < It->BoardDistance)
+			{
+				return -1;
+			}
+		}
+	}
+	return Best;
+}
+
+bool UDHCrowdSubsystem::HandleUseKey()
+{
+	if (Speaker >= 0)
+	{
+		CloseTalk();
+		return true;
+	}
+	if (GetWorld()->GetRealTimeSeconds() - TalkClosed < .25)
+	{
+		return true;
+	}
+	const int32 I = InReach();
+	if (I < 0)
+	{
+		return false;
+	}
+	OpenTalk(I);
+	return true;
+}
+
+void UDHCrowdSubsystem::OpenTalk(int32 I)
+{
+	APlayerController* PC = Player();
+	UGameViewportClient* View = GetWorld()->GetGameViewport();
+	if (!People.IsValidIndex(I) || !PC || !View || Speaker >= 0)
+	{
+		return;
+	}
+	FDHResident& P = People[I];
+	Speaker = I;
+	P.State = P.State == DHCrowd::EState::Stay ? DHCrowd::EState::Stay : DHCrowd::EState::Speak;
+	if (P.State == DHCrowd::EState::Stay)
+	{
+		P.Left = FMath::Max(P.Left, 5.f);
+		P.State = DHCrowd::EState::Speak;
+	}
+	if (PC->GetPawn())
+	{
+		const FVector V = PC->GetPawn()->GetActorLocation() - P.At;
+		if (P.Seated == 0)
+		{
+			P.WantYaw = FMath::RadiansToDegrees(FMath::Atan2(V.Y, V.X));
+		}
+		PC->GetPawn()->SetActorRotation(FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(-V.Y, -V.X)), 0));
+	}
+	Card = SNew(SDHTalkCard).Owner(this).Person(I);
+	View->AddViewportWidgetContent(Card.ToSharedRef(), 40);
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(Card);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	PC->SetInputMode(Mode);
+	PC->SetShowMouseCursor(true);
+	PC->FlushPressedKeys();
+}
+
+void UDHCrowdSubsystem::CloseTalk()
+{
+	if (Speaker < 0)
+	{
+		return;
+	}
+	FDHResident& P = People[Speaker];
+	Speaker = -1;
+	TalkClosed = GetWorld()->GetRealTimeSeconds();
+	if (P.Way.IsValidIndex(P.Next))
+	{
+		P.State = DHCrowd::EState::Walk;
+	}
+	else
+	{
+		P.State = DHCrowd::EState::Stay;
+		P.NextFidget = GetWorld()->GetTimeSeconds() + 1.5;
+		if (City->Spots.IsValidIndex(P.Spot))
+		{
+			P.WantYaw = City->Spots[P.Spot].Yaw;
+		}
+	}
+	if (Card.IsValid())
+	{
+		if (UGameViewportClient* View = GetWorld()->GetGameViewport())
+		{
+			View->RemoveViewportWidgetContent(Card.ToSharedRef());
+		}
+		Card.Reset();
+	}
+	if (APlayerController* PC = Player())
+	{
+		PC->SetInputMode(FInputModeGameOnly());
+		PC->SetShowMouseCursor(false);
+	}
+}
+
+void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
+{
+	if (!Hud || !Canvas || Hud->GetWorld() != GetWorld() || Speaker >= 0 || UDHTitleSubsystem::Covers(GetWorld()) || Hud->GetOwningPlayerController() != Player())
+	{
+		return;
+	}
+	const int32 I = InReach();
+	if (I < 0)
+	{
+		return;
+	}
+	const float Scale = Canvas->SizeY / 900.f;
+	FCanvasTextItem T(FVector2D(Canvas->SizeX * .5f, Canvas->SizeY * .78f), FText::Format(NSLOCTEXT("DHCrowd", "Prompt", "F   Talk to {0}, {1}"), FText::FromString(People[I].Look.Name), Trade(People[I]).ToLower()),
+		GEngine->GetMediumFont(), DHCombatDraw::Paper());
+	T.Scale = FVector2D(1.45f * Scale);
+	T.bCentreX = true;
+	T.EnableShadow(DHCombatDraw::Ink());
+	Canvas->DrawItem(T);
+}
+
+// ---------------------------------------------------------------------------------------------- tests
+FString UDHCrowdSubsystem::Report() const
+{
+	int32 Count[4] = {}, Jobs[5] = {}, Pieces = 0, Parts = 0;
+	for (const FDHResident& P : People)
+	{
+		++Count[int32(P.State)];
+		++Jobs[int32(P.Job)];
+	}
+	for (const UInstancedSkinnedMeshComponent* C : Crowds)
+	{
+		Pieces += C != nullptr;
+		Parts += C ? C->GetInstanceCount() : 0;
+	}
+	return FString::Printf(TEXT("%d residents (%d citizens, %d merchants, %d workers, %d watch, %d porters); %d stay, %d walk, %d flee, %d speak; %d figures, %d in the crowd as %d instances of %d pieces; %.3f ms"), People.Num(),
+		Jobs[0], Jobs[1], Jobs[2], Jobs[3], Jobs[4], Count[0], Count[1], Count[2], Count[3], Close.Num(), Drawn.Num(), Parts, Pieces, SpentMs);
+}
+
+void UDHCrowdSubsystem::SetCounts(int32 Near, int32 Far)
+{
+	NearCount = FMath::Clamp(Near, 0, Figures.Num());
+	FarCount = FMath::Max(Far, 0);
+	NextChoice = 0;
+}
+
+FString UDHCrowdSubsystem::TalkToNearest()
+{
+	const APlayerController* PC = Player();
+	const FVector At = PC && PC->GetPawn() ? PC->GetPawn()->GetActorLocation() : Eye;
+	int32 Best = -1;
+	for (int32 I : Close)
+	{
+		if (Best < 0 || FVector::Dist(People[I].At, At) < FVector::Dist(People[Best].At, At))
+		{
+			Best = I;
+		}
+	}
+	if (Best < 0)
+	{
+		return TEXT("nobody");
+	}
+	OpenTalk(Best);
+	return FString::Printf(TEXT("%s, %s, %.1f m away"), *People[Best].Look.Name, *Trade(People[Best]).ToString(), FVector::Dist2D(People[Best].At, At) / 100.0);
+}
+
+FString UDHCrowdSubsystem::Ask(EDHTalkTopic Topic)
+{
+	if (Speaker < 0 || !Card.IsValid())
+	{
+		return FString();
+	}
+	return Card->Show(Topic).ToString();
+}

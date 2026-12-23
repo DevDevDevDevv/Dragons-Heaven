@@ -70,7 +70,7 @@ public:
 	/** Half the depth of a body, in cm: a fist stops this far short of the middle of whoever it hits. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BodyRadius = 15.f;
 	/** Without a lock, a blow goes for the nearest enemy within this many cm of where it is aimed. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float SoftRange = 260.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float SoftRange = 300.f;
 	/** Seconds a press is remembered when it comes too early. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BufferTime = 0.32f;
 	/** What a raised guard lets through of a blow's damage and of its stagger. */
@@ -146,6 +146,14 @@ private:
 	void Freeze(float Seconds);
 	AActor* Nearest(const FVector& Aim) const;
 	FName Side(const TCHAR* Prefix, const FVector& Way) const;
+	/** The way a body gives to a blow: the one drawn for that blow if it came from the front, or away from where it came. */
+	FName Give(const TCHAR* Prefix, const FDHHit& Hit) const;
+	/** Which light blow opens: straight ahead, or slipping to one side or giving ground while an enemy is held in view. */
+	FName Opening() const;
+	/** Everyone a blow could land on, looked up once when it begins. */
+	void Gather();
+	/** What is heard, seen and felt when a blow lands. */
+	void Land(const FDHMove& Move, const FDHHit& Hit, AActor* Other, bool bBlocked);
 	bool Resolve();
 
 	UPROPERTY(Transient) TObjectPtr<ACharacter> Body;
@@ -154,6 +162,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UDHPhysiqueComponent> Physique;
 	UPROPERTY(Transient) TObjectPtr<const UDHMoveSet> Set;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Touched;
+	TArray<TWeakObjectPtr<APawn>> Around;
+	int32 LastSound = -1;
 
 	FDHFightPose Pose;
 	FSlot Now, Was;

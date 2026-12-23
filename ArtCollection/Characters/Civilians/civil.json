@@ -1,0 +1,178 @@
+{
+ "pieces": [
+  "face_f1",
+  "face_f2",
+  "face_f3",
+  "face_f4",
+  "face_f5",
+  "face_m1",
+  "face_m2",
+  "face_m3",
+  "face_m4",
+  "face_m5",
+  "hair_crop",
+  "hair_sidepart",
+  "hair_spiky",
+  "hair_swept",
+  "hair_curls",
+  "hair_ringlets",
+  "hair_topknot",
+  "hair_bald",
+  "hair_pixie",
+  "hair_bob",
+  "hair_long",
+  "hair_wavy",
+  "hair_ponytail",
+  "hair_bun",
+  "hair_braids",
+  "hair_turban",
+  "hair_headscarf",
+  "hair_cap",
+  "hair_sunhat",
+  "hair_hauler",
+  "beard_full_m1",
+  "beard_full_m2",
+  "beard_full_m3",
+  "beard_full_m4",
+  "beard_full_m5",
+  "beard_goat_m1",
+  "beard_goat_m2",
+  "beard_goat_m3",
+  "beard_goat_m4",
+  "beard_goat_m5",
+  "top_shirt_f",
+  "top_shirt_m",
+  "top_shirt_s",
+  "top_tunic_f",
+  "top_tunic_m",
+  "top_tunic_s",
+  "top_robe_f",
+  "top_robe_m",
+  "top_robe_s",
+  "top_jacket_f",
+  "top_jacket_m",
+  "top_vest_f",
+  "top_vest_m",
+  "top_vest_s",
+  "top_coat_f",
+  "top_coat_m",
+  "top_poncho_f",
+  "top_poncho_m",
+  "top_wrap_f",
+  "top_guard_f",
+  "top_guard_m",
+  "legs_trousers",
+  "legs_sarouel",
+  "legs_work",
+  "legs_slim",
+  "legs_skirt",
+  "legs_midi",
+  "legs_robe",
+  "legs_sandals",
+  "gear_satchel",
+  "gear_apron",
+  "gear_shawl",
+  "gear_tools",
+  "gear_basket",
+  "gear_pack",
+  "gear_necklace",
+  "gear_pads",
+  "gear_crate",
+  "gear_glasses",
+  "gear_earrings"
+ ],
+ "clips": {
+  "Idle_A": {
+   "length": 6.4,
+   "speed": 0
+  },
+  "Idle_B": {
+   "length": 7.0,
+   "speed": 0
+  },
+  "Idle_C": {
+   "length": 7.6,
+   "speed": 0
+  },
+  "Idle_Old": {
+   "length": 7.2,
+   "speed": 0
+  },
+  "Talk_A": {
+   "length": 5.2,
+   "speed": 0
+  },
+  "Talk_B": {
+   "length": 4.8,
+   "speed": 0
+  },
+  "Listen": {
+   "length": 5.6,
+   "speed": 0
+  },
+  "Sit_A": {
+   "length": 7.4,
+   "speed": 0
+  },
+  "Sit_Talk": {
+   "length": 5.0,
+   "speed": 0
+  },
+  "Sit_Eat": {
+   "length": 6.0,
+   "speed": 0
+  },
+  "Sell": {
+   "length": 6.4,
+   "speed": 0
+  },
+  "Buy": {
+   "length": 6.8,
+   "speed": 0
+  },
+  "Bench": {
+   "length": 3.4,
+   "speed": 0
+  },
+  "Crank": {
+   "length": 4.0,
+   "speed": 0
+  },
+  "Guard": {
+   "length": 9.0,
+   "speed": 0
+  },
+  "Wave": {
+   "length": 2.6,
+   "speed": 0
+  },
+  "Look": {
+   "length": 6.0,
+   "speed": 0
+  },
+  "Startle": {
+   "length": 1.6,
+   "speed": 0
+  },
+  "Walk_F": {
+   "length": 1.0333333333333334,
+   "speed": 1.32
+  },
+  "Walk_M": {
+   "length": 1.0666666666666667,
+   "speed": 1.42
+  },
+  "Walk_Old": {
+   "length": 1.1666666666666667,
+   "speed": 0.78
+  },
+  "Carry": {
+   "length": 1.0333333333333334,
+   "speed": 1.12
+  },
+  "Flee": {
+   "length": 0.6666666666666666,
+   "speed": 3.6
+  }
+ }
+}

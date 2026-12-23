@@ -10,6 +10,7 @@
 #include "DHCombatComponent.h"
 #include "DHCombatDraw.h"
 #include "DHCombatTypes.h"
+#include "DHCrowdSubsystem.h"
 #include "DHFightComponent.h"
 #include "DHMoveSet.h"
 #include "DHVitalsComponent.h"
@@ -416,6 +417,7 @@ void UDHGunComponent::Fire(const UDHWeaponData& Gun, FStock& S)
 	Shots.Add(Shot);
 	--S.Loaded;
 	SinceShot = 0.f;
+	UDHCrowdSubsystem::Noise(this, From, 3200.f);
 	UDHWeaponComponent::Blast(this, From + Dir * 6.f, 300.f, Gun.MuzzleEffect, nullptr, Gun.Flash, Dir.Rotation());
 	if (APlayerController* P = Cast<APlayerController>(Boss()))
 	{

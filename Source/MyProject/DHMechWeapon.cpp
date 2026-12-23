@@ -4,6 +4,7 @@
 #include "Components/LineBatchComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DHCombatTypes.h"
+#include "DHCrowdSubsystem.h"
 #include "DHFlashLight.h"
 #include "DHHealthComponent.h"
 #include "DHMech.h"
@@ -396,6 +397,7 @@ FVector UDHMechCannon::Lob(const FVector& From) const
 void UDHMechCannon::Shoot()
 {
 	const FVector At = Muzzle();
+	UDHCrowdSubsystem::Noise(this, At, 7000.f);
 	const FVector Dir = FMath::VRandCone(bLobs ? Lob(At) : Line(), FMath::DegreesToRadians(Spread));
 	if (bStream)
 	{
