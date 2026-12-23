@@ -4,7 +4,7 @@ import sys, os, math
 W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import bpy, numpy as np
 from mathutils import Matrix
-import mkblend as mb, av_anim as A, av_rest
+import mkblend as mb, av_anim as A, av_rest, av_cover
 ROOT = os.path.join(os.path.dirname(W), 'Characters')
 a = sys.argv[sys.argv.index('--') + 1:]
 if a[0] == 'look':
@@ -16,6 +16,7 @@ if a[0] == 'look':
     mb.workbench(cavity=True)
     sc.display.shading.color_type = 'TEXTURE'
     "Rest" in a[2] and av_rest.stage(a[2])
+    "Cover" in a[2] and av_cover.stage(a[2])
     f, T, loop = A.CLIPS[a[2]]
     n = int(a[4]) if len(a) > 4 else 8
     rows = []

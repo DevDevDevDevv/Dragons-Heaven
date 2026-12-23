@@ -237,7 +237,15 @@ bool UDHLockOnComponent::Steer(APlayerController* Player, const FVector2D& Look,
 
 	const FVector To = FocusOf(T) - ViewFrom();
 	FRotator Want = To.Rotation();
-	Want.Pitch = FMath::Clamp(Want.Pitch - LookDown + Tilt, -50.f, 35.f);
+	Want.Pitch = Want.Pitch - LookDown;
+	if (Level > 0.f)
+	{
+		// at arm's length the line to an enemy points at the ground: the view stays as level as if they stood a few steps off
+		const float Flat = FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(To.Z), FMath::Max(static_cast<float>(To.Size2D()), 420.f))) - 9.f;
+		Want.Pitch = FMath::Lerp(static_cast<float>(Want.Pitch), Flat, Level);
+	}
+	Want.Pitch = FMath::Clamp(Want.Pitch + Tilt, -50.f, 35.f);
+	Want.Yaw += Swing;
 	// right on top of the enemy the bearing swings wildly, so the camera follows it more gently
 	const float Ease = FMath::Clamp(static_cast<float>(To.Size2D()) / 140.f, 0.15f, 1.f);
 	const FRotator R = FMath::RInterpTo(Player->GetControlRotation(), Want, DeltaTime, TurnSpeed * Ease);

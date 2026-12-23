@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "DHCoverComponent.h"
 #include "DHPhysiqueComponent.h"
 #include "DHRestComponent.h"
 #include "DHAvocetAnimInstance.generated.h"
@@ -110,6 +111,8 @@ struct FDHAvocetState
 	float RideWeight = 0;
 	/** Seated on a bench, leaning on a railing or a wall. */
 	FDHRestPose Rest;
+	/** Behind a wall. */
+	FDHCoverPose Cover;
 	float LimbWeight = 0, Floor = 0;
 };
 
@@ -209,6 +212,7 @@ private:
 	TWeakObjectPtr<const class UDHGunComponent> Gunnery;
 	TWeakObjectPtr<const class UDHPhysiqueComponent> Physique;
 	TWeakObjectPtr<const class UDHRestComponent> Resting;
+	TWeakObjectPtr<const class UDHCoverComponent> Covering;
 	float StepSpeed = 125.f;
 	FName Styled;
 };

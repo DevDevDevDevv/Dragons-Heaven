@@ -34,6 +34,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lock On") float FlickThreshold = 18.f;
 	/** The camera looks this many degrees below the line to the enemy, which lifts it over the player's shoulder. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lock On") float LookDown = 9.f;
+	/** Set by the pawn every frame of a fight hand to hand: how many degrees the view stands round to the side of the line to the enemy, so
+	 * that her own back does not hide them, and how much of the usual tilt gives way to a level view (0 to 1). */
+	float Swing = 0.f, Level = 0.f;
 	/** Camera arm when the enemy is at arm's length, and when it is at the edge of Range, in cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lock On") float ArmNear = 430.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lock On") float ArmFar = 520.f;

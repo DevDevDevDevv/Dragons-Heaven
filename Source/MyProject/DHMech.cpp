@@ -10,6 +10,7 @@
 #include "DHBlast.h"
 #include "DHCombatDraw.h"
 #include "DHCombatTypes.h"
+#include "DHCoverComponent.h"
 #include "DHDragonsFire.h"
 #include "DHHealthComponent.h"
 #include "DHCombatTestSubsystem.h"
@@ -1063,6 +1064,11 @@ FVector ADHMech::MiddleOf(const AActor* Who)
 	if (const ADHMech* M = Cast<ADHMech>(Who))
 	{
 		return M->GetActorLocation() + FVector(0, 0, M->GetSimpleCollisionHalfHeight() * 0.35f + M->Knees.X * 0.5f);
+	}
+	if (const ADHAvocet* A = Cast<ADHAvocet>(Who))
+	{
+		// on one knee behind a wall she is lower than her capsule says
+		return A->Cover->Middle();
 	}
 	return Who ? Who->GetActorLocation() : FVector::ZeroVector;
 }

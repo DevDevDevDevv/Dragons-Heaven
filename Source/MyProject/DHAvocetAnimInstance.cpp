@@ -106,8 +106,10 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	if (!Resting.IsValid() && Pawn)
 	{
 		Resting = Pawn->FindComponentByClass<UDHRestComponent>();
+		Covering = Pawn->FindComponentByClass<UDHCoverComponent>();
 	}
 	State.Rest = Resting.IsValid() && !bFallen ? Resting->GetPose() : FDHRestPose();
+	State.Cover = Covering.IsValid() && !bFallen ? Covering->GetPose() : FDHCoverPose();
 	// lying on the ground is not being in the air
 	const bool bGrounded = bFallen || !Body || !Body->GetCharacterMovement() || Body->GetCharacterMovement()->IsMovingOnGround();
 
@@ -217,7 +219,7 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 		const FRotator D = (Pawn->GetControlRotation() - Pawn->GetActorRotation()).GetNormalized();
 		const float Fade = 1.f - FMath::Clamp((FMath::Abs(D.Yaw) - 95.f) / 45.f, 0.f, 1.f);
 		// a move has its own look: a blow is watched home, a fall takes the head with it
-		Want = FRotator(FMath::Clamp(D.Pitch + 8.f, -28.f, 28.f) * 0.7f, FMath::Clamp(D.Yaw, -62.f, 62.f), 0.f) * Fade * (1.f - State.LookWeight) * (1.f - State.ActWeight) * (1.f - State.AimWeight);
+		Want = FRotator(FMath::Clamp(D.Pitch + 8.f, -28.f, 28.f) * 0.7f, FMath::Clamp(D.Yaw, -62.f, 62.f), 0.f) * Fade * (1.f - State.LookWeight) * (1.f - State.ActWeight) * (1.f - State.AimWeight) * (1.f - 0.72f * State.Cover.Weight);
 	}
 	State.Head = FMath::RInterpTo(State.Head, Want, Dt, 5.f);
 	Feet(Dt, bGrounded && !bFallen);
@@ -383,7 +385,7 @@ void UDHAvocetAnimInstance::Feet(float Dt, bool bGrounded)
 		float Lift = 0.f;
 		FVector N = FVector::UpVector;
 		// under a table or beside a bench only the ground counts, not what stands over her feet
-		if (GetWorld()->LineTraceSingleByChannel(H, FVector(P.X, P.Y, Floor + (State.Rest.Weight > 0.f ? 24.f : 55.f)), FVector(P.X, P.Y, Floor - 60.f), ECC_Visibility, Q) && !H.bStartPenetrating)
+		if (GetWorld()->LineTraceSingleByChannel(H, FVector(P.X, P.Y, Floor + (State.Rest.Weight > 0.f || State.Cover.Weight > 0.f ? 24.f : 55.f)), FVector(P.X, P.Y, Floor - 60.f), ECC_Visibility, Q) && !H.bStartPenetrating)
 		{
 			Lift = FMath::Clamp(H.ImpactPoint.Z - Floor, -38.f, 38.f);
 			N = H.ImpactNormal;
@@ -622,10 +624,40 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 		}
 		// Walking, running, in the air and at ease, a weapon in hand is carried: the arm that holds it stops swinging and lays it on
 		// her shoulder. In the stance both hands have it, and that is drawn in the stance itself
-		const float Carried = S.Armed * FMath::Max3(1.f - S.GuardWeight, Stroll, S.AirWeight);
+		const float Covered = FMath::SmoothStep(0.f, 1.f, S.Cover.Weight);
+		if (Covered > 0.001f)
+		{
+			// behind a wall: every clip that still shows, in the share it has
+			FCompactPose Now;
+			float Sum = 0.f;
+			for (const FDHCoverPose::FLayer& L : S.Cover.Layer)
+			{
+				if (L.Clip && L.Weight > 0.001f)
+				{
+					Sample(L.Clip, L.Time, true, Sum > 0.f ? B : Now);
+					Sum += L.Weight;
+					if (Sum > L.Weight)
+					{
+						Mix(Now, B, L.Weight / Sum);
+					}
+				}
+			}
+			if (Sum > 0.f)
+			{
+				Mix(A, Now, Covered);
+			}
+		}
+		const float Carried = S.Armed * FMath::Max(FMath::Max3(1.f - S.GuardWeight, Stroll, S.AirWeight), Covered);
 		if (Carried > 0.001f && S.Carry)
 		{
 			Sample(S.Carry, 0.f, true, B);
+			if (S.Cover.Gun && Covered > 0.001f)
+			{
+				// a gun is held up beside her shoulder, clear of the wall
+				FCompactPose C;
+				Sample(S.Cover.Gun, 0.f, true, C);
+				Mix(B, C, Covered);
+			}
 			Branch(B, Find(TEXT("clavicle_r")), Carried);
 		}
 		const UAnimSequence* Raised = S.Armed > 0.5f && S.Block[1] ? S.Block[1] : S.Block[0];
@@ -752,7 +784,8 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 	const int32 Spines[3] = {Find(TEXT("spine_01")), Find(TEXT("spine_02")), Find(TEXT("spine_03"))}, Holds = Find(TEXT("hand_grip_r"));
 	// how much of the body's own weight shows: a move, a stance and an aim are drawn with their own
 	const float Rested = S.bSeated ? 0.f : FMath::SmoothStep(0.f, 1.f, S.Rest.Weight) * (1.f - S.ActWeight);
-	const float Own = S.bSeated ? 0.f : (1.f - Rested) * (1.f - S.ActWeight) * (1.f - S.GuardWeight) * (1.f - S.AimWeight) * (1.f - S.LimbWeight) * (1.f - S.AirWeight);
+	const float Hidden = S.bSeated ? 0.f : FMath::SmoothStep(0.f, 1.f, S.Cover.Weight) * (1.f - S.ActWeight);
+	const float Own = S.bSeated ? 0.f : (1.f - Rested) * (1.f - Hidden) * (1.f - S.ActWeight) * (1.f - S.GuardWeight) * (1.f - S.AimWeight) * (1.f - S.LimbWeight) * (1.f - S.AirWeight);
 	const FVector OnBar = Hand[0] != INDEX_NONE ? Rest[Hand[0]].GetLocation() : FVector::ZeroVector;
 	FQuat KneeTurn[2] = {FQuat::Identity, FQuat::Identity}, ElbowTurn[2] = {FQuat::Identity, FQuat::Identity};
 	bool bBent[2] = {false, false};
@@ -798,6 +831,7 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			Delta[i].AddToTranslation(FVector(0, 0, Drop + 13.f * Ridden));
 			// this bench is higher or lower than the one the clip was drawn on, and stands nearer or further off
 			Delta[i].AddToTranslation(S.Rest.Hips * (Rested * S.Rest.Seated));
+			Delta[i].AddToTranslation(FVector(0, 0, S.Cover.Hips * Hidden));
 		}
 		else if (Own > 0.01f && (i == Spines[0] || i == Spines[1] || i == Spines[2]))
 		{
@@ -1044,7 +1078,7 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 		}
 		const FVector From = W.Root;
 		// cloth she sits on, or that a wall holds against her back, lies where the pose has it
-		const float Held = Rested * (C.bWhenSeated ? (C.Catch > 0.f ? 0.6f : 0.f) : 1.f);
+		const float Held = FMath::Max(Rested, Hidden * S.Cover.High * 0.8f) * (C.bWhenSeated ? (C.Catch > 0.f ? 0.6f : 0.f) : 1.f);
 		const float Stiff = FMath::Lerp(C.Stiffness, 420.f, Held), Damping = FMath::Lerp(C.Damping, 14.f, Held), Weigh = C.Gravity * (1.f - Held), Airy = C.Air * (1.f - 0.85f * Held), Round = C.Radius * (1.f - Held);
 		const float MaxCos = FMath::Cos(FMath::DegreesToRadians(C.Limit)), Keep = FMath::Exp(-Damping * h);
 		for (int32 s = 1; s <= Steps; ++s)
