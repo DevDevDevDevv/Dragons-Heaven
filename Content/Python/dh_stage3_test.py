@@ -69,7 +69,7 @@ def car(kind):
     return next((a for a in all_of(c)), None)
 
 
-def drive(kind):
+def drive(kind, hour=None):
     """hers: sent for, boarded with the key, driven, fired, braked, left"""
     n = 'Breakwater' if kind == 'tank' else 'Whimbrel'
     mine = lambda: car(kind)
@@ -90,7 +90,9 @@ def drive(kind):
          (27, p.key('W', 5)), (27.1, v(60)), (28, P(kind + '_go1')), (30, P(kind + '_go2')), (32.2, p.key('S', 1.5)), (32.7, P(kind + '_brake')), (34, p.key('W+D', 3)), (35.2, v(-30)), (35.6, P(kind + '_turn')),
          (37.4, p.key('W+LeftShift', 2.5)), (38.4, P(kind + '_boost')), (41, v(120)), (41.4, p.key('LeftMouseButton', 3)), (41.7, P(kind + '_fire1')), (42.1, P(kind + '_fire2')), (43.4, P(kind + '_fire3')),
          (45, p.key('RightMouseButton', 2)), (45.6, P(kind + '_second')), (47.4, p.view_off), (48, P(kind + '_own2')), (48.6, p.key('F')), (51, p.note('out')), (51.4, P(kind + '_out')), (52, p.note('end'))]
-    w.go([(24 + i * 1.0, st) for i in range(25)] + s)
+    if hour is not None:
+        s = [(0.5, lambda: p.cmd("dh.DaySpeed 0")), (0.6, lambda: p.cmd("dh.Hour %s" % hour)), (26.4, p.shot(kind + "_night"))] + [x for x in s if x[0] < 32] + [(33, p.note("end"))]
+    w.go([(24 + i * 1.0, st) for i in range(25)] + s if hour is None else s)
 
 
 tank = lambda: drive('tank')

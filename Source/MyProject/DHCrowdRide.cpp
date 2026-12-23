@@ -455,7 +455,7 @@ void UDHCrowdSubsystem::SeedRiders()
 		{
 			const int32 I = People.Num() - 1 - From;
 			const FDHResident& P = People[I];
-			if (P.Job == EDHCivilJob::Citizen && P.Friend < 0 && P.Home < 0 && P.State != DHRide::EState::Ride)
+			if (P.Job == EDHCivilJob::Citizen && P.Friend < 0 && P.Home < 0 && P.State != DHRide::EState::Ride && P.State != DHRide::EState::Home)
 			{
 				return I;
 			}

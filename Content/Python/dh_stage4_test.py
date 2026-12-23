@@ -127,8 +127,8 @@ def board():
           (11.7, lambda: say(work().report())), (12.4, w.press('F')), (13.6, p.shot('b_mine')), (14, w.press('R')), (14.6, p.shot('b_sure')), (15, w.press('R')), (16, p.shot('b_back')), (16.4, w.press('Escape')), (17.4, p.shot('b_after')), (17.6, lambda: say(work().report()))])
 
 
-def research():
-    w.go([(1.8, desk('research_desk')), (5, P('r_prompt')), (5.6, w.press('F')), (7.4, p.shot('r_page')), (8, w.press('Escape'))])
+def research(hour=12):
+    w.go([(.5, lambda: p.cmd('dh.DaySpeed 0')), (.6, lambda: p.cmd('dh.Hour %s' % hour)), (1.8, desk('research_desk')), (5, p.shot('r_prompt')), (5.6, w.press('F')), (7.4, p.shot('r_page')), (8, w.press('Escape')), (9, lambda: p.cmd('dh.DaySpeed 1'))])
 
 
 def work_steps(name):
@@ -163,19 +163,62 @@ def work_search(name):
     w.go(s)
 
 
-def work_watch(name='CountTents'):
+def work_watch(name='CountTents', side=None):
     here = lambda: work().where_now()
-    s = work_steps(name)[:5] + [(9, go_to(here, 170., 900.)), (11, p.look_at(here, 250)), (12, lambda: say(work().report())), (12.2, P('m_watch_1'))]
-    s += [(13 + i * 2, p.look_at(here, 250)) for i in range(9)] + [(20, P("m_watch_2")), (20.2, lambda: say(work().report())), (31, lambda: say(work().report())), (31.2, go_to(here, 460., 900.)), (34, lambda: say(work().report())), (34.2, P('m_watch_3'))]
+    s = work_steps(name)[:5] + [(9, go_to(here, 170., 4500., side)), (12.5, p.look_at(here, 250)), (12.8, lambda: say(work().report())), (12.2, P('m_watch_1'))]
+    s += [(13 + i * 2, p.look_at(here, 250)) for i in range(9)] + [(20, P("m_watch_2")), (20.2, lambda: say(work().report())), (31, lambda: say(work().report())), (31.2, go_to(here, 460., 5000.)), (34, lambda: say(work().report())), (34.2, P('m_watch_3'))]
     w.go(s)
 
 
-def work_hold(name='HoldTheWell'):
+def work_hold(name='HoldTheWell', quick=False):
     here = lambda: work().where_now()
     s = work_steps(name)[:5] + [(9, go_to(here, 9., 500.)), (9.2, tough(9000.))]
     for i in range(11):
         t = 13 + i * 6.
         s += [(t, lambda: say(work().report())), (t + .1, her), (t + .3, P('m_hold_%02d' % i))]
-        if i % 3 == 2:
+        if quick or i % 3 == 2:
             s += [(t + 1, fell())]
     w.go(s)
+
+
+def riders(away=60., secs=30):
+    """what each rider does, twice a second: how far off, how far its gun is from the mark, whether it shoots"""
+    n = {'shots': 0, 'near': 0, 'all': 0}
+
+    def st():
+        me = p.me().get_actor_location()
+        out = []
+        for a in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHSpeeder):
+            g = next(iter(a.get_components_by_class(unreal.DHWeaponComponent)), None)
+            d = me + V(0, 0, 30) - g.get_world_location()
+            u = d.normal()
+            f = g.get_forward_vector()
+            off = unreal.MathLibrary.deg_acos(max(-1, min(1, f.x * u.x + f.y * u.y + f.z * u.z)))
+            t = g.get_editor_property('trigger') if False else g.get_editor_property('b_trigger') if False else g.trigger
+            n['all'] += 1
+            n['near'] += off < 6
+            n['shots'] += bool(t)
+            r = a.get_actor_rotation()
+            out.append('%.0f m %.0f deg pitch %.0f/%.0f %s%.0f' % (d.length() / 100, off, r.pitch, unreal.MathLibrary.deg_asin(u.z), 'FIRES ' if t else '', a.get_velocity().length() / 100))
+        say(' | '.join(out))
+    s = [(1.8, go_to(V(52000, 9000, 1500), 0.)), (3.8, tough()), (4.2, lambda: say(force().test('RaiderRiders', away, False)))]
+    s += [(6 + i * .5, st) for i in range(secs * 2)]
+    s += [(6 + secs, her), (6.2 + secs, lambda: say('RIDERS %s' % n)), (7 + secs, fell())]
+    w.go(s)
+
+
+def work_take(name='PaperWork'):
+    """takes the papers off the table and carries them out"""
+    here = lambda: work().where_now()
+
+    def table():
+        import re
+        q = re.findall(r'\((-?\d+) (-?\d+) (-?\d+)( done)?\)', work().report())
+        go_to(V(*[float(x) for x in q[0][:3]]) if q else here(), 1.7, 100.)()
+    s = work_steps(name) + [(15, table), (16.6, P('m_take_0')), (17, w.press('F')), (18, lambda: say(work().report())), (18.2, P('m_take_1')), (19, go_to(here, 460., 5000.)), (22, lambda: say(work().report())), (22.2, P('m_take_2')), (22.6, lambda: say('marks %s' % w.books()[0].get_marks()))]
+    w.go(s)
+
+
+def hints():
+    """a new game: what is said on the screen in the first half minute, and the map"""
+    w.go([(3, p.shot('n_0')), (6, p.shot('n_1')), (10, p.shot('n_2')), (15, p.shot('n_3')), (16, w.press('N')), (17.5, p.shot('n_map')), (18, w.press('N')), (19, p.shot('n_4'))])

@@ -110,7 +110,10 @@ protected:
 	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Jets;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Engine;
 	UPROPERTY(Transient) TObjectPtr<APawn> Driver;
+	/** A wreck is cleared away, but not while somebody is looking at it. */
+	virtual void LifeSpanExpired() override;
 	bool bWrecked = false;
+	double WreckedAt = 0.0;
 	float BaseFov = 80.f;
 	/** How much narrower the view is and how much slower it turns than usual, and how far up it may look, in degrees. */
 	float FovShare = 1.f, LookShare = 1.f, LookTop = 24.f;

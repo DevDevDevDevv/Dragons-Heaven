@@ -167,6 +167,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Mech") ADHDragonsFire* CarryDragon(bool bCarry);
 	UFUNCTION(BlueprintPure, Category = "Mech") ADHDragonsFire* GetDragon() const { return Dragon; }
 	UFUNCTION(BlueprintPure, Category = "Mech") bool IsWrecked() const { return bWrecked; }
+	/** Whether the player is near enough to see this thing go, and has it in the picture. */
+	static bool IsWatched(const AActor* What);
 	UFUNCTION(BlueprintPure, Category = "Mech") bool IsBoosting() const { return bBoosting; }
 	UFUNCTION(BlueprintPure, Category = "Mech") float GetEnergy() const { return Energy / FMath::Max(MaxEnergy, 1.f); }
 	UFUNCTION(BlueprintPure, Category = "Mech") float GetHeat() const { return Heat; }
@@ -247,6 +249,7 @@ protected:
 	/** Legs bent (0 to 1) while nobody is aboard. */
 	float Rest = 1.f;
 	float Clock = 0.f;
+	virtual void LifeSpanExpired() override;
 	bool bWrecked = false;
 	float SinceWreck = 0.f;
 	/** Body springs: how far it is down in its knees, tipped forward, tipped sideways, thrown back by its own gun. */

@@ -435,9 +435,21 @@ void ADHHoverVehicle::UnPossessed()
 	Hover->bBrake = true;
 }
 
+void ADHHoverVehicle::LifeSpanExpired()
+{
+	if (bWrecked && ADHMech::IsWatched(this) && GetWorld()->GetTimeSeconds() - WreckedAt < 240.0)
+	{
+		SetLifeSpan(6.f);
+		return;
+	}
+	Super::LifeSpanExpired();
+}
+
 void ADHHoverVehicle::Wreck(AActor* Killer)
 {
 	bWrecked = true;
+	WreckedAt = GetWorld()->GetTimeSeconds();
+	SetLifeSpan(50.f);
 	if (!Driver)
 	{
 		Rider->SetVisibility(false);

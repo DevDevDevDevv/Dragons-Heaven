@@ -1,0 +1,164 @@
+// The course of a day: 24 minutes of light and 24 of dark (Data/sky.json). It keeps the clock, leads the sun and then the moon over the sky with
+// the same lamp, mixes the colours the painter works with for the hour, lights the street lamps round the player, and lets a sandstorm
+// come once in a long while. Whoever wants to know what time it is, asks here.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "DHSky.generated.h"
+
+class ADirectionalLight;
+class UMaterialParameterCollection;
+class UPointLightComponent;
+class USpotLightComponent;
+
+/** What the picture is painted with at one hour. Colours are written as six letters and digits. */
+USTRUCT()
+struct FDHSkyKey
+{
+	GENERATED_BODY()
+
+	UPROPERTY() float Hour = 0.f;
+	/** 0 by day, 1 at night: windows, lamps, stars. */
+	UPROPERTY() float Night = 0.f;
+	UPROPERTY() FString Lit;
+	UPROPERTY() FString Shadow;
+	UPROPERTY() FString Haze;
+	UPROPERTY() FString HazeSun;
+	UPROPERTY() FString Dust;
+	UPROPERTY() FString Zenith;
+	UPROPERTY() FString Mid;
+	UPROPERTY() FString Horizon;
+	UPROPERTY() FString Glow;
+	UPROPERTY() FString Cloud;
+	UPROPERTY() FString Band;
+	UPROPERTY() FString Fx;
+};
+
+/** When a door stands open. */
+USTRUCT()
+struct FDHOpenHours
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Place;
+	UPROPERTY() float Opens = 0.f;
+	UPROPERTY() float Closes = 24.f;
+};
+
+USTRUCT()
+struct FDHSkyBook
+{
+	GENERATED_BODY()
+
+	/** Real minutes between sunrise and sunset, and between sunset and sunrise. */
+	UPROPERTY() float DayMinutes = 24.f;
+	UPROPERTY() float NightMinutes = 24.f;
+	UPROPERTY() float Sunrise = 6.f;
+	UPROPERTY() float Sunset = 18.f;
+	/** How high it climbs, through how many degrees it goes, and where it stands at nine in the morning. */
+	UPROPERTY() float SunHeight = 36.f;
+	UPROPERTY() float SunTurn = 160.f;
+	UPROPERTY() float SunAt9 = -112.4f;
+	UPROPERTY() float MoonHeight = 44.f;
+	UPROPERTY() float MoonTurn = 130.f;
+	UPROPERTY() float MoonAtMidnight = -70.f;
+	UPROPERTY() float LampsOn = 18.2f;
+	UPROPERTY() float LampsOff = 6.1f;
+	/** The most street lamps that really shine at a time, and how far off, m. */
+	UPROPERTY() int32 LampLights = 26;
+	UPROPERTY() float LampRange = 95.f;
+	/** How strong one is, and a tall one of the avenues, candela. */
+	UPROPERTY() float LampPower = 95.f;
+	UPROPERTY() float TallPower = 230.f;
+	/** Minutes of play until the first storm, between two of them, how much that varies, how long one lasts; seconds until it is all there. */
+	UPROPERTY() float StormFirst = 32.f;
+	UPROPERTY() float StormEvery = 75.f;
+	UPROPERTY() float StormSpread = 35.f;
+	UPROPERTY() float StormLasts = 3.5f;
+	UPROPERTY() float StormLastsSpread = 1.5f;
+	UPROPERTY() float StormRise = 40.f;
+	UPROPERTY() float StormHazeDensity = 0.0052f;
+	UPROPERTY() TArray<FDHOpenHours> Hours;
+	UPROPERTY() TArray<FDHSkyKey> Keys;
+};
+
+UCLASS()
+class MYPROJECT_API UDHSkySubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	static UDHSkySubsystem* Get(const UObject* Context);
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Deinitialize() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHSkySubsystem, STATGROUP_Tickables); }
+
+	/** 0 to 24. */
+	UFUNCTION(BlueprintPure, Category = "DH|Sky") float GetHour() const { return Hour; }
+	/** 0 by day, 1 when it is dark. */
+	UFUNCTION(BlueprintPure, Category = "DH|Sky") float GetNight() const { return Night; }
+	UFUNCTION(BlueprintPure, Category = "DH|Sky") bool LampsBurn() const { return bRuns && Within(Hour, Book.LampsOn, Book.LampsOff); }
+	/** How much of a storm there is, 0 to 1. */
+	UFUNCTION(BlueprintPure, Category = "DH|Sky") float GetStorm() const { return Storm; }
+	UFUNCTION(BlueprintPure, Category = "DH|Sky") bool IsOpen(FName Place) const;
+	/** 6 for "six o'clock": when a place opens again. */
+	float OpensAt(FName Place) const;
+	/** 14:05 */
+	UFUNCTION(BlueprintPure, Category = "DH|Sky") FText Clock() const;
+	UFUNCTION(BlueprintCallable, Category = "DH|Sky") void SetHour(float To);
+	/** Lets a storm come now, or ends it. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Sky") void CallStorm(bool bCome);
+	UFUNCTION(BlueprintCallable, Category = "DH|Sky") FString Report() const;
+	/** From .. to on the clock, also over midnight. */
+	static bool Within(float H, float From, float To) { return From <= To ? H >= From && H < To : H >= From || H < To; }
+
+protected:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+private:
+	/** The colours of a key as the painter needs them. */
+	struct FPaint
+	{
+		float Hour = 0.f, Night = 0.f;
+		FLinearColor C[12];
+	};
+	enum EColour { Lit, Shadow, Haze, HazeSun, Dust, Zenith, Mid, Horizon, Glow, Cloud, Band, Fx };
+
+	void Read();
+	void Paint();
+	void Lamp();
+	void Weather(float Dt);
+	void Lights(float Dt);
+	void Headlight(float Dt);
+	void Pass(float Seconds);
+	/** Hours that go by in a second of play, at this hour. */
+	float Rate() const;
+	bool Shown(const TCHAR* Name, const FLinearColor& Colour);
+	bool Shown(const TCHAR* Name, double Number);
+
+	FDHSkyBook Book;
+	TArray<FPaint> Paints;
+	FPaint Mix;
+	bool bRuns = false, bBefore = false;
+	float Hour = 9.f, Night = 0.f, Storm = 0.f;
+	float SincePaint = 1.f, SinceLights = 1.f;
+	float ToStorm = 0.f, StormLeft = 0.f;
+	TMap<FName, FLinearColor> StormColours;
+
+	UPROPERTY(Transient) TObjectPtr<UMaterialParameterCollection> Weathers;
+	UPROPERTY(Transient) TObjectPtr<UMaterialParameterCollection> Graphics;
+	TWeakObjectPtr<ADirectionalLight> Sun;
+	TWeakObjectPtr<AActor> Wind;
+	UPROPERTY(Transient) TObjectPtr<AActor> Host;
+	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> Pool;
+	UPROPERTY(Transient) TObjectPtr<USpotLightComponent> Beam;
+	struct FLampAt { FVector At; bool bTall = false; int32 Light = -1; };
+	TArray<FLampAt> Lamps;
+	TArray<int32> Holds;
+	TArray<float> Bright;
+	FDelegateHandle SecondHandle;
+	FRandomStream Dice;
+};

@@ -342,7 +342,7 @@ void UDHWatchSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	}
 	const float K = Canvas->SizeY / 900.f;
 	const double Now = GetWorld()->GetRealTimeSeconds();
-	float Y = 272.f * K;
+	float Y = 288.f * K;
 	for (const FNotice& N : Notices)
 	{
 		const float Age = Now - N.Since, A = FMath::Clamp(FMath::Min(Age * 5.f, (6.5f - Age) * 1.6f), 0.f, 1.f);

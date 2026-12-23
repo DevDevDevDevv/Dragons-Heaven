@@ -26,7 +26,7 @@ protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
-	enum ELoop { Crowd, Market, Works, Wind, Water, Tram, Num };
+	enum ELoop { Crowd, Market, Works, Wind, Storm, Water, Tram, Num };
 	void Listen();
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UAudioComponent>> Loops;

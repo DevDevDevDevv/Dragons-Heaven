@@ -417,26 +417,45 @@ sky = lerp(sky, SkyZenith.rgb, smoothstep(0.12, 0.70, t));
 // a cool band between the haze and the blue, so that the sand glows against it
 float bandw = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(az / 6.2831853 * 2.0 + 0.2, 0.3), 0).a - 0.5;
 float eb = e + bandw * 0.05;
-sky = lerp(sky, SkyBand.rgb, smoothstep(0.03, 0.10, eb) * (1 - smoothstep(0.11, 0.27, eb)) * BandAmount * (1 - Storm));
+sky = lerp(sky, BandTint.rgb, smoothstep(0.03, 0.10, eb) * (1 - smoothstep(0.11, 0.27, eb)) * BandAmount * (1 - Storm));
 float3 sd = normalize(SunDir.xyz);
 float sa = saturate(dot(d, sd));
 sky += SunGlow.rgb * (pow(sa, 2.0) * 0.07 + pow(sa, 5.0) * 0.22 + pow(sa, 60.0) * 0.25) * (1 - Storm);
+// night: stars that keep their places, a pale river of small ones across the sky
+[branch] if (Night > 0.01) {
+  float up = smoothstep(0.04, 0.30, e) * Night * (1 - Storm);
+  float river = dot(d, normalize(float3(0.55, -0.42, 0.42)));
+  float haze2 = Texture2DSampleLevel(StreakTex, StreakTexSampler, d.xy * 0.8 + d.z * 0.3, 0).b;
+  river = exp(-river * river * 26.0) * smoothstep(0.30, 0.75, haze2);
+  sky += float3(0.030, 0.034, 0.062) * (floor(river * 3.0 + 0.5) / 3.0) * up;
+  for (int k = 0; k < 2; k++) {
+    float grid = k ? 95.0 : 46.0;
+    float3 q = d * grid, ci = floor(q);
+    float3 rn = frac(sin(float3(dot(ci, float3(127.1, 311.7, 74.7)), dot(ci, float3(269.5, 183.3, 246.1)), dot(ci, float3(113.5, 271.9, 124.6)))) * 43758.5453);
+    float3 at = normalize(ci + 0.25 + 0.5 * rn);
+    float is = step(k ? 0.90 - river * 0.16 : 0.945, frac(rn.x * 7.31 + rn.y * 3.17));
+    float r = (k ? 0.0011 : 0.0019) * (0.6 + 0.7 * rn.z);
+    float far = length(d - at);
+    float star = (1 - smoothstep(r * 0.55, r, far)) * is * (0.75 + 0.25 * sin(WindTime * 2.3 + rn.y * 40.0));
+    sky += lerp(float3(0.62, 0.74, 1.0), float3(1.0, 0.86, 0.66), step(0.7, rn.z)) * star * (k ? 0.45 : 0.9) * up;
+  }
+}
 // high thin wisps and a far row of small cumulus behind the main clouds
 float4 cw = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(e * 1.30 + 0.13, az / 6.2831853 * 2.0 + 0.37 + WindTime * 0.0005), 0);
 float4 cw2 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(e * 3.10 + 0.41, az / 6.2831853 * 4.0 + WindTime * 0.0009), 0);
 float wisp = cw.b * 0.70 + cw2.b * 0.30;
 wisp = smoothstep(0.50, 0.58, wisp) * 0.55 + smoothstep(0.62, 0.68, wisp) * 0.45;       // brushed cirrus in two flat tones
-sky = lerp(sky, lerp(sky, float3(1.0, 0.98, 0.93), 0.40), wisp * smoothstep(0.30, 0.46, e) * (1 - smoothstep(0.75, 1.05, e)) * (1 - Storm));
+sky = lerp(sky, lerp(sky, float3(1.0, 0.98, 0.93) * CloudTint.rgb, 0.40), wisp * smoothstep(0.30, 0.46, e) * (1 - smoothstep(0.75, 1.05, e)) * (1 - Storm));
 // long thin streaks lying level, higher up: a few flat strokes of a broad dry brush
 float4 st1 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(e * 0.52 + 0.27, az / 6.2831853 * 3.0 + 0.71 + WindTime * 0.0006), 0);
 float4 st2 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(e * 1.05 + 0.55, az / 6.2831853 * 5.0 + 0.11 + WindTime * 0.0009), 0);
 float strk = smoothstep(0.45, 0.62, st1.r) * smoothstep(0.42, 0.56, st1.a) + smoothstep(0.50, 0.66, st2.r) * smoothstep(0.50, 0.62, st2.a) * 0.45;
 strk *= smoothstep(0.34, 0.50, e) * (1 - smoothstep(0.95, 1.25, e));
-sky = lerp(sky, float3(0.93, 0.93, 0.92), saturate(strk) * StreakAmount * (1 - Storm));
+sky = lerp(sky, float3(0.93, 0.93, 0.92) * CloudTint.rgb, saturate(strk) * StreakAmount * (1 - Storm));
 float4 cs = Texture2DSampleLevel(CloudTex, CloudTexSampler, float2(az / 6.2831853 * 2.0 + 0.61 + WindTime * 0.0002, 1 - saturate(e / 0.24)), 0);
 float lcs = dot(cs.rgb, float3(0.30, 0.59, 0.11));
 cs.rgb = lerp(cs.rgb, CloudUnder.rgb * (lcs / dot(CloudUnder.rgb, float3(0.30, 0.59, 0.11))), (1 - smoothstep(0.45, 0.85, lcs)) * UnderAmount);
-sky = lerp(sky, lerp(cs.rgb, DustColor.rgb, 0.35), cs.a * smoothstep(0.0, 0.01, e) * 0.85 * (1 - Storm * 0.6));
+sky = lerp(sky, lerp(cs.rgb * CloudTint.rgb, DustColor.rgb, 0.35), cs.a * smoothstep(0.0, 0.01, e) * 0.85 * (1 - Storm * 0.6));
 float v = 1 - saturate(e / 0.60);
 float u = az / 6.2831853 + WindTime * 0.00035;
 float4 cl = Texture2DSampleLevel(CloudTex, CloudTexSampler, float2(u, v * 0.999), 0);
@@ -444,11 +463,21 @@ float ca = cl.a * smoothstep(0.0, 0.012, e);
 // the shaded undersides lean to a soft blue violet; the lit tops stay cream
 float lcl = dot(cl.rgb, float3(0.30, 0.59, 0.11));
 cl.rgb = lerp(cl.rgb, CloudUnder.rgb * (lcl / dot(CloudUnder.rgb, float3(0.30, 0.59, 0.11))) * 1.04, (1 - smoothstep(0.45, 0.85, lcl)) * UnderAmount);
-float3 cc = lerp(cl.rgb, HazeColor.rgb, (1 - smoothstep(0.0, 0.10, t)) * 0.5);
+float3 cc = lerp(cl.rgb * CloudTint.rgb, HazeColor.rgb, (1 - smoothstep(0.0, 0.10, t)) * 0.5);
 sky = lerp(sky, cc, ca * (1 - Storm * 0.6));
-float disc = smoothstep(0.99930, 0.99950, sa);
-float halo = smoothstep(0.9958, 0.9962, sa) * 0.30;
-sky = lerp(sky, float3(1.0, 0.965, 0.82), saturate(disc + halo) * (1 - Storm * 0.9) * (1 - ca * 0.9));
+float isMoon = step(0.5, Night);                                      // the lamp changes from one to the other out of sight
+float disc = lerp(smoothstep(0.99930, 0.99950, sa), smoothstep(0.99868, 0.99878, sa), isMoon);
+float halo = lerp(smoothstep(0.9958, 0.9962, sa) * 0.30, smoothstep(0.9935, 0.9942, sa) * 0.16 + smoothstep(0.985, 0.986, sa) * 0.07, isMoon);
+float3 face = lerp(float3(1.0, 0.965, 0.82), SunGlow.rgb, 0.45 * smoothstep(0.30, 0.02, sd.z));
+[branch] if (isMoon > 0.5) {
+  float3 mx = normalize(cross(sd, float3(0, 0, 1))), my = cross(mx, sd);
+  float2 mp = float2(dot(d, mx), dot(d, my)) / 0.051;
+  float2 mw = mp + 0.05 * sin(mp.yx * float2(9.0, 7.0) + 1.0);
+  float seas = min(min(length((mw - float2(0.30, 0.38)) * float2(1.0, 1.25)) - 0.27, length(mw - float2(0.02, 0.06)) - 0.20), min(length((mw - float2(0.42, -0.10)) * float2(1.3, 1.0)) - 0.22, length(mw - float2(0.16, -0.52)) - 0.12));
+  face = lerp(float3(0.96, 0.97, 0.92), float3(0.72, 0.76, 0.84), 1 - smoothstep(-0.02, 0.02, seas));
+  face = lerp(face, float3(0.26, 0.31, 0.50), smoothstep(0.93, 0.97, length(mp + float2(0.34, 0.16))));       // the side turned away
+}
+sky = lerp(sky, lerp(face, float3(0.55, 0.64, 0.86), isMoon * (1 - disc)), saturate(disc + halo) * (1 - Storm * 0.9) * (1 - ca * 0.9));
 // storm: long veils of sand sweeping across the sky, painted in a few flat violet and ochre tones
 float azt = az / 6.2831853;  // whole turns, so every multiplier below is an integer and the wrap at +-180 degrees has no seam
 float2 vuv = float2(azt * 3.0 + e * 0.9 + WindTime * 0.006, e * 2.6 - azt * 2.0 - WindTime * 0.0015);
@@ -477,7 +506,9 @@ def make_sky():
            ('StreakTex', g.tobj('T_DH_WindStreak'))]
     for k in ('SunDir', 'SkyZenith', 'SkyMid', 'SkyHorizon', 'HazeColor', 'SunGlow', 'StormSkyA', 'StormSkyB', 'Storm', 'WindTime', 'DustColor'):
         ins.append((k, g.mpc(k)))
-    ins += [('SkyBand', g.vp('SkyBand', lin('#BCE3DF'))), ('CloudUnder', g.vp('CloudUnder', lin('#A6A4C2'))),
+    import dh_night
+    ins += [(k, dh_night.ask(g, k)) for k in ('Night', 'CloudTint', 'BandTint')]
+    ins += [('CloudUnder', g.vp('CloudUnder', lin('#A6A4C2'))),
             ('BandAmount', g.sp('BandAmount', 0.55)), ('StreakAmount', g.sp('StreakAmount', 0.34)), ('UnderAmount', g.sp('UnderAmount', 0.55))]
     g.out(g.custom(SKY_CODE, ins, desc='DH Sky'), MP.MP_EMISSIVE_COLOR)
     return g.done()
@@ -647,7 +678,8 @@ def make_pp():
 
 
 # ------------------------------------------------------------------ particles and decals
-def make_fx_materials():
+def make_fx_materials(dust_only=False):
+    import dh_night
     BM = unreal.BlendMode
     out = {}
     for name, tname in (('M_DH_Dust', 'T_DH_Puff'), ('M_DH_Streak', 'T_DH_StreakSprite')):
@@ -661,8 +693,8 @@ def make_fx_materials():
             g.link(sw, t, 'UVs')
         pc = g.node(unreal.MaterialExpressionParticleColor)
         df = g.node(unreal.MaterialExpressionDepthFade, fade_distance_default=60.0)
-        code_c = 'return PC.rgb * lerp(0.80, 1.06, Tex.r) * lerp(float3(1,1,1), float3(0.94, 0.80, 0.64), Storm);'
-        c = g.custom(code_c, [('PC', pc), ('Tex', (t, 'RGBA')), ('Storm', g.mpc('Storm'))], desc='FX colour')
+        code_c = 'return PC.rgb * lerp(0.80, 1.06, Tex.r) * lerp(float3(1,1,1), float3(0.94, 0.80, 0.64), Storm) * FxTint;'
+        c = g.custom(code_c, [('PC', pc), ('Tex', (t, 'RGBA')), ('Storm', g.mpc('Storm')), ('FxTint', dh_night.ask(g, 'FxTint'))], desc='FX colour')
         g.out(c, MP.MP_EMISSIVE_COLOR)
         a = g.custom('return saturate(Tex.a * PCA) * DF;', [('Tex', (t, 'RGBA')), ('PCA', (pc, 'A')), ('DF', df)],
                      out_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, desc='FX alpha')
@@ -683,14 +715,16 @@ float3 shd = PC.rgb * float3(0.80, 0.72, 0.66);
 float3 c = lerp(shd, lit, smoothstep(0.42, 0.48, Tex.r));
 float rim = 1 - smoothstep(0.22, 0.30, A);
 c = lerp(c, PC.rgb * float3(0.60, 0.50, 0.44), rim * 0.85);
-return c * lerp(float3(1,1,1), float3(0.86, 0.70, 0.52), Storm);
+return c * lerp(float3(1,1,1), float3(0.86, 0.70, 0.52), Storm) * FxTint;
 '''
-    g.out(g.custom(cel, [('PC', pc), ('PCA', (pc, 'A')), ('Tex', (t, 'RGBA')), ('Storm', g.mpc('Storm'))], desc='cel dust colour'), MP.MP_EMISSIVE_COLOR)
+    g.out(g.custom(cel, [('PC', pc), ('PCA', (pc, 'A')), ('Tex', (t, 'RGBA')), ('Storm', g.mpc('Storm')), ('FxTint', dh_night.ask(g, 'FxTint'))], desc='cel dust colour'), MP.MP_EMISSIVE_COLOR)
     a = g.custom('float A = Tex.a * saturate(PCA * 1.9); return smoothstep(0.17, 0.22, A) * 0.92 * DF;', [('Tex', (t, 'RGBA')), ('PCA', (pc, 'A')), ('DF', df)],
                  out_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, desc='cel dust alpha')
     g.out(a, MP.MP_OPACITY)
     MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_NIAGARA_SPRITES)
     out['M_DH_DustCel'] = g.done()
+    if dust_only:
+        return out
     # footprint decal: pressed-in sole with a raised rim, fades over its lifetime
     m = new_material('M_DH_Footprint', folder=ROOT + '/FX', domain=unreal.MaterialDomain.MD_DEFERRED_DECAL, blend=BM.BLEND_TRANSLUCENT)
     g = M(m)

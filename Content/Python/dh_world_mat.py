@@ -8,6 +8,7 @@ import unreal
 from dhkit import *
 import dh_materials as dm
 import dh_ink
+import dh_night
 
 LAYERS = ('Slip', 'Crest', 'Windward', 'Rock', 'Gravel', 'Wadi', 'Path')
 F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
@@ -265,7 +266,7 @@ def fast_pp_code():
               '  bl = smoothstep(0.06, 0.45, bl + wob * 0.5);\n  col += BaseColor.rgb * float3(0.20, 0.15, 0.09) * bl * (1 - lit) * Bounce;\n}\n'
               '[branch] if (Shine > 0.01) {\n  float mt = SceneTextureLookup(uv, 7, false).r;\n  col = lerp(col, scene * 1.5, smoothstep(0.5, 0.9, mt) * 0.65 * Shine);\n}\n'
               'if (lb < 0.004) col = scene;')
-    return dh_ink.repaint(s)
+    return dh_night.paint(dh_ink.repaint(s))
 
 
 CREASE = r'''float crease = 0;
@@ -338,28 +339,9 @@ def make_display_world():
 
 
 def graphics_params():
-    """MPC_DH_Graphics: how strongly the menu's extras show. All zero unless the settings menu raises them."""
-    path = dm.ROOT + '/Materials/MPC_DH_Graphics'
-    c = dm.load(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        'MPC_DH_Graphics', dm.ROOT + '/Materials', unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-    ps = []
-    names, places = ['Crease', 'Bounce', 'Shine', 'Retro'], ['Anchor', 'Turn']
-    for k in names:
-        q = unreal.CollectionScalarParameter()
-        q.set_editor_property('parameter_name', k)
-        q.set_editor_property('default_value', 0.0)
-        ps.append(q)
-    if [str(q.get_editor_property('parameter_name')) for q in c.get_editor_property('scalar_parameters')] != names:
-        c.set_editor_property('scalar_parameters', ps)
-        vs = []
-        for k in places:                    # where the player's machine stands (w: how far it reaches, in cm) and which way it faces (cos, sin)
-            q = unreal.CollectionVectorParameter()
-            q.set_editor_property('parameter_name', k)
-            q.set_editor_property('default_value', unreal.LinearColor(1 if k == 'Turn' else 0, 0, 0, 0))
-            vs.append(q)
-        c.set_editor_property('vector_parameters', vs)
-        unreal.EditorAssetLibrary.save_asset(path, False)
-    return c
+    """MPC_DH_Graphics: how strongly the menu's extras show, where the player's machine stands (Anchor, w: how far it reaches in cm) and which way it
+    faces (Turn: cos, sin), and the hour (dh_night)."""
+    return dh_night.params()
 
 
 def make_pp_world():
@@ -381,7 +363,7 @@ def make_pp_world():
     for k in ('Crease', 'Bounce', 'Shine', 'Retro', 'Anchor', 'Turn'):
         ins.append((k, g.node(unreal.MaterialExpressionCollectionParameter, collection=col, parameter_name=k)))
     ins += [('MetalTex', st(S.PPI_METALLIC))]      # named so the engine binds them; read in the code
-    ins += dh_ink.inputs(g)
+    ins += dh_ink.inputs(g) + dh_night.inputs(g)
     c = g.custom(fast_pp_code(), ins, desc='DH Paint World')
     sp = g.node(unreal.MaterialExpressionScreenPosition)
     c2 = g.custom(dm.PP_GRAIN, [('Col', c), ('ScreenUV', sp), ('PaintTex', g.tobj('T_DH_PaintNoise'))], desc='DH Grain')

@@ -44,8 +44,10 @@ struct FDHResident
 	/** How far to the right they like to walk, and how briskly. */
 	float Lane = 0.5f, Pace = 1.f;
 
-	enum class EState : uint8 { Stay, Walk, Flee, Speak, Ride };
+	enum class EState : uint8 { Stay, Walk, Flee, Speak, Ride, Home };
 	EState State = EState::Stay;
+	/** From when until when they are out and about, on the clock; the same twice: always. Whoever is at home is nowhere to be seen. */
+	float Comes = 0, Goes = 0;
 	/** Seconds until they think of something else. */
 	float Left = 0, Seated = 0;
 	/** The way ahead, relative to the middle of the city. */
@@ -172,6 +174,13 @@ private:
 	void Lay(FDHResident& P, const TArray<int32>& Nodes, const FDHCitySpot* End);
 	void Decide(int32 I);
 	void Settle(int32 I);
+	/** The hours of the day: who should be about now, who goes home and who comes out again. Nobody does either before the player's eyes. */
+	bool IsAbout(const FDHResident& P) const;
+	bool Unseen(int32 I) const { return I != Speaker && People[I].Figure < 0 && !People[I].bDrawn; }
+	bool Retire(int32 I);
+	void Return(int32 I, bool bNow);
+	void KeepHours();
+	float Hour = 9.f, LastHour = -1.f;
 	void Flee(int32 I, const FVector& From);
 	void Live(int32 I, float Dt, bool bNear);
 	void Walk(FDHResident& P, float Distance);

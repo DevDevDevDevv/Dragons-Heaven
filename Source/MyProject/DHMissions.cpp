@@ -8,6 +8,7 @@
 #include "DHCombatDraw.h"
 #include "DHKeys.h"
 #include "DHMapSubsystem.h"
+#include "DHSky.h"
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
 #include "DHWatchSubsystem.h"
@@ -720,6 +721,13 @@ void UDHMissionSubsystem::Reach(const APawn* Me)
 		else if (M.Name == TEXT("research_desk"))
 		{
 			Desk = M.Name;
+			const UDHSkySubsystem* Sky = UDHSkySubsystem::Get(this);
+			if (Sky && !Sky->IsOpen(Desk))
+			{
+				Prompt = LOCTEXT("Shut", "The engineers have gone home. Read the note on the desk");
+				About = LOCTEXT("House", "House of Design");
+				continue;
+			}
 			const UDHWorldProgress* W = UDHWorldProgress::Get(this);
 			Prompt = W && W->Now().bResearch ? LOCTEXT("Research", "Look at the drawings") : LOCTEXT("ResearchNew", "Introduce yourself to the engineers");
 			About = LOCTEXT("House", "House of Design");
@@ -761,6 +769,13 @@ bool UDHMissionSubsystem::HandleUseKey()
 	}
 	if (Desk == TEXT("research_desk"))
 	{
+		const UDHSkySubsystem* Sky = UDHSkySubsystem::Get(this);
+		if (Sky && !Sky->IsOpen(Desk))
+		{
+			const int32 Opens = FMath::RoundToInt(Sky->OpensAt(Desk) * 60.f);
+			UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("ShutNote", "\"Back at {0}. Please do not touch the models.\""), FText::FromString(FString::Printf(TEXT("%d:%02d"), Opens / 60, Opens % 60))));
+			return true;
+		}
 		UDHWorldProgress* W = UDHWorldProgress::Get(this);
 		if (!W->Now().bResearch)
 		{
@@ -909,9 +924,14 @@ void UDHMissionSubsystem::Tick(float DeltaSeconds)
 		const bool bLooks = Far > S->Near * 100.0 && Far < S->Radius * 100.0 && FVector::DotProduct(PC->GetControlRotation().Vector(), To.GetSafeNormal()) > 0.94;
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(DHWatch), false, Me);
-		const bool bClear = bLooks && (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + To, ECC_Visibility, Q) || FVector::Dist2D(Hit.ImpactPoint, Ground) < Site->Radius() + 400.f);
+		bool bClear = false;
+		for (int32 K = 0; bLooks && K < 3 && !bClear; ++K)
+		{
+			// the tents, or at least their roofs and the mast
+			bClear = !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + To + FVector(0, 0, K * 280.f), ECC_Visibility, Q) || FVector::Dist2D(Hit.ImpactPoint, Ground) < Site->Radius() + 400.f;
+		}
 		Clock = bClear ? Clock + Dt : Clock;
-		Away = bClear ? 0.f : 1.f;
+		Away = bClear ? 0.f : bLooks ? 2.f : 1.f;
 		if (Clock >= S->Seconds)
 		{
 			Advance();
@@ -999,7 +1019,7 @@ FText UDHMissionSubsystem::Task(FText& Second) const
 	}
 	else if (S->Kind == TEXT("Watch"))
 	{
-		Second = Far < S->Near ? LOCTEXT("TooNear", "Too near") : Far > S->Radius ? FText::Format(LOCTEXT("TooFar", "Too far away to see: {0}"), Metres(Far)) : Away > 0.f ? LOCTEXT("LookThere", "Look at the post") : FText::Format(LOCTEXT("SecOf", "{0} of {1} seconds"), FMath::FloorToInt(Clock), FMath::RoundToInt(S->Seconds));
+		Second = Far < S->Near ? LOCTEXT("TooNear", "Too near") : Far > S->Radius ? FText::Format(LOCTEXT("TooFar", "Too far away to see: {0}"), Metres(Far)) : Away > 1.5f ? LOCTEXT("Hidden", "A dune is in the way: go round, or higher up") : Away > 0.f ? LOCTEXT("LookThere", "Look at the post") : FText::Format(LOCTEXT("SecOf", "{0} of {1} seconds"), FMath::FloorToInt(Clock), FMath::RoundToInt(S->Seconds));
 	}
 	else if (S->Kind == TEXT("Leave"))
 	{

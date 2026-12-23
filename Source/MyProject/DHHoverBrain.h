@@ -51,9 +51,12 @@ private:
 	void Place(ADHHoverVehicle* V, float Away);
 	void Drive(ADHHoverVehicle* V, float Share, bool bRush);
 	bool Sees(const ADHHoverVehicle* V, const AActor* Who) const;
+	/** Keeps room between itself and other machines: hulls that have run into each other never come free by steering. */
+	void Part(ADHHoverVehicle* V, float DeltaTime);
 
 	TWeakObjectPtr<AActor> Enemy;
 	FVector Goal = FVector::ZeroVector, Held = FVector::ZeroVector;
 	float Clock = 0.f, SinceChoice = 10.f, SincePath = 1.f, Left = 0.f, Bend = 0.f, Side = 1.f, Stuck = 0.f, Back = 0.f;
 	bool bSees = false, bComing = true;
+	TArray<TWeakObjectPtr<AActor>> Mates;
 };

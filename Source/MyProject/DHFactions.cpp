@@ -244,9 +244,9 @@ int32 UDHForceSubsystem::Place(FName Group, const FDHForceOrder& Order)
 			}
 			else
 			{
-				const FVector Off = Order.Route.Num() > 0 || I == 0 ? FRotator(0, Order.Yaw, 0).RotateVector(FVector(M.Station, 0)) : FRotator(0, Dice.FRandRange(0.f, 360.f), 0).Vector() * Dice.FRandRange(180.f, bMachine ? 1800.f : 420.f);
+				const FVector Off = Order.Route.Num() > 0 || I == 0 ? FRotator(0, Order.Yaw, 0).RotateVector(FVector(M.Station, 0)) : bMachine ? FRotator(0, Order.Yaw, 0).RotateVector(FVector(-700.f * ((I + 1) / 2), (I % 2 ? -1300.f : 1300.f) * ((I + 1) / 2), 0.)) : FRotator(0, Dice.FRandRange(0.f, 360.f), 0).Vector() * Dice.FRandRange(180.f, 420.f);
 				M.At = Order.At + Off;
-				M.Yaw = Order.Route.Num() > 0 ? Order.Yaw : Off.IsNearlyZero() ? Order.Yaw : (-Off).Rotation().Yaw + Dice.FRandRange(-40.f, 40.f);
+				M.Yaw = Order.Route.Num() > 0 ? Order.Yaw : Off.IsNearlyZero() ? Order.Yaw : (bMachine ? Order.Yaw : (-Off).Rotation().Yaw + Dice.FRandRange(-40.f, 40.f));
 				M.Beat = Order.Beat;
 			}
 		}

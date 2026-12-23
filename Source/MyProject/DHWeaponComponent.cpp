@@ -2,13 +2,16 @@
 #include "DHBlast.h"
 #include "DHCrowdSubsystem.h"
 #include "DHFlashLight.h"
+#include "DHMech.h"
 #include "DHMechWeapon.h"
+#include "DHVitalsComponent.h"
 
 #include "Camera/CameraShakeBase.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/MeshComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
@@ -111,6 +114,20 @@ void UDHWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		}
 	}
 	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShell), true, GetOwner());
+	// no trace finds people: whoever may be struck is looked up once, then every shell is tried against their bodies
+	TArray<TPair<APawn*, FVector>, TInlineAllocator<24>> People;
+	if (Shells.Num())
+	{
+		const uint8 Mine = ADHMech::TeamOf(GetOwner());
+		for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+		{
+			const UDHVitalsComponent* V = UDHVitalsComponent::Of(*It);
+			if (V && V->IsAlive() && V->Team != Mine && !It->IsHidden())
+			{
+				People.Emplace(*It, FVector(0, 0, It->GetSimpleCollisionHalfHeight() - 12.f));
+			}
+		}
+	}
 	for (int32 i = Shells.Num() - 1; i >= 0; --i)
 	{
 		FShell& S = Shells[i];
@@ -119,7 +136,26 @@ void UDHWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		S.P += S.V * DeltaTime;
 		S.Age += DeltaTime;
 		FHitResult H;
-		const bool bHit = GetWorld()->LineTraceSingleByChannel(H, From, S.P, ECC_Visibility, Q);
+		bool bHit = GetWorld()->LineTraceSingleByChannel(H, From, S.P, ECC_Visibility, Q);
+		double Best = FVector::DistSquared(From, bHit ? FVector(H.ImpactPoint) : S.P);
+		APawn* Struck = nullptr;
+		for (const TPair<APawn*, FVector>& B : People)
+		{
+			FVector OnShot, OnBody;
+			const FVector At = B.Key->GetActorLocation();
+			FMath::SegmentDistToSegment(From, bHit ? FVector(H.ImpactPoint) : S.P, At + B.Value, At - B.Value, OnShot, OnBody);
+			if (FVector::DistSquared(OnShot, OnBody) < FMath::Square(24.f) && FVector::DistSquared(From, OnShot) < Best)
+			{
+				Best = FVector::DistSquared(From, OnShot);
+				Struck = B.Key;
+			}
+		}
+		if (Struck)
+		{
+			const FVector On = From + S.V.GetSafeNormal() * FMath::Sqrt(Best);
+			H = FHitResult(Struck, Cast<UPrimitiveComponent>(Struck->GetRootComponent()), On, -S.V.GetSafeNormal());
+			bHit = true;
+		}
 		ULineBatchComponent* L = TracerWidth > 0.f ? GetWorld()->GetLineBatcher(UWorld::ELineBatcherType::World) : nullptr;
 		if (L)
 		{
@@ -144,7 +180,14 @@ void UDHWeaponComponent::Hit(const FHitResult& H, const FVector& Dir)
 	AController* By = GetOwner()->GetInstigatorController();
 	if (AActor* A = H.GetActor())
 	{
-		UGameplayStatics::ApplyPointDamage(A, Damage, Dir, H, By, GetOwner(), nullptr);
+		// a gun made for armour goes through a person and leaves most of its force behind them; her own machines ask nothing for it
+		const bool bPerson = UDHVitalsComponent::Of(A) != nullptr, bSmall = BlastRadius <= 60.f;
+		UGameplayStatics::ApplyPointDamage(A, Damage * (bPerson && bSmall && !(By && By->IsPlayerController()) ? 0.2f : 1.f), Dir, H, By, GetOwner(), bSmall ? TSubclassOf<UDamageType>(UDHDamageBullet::StaticClass()) : nullptr);
+		if (bPerson && bSmall)
+		{
+			Blast(this, H.ImpactPoint - Dir * 6.f, 220.f, FDHStock::Fx(TEXT("NS_DH_HitBody")), nullptr, FlashLight, (-Dir).Rotation());
+			return;
+		}
 	}
 	if (BlastRadius > 60.f)
 	{

@@ -6,7 +6,7 @@ from dhkit import *
 ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'ArtCollection', 'FX', 'Sounds')
 BLOWS = 'HitLight1 HitLight2 HitLight3 HitHeavy1 HitHeavy2 HitGuard HitHook SwingLight SwingHeavy BodyFall'.split()
 DEEDS = 'Parry TramBell TramDoor TramChime FootPistol FootGun FootRepeater'.split()
-LOOPS = 'LoopCrowd LoopMarket LoopWorks LoopWater LoopTram LoopWind LoopLift LoopSkim'.split()
+LOOPS = 'LoopCrowd LoopMarket LoopWorks LoopWater LoopTram LoopWind LoopStorm LoopLift LoopSkim'.split()
 
 
 def build(names=None):

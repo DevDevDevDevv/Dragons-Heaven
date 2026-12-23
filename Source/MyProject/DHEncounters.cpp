@@ -134,6 +134,13 @@ void UDHEncounterSubsystem::Lay()
 	{
 		return;
 	}
+	for (const TSharedPtr<FDHSite>& S : Sites)
+	{
+		if (S->Camp && S->bBuilt)
+		{
+			return;		// not while she stands before one of them
+		}
+	}
 	Laid = Now;
 	// everybody has moved on, except from where a mission wants them
 	for (int32 I = Sites.Num() - 1; I >= 0; --I)
@@ -198,7 +205,19 @@ ADHCityCell* UDHEncounterSubsystem::SetDown(const TArray<FDHPiece>& Pieces, cons
 	{
 		const FVector Flat = Middle + FRotator(0, Yaw, 0).RotateVector(FVector(P.At * 100.0, 0.0));
 		FVector G, N;
-		if (!FDHStock::Ground(GetWorld(), Flat, G, N, bCity ? 120.f : 900.f, bCity ? 300.f : 2500.f))
+		bool bGot = false;
+		for (int32 Try = 0; Try < (bCity ? 25 : 1) && !bGot; ++Try)
+		{
+			// in the city a thing may meet a step or a kerb: then the nearest level place is taken
+			const FVector Aside = Try == 0 ? FVector::ZeroVector : FRotator(0, Try * 45.f, 0).Vector() * 150.f * ((Try + 7) / 8);
+			bGot = FDHStock::Ground(GetWorld(), Flat + Aside, G, N, bCity ? 120.f : 900.f, bCity ? 300.f : 2500.f);
+			for (int32 K = 0; bCity && bGot && K < 4; ++K)
+			{
+				FVector Rim, RimN;
+				bGot = N.Z > 0.98f && FDHStock::Ground(GetWorld(), Flat + Aside + FRotator(0, Yaw + P.Yaw + K * 90.f, 0).Vector() * 130.f, Rim, RimN, 120.f, 300.f) && FMath::Abs(Rim.Z - G.Z) < 9.f;
+			}
+		}
+		if (!bGot)
 		{
 			continue;
 		}
@@ -574,13 +593,13 @@ void UDHEncounterSubsystem::Tick(float DeltaSeconds)
 					UDHSaveSubsystem::Tell(this, bStreet ? FText::Format(LOCTEXT("SawStreet", "{0} belongs to {1}."), FText::FromString(S.Hold->Name.ToString().Left(1).ToUpper() + S.Hold->Name.ToString().RightChop(1)), S.Hold->Gang) : FText::Format(LOCTEXT("SawCamp", "{0} found. It is on your map now."), S.Camp->Name));
 				}
 			}
-			if (SinceSmoke > 0.75f && D < 40000.0)
+			if (SinceSmoke > 0.3f && D < 40000.0)
 			{
 				for (const FVector& F : S.Fires)
 				{
 					if (UDHBlastSubsystem* Smoke = bStreet ? nullptr : UDHBlastSubsystem::Get(this))
 					{
-						Smoke->Puff(F, FVector(FMath::FRandRange(-20.f, 60.f), FMath::FRandRange(-20.f, 40.f), 130.f), FMath::FRandRange(26.f, 40.f), 4.2f, 0.25f, 170.f, 0.f, 0.35f);
+						Smoke->Puff(F, FVector(FMath::FRandRange(-20.f, 60.f), FMath::FRandRange(-20.f, 40.f), 110.f), FMath::FRandRange(24.f, 40.f), 4.2f, 0.25f, 95.f, 0.f, 0.35f);
 					}
 				}
 			}
@@ -617,7 +636,7 @@ void UDHEncounterSubsystem::Tick(float DeltaSeconds)
 			break;		// one at a time
 		}
 	}
-	if (SinceSmoke > 0.75f)
+	if (SinceSmoke > 0.3f)
 	{
 		SinceSmoke = 0.f;
 	}

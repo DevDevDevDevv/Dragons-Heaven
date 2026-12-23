@@ -7,6 +7,7 @@
 #include "DHCityCell.h"
 #include "DHCityData.h"
 #include "DHCrowdSubsystem.h"
+#include "DHSky.h"
 #include "DHTitleSubsystem.h"
 #include "DHTram.h"
 #include "Engine/StaticMesh.h"
@@ -29,7 +30,7 @@ void UDHCityAmbience::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		return;
 	}
-	static const TCHAR* Names[Num] = {TEXT("SW_DH_LoopCrowd"), TEXT("SW_DH_LoopMarket"), TEXT("SW_DH_LoopWorks"), TEXT("SW_DH_LoopWind"), TEXT("SW_DH_LoopWater"), TEXT("SW_DH_LoopTram")};
+	static const TCHAR* Names[Num] = {TEXT("SW_DH_LoopCrowd"), TEXT("SW_DH_LoopMarket"), TEXT("SW_DH_LoopWorks"), TEXT("SW_DH_LoopWind"), TEXT("SW_DH_LoopStorm"), TEXT("SW_DH_LoopWater"), TEXT("SW_DH_LoopTram")};
 	for (int32 I = 0; I < Num; ++I)
 	{
 		USoundBase* S = FDHStock::Sound(Names[I]);
@@ -118,6 +119,15 @@ void UDHCityAmbience::Listen()
 	Want[Market] = .55f * Full(FMath::Max(Stalls - .4f, 0.f), 4.f) * Low * In;
 	Want[Works] = .60f * Full(Trade, 7.f) * FMath::Lerp(.4f, 1.f, Low) * In;
 	Want[Wind] = FMath::Lerp(.42f, .30f - .20f * Full(Voices, 9.f) + .16f * (1.f - Low), In);
+	if (const UDHSkySubsystem* Sky = W->GetSubsystem<UDHSkySubsystem>())
+	{
+		// sand in the air: the wind takes over, and what is said in the street is lost in it
+		const float Blows = Sky->GetStorm();
+		Want[Storm] = .95f * Blows * FMath::Lerp(1.f, .8f, In);
+		Want[Wind] = FMath::Lerp(Want[Wind], .55f, Blows);
+		Want[Crowd] *= 1.f - .6f * Blows;
+		Want[Market] *= 1.f - .5f * Blows;
+	}
 	Want[Water] = Fountains.Num() ? .55f : 0.f;
 	Want[Tram] = Line.IsValid() ? .16f + .55f * FMath::Clamp(Line->GetPace() / 1350.f, 0.f, 1.f) : 0.f;
 	if (Fountains.Num() && Loops[Water])
@@ -164,6 +174,6 @@ void UDHCityAmbience::Tick(float Dt)
 
 FString UDHCityAmbience::Report() const
 {
-	return FString::Printf(TEXT("crowd %.2f  market %.2f  works %.2f  wind %.2f  water %.2f  tram %.2f; %d fountains, %d of 6 play"), Now[Crowd], Now[Market], Now[Works], Now[Wind], Now[Water], Now[Tram], Fountains.Num(),
+	return FString::Printf(TEXT("crowd %.2f  market %.2f  works %.2f  wind %.2f  storm %.2f  water %.2f  tram %.2f; %d fountains, %d of 7 play"), Now[Crowd], Now[Market], Now[Works], Now[Wind], Now[Storm], Now[Water], Now[Tram], Fountains.Num(),
 		int32(Algo::CountIf(Loops, [](const UAudioComponent* A) { return A && A->IsPlaying(); })));
 }

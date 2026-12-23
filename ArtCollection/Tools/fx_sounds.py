@@ -778,6 +778,24 @@ def LoopWind():
 
 
 @loop
+def LoopStorm():
+    """a sandstorm: a deep roar that swells and sinks, a whistle round every corner, and sand against the ear without end"""
+    global rng
+    rng = np.random.default_rng(45)
+    s = 17.
+    n = int(s * R)
+    k = np.arange(n) / n
+    a = .62 + .24 * np.sin(2 * np.pi * 2 * k + .4) + .14 * np.sin(2 * np.pi * 5 * k + 2)
+    b = .5 + .5 * np.sin(2 * np.pi * 3 * k + 1.1)
+    x = band(noise(s), 28, 190) * a * 1.5 + band(noise(s), 150, 900) * a * .75
+    x += band(noise(s), 610, 700, .1) * b ** 3 * .55 + band(noise(s), 890, 985, .1) * (1 - b) ** 3 * .32
+    x += band(noise(s), 2600, 11000) * a ** 2 * .24
+    grit = (rng.random(n) < .006 * a) * rng.standard_normal(n)
+    x += band(grit, 3000, 14000) * .9
+    return x
+
+
+@loop
 def LoopLift():
     """four great fans under a hover tank, not quite in step, and the turbine that drives them"""
     global rng

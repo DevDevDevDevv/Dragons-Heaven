@@ -7,6 +7,7 @@ import unreal
 from dhkit import *
 import dh_fx
 import dh_fire
+import dh_night
 import dh_materials as dm
 from dh_fx import Sys, F, Curve, _drift, mat, SAND, PALE, DUST, ALPHA, GROW, SPEED_MIN, SPEED_MAX, FADE, FADE_FAST
 from dh_fire import one, burst_cone, cone, HOT, HOT_SLOW, SMOKE, SOOT, W1
@@ -333,7 +334,7 @@ def materials(only=None):
         pc = g.node(unreal.MaterialExpressionParticleColor)
         pc4 = g.custom('return float4(C.rgb, A);', [('C', pc), ('A', (pc, 'A'))], out_type=F4, desc='paint')
         c = g.custom(BILLOW, [('UV', g.uv(0)), ('PC', pc4), ('Rnd', g.node(unreal.MaterialExpressionParticleRandom))], out_type=F4, desc='billows')
-        g.out(g.custom('return S.rgb * lerp(float3(1,1,1), float3(0.86, 0.70, 0.52), Storm);', [('S', c), ('Storm', g.mpc('Storm'))], desc='colour'), MP.MP_EMISSIVE_COLOR)
+        g.out(g.custom('return S.rgb * lerp(float3(1,1,1), float3(0.86, 0.70, 0.52), Storm) * lerp(FxTint, float3(1,1,1), smoothstep(0.45, 0.80, S.r - S.b));', [('S', c), ('Storm', g.mpc('Storm')), ('FxTint', dh_night.ask(g, 'FxTint'))], desc='colour'), MP.MP_EMISSIVE_COLOR)
         g.out(g.custom('return S.a * DF;', [('S', c), ('DF', g.node(unreal.MaterialExpressionDepthFade, fade_distance_default=35.0))], out_type=F1, desc='shape'), MP.MP_OPACITY)
         out['billow'] = g.done()
 

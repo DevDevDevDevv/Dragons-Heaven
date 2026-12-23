@@ -1,0 +1,595 @@
+#include "DHSky.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "DHCityCell.h"
+#include "DHHoverVehicle.h"
+#include "DHMech.h"
+#include "DHMissions.h"
+#include "DHProgress.h"
+#include "DHTitleSubsystem.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogDHSky, Log, All);
+
+#define LOCTEXT_NAMESPACE "DHSky"
+
+namespace DHSkyLocal
+{
+	static float GSpeed = 1.f;
+	static FAutoConsoleVariableRef CVarSpeed(TEXT("dh.DaySpeed"), GSpeed, TEXT("How fast the day goes by: 1 as in Data/sky.json, 0 stands still."));
+	static FAutoConsoleCommandWithWorldAndArgs CmdHour(TEXT("dh.Hour"), TEXT("Sets the clock: 0 to 24."), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& A, UWorld* W)
+	{
+		if (UDHSkySubsystem* S = A.Num() ? UDHSkySubsystem::Get(W) : nullptr)
+		{
+			S->SetHour(FCString::Atof(*A[0]));
+		}
+	}));
+	static FAutoConsoleCommandWithWorldAndArgs CmdStorm(TEXT("dh.Storm"), TEXT("1: a sandstorm comes, 0: it goes."), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& A, UWorld* W)
+	{
+		if (UDHSkySubsystem* S = A.Num() ? UDHSkySubsystem::Get(W) : nullptr)
+		{
+			S->CallStorm(FCString::Atoi(*A[0]) != 0);
+		}
+	}));
+	/** The hour the title is painted at. */
+	constexpr float TitleHour = 9.f;
+	/** The light in a point's direction at which flat ground is painted as it always was. */
+	const float Level = FMath::Sin(FMath::DegreesToRadians(23.5f));
+}
+
+UDHSkySubsystem* UDHSkySubsystem::Get(const UObject* Context)
+{
+	const UWorld* W = Context ? Context->GetWorld() : nullptr;
+	return W ? W->GetSubsystem<UDHSkySubsystem>() : nullptr;
+}
+
+bool UDHSkySubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UDHSkySubsystem::Read()
+{
+	FDHCatalogue::Read(TEXT("sky.json"), FDHSkyBook::StaticStruct(), &Book);
+	Paints.Reset();
+	for (const FDHSkyKey& K : Book.Keys)
+	{
+		FPaint& P = Paints.AddDefaulted_GetRef();
+		P.Hour = K.Hour;
+		P.Night = K.Night;
+		const FString* All[12] = {&K.Lit, &K.Shadow, &K.Haze, &K.HazeSun, &K.Dust, &K.Zenith, &K.Mid, &K.Horizon, &K.Glow, &K.Cloud, &K.Band, &K.Fx};
+		for (int32 I = 0; I < 12; ++I)
+		{
+			if (All[I]->Len() != 6)
+			{
+				UE_LOG(LogDHSky, Error, TEXT("sky.json: colour %d of hour %.1f is missing"), I, K.Hour);
+			}
+			P.C[I] = FLinearColor(FColor::FromHex(*All[I]));
+			P.C[I].A = 1.f;
+		}
+	}
+	Book.DayMinutes = FMath::Max(Book.DayMinutes, 0.1f);
+	Book.NightMinutes = FMath::Max(Book.NightMinutes, 0.1f);
+}
+
+void UDHSkySubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	if (!InWorld.GetMapName().EndsWith(TEXT("DH_OpenWorld")))
+	{
+		return;
+	}
+	Read();
+	Weathers = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/DragonsHeaven/Materials/MPC_DH_Weather.MPC_DH_Weather"));
+	Graphics = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/DragonsHeaven/Materials/MPC_DH_Graphics.MPC_DH_Graphics"));
+	for (TActorIterator<ADirectionalLight> It(&InWorld); It && !Sun.IsValid(); ++It)
+	{
+		Sun = *It;
+	}
+	for (TActorIterator<AActor> It(&InWorld); It && !Wind.IsValid(); ++It)
+	{
+		if (It->GetClass()->GetName().Contains(TEXT("WorldWeather")))
+		{
+			Wind = *It;
+		}
+	}
+	bRuns = Paints.Num() >= 2 && Weathers && Graphics && Sun.IsValid();
+	if (!bRuns)
+	{
+		return;
+	}
+	Dice.GenerateNewSeed();
+	ToStorm = Book.StormFirst * 60.f * Dice.FRandRange(0.8f, 1.3f);
+	if (AActor* W = Wind.Get())
+	{
+		// it no longer blows by the clock; the colours of the storm are kept, to be dimmed at night
+		if (const FBoolProperty* B = FindFProperty<FBoolProperty>(W->GetClass(), TEXT("AutoCycle")))
+		{
+			B->SetPropertyValue_InContainer(W, false);
+		}
+		for (const TCHAR* Name : {TEXT("StormHaze"), TEXT("StormHazeSun"), TEXT("StormShadow"), TEXT("StormLit")})
+		{
+			if (const FStructProperty* P = FindFProperty<FStructProperty>(W->GetClass(), Name))
+			{
+				StormColours.Add(Name, *P->ContainerPtrToValuePtr<FLinearColor>(W));
+			}
+		}
+		Shown(TEXT("StormSpeed"), 1.0 / FMath::Max(Book.StormRise, 1.f));
+		Shown(TEXT("StormHazeDensity"), Book.StormHazeDensity);
+	}
+	if (const UMaterialParameterCollectionInstance* M = InWorld.GetParameterCollectionInstance(Weathers))
+	{
+		for (const TCHAR* Name : {TEXT("StormSkyA"), TEXT("StormSkyB")})
+		{
+			FLinearColor C;
+			M->GetVectorParameterValue(Name, C);
+			StormColours.Add(Name, C);
+		}
+	}
+	if (UDHSaveSubsystem* S = UDHSaveSubsystem::Of<UDHSaveSubsystem>(this))
+	{
+		SecondHandle = S->OnSecond.AddUObject(this, &UDHSkySubsystem::Pass);
+	}
+	if (const UDHWorldProgress* P = UDHWorldProgress::Get(this))
+	{
+		Hour = FMath::Fmod(FMath::Max(P->Now().Hour, 0.f), 24.f);
+	}
+	FActorSpawnParameters Spawn;
+	Spawn.ObjectFlags |= RF_Transient;
+	Host = InWorld.SpawnActor<AActor>(Spawn);
+	USceneComponent* Root = NewObject<USceneComponent>(Host, TEXT("Root"));
+	Host->SetRootComponent(Root);
+	Root->RegisterComponent();
+}
+
+void UDHSkySubsystem::Deinitialize()
+{
+	if (UDHSaveSubsystem* S = UDHSaveSubsystem::Of<UDHSaveSubsystem>(this))
+	{
+		S->OnSecond.Remove(SecondHandle);
+	}
+	Super::Deinitialize();
+}
+
+// ---------------------------------------------------------------------------------------------- the clock
+float UDHSkySubsystem::Rate() const
+{
+	const bool bDay = Within(Hour, Book.Sunrise, Book.Sunset);
+	const float Hours = bDay ? Book.Sunset - Book.Sunrise : 24.f - (Book.Sunset - Book.Sunrise);
+	return Hours / ((bDay ? Book.DayMinutes : Book.NightMinutes) * 60.f);
+}
+
+/** The second that goes by is told by the frames; what comes here in one piece is a journey or a rest. */
+void UDHSkySubsystem::Pass(float Seconds)
+{
+	if (Seconds > 1.5f)
+	{
+		SetHour(Hour + FMath::Min(Seconds * Rate(), 24.f));
+	}
+}
+
+void UDHSkySubsystem::SetHour(float To)
+{
+	if (UDHWorldProgress* P = UDHWorldProgress::Get(this))
+	{
+		while (To >= 24.f)
+		{
+			To -= 24.f;
+			++P->Edit().Day;
+		}
+		P->Edit().Hour = To;
+	}
+	Hour = FMath::Clamp(To, 0.f, 23.9999f);
+	SincePaint = SinceLights = 1.f;
+}
+
+FText UDHSkySubsystem::Clock() const
+{
+	const int32 M = FMath::Clamp(int32(Hour * 60.f), 0, 1439);
+	return FText::FromString(FString::Printf(TEXT("%d:%02d"), M / 60, M % 60));
+}
+
+bool UDHSkySubsystem::IsOpen(FName Place) const
+{
+	const FDHOpenHours* H = bRuns ? Book.Hours.FindByPredicate([Place](const FDHOpenHours& O) { return O.Place == Place; }) : nullptr;
+	return !H || Within(Hour, H->Opens, H->Closes);
+}
+
+float UDHSkySubsystem::OpensAt(FName Place) const
+{
+	const FDHOpenHours* H = Book.Hours.FindByPredicate([Place](const FDHOpenHours& O) { return O.Place == Place; });
+	return H ? H->Opens : 0.f;
+}
+
+// ---------------------------------------------------------------------------------------------- the colours
+bool UDHSkySubsystem::Shown(const TCHAR* Name, const FLinearColor& Colour)
+{
+	AActor* W = Wind.Get();
+	const FStructProperty* P = W ? FindFProperty<FStructProperty>(W->GetClass(), Name) : nullptr;
+	if (P && P->Struct == TBaseStructure<FLinearColor>::Get())
+	{
+		*P->ContainerPtrToValuePtr<FLinearColor>(W) = Colour;
+		return true;
+	}
+	return false;
+}
+
+bool UDHSkySubsystem::Shown(const TCHAR* Name, double Number)
+{
+	AActor* W = Wind.Get();
+	const FNumericProperty* P = W ? FindFProperty<FNumericProperty>(W->GetClass(), Name) : nullptr;
+	if (P)
+	{
+		P->SetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(W), Number);
+	}
+	return P != nullptr;
+}
+
+void UDHSkySubsystem::Paint()
+{
+	int32 B = 1;
+	while (B < Paints.Num() - 1 && Paints[B].Hour <= Hour)
+	{
+		++B;
+	}
+	const FPaint &From = Paints[B - 1], &To = Paints[B];
+	const float K = FMath::Clamp((Hour - From.Hour) / FMath::Max(To.Hour - From.Hour, 0.01f), 0.f, 1.f);
+	for (int32 I = 0; I < 12; ++I)
+	{
+		Mix.C[I] = FMath::Lerp(From.C[I], To.C[I], K);
+	}
+	Night = Mix.Night = FMath::Lerp(From.Night, To.Night, K);
+
+	Shown(TEXT("CalmLit"), Mix.C[Lit]);
+	Shown(TEXT("CalmShadow"), Mix.C[Shadow]);
+	Shown(TEXT("CalmHaze"), Mix.C[Haze]);
+	Shown(TEXT("CalmHazeSun"), Mix.C[HazeSun]);
+	for (const TCHAR* Name : {TEXT("StormHaze"), TEXT("StormHazeSun"), TEXT("StormShadow"), TEXT("StormLit")})
+	{
+		if (const FLinearColor* C = StormColours.Find(Name))
+		{
+			Shown(Name, *C * Mix.C[Fx]);
+		}
+	}
+	if (UMaterialParameterCollectionInstance* M = GetWorld()->GetParameterCollectionInstance(Weathers))
+	{
+		M->SetVectorParameterValue(TEXT("DustColor"), Mix.C[Dust]);
+		M->SetVectorParameterValue(TEXT("SkyZenith"), Mix.C[Zenith]);
+		M->SetVectorParameterValue(TEXT("SkyMid"), Mix.C[Mid]);
+		M->SetVectorParameterValue(TEXT("SkyHorizon"), Mix.C[Horizon]);
+		M->SetVectorParameterValue(TEXT("SunGlow"), Mix.C[Glow]);
+		for (const TCHAR* Name : {TEXT("StormSkyA"), TEXT("StormSkyB")})
+		{
+			if (const FLinearColor* C = StormColours.Find(Name))
+			{
+				M->SetVectorParameterValue(Name, *C * Mix.C[Fx]);
+			}
+		}
+	}
+	if (UMaterialParameterCollectionInstance* M = GetWorld()->GetParameterCollectionInstance(Graphics))
+	{
+		M->SetScalarParameterValue(TEXT("Night"), Night);
+		// after eleven one window after another goes dark, before dawn the first are lit again
+		const float Small = Hour > 12.f ? Hour - 24.f : Hour;
+		M->SetScalarParameterValue(TEXT("Late"), FMath::SmoothStep(-2.f, 1.5f, Small) * (1.f - FMath::SmoothStep(4.2f, 5.6f, Small)));
+		M->SetVectorParameterValue(TEXT("CloudTint"), Mix.C[Cloud]);
+		M->SetVectorParameterValue(TEXT("BandTint"), Mix.C[Band]);
+		M->SetVectorParameterValue(TEXT("FxTint"), Mix.C[Fx]);
+	}
+	Lamp();
+}
+
+/** One lamp for the sun and the moon: they change places below the horizon, where neither shines. */
+void UDHSkySubsystem::Lamp()
+{
+	ADirectionalLight* L = Sun.Get();
+	if (!L)
+	{
+		return;
+	}
+	const float Long = Book.Sunset - Book.Sunrise;
+	// both stay on their way for a while under the horizon
+	const float Below = 0.4f;
+	const bool bSun = Hour > Book.Sunrise - Below && Hour < Book.Sunset + Below;
+	float Up, Round;
+	if (bSun)
+	{
+		const float T = (Hour - Book.Sunrise) / Long;
+		Up = Book.SunHeight * FMath::Sin(UE_PI * T);
+		Round = Book.SunAt9 + (Hour - 9.f) / Long * Book.SunTurn;
+	}
+	else
+	{
+		const float Rises = Book.Sunset + 0.7f, Dark = 24.f - Long - 1.4f;
+		const float T = FMath::Fmod(Hour - Rises + 24.f + 1.f, 24.f) - 1.f;
+		Up = Book.MoonHeight * FMath::Sin(UE_PI * T / Dark);
+		Round = Book.MoonAtMidnight + (T / Dark - 0.5f) * Book.MoonTurn;
+	}
+	const FVector Way = FRotator(Up, Round, 0).Vector();
+	L->SetActorRotation((-Way).Rotation());
+	// low light grazes the ground; it is made stronger by as much, so that the ground is painted as at any hour. Then it goes out
+	const float S = FMath::Sin(FMath::DegreesToRadians(FMath::Max(Up, 0.f)));
+	const float Strong = UE_PI * FMath::Min(DHSkyLocal::Level / FMath::Max(S, 0.02f), 3.6f) * FMath::SmoothStep(0.4f, 3.f, Up);
+	L->GetLightComponent()->SetIntensity(Up >= 23.5f ? UE_PI : Strong);
+	L->GetLightComponent()->SetCastShadows(Strong > 0.01f);
+	if (UMaterialParameterCollectionInstance* M = GetWorld()->GetParameterCollectionInstance(Weathers))
+	{
+		M->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(Way.X, Way.Y, Way.Z, 0.f));
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- the weather
+void UDHSkySubsystem::CallStorm(bool bCome)
+{
+	StormLeft = bCome ? FMath::Max(Book.StormLasts + Dice.FRandRange(-1.f, 1.f) * Book.StormLastsSpread, 0.5f) * 60.f + Book.StormRise : 0.f;
+	Shown(TEXT("TargetStorm"), bCome ? 1.0 : 0.0);
+	if (!bCome)
+	{
+		ToStorm = FMath::Max(Book.StormEvery + Dice.FRandRange(-1.f, 1.f) * Book.StormSpread, 5.f) * 60.f;
+	}
+	UDHSaveSubsystem::Tell(this, bCome ? LOCTEXT("Comes", "The wind is getting up. There is sand in it.") : LOCTEXT("Goes", "The wind is dropping."));
+}
+
+void UDHSkySubsystem::Weather(float Dt)
+{
+	if (const AActor* W = Wind.Get())
+	{
+		if (const FNumericProperty* P = FindFProperty<FNumericProperty>(W->GetClass(), TEXT("Storm")))
+		{
+			Storm = float(P->GetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(W)));
+		}
+	}
+	if (StormLeft > 0.f)
+	{
+		StormLeft -= Dt;
+		if (StormLeft <= 0.f)
+		{
+			CallStorm(false);
+		}
+		return;
+	}
+	ToStorm -= Dt;
+	if (ToStorm <= 0.f)
+	{
+		// not in the middle of a piece of work: it waits
+		const UDHMissionSubsystem* M = GetWorld()->GetSubsystem<UDHMissionSubsystem>();
+		if (M && M->Active())
+		{
+			ToStorm = 90.f;
+			return;
+		}
+		CallStorm(true);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- lamps
+void UDHSkySubsystem::Lights(float Dt)
+{
+	if (Lamps.IsEmpty())
+	{
+		if (SinceLights < 1.f)
+		{
+			return;
+		}
+		SinceLights = 0.f;
+		for (TActorIterator<ADHCityCell> It(GetWorld()); It; ++It)
+		{
+			TInlineComponentArray<UInstancedStaticMeshComponent*> All(*It);
+			for (const UInstancedStaticMeshComponent* C : All)
+			{
+				const FString N = C->GetStaticMesh() ? C->GetStaticMesh()->GetName() : FString();
+				const bool bTwin = N.StartsWith(TEXT("SM_DH_C_lamp_twin"));
+				if (!bTwin && N != TEXT("SM_DH_C_lamp"))
+				{
+					continue;
+				}
+				for (int32 I = 0; I < C->GetInstanceCount(); ++I)
+				{
+					FTransform T;
+					C->GetInstanceTransform(I, T, true);
+					Lamps.Add({T.TransformPosition(bTwin ? FVector(60, 0, 560) : FVector(62, 0, 395)), bTwin});
+				}
+			}
+		}
+		return;
+	}
+	const bool bBurn = LampsBurn();
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || (!bBurn && Pool.IsEmpty()))
+	{
+		return;
+	}
+	if (Pool.IsEmpty())
+	{
+		for (int32 I = 0; I < Book.LampLights; ++I)
+		{
+			UPointLightComponent* L = NewObject<UPointLightComponent>(Host);
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetupAttachment(Host->GetRootComponent());
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetIntensity(0.f);
+			L->SetLightColor(FLinearColor(FColor(255, 196, 120)));
+			L->SetCastShadows(false);
+			L->SetSourceRadius(20.f);
+			L->SetVisibility(false);
+			L->RegisterComponent();
+			Pool.Add(L);
+			Holds.Add(-1);
+			Bright.Add(0.f);
+		}
+	}
+	FVector Eye;
+	FRotator Look;
+	PC->GetPlayerViewPoint(Eye, Look);
+	const float Range = Book.LampRange * 100.f;
+	if (SinceLights > 0.3f)
+	{
+		SinceLights = 0.f;
+		// the nearest ones shine, those in front of the eye before those behind it
+		const FVector Fore = Look.Vector();
+		struct FBest { float K; int32 I; };
+		TArray<FBest, TInlineAllocator<128>> Best;
+		for (int32 I = 0; I < Lamps.Num(); ++I)
+		{
+			const FVector To = Lamps[I].At - Eye;
+			const float D = To.Size();
+			if (bBurn && D < Range)
+			{
+				Best.Add({D * ((To | Fore) < -400.f ? 2.2f : 1.f) * (Lamps[I].Light >= 0 ? 0.85f : 1.f), I});
+			}
+		}
+		Best.Sort([](const FBest& A, const FBest& B) { return A.K < B.K; });
+		TSet<int32> Chosen;
+		for (int32 K = 0; K < FMath::Min(Best.Num(), Pool.Num()); ++K)
+		{
+			Chosen.Add(Best[K].I);
+		}
+		for (int32 K = 0; K < Pool.Num(); ++K)
+		{
+			if (Holds[K] >= 0 && !Chosen.Contains(Holds[K]) && Bright[K] <= 0.01f)
+			{
+				Lamps[Holds[K]].Light = -1;
+				Holds[K] = -1;
+				Pool[K]->SetVisibility(false);
+			}
+			else if (Holds[K] >= 0)
+			{
+				// one that is no longer wanted fades first; asked again below
+				Pool[K]->ComponentTags.Reset();
+				if (!Chosen.Contains(Holds[K]))
+				{
+					Pool[K]->ComponentTags.Add(TEXT("Out"));
+				}
+			}
+		}
+		for (const int32 I : Chosen)
+		{
+			const int32 K = Lamps[I].Light < 0 ? Holds.Find(-1) : -1;
+			if (K >= 0)
+			{
+				Holds[K] = I;
+				Lamps[I].Light = K;
+				Bright[K] = 0.f;
+				Pool[K]->ComponentTags.Reset();
+				Pool[K]->SetWorldLocation(Lamps[I].At);
+				Pool[K]->SetAttenuationRadius(Lamps[I].bTall ? 3000.f : 2200.f);
+				Pool[K]->SetVisibility(true);
+			}
+		}
+	}
+	for (int32 K = 0; K < Pool.Num(); ++K)
+	{
+		if (Holds[K] < 0)
+		{
+			continue;
+		}
+		const float D = FVector::Dist(Lamps[Holds[K]].At, Eye);
+		const float To = Pool[K]->ComponentTags.Num() ? 0.f : 1.f - FMath::SmoothStep(Range * 0.72f, Range, D);
+		const float Now = FMath::FInterpConstantTo(Bright[K], To, Dt, 1.8f);
+		if (Now != Bright[K])
+		{
+			Bright[K] = Now;
+			Pool[K]->SetIntensity(Now * (Lamps[Holds[K]].bTall ? Book.TallPower : Book.LampPower));
+		}
+	}
+}
+
+/** What she sits in carries a light at night; so does she herself, a small one, away from the lamps. */
+void UDHSkySubsystem::Headlight(float Dt)
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	APawn* Me = PC ? PC->GetPawn() : nullptr;
+	const bool bMech = Me && Me->IsA<ADHMech>(), bCar = Me && Me->IsA<ADHHoverVehicle>();
+	const float Want = (bMech || bCar) && LampsBurn() ? 1.f : 0.f;
+	if (!Beam)
+	{
+		if (Want <= 0.f)
+		{
+			return;
+		}
+		Beam = NewObject<USpotLightComponent>(Host);
+		Beam->SetMobility(EComponentMobility::Movable);
+		Beam->SetupAttachment(Host->GetRootComponent());
+		Beam->SetIntensityUnits(ELightUnits::Candelas);
+		Beam->SetLightColor(FLinearColor(FColor(255, 206, 140)));
+		Beam->SetCastShadows(false);
+		Beam->RegisterComponent();
+	}
+	Beam->SetVisibility(Want > 0.f);
+	if (Want > 0.f)
+	{
+		const FVector Size = Me->GetComponentsBoundingBox(true).GetExtent();
+		const FRotator Aim(bMech ? -9.f : -4.5f, bMech ? PC->GetControlRotation().Yaw : Me->GetActorRotation().Yaw, 0.f);
+		const FVector Fore = FRotator(0, Aim.Yaw, 0).Vector();
+		Beam->SetWorldLocationAndRotation(Me->GetActorLocation() + Fore * (bMech ? 260.f : FMath::Min(Size.GetMax(), 420.f)) + FVector(0, 0, bMech ? 420.f : 90.f), Aim);
+		Beam->SetIntensity(bMech ? 14000.f : 7000.f);
+		Beam->SetAttenuationRadius(bMech ? 16000.f : 12000.f);
+		Beam->SetInnerConeAngle(18.f);
+		Beam->SetOuterConeAngle(bMech ? 38.f : 32.f);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- the course of it
+void UDHSkySubsystem::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bRuns)
+	{
+		return;
+	}
+	UDHWorldProgress* P = UDHWorldProgress::Get(this);
+	const bool bTitle = UDHTitleSubsystem::IsUp(GetWorld());
+	if (bTitle)
+	{
+		Hour = DHSkyLocal::TitleHour;
+	}
+	else if (P)
+	{
+		if (bBefore)
+		{
+			SincePaint = SinceLights = 1.f;
+		}
+		FDHWorldRecord& R = P->Edit();
+		Hour = FMath::Clamp(R.Hour, 0.f, 23.9999f);
+		R.Hour = Hour + FMath::Min(DeltaSeconds, 0.5f) * Rate() * DHSkyLocal::GSpeed;
+		if (R.Hour >= 24.f)
+		{
+			R.Hour -= 24.f;
+			++R.Day;
+		}
+		Weather(DeltaSeconds);
+	}
+	bBefore = bTitle;
+	SincePaint += DeltaSeconds;
+	SinceLights += DeltaSeconds;
+	if (SincePaint > 0.1f)
+	{
+		SincePaint = 0.f;
+		Paint();
+	}
+	Lights(FMath::Min(DeltaSeconds, 0.1f));
+	Headlight(DeltaSeconds);
+}
+
+FString UDHSkySubsystem::Report() const
+{
+	int32 Lit_ = 0;
+	for (const float B : Bright)
+	{
+		Lit_ += B > 0.f ? 1 : 0;
+	}
+	return FString::Printf(TEXT("%s runs %d night %.2f storm %.2f (next in %.0f s, left %.0f s) light %.2f at %s; %d lamps, %d shine"), *Clock().ToString(), bRuns ? 1 : 0, Night, Storm, ToStorm, StormLeft,
+		Sun.IsValid() ? Sun->GetLightComponent()->Intensity : -1.f, Sun.IsValid() ? *Sun->GetActorRotation().ToCompactString() : TEXT("-"), Lamps.Num(), Lit_);
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -17,6 +17,7 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
+#include "DHSky.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -51,6 +52,9 @@ namespace DHCrowd
 	static FVector2f Right(const FVector2f& D) { return FVector2f(-D.Y, D.X); }
 
 	static bool Walking(EDHCivilClip C) { return C >= EDHCivilClip::WalkF; }
+
+	/** Lamps are lit: work is over, the inns and the squares fill. */
+	static bool Evening(float Hour) { return Hour > 18.7f || Hour < 5.f; }
 }
 
 UDHCrowdSubsystem::UDHCrowdSubsystem() = default;
@@ -236,6 +240,36 @@ void UDHCrowdSubsystem::Populate()
 			Station(AddPerson(EDHCivilJob::Worker, S, Seed++), S, Dice.FRand() < .45f);
 		}
 	}
+	// who keeps which hours
+	const FDHCityMark* House = City->Mark(TEXT("research_desk"));
+	for (FDHResident& P : People)
+	{
+		const FDHCitySpot* K = City->Spots.IsValidIndex(P.Home) ? &City->Spots[P.Home] : nullptr;
+		if (P.Job == EDHCivilJob::Merchant)
+		{
+			// food and fruit are sold into the night, cloth and pots by daylight; a few never close
+			const bool bFood = P.Goods == 2 || P.Goods == 4;
+			if (Dice.FRand() > (bFood ? .16f : .05f))
+			{
+				P.Comes = (bFood ? 6.f : 7.4f) + Dice.FRandRange(-.5f, .7f);
+				P.Goes = (bFood ? 22.6f : 19.4f) + Dice.FRandRange(-.8f, .9f);
+			}
+		}
+		else if (K && K->bStay)
+		{
+			if (House && FVector::Dist(House->At, K->At) < 4000.0)
+			{
+				P.Comes = 6.3f;
+				P.Goes = 22.f;
+			}
+		}
+		else if (P.Job == EDHCivilJob::Worker && Dice.FRand() > .18f)
+		{
+			// the day's shift; whoever has no fixed bench goes for a walk first
+			P.Comes = 6.4f + Dice.FRandRange(-.6f, .6f);
+			P.Goes = P.Home >= 0 ? 18.5f + Dice.FRandRange(-.5f, .8f) : 21.5f + Dice.FRandRange(-1.f, 1.5f);
+		}
+	}
 	TArray<int32> Way;
 	const auto OnTheRoad = [&](int32 I)
 	{
@@ -269,6 +303,11 @@ void UDHCrowdSubsystem::Populate()
 	for (int32 K = 0; K < Loads.Num() + 14 && Loads.Num(); ++K)
 	{
 		const int32 I = AddPerson(EDHCivilJob::Porter, Loads[K % Loads.Num()], Seed++);
+		if (K % 4)
+		{
+			People[I].Comes = 5.f + Dice.FRand();
+			People[I].Goes = 19.f + Dice.FRand() * 2.f;
+		}
 		OnTheRoad(I);
 	}
 	// everybody else: on a bench, in a chat, at a stall, or on the way there
@@ -281,12 +320,20 @@ void UDHCrowdSubsystem::Populate()
 			S = Public[Dice.RandHelper(Public.Num())];
 		}
 		const int32 I = AddPerson(EDHCivilJob::Citizen, S, Seed++);
+		if (Dice.FRand() > .36f)
+		{
+			// most sleep at night, some long, some hardly; the rest are out at all hours: the city never lies empty
+			People[I].Comes = Dice.FRandRange(4.8f, 8.4f);
+			People[I].Goes = FMath::Fmod(Dice.FRandRange(20.8f, 26.f), 24.f);
+		}
 		if (bPair)
 		{
 			const int32 J = AddPerson(EDHCivilJob::Citizen, S, Seed++);
 			People[I].Friend = J;
 			People[J].Friend = I;
 			People[J].bLeads = false;
+			People[J].Comes = People[I].Comes;
+			People[J].Goes = People[I].Goes;
 			People[I].Lane = .2f;
 			People[J].Lane = .8f;
 			People[J].Pace = People[I].Pace;
@@ -300,6 +347,143 @@ void UDHCrowdSubsystem::Populate()
 		else
 		{
 			OnTheRoad(I);
+		}
+	}
+	// the watch of the night: more patrols once the lamps are lit, through every quarter
+	for (int32 K = 0; K < 16 && GuardNodes.Num() && Public.Num(); ++K)
+	{
+		int32 Pair[2];
+		const int32 From = City->Spots[Public[Dice.RandHelper(Public.Num())]].Node;
+		for (int32 J = 0; J < 2; ++J)
+		{
+			Pair[J] = AddPerson(EDHCivilJob::Guard, -1, Seed++);
+			FDHResident& P = People[Pair[J]];
+			P.Node = From;
+			P.At = City->Nodes[P.Node];
+			P.Lane = J ? .85f : .25f;
+			P.Pace = 1.f;
+			P.Comes = 18.8f;
+			P.Goes = 6.f;
+		}
+		People[Pair[0]].Friend = Pair[1];
+		People[Pair[1]].Friend = Pair[0];
+		People[Pair[1]].bLeads = false;
+		OnTheRoad(Pair[0]);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- the hours of the day
+bool UDHCrowdSubsystem::IsAbout(const FDHResident& P) const
+{
+	return P.Comes == P.Goes || UDHSkySubsystem::Within(Hour, P.Comes, P.Goes);
+}
+
+bool UDHCrowdSubsystem::Retire(int32 I)
+{
+	const int32 F = People[I].Friend;
+	if (!People[I].bLeads || !Unseen(I) || (F >= 0 && (!Unseen(F) || People[F].State == DHCrowd::EState::Ride)))
+	{
+		return false;
+	}
+	for (const int32 W : {I, F})
+	{
+		if (W < 0)
+		{
+			continue;
+		}
+		FDHResident& P = People[W];
+		if (Owner.IsValidIndex(P.Spot) && Owner[P.Spot] == W)
+		{
+			Owner[P.Spot] = -1;
+		}
+		P.Spot = -1;
+		P.Way.Reset();
+		P.Aside = P.Seated = 0;
+		P.State = DHCrowd::EState::Home;
+		P.At = FVector(City->Center, 0) - FVector(1.0e7, 0, 0);		// behind a door, far from everything that asks who is near
+		P.Left = Dice.FRandRange(2.f, 6.f);
+	}
+	return true;
+}
+
+void UDHCrowdSubsystem::Return(int32 I, bool bNow)
+{
+	FDHResident& P = People[I];
+	P.Left = Dice.FRandRange(2.f, 6.f);
+	if (P.Home >= 0)
+	{
+		if (Occupied(P.Home) || (!bNow && FVector::DistSquared(City->Spots[P.Home].At, Eye) < FMath::Square(4500.0)))
+		{
+			return;
+		}
+		P.Spot = P.Home;
+		Owner[P.Home] = I;
+		Settle(I);
+		P.Yaw = P.WantYaw;
+		return;
+	}
+	if (Public.IsEmpty())
+	{
+		return;
+	}
+	for (int32 T = 0; T < 10; ++T)
+	{
+		const int32 S = P.Job == EDHCivilJob::Porter && Loads.Num() ? Loads[Dice.RandHelper(Loads.Num())] : Public[Dice.RandHelper(Public.Num())];
+		const FDHCitySpot& K = City->Spots[S];
+		if (K.Node < 0 || (!bNow && FVector::DistSquared(K.At, Eye) < FMath::Square(9000.0)))
+		{
+			continue;
+		}
+		for (const int32 W : {I, P.Friend})
+		{
+			if (W >= 0)
+			{
+				People[W].State = DHCrowd::EState::Stay;
+				People[W].Node = K.Node;
+				People[W].At = City->Nodes[K.Node];
+				People[W].NextFidget = 0;
+				People[W].Left = Dice.FRandRange(.05f, 1.f);
+				People[W].Behind = GetWorld()->GetTimeSeconds();
+			}
+		}
+		if (bNow && P.Friend < 0 && P.Job == EDHCivilJob::Citizen && Dice.FRand() < .7f && !Occupied(S))
+		{
+			P.Spot = S;
+			Owner[S] = I;
+			Settle(I);
+			P.Yaw = P.WantYaw;
+			P.Left *= Dice.FRandRange(.03f, 1.f);
+		}
+		return;
+	}
+}
+
+/** The clock has jumped, or the player comes back to the city after a while: everybody is where they would be by now. */
+void UDHCrowdSubsystem::KeepHours()
+{
+	for (int32 I = 0; I < People.Num(); ++I)
+	{
+		FDHResident& P = People[I];
+		if (!P.bLeads || I == Speaker || P.State == DHCrowd::EState::Ride)
+		{
+			continue;
+		}
+		const bool bHome = P.State == DHCrowd::EState::Home, bAbout = IsAbout(P);
+		if (bHome && bAbout)
+		{
+			Return(I, true);
+		}
+		else if (!bHome && !bAbout)
+		{
+			for (const int32 W : {I, P.Friend})
+			{
+				if (W >= 0)
+				{
+					Disembody(W);
+					Undraw(W);
+				}
+			}
+			Retire(I);
 		}
 	}
 }
@@ -443,7 +627,8 @@ void UDHCrowdSubsystem::Decide(int32 I)
 	}
 	else
 	{
-		const TArray<int32>& From = P.Job == EDHCivilJob::Worker ? Works : P.Job == EDHCivilJob::Porter ? (Dice.FRand() < .5f ? Loads : Works) : Public;
+		const bool bEvening = DHCrowd::Evening(Hour);
+		const TArray<int32>& From = P.Job == EDHCivilJob::Worker && (!bEvening || P.Comes == P.Goes) ? Works : P.Job == EDHCivilJob::Porter ? (Dice.FRand() < .5f ? Loads : Works) : Public;
 		float Score = -1;
 		for (int32 T = 0; T < 80 && From.Num(); ++T)
 		{
@@ -454,11 +639,16 @@ void UDHCrowdSubsystem::Decide(int32 I)
 				continue;
 			}
 			int32 Other = -1, Present = 0;
+			bool bSeller = false;
 			if (Groups.IsValidIndex(K.Group))
 			{
 				for (int32 O : Groups[K.Group])
 				{
-					if (Occupied(O)) { Present += City->Spots[O].Kind != EDHSpot::Sell; }
+					if (Occupied(O))
+					{
+						Present += City->Spots[O].Kind != EDHSpot::Sell;
+						bSeller |= City->Spots[O].Kind == EDHSpot::Sell;
+					}
 					else if (O != S && City->Spots[O].Kind == K.Kind && City->Spots[O].Node >= 0) { Other = O; }
 				}
 			}
@@ -470,6 +660,15 @@ void UDHCrowdSubsystem::Decide(int32 I)
 			// not next door, seldom across the whole city, gladly on a square; and rather to where somebody is already waiting for a chat
 			float V = FMath::Clamp(D / 2200.f, 0.f, 1.f) * FMath::Clamp((13000.f - D) / 9000.f, .02f, 1.f) * (OnSquare[S] ? 2.4f : 1.f) * Dice.FRandRange(.5f, 1.f);
 			V *= !bPair && K.Kind == EDHSpot::Talk ? (Present ? 1.5f : OnSquare[S] ? .9f : .5f) : 1.f;
+			if (K.Kind == EDHSpot::Buy)
+			{
+				// nobody haggles with a closed shop
+				V *= !bSeller ? .02f : bEvening ? .8f : 1.4f;
+			}
+			else if (bEvening)
+			{
+				V *= (K.Kind == EDHSpot::Stool ? 1.9f : K.Kind == EDHSpot::Talk ? 1.4f : K.Kind == EDHSpot::Look ? .5f : 1.f) * (OnSquare[S] ? 1.3f : 1.f);
+			}
 			if (V > Score)
 			{
 				Score = V;
@@ -811,6 +1010,23 @@ void UDHCrowdSubsystem::Live(int32 I, float Dt, bool bNear)
 	if (P.State == EState::Ride)
 	{
 		return;		// RideAll sees to them
+	}
+	if (P.State == EState::Home)
+	{
+		P.Left -= Dt;
+		if (P.Left <= 0)
+		{
+			P.Left = 4.f;
+			if (P.bLeads && IsAbout(P))
+			{
+				Return(I, false);
+			}
+		}
+		return;
+	}
+	if (!bNear && P.bLeads && P.State != EState::Flee && !IsAbout(P) && Unseen(I) && Retire(I))
+	{
+		return;
 	}
 	const double Now = GetWorld()->GetTimeSeconds();
 	switch (P.State)
@@ -1201,6 +1417,15 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 	const double Now = GetWorld()->GetTimeSeconds();
 	const bool bWoke = !bAwake;
 	bAwake = true;
+	if (const UDHSkySubsystem* Sky = GetWorld()->GetSubsystem<UDHSkySubsystem>())
+	{
+		Hour = Sky->GetHour();
+	}
+	if (bWoke || LastHour < 0.f || FMath::Abs(FMath::FindDeltaAngleDegrees(LastHour * 15.f, Hour * 15.f)) > 4.f)
+	{
+		KeepHours();
+	}
+	LastHour = Hour;
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
 
 	RideAll(Dt);
@@ -1815,7 +2040,7 @@ void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 // ---------------------------------------------------------------------------------------------- tests
 FString UDHCrowdSubsystem::Report() const
 {
-	int32 Count[5] = {}, Jobs[5] = {}, Pieces = 0, Parts = 0;
+	int32 Count[6] = {}, Jobs[5] = {}, Pieces = 0, Parts = 0;
 	for (const FDHResident& P : People)
 	{
 		++Count[int32(P.State)];
@@ -1831,8 +2056,8 @@ FString UDHCrowdSubsystem::Report() const
 	{
 		Around += P.State == DHCrowd::EState::Stay && OnSquare.IsValidIndex(P.Spot) && OnSquare[P.Spot];
 	}
-	return FString::Printf(TEXT("%d residents (%d citizens, %d merchants, %d workers, %d watch, %d porters); %d stay (%d on squares), %d walk, %d flee, %d speak, %d ride; %d figures, %d in the crowd as %d instances of %d pieces; %.3f ms"), People.Num(),
-		Jobs[0], Jobs[1], Jobs[2], Jobs[3], Jobs[4], Count[0], Around, Count[1], Count[2], Count[3], Count[4], Close.Num(), Drawn.Num(), Parts, Pieces, SpentMs);
+	return FString::Printf(TEXT("%d residents (%d citizens, %d merchants, %d workers, %d watch, %d porters); %d stay (%d on squares), %d walk, %d flee, %d speak, %d ride, %d at home; %d figures, %d in the crowd as %d instances of %d pieces; %.3f ms"), People.Num(),
+		Jobs[0], Jobs[1], Jobs[2], Jobs[3], Jobs[4], Count[0], Around, Count[1], Count[2], Count[3], Count[4], Count[5], Close.Num(), Drawn.Num(), Parts, Pieces, SpentMs);
 }
 
 void UDHCrowdSubsystem::SetCounts(int32 Near, int32 Far)

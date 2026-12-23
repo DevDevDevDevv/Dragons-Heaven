@@ -66,13 +66,13 @@ else if (kind > 5.5 && kind < 6.5)                                       // clot
 else if (kind > 4.5 && kind < 5.5)
 {
     c = Texture2DSample(SignTex, SignTexSampler, UV).rgb;
-    own = 0.12;
+    own = lerp(0.12, step(0.45, h1) * 5.0, Night);
 }
 else if (kind > 3.5 && kind < 4.5)                                       // glass: dusty by day; behind many windows somebody is at home
 {
     float2 u = float2(UV.x, 1 - UV.y);                                   // the import turns every second coordinate upside down
     float3 room = lerp(float3(0.045, 0.065, 0.075), float3(0.10, 0.13, 0.14), saturate(u.y * 1.1 + (n1.r - 0.5) * 0.5));
-    float home = step(0.42, h1);
+    float home = step(lerp(0.42, 0.26 + 0.42 * Late, Night), h1);
     float3 warm = lerp(float3(0.95, 0.60, 0.24), float3(1.0, 0.80, 0.46), h2);
     float curtain = saturate(smoothstep(0.30, 0.26, u.x) + smoothstep(0.72, 0.76, u.x)) * step(0.5, h2) + step(0.80, u.y) * step(h2, 0.35);
     float px = 0.5 + 0.30 * sin(Time * 0.13 * (0.6 + h2) + h1 * 40.0) * smoothstep(-0.2, 0.5, sin(Time * 0.05 + h2 * 30.0));
@@ -165,10 +165,11 @@ else if (kind > 3.5 && kind < 4.5)                                       // glas
         c = lerp(c, it, seen);
         own = lerp(own, lerp(0.30, 0.80, home), seen);
     }
+    own = lerp(own, home * 7.0, Night);                                  // over 3 the painter leaves it its own colour, whatever the hour
     float gl = smoothstep(0.02, 0.0, abs(frac(u.x * 0.8 + u.y * 0.55 + h1) - 0.5) - 0.05);
     c = lerp(c, float3(0.62, 0.72, 0.74), gl * 0.16 * (1 - smoothstep(60.0, 160.0, dist)));
 }
-else if (kind > 2.5 && kind < 3.5) { own = 1.05; }
+else if (kind > 2.5 && kind < 3.5) { own = 1.05 + 6.0 * Night; }
 else if (kind > 1.5 && kind < 2.5) { c *= lerp(0.82, 1.12, n1.g); }
 if (kind < 0.5)                                                          // water: flat bands that wander on a pool, streaks that run down a fall
 {
@@ -192,7 +193,8 @@ if (kind > 4.5 || (kind < 2.5 && kind > 0.5))
     c = lerp(c, Under.rgb, g.g * 0.24 * soft * (1 - smoothstep(30.0, 140.0, dist)));
     c = lerp(c, c * 0.74, g.b * 0.45 * soft * (1 - smoothstep(30.0, 140.0, dist)));
     float skirt = (1 - smoothstep(0.05, 0.5 + n1.r * 1.5, LocalZ)) * step(-3.0, LocalZ);
-    float dust = saturate(smoothstep(0.72, 0.97, N.z) * smoothstep(0.30, 0.70, n1.r + n2.r * 0.4) * 0.62 + skirt * 0.70);
+    if (kind < 1.5) skirt *= 0.12;      // rugs, cushions and wares lie low, but somebody shakes them out
+    float dust = saturate(smoothstep(0.72, 0.97, N.z) * smoothstep(0.30, 0.70, n1.r + n2.r * 0.4) * (kind < 1.5 ? 0.25 : 0.62) + skirt * 0.70);
     c = lerp(c, SandCol.rgb, dust * (1 - inside));
 }
 Own = c * own;
@@ -246,7 +248,8 @@ def _city_inputs(g):
                 transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_INSTANCE)
     g.link(g.wp(), lp)
     col = lambda n, h: g.vp(n, dm.lin(h), 'Colours')
-    return [('VC', rgba), ('N', g.vnorm()), ('WP', g.wp()), ('LP', lp), ('CamPos', g.cam()), ('Data', a3), ('UV', g.uv(0)), ('Id', g.uv(1)), ('Time', g.node(unreal.MaterialExpressionTime)),
+    import dh_night
+    return [('Night', dh_night.ask(g, 'Night')), ('Late', dh_night.ask(g, 'Late')), ('VC', rgba), ('N', g.vnorm()), ('WP', g.wp()), ('LP', lp), ('CamPos', g.cam()), ('Data', a3), ('UV', g.uv(0)), ('Id', g.uv(1)), ('Time', g.node(unreal.MaterialExpressionTime)),
             ('GrungeTex', g.tobj('T_DH_Grunge')), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('SignTex', g.node(unreal.MaterialExpressionTextureObject, texture=load(CITY + '/Textures/T_DH_CitySigns'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)),
             ('Rust', g.col('Rust')), ('Under', g.col('Under')), ('SandCol', col('SandCol', wm.LAND_TONES['SandA'])), ('Cream', col('Cream', '#F1E6C8')),
             ('Cloth1', col('Cloth1', '#B7573F')), ('Cloth2', col('Cloth2', '#4F8F88')), ('Cloth3', col('Cloth3', '#D59B3A')), ('Cloth4', col('Cloth4', '#4A5A86')), ('Cloth5', col('Cloth5', '#C98A78')), ('Cloth6', col('Cloth6', '#7C8A4C'))]

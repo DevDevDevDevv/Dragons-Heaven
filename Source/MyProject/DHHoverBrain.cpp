@@ -6,8 +6,10 @@
 #include "DHHoverMovementComponent.h"
 #include "DHHoverVehicle.h"
 #include "DHMech.h"
+#include "DHVitalsComponent.h"
 #include "DHWeaponComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 
 UDHHoverBrain::UDHHoverBrain()
 {
@@ -34,6 +36,14 @@ bool UDHHoverBrain::Sees(const ADHHoverVehicle* V, const AActor* Who) const
 void UDHHoverBrain::Choose(ADHHoverVehicle* V)
 {
 	SinceChoice = 0.f;
+	Mates.Reset();
+	for (TActorIterator<ADHHoverVehicle> It(V->GetWorld()); It; ++It)
+	{
+		if (*It != V && FVector::DistSquared2D(It->GetActorLocation(), V->GetActorLocation()) < FMath::Square(6000.f))
+		{
+			Mates.Add(*It);
+		}
+	}
 	AActor* Best = nullptr;
 	double Least = TNumericLimits<double>::Max();
 	for (AActor* A : ADHMech::FoesOf(V, V->Team, Awareness))
@@ -144,6 +154,33 @@ void UDHHoverBrain::Drive(ADHHoverVehicle* V, float Share, bool bRush)
 	H->bBrake = Share < 0.05f || (!bRush && !Tactics.bRuns && Close <= 0.f);
 }
 
+void UDHHoverBrain::Part(ADHHoverVehicle* V, float DeltaTime)
+{
+	const FVector Me = V->GetActorLocation();
+	const float Long = V->Body->GetScaledBoxExtent().X;
+	FVector Push = FVector::ZeroVector;
+	for (const TWeakObjectPtr<AActor>& A : Mates)
+	{
+		const ADHHoverVehicle* O = Cast<ADHHoverVehicle>(A.Get());
+		if (!O)
+		{
+			continue;
+		}
+		const FVector Off = Me - O->GetActorLocation();
+		const float Room = Long + O->Body->GetScaledBoxExtent().X + 250.f, D = Off.Size2D();
+		if (D < Room && FMath::Abs(Off.Z) < 600.f)
+		{
+			// straight on top of each other: each to its own side
+			const FVector Way = D > 40.f ? Off.GetSafeNormal2D() : V->GetActorRightVector() * (V->GetUniqueID() > O->GetUniqueID() ? 1.f : -1.f);
+			Push += Way * FMath::Square(1.f - D / Room) * 5200.f;
+		}
+	}
+	if (!Push.IsNearlyZero() && V->Body->IsSimulatingPhysics())
+	{
+		V->Body->SetPhysicsLinearVelocity(Push.GetClampedToMaxSize(4000.f) * DeltaTime, true);
+	}
+}
+
 void UDHHoverBrain::Think(float DeltaTime)
 {
 	ADHHoverVehicle* V = Cast<ADHHoverVehicle>(GetOwner());
@@ -155,9 +192,12 @@ void UDHHoverBrain::Think(float DeltaTime)
 	SinceChoice += DeltaTime;
 	SincePath += DeltaTime;
 	Left -= DeltaTime;
+	Part(V, DeltaTime);
 	if (Home.IsZero())
 	{
 		Home = V->GetActorLocation();
+		// riders of one band do not all pick the same flank
+		Side = V->GetUniqueID() & 1 ? 1.f : -1.f;
 	}
 	if (SinceChoice > 0.9f || (Enemy.IsValid() && !ADHMech::IsStanding(Enemy.Get())))
 	{
@@ -223,7 +263,8 @@ void UDHHoverBrain::Think(float DeltaTime)
 		Mark += (Enemy->GetVelocity() * 0.9f - V->GetVelocity()) * T;
 		Mark.Z -= 0.5f * V->GetWorld()->GetGravityZ() * Gun->ShellGravity * T * T;
 	}
-	const float Loose = Tactics.Wander * Away / 10000.f * 2.f;
+	// a person is small: spread as wide as for a machine, nothing would ever come near
+	const float Loose = Tactics.Wander * Away / 10000.f * (UDHVitalsComponent::Of(Enemy.Get()) ? 0.45f : 2.f);
 	Mark += FVector(FMath::PerlinNoise1D(Clock * 0.6f), FMath::PerlinNoise1D(Clock * 0.6f + 50.f), FMath::PerlinNoise1D(Clock * 0.7f + 90.f) * 0.4f) * Loose;
 	Held = Held.IsZero() ? Mark : FMath::Lerp(Held, Mark, 1.f - FMath::Exp(-5.f * DeltaTime));
 	V->AimPoint = Held;

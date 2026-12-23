@@ -869,6 +869,22 @@ void ADHMech::Refill()
 	}
 }
 
+bool ADHMech::IsWatched(const AActor* What)
+{
+	const APlayerController* P = What && What->GetWorld() ? What->GetWorld()->GetFirstPlayerController() : nullptr;
+	return P && P->GetPawn() && FVector::DistSquared(P->GetPawn()->GetActorLocation(), What->GetActorLocation()) < FMath::Square(25000.f) && What->WasRecentlyRendered(0.5f);
+}
+
+void ADHMech::LifeSpanExpired()
+{
+	if (bWrecked && SinceWreck < 240.f && IsWatched(this))
+	{
+		SetLifeSpan(6.f);
+		return;
+	}
+	Super::LifeSpanExpired();
+}
+
 void ADHMech::Wreck(AActor* Killer)
 {
 	bWrecked = true;
@@ -1331,13 +1347,13 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 	};
 	// ---- the machine, bottom left
 	const float Hp = Health->Health / FMath::Max(Health->MaxHealth, 1.f);
-	FVector2D At(48.f * Scale, Canvas->SizeY - 142.f * Scale);
+	FVector2D At(48.f * Scale, Canvas->SizeY - 160.f * Scale);
 	const FText Own = Hint();									// what only this machine can do has a line to itself, above the panel
 	if (!Own.IsEmpty())
 	{
 		Say(At - FVector2D(0, 34.f * Scale), Own, 0.85f, Paper(0.8f));
 	}
-	Box(Canvas, At - FVector2D(16, 12) * Scale, FVector2D(400.f, 128.f) * Scale, Ink(0.5f));
+	Box(Canvas, At - FVector2D(16, 12) * Scale, FVector2D(400.f, 146.f) * Scale, Ink(0.5f));
 	Say(At, DisplayName, 1.25f, Paper(0.95f));
 	Say(At + FVector2D(300.f * Scale, 0), FText::FromString(FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(GetVelocity().Size2D() * 0.036))), 1.25f, Paper(0.95f), false, true);
 	At.Y += 30.f * Scale;
@@ -1349,7 +1365,8 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 	At.Y += 18.f * Scale;
 	Strip(At, 300.f * Scale, 7.f * Scale, Heat / 100.f, bOverheated ? Hex(TEXT("E2572B"), 0.6f + 0.4f * FMath::Sin(Clock * 12.f)) : Hex(TEXT("D89A3C"), 0.95f));
 	Say(At + FVector2D(306.f, -5.f) * Scale, bOverheated ? NSLOCTEXT("DH", "MechHot", "Overheated") : NSLOCTEXT("DH", "MechHeat", "Heat"), 0.8f, bOverheated ? Hex(TEXT("F0A070")) : Paper(0.8f));
-	Say(At + FVector2D(0, 20.f * Scale), FText::Format(NSLOCTEXT("DH", "MechKeysAll", "{0} boost    {1} dodge    {2} jump, hold to hover    {3} hold the view on the enemy    {4} zoom    {5} climb out    {6} watch"), FDHKeys::Label(EDHAct::Boost), FDHKeys::Label(EDHAct::MechDodge), FDHKeys::Label(EDHAct::MechJump), FDHKeys::Label(EDHAct::MechLock), FDHKeys::Label(EDHAct::MechZoom), FDHKeys::Label(EDHAct::Use), FDHKeys::Label(EDHAct::Watch)), 0.78f, Paper(0.65f));
+	Say(At + FVector2D(0, 20.f * Scale), FText::Format(NSLOCTEXT("DH", "MechKeysAll", "{0} boost    {1} dodge    {2} jump, hold to hover    {3} zoom"), FDHKeys::Label(EDHAct::Boost), FDHKeys::Label(EDHAct::MechDodge), FDHKeys::Label(EDHAct::MechJump), FDHKeys::Label(EDHAct::MechZoom)), 0.78f, Paper(0.8f));
+	Say(At + FVector2D(0, 37.f * Scale), FText::Format(NSLOCTEXT("DH", "MechKeysMore", "{0} hold the view on the enemy    {1} climb out    {2} watch"), FDHKeys::Label(EDHAct::MechLock), FDHKeys::Label(EDHAct::Use), FDHKeys::Label(EDHAct::Watch)), 0.78f, Paper(0.8f));
 
 	// ---- weapons, bottom right
 	static const EDHAct Names[] = {EDHAct::MechMain, EDHAct::MechSecond, EDHAct::MechMissiles, EDHAct::MechMelee};
