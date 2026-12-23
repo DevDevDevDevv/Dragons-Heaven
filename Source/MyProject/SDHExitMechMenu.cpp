@@ -1,5 +1,7 @@
 #include "SDHExitMechMenu.h"
 
+#include "DHKeys.h"
+
 #include "DHMechSubsystem.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
@@ -81,7 +83,7 @@ void SDHExitMechMenu::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 22, 0, 0)
 						[
 							SNew(STextBlock).Font(Font("Regular", 12)).ColorAndOpacity(Soft())
-								.Text(LOCTEXT("Keys", "W S or arrows to choose.  Enter to confirm.  F or Esc stays in."))
+								.Text(LOCTEXT("Keys", "W S or arrows to choose.  Enter to confirm.  Esc stays in."))
 						]
 					]
 				]
@@ -156,7 +158,7 @@ FReply SDHExitMechMenu::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 	{
 		Pick(Cursor);
 	}
-	else if (K == EKeys::Escape || K == EKeys::F || K == EKeys::Gamepad_FaceButton_Right || K == EKeys::Gamepad_FaceButton_Top)
+	else if (K == EKeys::Escape || FDHKeys::Is(EDHAct::Use, K) || K == EKeys::Gamepad_FaceButton_Right || K == EKeys::Gamepad_FaceButton_Top)
 	{
 		Pick(1);
 	}

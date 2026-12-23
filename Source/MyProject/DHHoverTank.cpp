@@ -5,6 +5,7 @@
 #include "DHCameraShake.h"
 #include "DHHealthComponent.h"
 #include "DHHoverMovementComponent.h"
+#include "DHKeys.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHWeaponComponent.h"
 #include "Engine/Canvas.h"
@@ -139,8 +140,8 @@ void ADHHoverTank::BeginPlay()
 void ADHHoverTank::Drive(APlayerController* Player, float DeltaTime)
 {
 	Super::Drive(Player, DeltaTime);
-	MainGun->bTrigger = Player->IsInputKeyDown(EKeys::LeftMouseButton) || Player->IsInputKeyDown(EKeys::Gamepad_RightTrigger);
-	RoofGun->bTrigger = NoseGuns->bTrigger = Player->IsInputKeyDown(EKeys::RightMouseButton) || Player->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+	MainGun->bTrigger = FDHKeys::Down(Player, EDHAct::VehicleFire);
+	RoofGun->bTrigger = NoseGuns->bTrigger = FDHKeys::Down(Player, EDHAct::VehicleSecond);
 }
 
 void ADHHoverTank::Animate(UDHVehicleAnimInstance* Anim, float DeltaTime)

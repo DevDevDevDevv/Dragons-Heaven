@@ -40,7 +40,7 @@ def mesh(short):
         m = dv.task('%sExports/SM_%s%s.fbx' % (SRC, short, part), folder, 'SM_' + short + part, ui)
         out = []
         for s in m.get_editor_property('static_materials'):
-            n = str(s.material_slot_name)
+            n = str(s.material_slot_name).split('_')[-1]                     # the slot comes in under the name of its material
             s.set_editor_property('material_interface', mats[slots.get(n, sorted(mats)[0])])
             out.append(s)
         m.set_editor_property('static_materials', out)

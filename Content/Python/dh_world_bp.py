@@ -216,7 +216,7 @@ def setup_player():
 def build_mode():
     db.create(MODE, '/Script/Engine.GameModeBase')
     db.compile(MODE)
-    db.defaults(MODE, default_pawn_class=load(db.BP + '/' + PLAYER).generated_class())
+    db.defaults(MODE, default_pawn_class=load(ROOT + '/Characters/Avocet/BP_DH_Avocet').generated_class())    # she starts on foot; her machines come when she calls them
     db.compile(MODE)    # values set after the last compile are not copied to spawned objects
     eal.save_asset(db.BP + '/' + MODE, False)
 

@@ -3,6 +3,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "DHBlast.h"
 #include "DHHealthComponent.h"
+#include "DHKeys.h"
 #include "DHMechBrain.h"
 #include "DHSwordHands.inl"
 #include "DHVehicleAnimInstance.h"
@@ -142,7 +143,7 @@ ADHCastellan::ADHCastellan()
 
 FText ADHCastellan::Hint() const
 {
-	return LOCTEXT("CastellanKeys", "E strike, hold it for the great blow, at speed a thrust    R guard behind the shield");
+	return FText::Format(LOCTEXT("CastellanKeys", "{0} strike, hold it for the great blow, at speed a thrust    {1} guard behind the shield"), FDHKeys::Label(EDHAct::MechMelee), FDHKeys::Label(EDHAct::MechGuard));
 }
 
 void ADHCastellan::BeginPlay()
@@ -347,7 +348,7 @@ void ADHCastellan::Skirts(UDHVehicleAnimInstance* A, float DeltaTime)
 void ADHCastellan::Door(UDHVehicleAnimInstance* A, float DeltaTime)
 {
 	// nobody aboard: the chest stands open and the stirrup hangs down; it closes behind the pilot
-	const bool bOpen = !GetController() && !bAIEnabled && !bWrecked;
+	const bool bOpen = !GetController() && !bAIEnabled && !bArriving && !bWrecked;
 	Hatch = FMath::FInterpConstantTo(Hatch, bOpen ? 1.f : 0.f, DeltaTime, bOpen ? 0.55f : 0.75f);
 	A->SetBone(TEXT("hatch_up"), FRotator(57.f * FMath::SmoothStep(0.f, 0.7f, Hatch), 0, 0));
 	A->SetBone(TEXT("hatch_lo"), FRotator(-62.f * FMath::SmoothStep(0.1f, 0.85f, Hatch), 0, 0));

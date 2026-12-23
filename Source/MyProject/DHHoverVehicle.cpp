@@ -9,6 +9,7 @@
 #include "DHAvocetAnimInstance.h"
 #include "DHHealthComponent.h"
 #include "DHHoverMovementComponent.h"
+#include "DHKeys.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHTitleSubsystem.h"
 #include "Engine/Canvas.h"
@@ -146,6 +147,29 @@ FRotator ADHHoverVehicle::AimFrom(FName Pivot) const
 void ADHHoverVehicle::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (Arriving > 0.f)
+	{
+		Arriving = FMath::Max(Arriving - DeltaTime, 0.f);
+		// fast at first, slower and slower, and never into the ground on the way
+		const float T = 1.f - Arriving / ArriveTime, Ease = 1.f - FMath::Pow(1.f - T, 2.4f);
+		FVector P = FMath::Lerp(ArriveFrom, ArriveAt, Ease);
+		P.Z = FMath::Lerp(ArriveFrom.Z, ArriveAt.Z, FMath::Pow(Ease, 0.8f));
+		FHitResult H;
+		const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHArrive), false, this);
+		if (GetWorld()->LineTraceSingleByChannel(H, P + FVector(0, 0, 400), P - FVector(0, 0, 1500), ECC_WorldStatic, Q))
+		{
+			P.Z = FMath::Max(P.Z, H.ImpactPoint.Z + Hover->RideHeight * 1.05f);
+		}
+		const float Left = 1.f - Ease;
+		SetActorLocationAndRotation(P, FRotator(7.f * FMath::Sin(T * UE_PI) - 3.f * Left, ArriveYaw + 14.f * FMath::Sin(Left * 5.f) * Left, 6.f * FMath::Sin(Left * 5.f) * Left), false, nullptr, ETeleportType::TeleportPhysics);
+		for (UNiagaraComponent* J : Jets)
+		{
+			J->SetVariableFloat(TEXT("Rate"), 110.f);
+			J->SetVariableFloat(TEXT("Speed"), 420.f + 1500.f * Left);
+			J->SetVariableFloat(TEXT("Size"), JetSize);
+		}
+		return;
+	}
 	if (!bAwake)
 	{
 		// the desert streams in around the player: stay put until there is ground underneath
@@ -165,7 +189,7 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 	if (Player && !bWrecked)
 	{
 		Drive(Player, DeltaTime);
-		if (SinceBoarding > 0.4f && (Player->WasInputKeyJustPressed(EKeys::F) || Player->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)))
+		if (SinceBoarding > 0.4f && FDHKeys::Hit(Player, EDHAct::Use))
 		{
 			Leave();
 		}
@@ -174,7 +198,7 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 	{
 		APlayerController* P = GetWorld()->GetFirstPlayerController();
 		if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance)
-			&& (P->WasInputKeyJustPressed(EKeys::F) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)))
+			&& FDHKeys::Hit(P, EDHAct::Use))
 		{
 			Board(P);
 		}
@@ -213,14 +237,21 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 	}
 }
 
+void ADHHoverVehicle::Arrive(const FVector& At, float Yaw, float Seconds)
+{
+	ArriveFrom = GetActorLocation();
+	ArriveAt = At + FVector(0, 0, Hover->RideHeight * 1.05f);
+	ArriveYaw = Yaw;
+	Arriving = ArriveTime = FMath::Max(Seconds, 0.1f);
+}
+
 void ADHHoverVehicle::Drive(APlayerController* Player, float DeltaTime)
 {
-	const auto Down = [Player](const FKey& A, const FKey& B) { return Player->IsInputKeyDown(A) || Player->IsInputKeyDown(B) ? 1.f : 0.f; };
 	const auto Stick = [Player](const FKey& K) { const float V = Player->GetInputAnalogKeyState(K); return FMath::Abs(V) > 0.18f ? V : 0.f; };
-	Hover->Throttle = FMath::Clamp(Down(EKeys::W, EKeys::Up) - Down(EKeys::S, EKeys::Down) + Stick(EKeys::Gamepad_LeftY), -1.f, 1.f);
-	Hover->Steering = FMath::Clamp(Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left) + Stick(EKeys::Gamepad_LeftX), -1.f, 1.f);
-	Hover->bBrake = Down(EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Right) > 0.f;
-	Hover->bBoost = Down(EKeys::LeftShift, EKeys::Gamepad_FaceButton_Left) > 0.f;
+	Hover->Throttle = FMath::Clamp(FDHKeys::Axis(Player, EDHAct::Drive, EDHAct::Reverse) + Stick(EKeys::Gamepad_LeftY), -1.f, 1.f);
+	Hover->Steering = FMath::Clamp(FDHKeys::Axis(Player, EDHAct::SteerRight, EDHAct::SteerLeft) + Stick(EKeys::Gamepad_LeftX), -1.f, 1.f);
+	Hover->bBrake = FDHKeys::Down(Player, EDHAct::Brake);
+	Hover->bBoost = FDHKeys::Down(Player, EDHAct::Rush);
 
 	float Mx = 0.f, My = 0.f;
 	Player->GetInputMouseDelta(Mx, My);
@@ -243,7 +274,7 @@ void ADHHoverVehicle::Drive(APlayerController* Player, float DeltaTime)
 
 void ADHHoverVehicle::Board(APlayerController* Player)
 {
-	if (!Player || bWrecked)
+	if (!Player || bWrecked || Arriving > 0.f)
 	{
 		return;
 	}
@@ -393,9 +424,9 @@ void ADHHoverVehicle::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		DrawSight(Hud, Canvas, Scale);
 	}
-	else if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
+	else if (P && Arriving <= 0.f && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
 	{
-		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::FromString(FString::Printf(TEXT("F   Board the %s"), *DisplayName.ToString())), GEngine->GetMediumFont(), HudCream);
+		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::Format(NSLOCTEXT("DH", "BoardVehicle", "{0}   Board the {1}"), FDHKeys::Label(EDHAct::Use), DisplayName), GEngine->GetMediumFont(), HudCream);
 		T.Scale = FVector2D(1.6f * Scale);
 		T.bCentreX = true;
 		T.EnableShadow(HudInk);

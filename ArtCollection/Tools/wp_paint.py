@@ -182,9 +182,78 @@ def pistol(q):
     return c, r, me_, None
 
 
+# ------------------------------------------------------------------ her watch
+def dial(q):
+    """cream enamel gone the colour of tea, minutes and hours in ink, a red arc for the bad hours of noon, and a small dial of its own below"""
+    x, y = q.P[:, 0], q.P[:, 1]
+    d, a = np.hypot(x, y), np.degrees(np.arctan2(x, y)) % 360                                          # clockwise from twelve
+    c = flat(q, '#EFE3C6') * (1 + .05 * fbm(q.P, 160., 3, 4))[:, None]
+    c = mix(c, flat(q, '#B99C6A'), np.clip(sst(.0150, .0205, d) * .45 + sst(.35, .9, fbm(q.P, 70., 3, 9)) * .25, 0, .6))
+    ink = np.zeros(len(d), np.float32)
+    turn = lambda n: np.abs((a / (360 / n) + .5) % 1 - .5) * (360 / n) * np.pi / 180 * d                # metres to the nearest of n marks
+    ink = np.maximum(ink, sst(.00026, .00016, turn(60)) * sst(.0176, .0177, d) * sst(.0193, .0192, d))
+    ink = np.maximum(ink, sst(.00070, .00055, turn(12)) * sst(.0152, .0154, d) * sst(.0193, .0192, d))
+    ink = np.maximum(ink, sst(.00125, .00110, turn(4)) * sst(.0134, .0136, d) * sst(.0193, .0192, d))
+    ink = np.maximum(ink, sst(.00018, .00010, np.abs(d - .0194)))
+    ink = np.maximum(ink, sst(.00016, .00009, np.abs(d - .0128)) * .7)
+    noon = sst(.0166, .0167, d) * sst(.0175, .0174, d) * ((a > 330) | (a < 30))
+    X, Y = x, y + .0092                                                                                # the small one
+    e, b = np.hypot(X, Y), np.degrees(np.arctan2(X, Y)) % 360
+    small = np.abs((b / 45 + .5) % 1 - .5) * 45 * np.pi / 180 * e
+    inside = e < .0052
+    ink = np.where(inside, sst(.00028, .00018, small) * sst(.0032, .0033, e), ink)
+    c = np.where(inside[:, None], c * .93, c)
+    c = mix(c, flat(q, '#A33B2A'), noon * .92)
+    # eight rays round the post: the sun her people swear by
+    ray = sst(.00042, .00026, np.abs(np.abs((a / 45 + .5) % 1 - .5) * 45 * np.pi / 180 * d)) * sst(.0034, .0036, d) * sst(.0062, .0060, d) * ~inside
+    c = mix(c, flat(q, '#9A7434'), ray * .85)
+    c = mix(c, flat(q, '#241C19'), ink * .93)
+    return c, np.full(len(d), .34, np.float32), 0., None
+
+
+def watch(q):
+    p = q.part
+    n = p.name
+    sd = sum(map(ord, n)) % 97
+    c, r, me_ = np.zeros((len(q.u), 3), np.float32), np.zeros(len(q.u), np.float32), np.zeros(len(q.u), np.float32)
+    bump = None
+    for m in set(np.unique(q.mat)):
+        k = q.mat == m
+        s = part_of(q, k)
+        if m == 'dial':
+            o = dial(s)
+        elif m == 'brass':
+            o = brass(s, sd)
+        elif m == 'bore':
+            o = (flat(s, '#14110F'), np.full(len(s.u), .9, np.float32), 0.)
+        elif m == 'red':
+            e = sst(.03, .11, s.h)
+            o = (shade(s, mix(flat(s, '#A8382A') * (1 + .08 * fbm(s.P, 200., 2, 3))[:, None], flat(s, '#D8C6A4'), e * .35)), np.full(len(s.u), .38, np.float32), 0.)
+        elif m == 'green':
+            # the green of the instrument box on her bracer: enamel over brass, bare along the edges
+            e = np.clip(sst(.02, .10, s.h) * .9 * sst(-.5, .1, fbm(s.P, 170., 3, 12)), 0, .9)
+            o = (shade(s, mix(flat(s, '#4C5B43') * (1 + .10 * fbm(s.P, 110., 3, 6))[:, None], flat(s, '#B4934F'), e)), (.52 - .14 * e).astype(np.float32), (.8 * e).astype(np.float32))
+        elif m == 'leather':
+            s.P = s.P + np.array((0, 0, 1.), np.float32)                                                # (the sand on her boots is not for her wrist)
+            w = .0098 if n == 'strap' else .0082 if n == 'strap_end' else .0108
+            x = np.abs(s.P[:, 0])
+            o = leather(s, '#5A3826' if n != 'keeper0' else '#4E3022', sd, '#9C704A', .8)
+            cc = mix(o[0], o[0] * .55, sst(w - .0008, w, x) * .5)
+            if n.startswith('strap'):
+                ang = np.arctan2(s.P[:, 1], s.P[:, 2] - 1.) * .035
+                cc = mix(cc, flat(s, '#D9C7A0'), stitch(s, x - (w - .0020), ang, .0034, .00034) * .9)
+            o = (cc, o[1], 0.)
+        else:
+            o = blued(s, sd)
+        c[k], r[k], me_[k] = o[0], o[1], o[2]
+    return c, r, me_, bump
+
+
 def paint(q):
     p = q.part
     n = p.name
+    if AB.SHORT == 'Watch':
+        return watch(q)
     if AB.SHORT == 'SignalPistol':
         return pistol(q)
     sd = sum(map(ord, n)) % 97

@@ -60,6 +60,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Vehicle") void Board(APlayerController* Player);
 	UFUNCTION(BlueprintCallable, Category = "Vehicle") void Leave();
 	UFUNCTION(BlueprintPure, Category = "Vehicle") bool IsWrecked() const { return bWrecked; }
+	/** Comes in by itself, over the ground and down, and stops here. Called once, right after it was made; physics begins when it is there. */
+	void Arrive(const FVector& At, float Yaw, float Seconds);
+	bool IsArriving() const { return Arriving > 0.f; }
 	/** Where the driver is looking. Scripts may set it while nobody drives. */
 	UPROPERTY(BlueprintReadWrite, Category = "Vehicle") FVector AimPoint = FVector::ZeroVector;
 
@@ -95,6 +98,8 @@ protected:
 private:
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 	bool bAwake = false;
+	FVector ArriveFrom = FVector::ZeroVector, ArriveAt = FVector::ZeroVector;
+	float Arriving = 0.f, ArriveTime = 1.f, ArriveYaw = 0.f;
 	float SinceBoarding = 0.f;
 	FDelegateHandle HudHandle;
 };

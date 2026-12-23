@@ -1,7 +1,7 @@
 """wp_build.py : a weapon through the character's assembly line (av_build.py): the same kit, the same painter, no skeleton.
   -- [kit] look <workdir> <out.png> <w> <h> <spp> "az,el,x,y,z,scale[;...]"    textured studio pictures
   -- [kit] pack <workdir> <texture size>                                      game files: textures, .blend, an FBX for each piece
-kit: hook (the default) or pistol. Paint first with: av_tex.py -- <workdir> <size> wp_build       (the hook)
+kit: hook (the default), pistol or watch. Paint first with: av_tex.py -- <workdir> <size> wp_build       (the hook)
                                                      av_tex.py -- <workdir> <size> wp_kit_pistol  (the pistol)
 In its FBX a weapon lies as the hand holds it: the right hand's grip at the origin, the grip along +Z, what it strikes or shoots with
 towards +X. A weapon with a part that moves comes as several pieces, each about its own origin (see the weapon's module)."""
@@ -10,7 +10,8 @@ W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import av_build as AB
 
 KITS = dict(hook=dict(name='Weapon01_SalvageHook', short='SalvageHook', mod='wp_hook', slots=dict(Head='A', Shaft='B')),
-            pistol=dict(name='Weapon02_SignalPistol', short='SignalPistol', mod='wp_pistol', slots=dict(Metal='A', Stock='B')))
+            pistol=dict(name='Weapon02_SignalPistol', short='SignalPistol', mod='wp_pistol', slots=dict(Metal='A', Stock='B')),
+            watch=dict(name='Gear01_Watch', short='Watch', mod='wp_watch', slots=dict(Metal='A', Strap='B')))
 KIT = None
 
 
@@ -37,7 +38,7 @@ def pieces():
     M = importlib.import_module(KIT['mod'])
     if hasattr(M, 'PIECES'):
         return {'SM_' + AB.SHORT + ('' if k == 'frame' else '_' + k.capitalize()): (k, o, A) for k, (o, A) in M.PIECES.items()}
-    return {'SM_' + AB.SHORT: (None, np.array((0, 0, M.GRIP)), np.eye(3))}
+    return {'SM_' + AB.SHORT: (None, np.array((0, 0, getattr(M, 'GRIP', 0.))), np.eye(3))}
 
 
 def pack(wd, size):
@@ -97,6 +98,14 @@ def pack(wd, size):
         bpy.ops.export_scene.fbx(filepath=f, use_selection=True, path_mode='STRIP', apply_unit_scale=True, global_scale=1., object_types={'MESH'}, bake_anim=False,
                                  mesh_smooth_type='FACE', use_tspace=False)
         AB.say('FBX', os.path.basename(f), len(x.data.polygons), 'tris', round(os.path.getsize(f) / 1e3), 'kB')
+    M = importlib.import_module(KIT['mod'])
+    if hasattr(M, 'seat'):                                     # something she wears: where it is on her, for the game
+        import json
+        CG, FL = np.array([[0, -1, 0], [-1, 0, 0], [0, 0, 1.]]), np.diag([1., -1, 1])
+        A, o, bone = M.seat()
+        Q = CG @ A @ FL
+        json.dump(dict(bone=bone, at=[round(float(v) * 100, 3) for v in CG @ o], **{k: [round(float(v), 5) for v in Q[:, i]] for i, k in enumerate('xyz')}),
+                  open(os.path.join(ROOT, 'Exports', 'SM_' + AB.SHORT + '.json'), 'w'), indent=1)
 
 
 if __name__ == '__main__' and '--' in sys.argv:

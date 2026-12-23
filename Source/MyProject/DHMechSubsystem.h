@@ -1,5 +1,5 @@
-// Getting out of the Tollkeeper and back in: F opens the exit menu while piloting, climbing out sets Avocet down on one side
-// of the walker and a Whimbrel speeder on the other, and F on foot next to the walker climbs back in.
+// Getting out of the Tollkeeper and back in: F opens the exit menu while piloting, climbing out sets Avocet down beside
+// the walker, and F on foot next to the walker climbs back in.
 
 #pragma once
 
@@ -31,19 +31,15 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Mech") TSoftClassPtr<APawn> MechClass;
 	/** Who climbs out of it. */
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Mech") TSoftClassPtr<APawn> PilotClass;
-	/** The speeder that waits beside the walker when the pilot climbs out. */
-	UPROPERTY(Config, EditAnywhere, Category = "DH|Mech") TSoftClassPtr<ADHHoverVehicle> SpeederClass;
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Mech") FText MechName;
 	/** How close the pilot must stand to climb back in, in cm beyond the walker's own width. */
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Mech") float BoardReach = 450.f;
-	/** Gap between the walker's side and the speeder's middle, in cm. */
-	UPROPERTY(Config, EditAnywhere, Category = "DH|Mech") float SpeederGap = 420.f;
 
 	UFUNCTION(BlueprintCallable, Category = "DH|Mech") void OpenExitMenu();
 	UFUNCTION(BlueprintCallable, Category = "DH|Mech") void CloseExitMenu();
 	UFUNCTION(BlueprintPure, Category = "DH|Mech") bool IsExitMenuOpen() const { return Menu.IsValid(); }
 
-	/** Sets the pilot down beside the walker, puts a speeder on its other side and hands the player the pilot. */
+	/** Sets the pilot down beside the walker and hands the player the pilot. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Mech") bool ClimbOut();
 	/** Puts the pilot back in the walker the player stands next to. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Mech") bool ClimbIn();
@@ -70,18 +66,15 @@ private:
 	static float HalfWidth(const APawn* Mech);
 	/** Ground under a point, ignoring the walker and the pilot. */
 	FVector Ground(const FVector& At, const APawn* Mech) const;
-	void PlaceSpeeder(APawn* Mech);
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 
 	UPROPERTY(Transient) TObjectPtr<UClass> MechType;
 	UPROPERTY(Transient) TObjectPtr<UClass> PilotType;
-	UPROPERTY(Transient) TObjectPtr<UClass> SpeederType;
 	TSharedPtr<FDHMechInput> Input;
 	TSharedPtr<SDHExitMechMenu> Menu;
 	FDelegateHandle HudHandle;
 	/** The pilot rides hidden inside the walker between trips, so she keeps whatever she had. */
 	TWeakObjectPtr<APawn> Pilot;
-	TWeakObjectPtr<ADHHoverVehicle> Speeder;
 	/** Time of the last climb in or out, so one press does not undo itself. */
 	double LastSwap = -10.0;
 };

@@ -1,6 +1,8 @@
 #include "DHGraphicsSubsystem.h"
 
+#include "DHKeys.h"
 #include "DHTitleSubsystem.h"
+#include "DHWatchSubsystem.h"
 #include "SDHSettingsMenu.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
@@ -30,17 +32,17 @@ public:
 	virtual bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& Event) override
 	{
 		UDHGraphicsSubsystem* S = Owner.Get();
-		if (!S || Event.IsRepeat() || !(S->IsMenuOpen() || S->GameHasFocus()))
+		if (!S || Event.IsRepeat() || UDHWatchSubsystem::IsOpen(S->GetWorld()) || !(S->IsMenuOpen() || S->GameHasFocus()))
 		{
 			return false;
 		}
 		const FKey Key = Event.GetKey();
-		if (Key == EKeys::M || Key == EKeys::Gamepad_Special_Right)
+		if (FDHKeys::Is(EDHAct::Settings, Key))
 		{
 			S->ToggleMenu();
 			return true;
 		}
-		if (Key == EKeys::P)
+		if (FDHKeys::Is(EDHAct::FastPicture, Key))
 		{
 			S->ToggleFastResolution();
 			return true;
@@ -337,6 +339,19 @@ void UDHGraphicsSubsystem::OpenMenu()
 	Mode.SetWidgetToFocus(Menu);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	PC->SetInputMode(Mode);
+}
+
+void UDHGraphicsSubsystem::TakeKeys()
+{
+	APlayerController* PC = GetGameInstance()->GetFirstLocalPlayerController();
+	if (Menu.IsValid() && PC)
+	{
+		FInputModeUIOnly Mode;
+		Mode.SetWidgetToFocus(Menu);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PC->SetInputMode(Mode);
+		PC->SetShowMouseCursor(true);
+	}
 }
 
 void UDHGraphicsSubsystem::CloseMenu()

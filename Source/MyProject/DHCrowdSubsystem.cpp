@@ -1,5 +1,7 @@
 #include "DHCrowdSubsystem.h"
 
+#include "DHKeys.h"
+
 #include "DHCityData.h"
 #include "DHCivilian.h"
 #include "DHCombatDraw.h"
@@ -1781,7 +1783,7 @@ void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	const FDHResident& P = People[I];
 	const float Scale = FMath::Max(Canvas->SizeY / 900.f, .5f);
 	const auto Font = [Scale](const ANSICHAR* Face, float Size) { return DHCombatDraw::Type(Face, Size * Scale); };
-	const FText Texts[3] = {NSLOCTEXT("DHCrowd", "TalkKey", "F"), FText::Format(NSLOCTEXT("DHCrowd", "TalkTo", "Talk to {0}"), FText::FromString(P.Look.Name)), Trade(P)};
+	const FText Texts[3] = {FDHKeys::Label(EDHAct::Use), FText::Format(NSLOCTEXT("DHCrowd", "TalkTo", "Talk to {0}"), FText::FromString(P.Look.Name)), Trade(P)};
 	const FSlateFontInfo Fonts[3] = {Font("Bold", 11), Font("Bold", 12), Font("Regular", 10)};
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 	FVector2D Size[3];

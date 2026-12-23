@@ -51,13 +51,14 @@ def cmd(c):
     unreal.SystemLibrary.execute_console_command(world(), c, pc())
 
 
-def title(on):
+def title(on, save=False):
     """the main menu at the start of play; tests go without it, and end() puts it back"""
     unreal.SystemLibrary.execute_console_command(None, 'dh.Title %d' % on)
+    unreal.SystemLibrary.execute_console_command(None, 'dh.Save %d' % (save or on))           # tests neither read nor write her saved game
 
 
-def begin(menu=False):
-    title(menu)
+def begin(menu=False, save=False):
+    title(menu, save)
     s = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not s.is_in_play_in_editor():
         s.editor_request_begin_play()

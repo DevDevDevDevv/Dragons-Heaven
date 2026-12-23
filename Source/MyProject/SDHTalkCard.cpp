@@ -1,5 +1,7 @@
 #include "SDHTalkCard.h"
 
+#include "DHKeys.h"
+
 #include "DHCrowdSubsystem.h"
 #include "Algo/BinarySearch.h"
 #include "Brushes/SlateColorBrush.h"
@@ -472,7 +474,7 @@ FReply SDHTalkCard::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 			Pick(Cursor);
 		}
 	}
-	else if (K == EKeys::Escape || K == EKeys::F || K == EKeys::Gamepad_FaceButton_Right || K == EKeys::Gamepad_FaceButton_Top)
+	else if (K == EKeys::Escape || FDHKeys::Is(EDHAct::Use, K) || K == EKeys::Gamepad_FaceButton_Right || K == EKeys::Gamepad_FaceButton_Top)
 	{
 		if (bLeaving)
 		{

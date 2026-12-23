@@ -1,0 +1,134 @@
+{
+  "machines": [
+    { "id": "Castellan", "name": "Castellan", "kind": "Mech", "bStart": true, "class": "/Game/DragonsHeaven/Mecha/Castellan/BP_DH_Castellan.BP_DH_Castellan_C",
+      "stats": [
+        { "name": "Hull", "stat": "Health.MaxHealth", "most": 9000 },
+        { "name": "Armour", "stat": "Health.Armour", "most": 40 },
+        { "name": "Walking speed", "stat": "MarchSpeed", "unit": "km/h", "scale": 0.036, "most": 60 },
+        { "name": "Boost speed", "stat": "BoostSpeed", "unit": "km/h", "scale": 0.036, "most": 180 },
+        { "name": "Energy", "stat": "MaxEnergy", "most": 180 },
+        { "name": "Cannon shell", "stat": "Guns.Direct", "unit": "damage", "most": 700 },
+        { "name": "Forearm round", "stat": "Twins.Direct", "unit": "damage", "most": 60 },
+        { "name": "Rocket", "stat": "Rockets.Direct", "unit": "damage", "most": 250 },
+        { "name": "Lock range", "stat": "LockRange", "unit": "m", "scale": 0.01, "most": 600 }
+      ],
+      "text": "Your own machine. A knight of the old garrison: two shoulder cannons, a rocket pod, forearm guns, a sword and a shield.",
+      "radius": 620, "height": 1500, "wait": 4, "repair": 150 },
+    { "id": "Whimbrel", "name": "Whimbrel speeder", "kind": "Vehicle", "bStart": true, "class": "/Game/DragonsHeaven/Vehicles/Whimbrel/BP_DH_Speeder.BP_DH_Speeder_C",
+      "stats": [
+        { "name": "Hull", "stat": "Health.MaxHealth", "most": 3000 },
+        { "name": "Armour", "stat": "Health.Armour", "most": 60 },
+        { "name": "Top speed", "stat": "Hover.MaxSpeed", "unit": "km/h", "scale": 0.036, "most": 220 },
+        { "name": "Acceleration", "stat": "Hover.Acceleration", "unit": "m/s²", "scale": 0.01, "most": 40 },
+        { "name": "Gun", "stat": "Gun.Damage", "unit": "damage", "most": 400 }
+      ],
+      "text": "Light, fast and thirsty. One gun in the nose, and room to fire your own from the saddle.",
+      "radius": 380, "height": 400, "wait": 2, "repair": 60 },
+    { "id": "Breakwater", "name": "Breakwater hover tank", "kind": "Vehicle", "bStart": false, "class": "/Game/DragonsHeaven/Vehicles/Breakwater/BP_DH_HoverTank.BP_DH_HoverTank_C",
+      "stats": [
+        { "name": "Hull", "stat": "Health.MaxHealth", "most": 6000 },
+        { "name": "Armour", "stat": "Health.Armour", "most": 60 },
+        { "name": "Top speed", "stat": "Hover.MaxSpeed", "unit": "km/h", "scale": 0.036, "most": 220 },
+        { "name": "Acceleration", "stat": "Hover.Acceleration", "unit": "m/s²", "scale": 0.01, "most": 40 },
+        { "name": "Gun", "stat": "MainGun.Damage", "unit": "damage", "most": 400 }
+      ],
+      "text": "Thirty tonnes on a cushion of air. Slow to start, slow to stop, and hard to argue with.",
+      "radius": 720, "height": 600, "wait": 6, "repair": 200 }
+  ],
+
+  "slots": [
+    { "id": "Armour",    "name": "Armour" },
+    { "id": "Legs",      "name": "Legs" },
+    { "id": "Thrusters", "name": "Thrusters" },
+    { "id": "Reactor",   "name": "Reactor" },
+    { "id": "Cannons",   "name": "Shoulder cannons" },
+    { "id": "Forearms",  "name": "Forearm guns" },
+    { "id": "Rockets",   "name": "Rocket pod" },
+    { "id": "Blade",     "name": "Sword and shield" },
+    { "id": "Sensors",   "name": "Sensors" },
+    { "id": "Special",   "name": "Special mount", "research": "SpecialMount" }
+  ],
+
+  "parts": [
+    { "id": "ArmourPlate", "slot": "Armour", "name": "Garrison plate", "bStart": true, "text": "Riveted steel in three layers, repaired more often than it was painted.",
+      "level": [ { "stat": "Health.MaxHealth", "mul": 0.06 } ] },
+    { "id": "ArmourComposite", "slot": "Armour", "name": "Composite armour", "research": "Composite", "marks": 420, "needs": { "Plate": 8, "Alloy": 4 }, "build": 90,
+      "text": "Fired clay between two skins of alloy. It cracks so that the machine does not.",
+      "effects": [ { "stat": "Health.MaxHealth", "mul": 0.22 }, { "stat": "Health.Armour", "add": 3 }, { "stat": "MarchSpeed", "mul": -0.03 } ], "level": [ { "stat": "Health.MaxHealth", "mul": 0.06 } ] },
+
+    { "id": "LegsField", "slot": "Legs", "name": "Field legs", "bStart": true, "text": "Honest walking legs with wide feet for sand.",
+      "level": [ { "stat": "MarchSpeed", "mul": 0.04 }, { "stat": "TurnRate", "mul": 0.03 } ] },
+    { "id": "LegsLong", "slot": "Legs", "name": "Long-stride legs", "research": "Strider", "marks": 380, "needs": { "Plate": 5, "Alloy": 5, "Gear": 3 }, "build": 80,
+      "text": "Lighter shins and a second set of tendons. It walks faster and gets up into the air sooner.",
+      "effects": [ { "stat": "MarchSpeed", "mul": 0.18 }, { "stat": "MarchAccel", "mul": 0.2 }, { "stat": "JumpSpeed", "mul": 0.12 }, { "stat": "Footing", "mul": -0.08 } ], "level": [ { "stat": "MarchSpeed", "mul": 0.04 }, { "stat": "TurnRate", "mul": 0.03 } ] },
+
+    { "id": "JetsTwin", "slot": "Thrusters", "name": "Twin thrusters", "bStart": true, "text": "Two burners in the back, as old as the machine.",
+      "level": [ { "stat": "BoostSpeed", "mul": 0.03 }, { "stat": "BoostAccel", "mul": 0.04 } ] },
+    { "id": "JetsRam", "slot": "Thrusters", "name": "Ram thrusters", "research": "RamJets", "marks": 460, "needs": { "Alloy": 6, "Gear": 4 }, "build": 100,
+      "text": "They swallow their own air at speed. Longer boosts, and a harder kick to begin them.",
+      "effects": [ { "stat": "BoostSpeed", "mul": 0.16 }, { "stat": "BoostKick", "mul": 0.25 }, { "stat": "BoostCost", "mul": -0.12 }, { "stat": "HoverCost", "mul": -0.15 } ], "level": [ { "stat": "BoostSpeed", "mul": 0.03 }, { "stat": "BoostAccel", "mul": 0.04 } ] },
+
+    { "id": "ReactorOld", "slot": "Reactor", "name": "Garrison reactor", "bStart": true, "text": "Runs on anything, complains about everything.",
+      "level": [ { "stat": "EnergyRegen", "mul": 0.05 }, { "stat": "Cooling", "mul": 0.05 } ] },
+    { "id": "ReactorDeep", "slot": "Reactor", "name": "Deep-cell reactor", "research": "DeepCell", "marks": 520, "needs": { "Alloy": 5, "Lens": 2, "Gear": 3 }, "build": 120,
+      "text": "Holds a third more and gives it back faster.",
+      "effects": [ { "stat": "MaxEnergy", "mul": 0.3 }, { "stat": "EnergyRegen", "mul": 0.15 }, { "stat": "Cooling", "mul": 0.1 } ], "level": [ { "stat": "EnergyRegen", "mul": 0.05 }, { "stat": "Cooling", "mul": 0.05 } ] },
+
+    { "id": "CannonsTwin", "slot": "Cannons", "name": "Twin cannons", "bStart": true, "text": "Two long guns with six shells a drum.",
+      "level": [ { "stat": "Guns.Direct", "mul": 0.06 } ] },
+    { "id": "CannonsLong", "slot": "Cannons", "name": "Rifled cannons", "research": "Rifling", "marks": 500, "needs": { "Plate": 4, "Alloy": 6, "Gear": 2 }, "build": 110,
+      "text": "Rifled barrels and a heavier shell. Slower to fire, and felt a street away.",
+      "effects": [ { "stat": "Guns.Direct", "mul": 0.38 }, { "stat": "Guns.ShellSpeed", "mul": 0.2 }, { "stat": "Guns.Interval", "mul": 0.15 }, { "stat": "Guns.Magazine", "add": -2 } ], "level": [ { "stat": "Guns.Direct", "mul": 0.06 } ] },
+
+    { "id": "ForearmTwin", "slot": "Forearms", "name": "Forearm guns", "bStart": true, "text": "A pair of quick guns for whatever is too small for a shell.",
+      "level": [ { "stat": "Twins.Direct", "mul": 0.06 } ] },
+    { "id": "ForearmDrum", "slot": "Forearms", "name": "Drum-fed guns", "research": "DrumFeed", "marks": 300, "needs": { "Plate": 3, "Gear": 5 }, "build": 60,
+      "text": "Half as much again in the drum, and it empties sooner.",
+      "effects": [ { "stat": "Twins.Magazine", "mul": 0.5 }, { "stat": "Twins.Interval", "mul": -0.12 }, { "stat": "Twins.HeatPerShot", "mul": 0.05 } ], "level": [ { "stat": "Twins.Direct", "mul": 0.06 } ] },
+
+    { "id": "RocketsEight", "slot": "Rockets", "name": "Eight-tube pod", "bStart": true, "text": "Eight rockets that follow what the sight is held on.",
+      "level": [ { "stat": "Rockets.Direct", "mul": 0.06 } ] },
+    { "id": "RocketsSeeker", "slot": "Rockets", "name": "Seeker pod", "research": "Seekers", "marks": 440, "needs": { "Alloy": 3, "Lens": 3, "Gear": 3 }, "build": 90,
+      "text": "Each rocket has an eye of its own. They turn harder and forgive a bad aim.",
+      "effects": [ { "stat": "Rockets.Turn", "mul": 0.4 }, { "stat": "Rockets.TopSpeed", "mul": 0.12 }, { "stat": "Rockets.ReloadTime", "mul": -0.12 } ], "level": [ { "stat": "Rockets.Direct", "mul": 0.06 } ] },
+
+    { "id": "BladeGarrison", "slot": "Blade", "name": "Garrison sword", "bStart": true, "text": "Six metres of steel with a heater in the edge.",
+      "level": [ { "stat": "Sword.Edge", "mul": 0.06 } ] },
+
+    { "id": "SensorsOptic", "slot": "Sensors", "name": "Three-eye optic", "bStart": true, "text": "Good glass, and a pilot who looks through it.",
+      "level": [ { "stat": "LockRange", "mul": 0.05 }, { "stat": "LockTime", "mul": -0.05 } ] },
+    { "id": "SensorsLong", "slot": "Sensors", "name": "Long-range targeting", "research": "Targeting", "marks": 360, "needs": { "Lens": 4, "Gear": 2 }, "build": 70,
+      "text": "Finds them further out and holds them in half the time.",
+      "effects": [ { "stat": "LockRange", "mul": 0.35 }, { "stat": "LockTime", "mul": -0.35 }, { "stat": "LockAngle", "mul": 0.2 } ], "level": [ { "stat": "LockRange", "mul": 0.05 }, { "stat": "LockTime", "mul": -0.05 } ] },
+
+    { "id": "SpecialDragon", "slot": "Special", "name": "Dragon's Fire", "research": "SpecialMount", "marks": 900, "needs": { "Plate": 6, "Alloy": 8, "Lens": 4, "Gear": 6 }, "build": 180, "bDragon": true,
+      "text": "The old siege weapon, carried on a saddle behind the shoulder." }
+  ],
+
+  "research": [
+    { "id": "Composite",    "branch": "Armour",     "name": "Composite armour",     "marks": 160, "notes": 3, "time": 120, "text": "Clay between steel, fired in the city's own kilns.", "x": 0, "y": 0 },
+    { "id": "Strider",      "branch": "Mobility",   "name": "Long-stride legs",     "marks": 160, "notes": 3, "time": 120, "text": "A second set of tendons for the shins.", "x": 0, "y": 1 },
+    { "id": "RamJets",      "branch": "Mobility",   "name": "Ram thrusters",        "marks": 260, "notes": 5, "time": 180, "needs": [ "Strider" ], "text": "Burners that feed on their own speed.", "x": 1, "y": 1 },
+    { "id": "Rifling",      "branch": "Weapons",    "name": "Rifled cannons",       "marks": 220, "notes": 4, "time": 150, "text": "Longer, cut barrels for the shoulder guns.", "x": 0, "y": 2 },
+    { "id": "DrumFeed",     "branch": "Weapons",    "name": "Drum feed",            "marks": 140, "notes": 2, "time": 90,  "text": "A bigger drum for the forearm guns.", "x": 0, "y": 3 },
+    { "id": "Seekers",      "branch": "Weapons",    "name": "Seeker rockets",       "marks": 240, "notes": 5, "time": 180, "needs": [ "Targeting" ], "text": "An eye in the nose of every rocket.", "x": 1, "y": 4 },
+    { "id": "Targeting",    "branch": "Sensors",    "name": "Long-range targeting", "marks": 180, "notes": 3, "time": 120, "text": "Ground lenses and a gyroscope to hold them still.", "x": 0, "y": 4 },
+    { "id": "DeepCell",     "branch": "Energy",     "name": "Deep-cell reactor",    "marks": 300, "notes": 6, "time": 210, "needs": [ "Composite" ], "text": "A cell that holds a third more.", "x": 1, "y": 0 },
+    { "id": "SpecialMount", "branch": "Special",    "name": "Special mount",        "marks": 600, "notes": 12, "time": 300, "needs": [ "RamJets", "DeepCell", "Rifling" ], "text": "A saddle behind the shoulder that can bear a siege weapon.", "x": 2, "y": 2 }
+  ],
+
+  "items": [
+    { "id": "Bandage", "kind": "Supplies", "name": "Field dressing", "text": "Clean linen and a bitter salve. Closes what can be closed.", "heal": 45, "stack": 12, "start": 3, "value": 15 },
+    { "id": "Water",   "kind": "Supplies", "name": "Water flask", "text": "Guild water, still cold. Takes the edge off a bad hour.", "heal": 15, "stack": 12, "start": 2, "value": 6 },
+    { "id": "Rounds",  "kind": "Supplies", "name": "Pouch of cartridges", "text": "Fills every pouch you carry.", "bRefill": true, "stack": 8, "start": 2, "value": 20 },
+    { "id": "Plate",   "kind": "Parts", "name": "Armour plate", "text": "Good steel cut from a wreck. The works will take all you can carry.", "stack": 999, "start": 4, "value": 10 },
+    { "id": "Alloy",   "kind": "Parts", "name": "Fine alloy", "text": "Light, hard, and not made anywhere near here.", "stack": 999, "start": 1, "value": 25 },
+    { "id": "Gear",    "kind": "Parts", "name": "Drive gear", "text": "Teeth unworn. Somebody looked after this machine until recently.", "stack": 999, "start": 2, "value": 18 },
+    { "id": "Lens",    "kind": "Parts", "name": "Ground lens", "text": "From the eye of a war machine. It still turns towards the light.", "stack": 999, "start": 0, "value": 40 },
+    { "id": "Notes",   "kind": "Papers", "name": "Field notes", "text": "Drawings, readings, a few guesses. Researchers read them like novels.", "stack": 999, "start": 1, "value": 30 },
+    { "id": "Orders",  "kind": "Papers", "name": "Military orders", "text": "Stamped, folded and carried by somebody who no longer needs them.", "stack": 999, "start": 0, "value": 50 }
+  ],
+
+  "levelUp": { "marks": 80, "plate": 2, "gear": 1, "most": 3 },
+  "startMarks": 250
+}

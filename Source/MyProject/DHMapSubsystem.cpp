@@ -1,5 +1,7 @@
 #include "DHMapSubsystem.h"
 
+#include "DHWatchSubsystem.h"
+
 #include "DHBlast.h"
 #include "DHCityCell.h"
 #include "DHTram.h"
@@ -7,6 +9,7 @@
 #include "DHCrowdSubsystem.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
+#include "DHKeys.h"
 #include "DHMech.h"
 #include "DHMechSubsystem.h"
 #include "DHTitleSubsystem.h"
@@ -210,7 +213,7 @@ bool UDHMapSubsystem::Free() const
 	const UDHCombatTestSubsystem* Bench = W->GetSubsystem<UDHCombatTestSubsystem>();
 	const UDHMechSubsystem* Mechs = W->GetSubsystem<UDHMechSubsystem>();
 	const UDHCrowdSubsystem* Crowd = W->GetSubsystem<UDHCrowdSubsystem>();
-	return City && Player() && Player()->GetPawn() && !UDHTitleSubsystem::IsUp(W) && !(Settings && Settings->IsMenuOpen()) && !(Bench && Bench->IsMenuOpen())
+	return City && Player() && Player()->GetPawn() && !UDHWatchSubsystem::IsOpen(W) && !UDHTitleSubsystem::IsUp(W) && !(Settings && Settings->IsMenuOpen()) && !(Bench && Bench->IsMenuOpen())
 		&& !(Mechs && Mechs->IsExitMenuOpen()) && !(Crowd && Crowd->IsTalking());
 }
 
@@ -218,25 +221,25 @@ bool UDHMapSubsystem::HandleKey(const FKey& Key)
 {
 	if (Screen.IsValid())
 	{
-		if (Key == EKeys::N || Key == EKeys::Tab || Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Gamepad_Special_Left)
+		if (FDHKeys::Is(EDHAct::Map, Key) || FDHKeys::Is(EDHAct::Mouse, Key) || Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
 		{
 			CloseMap();
 			return true;
 		}
 		// nothing else gets past the open sheet to the menus behind it
-		return Key == EKeys::M || Key == EKeys::F || Key == EKeys::F6;
+		return FDHKeys::Is(EDHAct::Settings, Key) || FDHKeys::Is(EDHAct::Use, Key) || FDHKeys::Is(EDHAct::Bench, Key) || FDHKeys::Is(EDHAct::Controls, Key) || FDHKeys::Is(EDHAct::Watch, Key);
 	}
 	const UDHMechSubsystem* Mechs = GetWorld() ? GetWorld()->GetSubsystem<UDHMechSubsystem>() : nullptr;
-	if (bMouse && (Key == EKeys::Tab || Key == EKeys::Escape))
+	if (bMouse && (FDHKeys::Is(EDHAct::Mouse, Key) || Key == EKeys::Escape))
 	{
 		LendMouse(false);
 		return true;
 	}
-	if ((Key != EKeys::N && Key != EKeys::Tab && Key != EKeys::Gamepad_Special_Left) || !Free() || !Mechs || !(bMouse || Mechs->GameHasFocus()))
+	if ((!FDHKeys::Is(EDHAct::Map, Key) && !FDHKeys::Is(EDHAct::Mouse, Key)) || !Free() || !Mechs || !(bMouse || Mechs->GameHasFocus()))
 	{
 		return false;
 	}
-	if (Key == EKeys::Tab)
+	if (FDHKeys::Is(EDHAct::Mouse, Key))
 	{
 		LendMouse(true);
 	}

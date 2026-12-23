@@ -1,5 +1,7 @@
 #include "SDHMap.h"
 
+#include "DHKeys.h"
+
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
 #include "Fonts/FontMeasure.h"
@@ -198,7 +200,7 @@ void SDHMiniMap::Construct(const FArguments& InArgs)
 					SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Ink(.62f)).Padding(FMargin(8, 2, 9, 3))
 					[
 						SNew(STextBlock).Font(Font("Regular", 11)).ColorAndOpacity(Paper(1.f))
-						.Text_Lambda([this] { return Owner.IsValid() && Owner->HasMouse() ? LOCTEXT("Click", "Click the map to open it.  Tab to go back.") : LOCTEXT("Keys", "N  Map     Tab  Mouse"); })
+						.Text_Lambda([this] { return Owner.IsValid() && Owner->HasMouse() ? FText::Format(LOCTEXT("Click", "Click the map to open it.  {0} to go back."), FDHKeys::Label(EDHAct::Mouse)) : FText::Format(LOCTEXT("Keys", "{0}  Map    {1}  Watch    {2}  Mouse"), FDHKeys::Label(EDHAct::Map), FDHKeys::Label(EDHAct::Watch), FDHKeys::Label(EDHAct::Mouse)); })
 					]
 				]
 			]
@@ -587,7 +589,7 @@ void SDHMapScreen::Construct(const FArguments& InArgs)
 										+ SHorizontalBox::Slot().FillWidth(1)[Press(LOCTEXT("Close", "Close"), [this] { if (Owner.IsValid()) { Owner->CloseMap(); } }, 0)]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
-									[SNew(STextBlock).Font(Font("Regular", 11)).ColorAndOpacity(Soft()).AutoWrapText(true).Text(LOCTEXT("Help", "Drag to move, wheel to zoom, click a place. Up and Down to choose, Enter to pin it. N or Esc to close."))]
+									[SNew(STextBlock).Font(Font("Regular", 11)).ColorAndOpacity(Soft()).AutoWrapText(true).Text(LOCTEXT("Help", "Drag to move, wheel to zoom, click a place. Up and Down to choose, Enter to pin it. Esc to close."))]
 								]
 							]
 						]

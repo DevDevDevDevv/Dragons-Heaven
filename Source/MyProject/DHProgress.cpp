@@ -1,0 +1,796 @@
+#include "DHProgress.h"
+
+#include "DHArmsComponent.h"
+#include "DHAvocet.h"
+#include "DHFighter.h"
+#include "DHGunComponent.h"
+#include "DHHealthComponent.h"
+#include "DHHoverVehicle.h"
+#include "DHMech.h"
+#include "DHTitleSubsystem.h"
+#include "DHVitalsComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+
+#define LOCTEXT_NAMESPACE "DHProgress"
+
+DEFINE_LOG_CATEGORY_STATIC(LogDHProgress, Log, All);
+
+static TAutoConsoleVariable<int32> CVarDHSave(TEXT("dh.Save"), 1, TEXT("0 begins with an empty record and writes nothing, for tests."));
+static const TCHAR* DHSaveSlot = TEXT("DragonsHeaven");
+
+// ---------------------------------------------------------------------------------------------- feats
+FDHFeats::FFelled& FDHFeats::OnFelled()
+{
+	static FFelled D;
+	return D;
+}
+
+bool FDHFeats::IsPlayers(const AActor* Causer, const AController* By)
+{
+	if (By)
+	{
+		return By->IsPlayerController();
+	}
+	for (const AActor* A = Causer; A; A = A->GetOwner())
+	{
+		const APawn* P = Cast<APawn>(A);
+		P = P ? P : A->GetInstigator();
+		if (P && P->IsPlayerControlled())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// ---------------------------------------------------------------------------------------------- the file
+void UDHSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	if (CVarDHSave.GetValueOnGameThread() != 0 && UGameplayStatics::DoesSaveGameExist(DHSaveSlot, 0))
+	{
+		Save = Cast<UDHSave>(UGameplayStatics::LoadGameFromSlot(DHSaveSlot, 0));
+		bStored = Save != nullptr;
+		if (!bStored)
+		{
+			UE_LOG(LogDHProgress, Warning, TEXT("The saved game could not be read; a new one begins"));
+		}
+	}
+	if (!Save)
+	{
+		Fresh();
+	}
+	// machines and parts that have come into the game since it was saved
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	for (const FDHPartDef& P : C.Parts)
+	{
+		if (P.bStart && !Save->Mechs.Parts.Contains(P.Id))
+		{
+			Save->Mechs.Parts.Add(P.Id, 0);
+		}
+	}
+	for (const FDHMachineDef& M : C.Machines)
+	{
+		if (M.bStart && !Save->Mechs.Machines.ContainsByPredicate([&M](const FDHMachineRecord& R) { return R.Id == M.Id; }))
+		{
+			Save->Mechs.Machines.AddDefaulted_GetRef().Id = M.Id;
+		}
+	}
+	Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UDHSaveSubsystem::Tick));
+}
+
+void UDHSaveSubsystem::Deinitialize()
+{
+	FTSTicker::GetCoreTicker().RemoveTicker(Ticker);
+	if (Dirty > 0.f)
+	{
+		Write();
+	}
+	Super::Deinitialize();
+}
+
+void UDHSaveSubsystem::Fresh()
+{
+	Save = NewObject<UDHSave>(this);
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	Save->Player.Marks = C.StartMarks;
+	for (const FDHItemDef& I : C.Items)
+	{
+		if (I.Start > 0)
+		{
+			Save->Player.Items.Add(I.Id, I.Start);
+		}
+	}
+	for (const FDHPartDef& P : C.Parts)
+	{
+		if (P.bStart)
+		{
+			Save->Mechs.Parts.Add(P.Id, 0);
+		}
+	}
+	for (const FDHMachineDef& M : C.Machines)
+	{
+		if (M.bStart)
+		{
+			Save->Mechs.Machines.AddDefaulted_GetRef().Id = M.Id;
+		}
+	}
+}
+
+void UDHSaveSubsystem::NewGame()
+{
+	Fresh();
+	Dirty = 0.f;
+	bStored = false;
+	if (CVarDHSave.GetValueOnGameThread() != 0)
+	{
+		UGameplayStatics::DeleteGameInSlot(DHSaveSlot, 0);
+	}
+	OnNewGame.Broadcast();
+}
+
+void UDHSaveSubsystem::Write()
+{
+	Dirty = 0.f;
+	if (CVarDHSave.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
+	if (UGameplayStatics::SaveGameToSlot(Save, DHSaveSlot, 0))
+	{
+		bStored = true;
+	}
+	else
+	{
+		UE_LOG(LogDHProgress, Warning, TEXT("The game could not be saved"));
+	}
+}
+
+bool UDHSaveSubsystem::Tick(float DeltaTime)
+{
+	const UWorld* W = GetWorld();
+	if (Dirty > 0.f && (Dirty += DeltaTime) > 2.f)
+	{
+		Write();
+	}
+	if (W && W->HasBegunPlay() && !W->IsPaused() && !UDHTitleSubsystem::IsUp(W) && (Second += DeltaTime) >= 1.f)
+	{
+		const float Gone = Second;
+		Second = 0.f;
+		Save->Player.Played += Gone;
+		OnSecond.Broadcast(Gone);
+	}
+	return true;
+}
+
+void UDHSaveSubsystem::Tell(const UObject* Context, const FText& Line)
+{
+	if (UDHSaveSubsystem* S = Of<UDHSaveSubsystem>(Context); S && !Line.IsEmpty())
+	{
+		S->OnNotice.Broadcast(Line);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- the player
+void UDHPlayerProgress::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	Book = Collection.InitializeDependency<UDHSaveSubsystem>();
+	Book->OnNewGame.AddWeakLambda(this, [this]
+	{
+		const APlayerController* P = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		Dress(P ? P->GetPawn() : nullptr);
+		Changed();
+	});
+	FelledHandle = FDHFeats::OnFelled().AddUObject(this, &UDHPlayerProgress::Felled);
+}
+
+void UDHPlayerProgress::Deinitialize()
+{
+	FDHFeats::OnFelled().Remove(FelledHandle);
+	Super::Deinitialize();
+}
+
+void UDHPlayerProgress::Changed()
+{
+	Book->Touch();
+	OnChanged.Broadcast();
+}
+
+bool UDHPlayerProgress::Give(FName Item, int32 Number)
+{
+	const FDHItemDef* D = FDHCatalogue::Get().Item(Item);
+	int32& Have = Book->Data().Player.Items.FindOrAdd(Item);
+	if (!D || Have + Number < 0)
+	{
+		return false;
+	}
+	Have = FMath::Min(Have + Number, D->Stack);
+	if (Have == 0)
+	{
+		Book->Data().Player.Items.Remove(Item);
+	}
+	Changed();
+	return true;
+}
+
+bool UDHPlayerProgress::Pay(int32 Marks)
+{
+	if (Now().Marks < Marks)
+	{
+		return false;
+	}
+	Book->Data().Player.Marks -= Marks;
+	Changed();
+	return true;
+}
+
+void UDHPlayerProgress::Earn(int32 Marks, int32 Xp)
+{
+	FDHPlayerRecord& R = Book->Data().Player;
+	R.Marks += Marks;
+	R.Xp += Xp;
+	bool bUp = false;
+	while (R.Xp >= Step(R.Level))
+	{
+		R.Xp -= Step(R.Level);
+		++R.Level;
+		bUp = true;
+	}
+	if (bUp)
+	{
+		UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("LevelUp", "Level {0}"), R.Level));
+		const APlayerController* P = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		Dress(P ? P->GetPawn() : nullptr);
+	}
+	Changed();
+}
+
+void UDHPlayerProgress::Note(FName Deed, int32 Number)
+{
+	Book->Data().Player.Tally.FindOrAdd(Deed) += Number;
+	Changed();
+}
+
+void UDHPlayerProgress::Dress(APawn* Pawn)
+{
+	const ADHAvocet* A = Cast<ADHAvocet>(Pawn);
+	if (!A || !A->Vitals)
+	{
+		return;
+	}
+	const float Most = CastChecked<ADHAvocet>(A->GetArchetype())->Vitals->MaxHealth + HealthAt(Now().Level);
+	if (!FMath::IsNearlyEqual(Most, A->Vitals->MaxHealth))
+	{
+		const float Share = A->Vitals->GetFraction();
+		A->Vitals->SetMaxHealth(Most, false);
+		A->Vitals->Heal(Most * Share - A->Vitals->Health);
+	}
+}
+
+FText UDHPlayerProgress::Use(FName Item)
+{
+	const FDHItemDef* D = FDHCatalogue::Get().Item(Item);
+	const APlayerController* P = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const ADHAvocet* A = P ? Cast<ADHAvocet>(P->GetPawn()) : nullptr;
+	if (!D || Count(Item) < 1)
+	{
+		return LOCTEXT("NoneLeft", "None left.");
+	}
+	if (!A)
+	{
+		return LOCTEXT("OnFoot", "Climb out first.");
+	}
+	if (D->Heal > 0.f)
+	{
+		if (!A->Vitals->IsAlive() || A->Vitals->GetFraction() > 0.995f)
+		{
+			return LOCTEXT("Whole", "You are not hurt.");
+		}
+		A->Vitals->Heal(D->Heal);
+	}
+	else if (D->bRefill)
+	{
+		A->Gun->Refill();
+	}
+	else
+	{
+		return LOCTEXT("NoUse", "This is for the workshop.");
+	}
+	Give(Item, -1);
+	return FText::GetEmpty();
+}
+
+void UDHPlayerProgress::Felled(AActor* Victim, AActor* Causer, AController* By)
+{
+	if (!Victim || Victim->GetWorld() != GetWorld() || !FDHFeats::IsPlayers(Causer, By))
+	{
+		return;
+	}
+	const auto Loot = [this](FName Item, int32 Least, int32 Most, TArray<FText>& Lines)
+	{
+		const int32 N = FMath::RandRange(Least, Most);
+		if (N > 0 && Give(Item, N))
+		{
+			Lines.Add(FText::Format(LOCTEXT("Got", "{0} {1}"), N, FDHCatalogue::Get().Item(Item)->Name));
+		}
+	};
+	TArray<FText> Lines;
+	int32 Marks = 0, Xp = 0;
+	if (const ADHMech* M = Cast<ADHMech>(Victim))
+	{
+		if (M->Team == 0)
+		{
+			return;
+		}
+		Note(TEXT("Mechs"));
+		Xp = 90 + FMath::RoundToInt(M->Health->MaxHealth * 0.02f);
+		Marks = FMath::RandRange(40, 70);
+		Loot(TEXT("Plate"), 2, 4, Lines);
+		Loot(TEXT("Gear"), 1, 2, Lines);
+		Loot(TEXT("Alloy"), 0, 2, Lines);
+		Loot(TEXT("Lens"), 0, 1, Lines);
+	}
+	else if (Victim->IsA<ADHHoverVehicle>())
+	{
+		Note(TEXT("Vehicles"));
+		Xp = 60;
+		Marks = FMath::RandRange(15, 35);
+		Loot(TEXT("Plate"), 1, 3, Lines);
+		Loot(TEXT("Gear"), 0, 2, Lines);
+	}
+	else if (const UDHVitalsComponent* V = UDHVitalsComponent::Of(Victim); V && V->Team != 0)
+	{
+		Note(TEXT("People"));
+		Xp = 18;
+		Marks = FMath::RandRange(2, 9);
+		Loot(TEXT("Notes"), 0, FMath::RandRange(0, 9) == 0 ? 1 : 0, Lines);
+	}
+	else
+	{
+		return;
+	}
+	Earn(Marks, Xp);
+	Lines.Add(FText::Format(LOCTEXT("Marks", "{0} marks"), Marks));
+	UDHSaveSubsystem::Tell(this, FText::Join(INVTEXT(",  "), Lines));
+}
+
+// ---------------------------------------------------------------------------------------------- the machines
+void UDHMechProgress::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	Book = Collection.InitializeDependency<UDHSaveSubsystem>();
+	Book->OnNewGame.AddUObject(this, &UDHMechProgress::Changed);
+	SecondHandle = Book->OnSecond.AddUObject(this, &UDHMechProgress::Pass);
+}
+
+void UDHMechProgress::Deinitialize()
+{
+	Super::Deinitialize();
+}
+
+void UDHMechProgress::Changed()
+{
+	Book->Touch();
+	OnChanged.Broadcast();
+}
+
+void UDHMechProgress::Pass(float Seconds)
+{
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	FDHMechRecord& R = Book->Data().Mechs;
+	for (FDHMachineRecord& M : R.Machines)
+	{
+		if (M.Repair > 0.f && (M.Repair -= Seconds) <= 0.f)
+		{
+			M.Repair = 0.f;
+			if (const FDHMachineDef* D = C.Machine(M.Id))
+			{
+				UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("Mended", "The {0} is repaired and can be called."), D->Name));
+			}
+			Changed();
+		}
+	}
+	if (!R.Building.IsNone() && (R.BuildLeft -= Seconds) <= 0.f)
+	{
+		const FName Done = R.Building;
+		R.Building = NAME_None;
+		R.BuildLeft = 0.f;
+		R.Parts.Add(Done, 0);
+		if (const FDHPartDef* P = C.Part(Done))
+		{
+			UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("Built", "{0}: built, and ready to be fitted."), P->Name));
+		}
+		Changed();
+	}
+}
+
+void UDHMechProgress::Grant(FName Id)
+{
+	const FDHMachineDef* D = FDHCatalogue::Get().Machine(Id);
+	if (D && !Owns(Id))
+	{
+		Book->Data().Mechs.Machines.AddDefaulted_GetRef().Id = Id;
+		UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("Granted", "The {0} is yours."), D->Name));
+		Changed();
+	}
+}
+
+void UDHMechProgress::Broken(FName Id)
+{
+	const FDHMachineDef* D = FDHCatalogue::Get().Machine(Id);
+	if (FDHMachineRecord* M = Edit(Id); M && D)
+	{
+		M->Repair = D->Repair;
+		UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("Broken", "The {0} is lost. The crew will have it running again in {1} seconds."), D->Name, FMath::RoundToInt(D->Repair)));
+		Changed();
+	}
+}
+
+bool UDHMechProgress::SlotOpen(const FDHSlotDef& Slot) const
+{
+	const UDHWorldProgress* W = GetGameInstance()->GetSubsystem<UDHWorldProgress>();
+	return Slot.Research.IsNone() || (W && W->Knows(Slot.Research));
+}
+
+FName UDHMechProgress::Fitted(FName Id, FName Slot) const
+{
+	const FDHMachineRecord* M = Machine(Id);
+	if (const FName* P = M ? M->Fitted.Find(Slot) : nullptr; P && HasPart(*P))
+	{
+		return *P;
+	}
+	const FDHPartDef* First = FDHCatalogue::Get().Parts.FindByPredicate([&](const FDHPartDef& P) { return P.bStart && P.Slot == Slot && P.Machine == Id; });
+	return First ? First->Id : NAME_None;
+}
+
+FText UDHMechProgress::WhyNotFit(FName Id, FName Part) const
+{
+	const FDHPartDef* P = FDHCatalogue::Get().Part(Part);
+	const FDHSlotDef* S = P ? FDHCatalogue::Get().Slot(P->Slot) : nullptr;
+	if (!P || !S || P->Machine != Id || !Owns(Id))
+	{
+		return LOCTEXT("WrongMachine", "It does not fit this machine.");
+	}
+	if (!HasPart(Part))
+	{
+		return LOCTEXT("NotBuilt", "Not built yet.");
+	}
+	return SlotOpen(*S) ? FText::GetEmpty() : LOCTEXT("SlotShut", "The machine has no mount for it yet.");
+}
+
+bool UDHMechProgress::Fit(FName Id, FName Part)
+{
+	if (!WhyNotFit(Id, Part).IsEmpty())
+	{
+		return false;
+	}
+	Edit(Id)->Fitted.Add(FDHCatalogue::Get().Part(Part)->Slot, Part);
+	Changed();
+	return true;
+}
+
+FText UDHMechProgress::WhyNotBuild(FName Part) const
+{
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	const FDHPartDef* P = C.Part(Part);
+	const UDHPlayerProgress* Me = GetGameInstance()->GetSubsystem<UDHPlayerProgress>();
+	const UDHWorldProgress* W = GetGameInstance()->GetSubsystem<UDHWorldProgress>();
+	if (!P || !Me || !W || HasPart(Part))
+	{
+		return LOCTEXT("Have", "You have it.");
+	}
+	if (!W->Knows(P->Research))
+	{
+		const FDHResearchDef* R = C.Project(P->Research);
+		return FText::Format(LOCTEXT("NeedStudy", "Needs research: {0}."), R ? R->Name : FText::GetEmpty());
+	}
+	if (!Now().Building.IsNone())
+	{
+		return LOCTEXT("Busy", "The workshop is busy.");
+	}
+	if (Me->Now().Marks < P->Marks)
+	{
+		return FText::Format(LOCTEXT("NeedMarks", "Needs {0} marks."), P->Marks);
+	}
+	for (const TPair<FName, int32>& N : P->Needs)
+	{
+		if (Me->Count(N.Key) < N.Value)
+		{
+			return FText::Format(LOCTEXT("NeedItem", "Needs {0} {1}, you have {2}."), N.Value, C.Item(N.Key) ? C.Item(N.Key)->Name : FText::GetEmpty(), Me->Count(N.Key));
+		}
+	}
+	return FText::GetEmpty();
+}
+
+bool UDHMechProgress::Build(FName Part)
+{
+	if (!WhyNotBuild(Part).IsEmpty())
+	{
+		return false;
+	}
+	const FDHPartDef* P = FDHCatalogue::Get().Part(Part);
+	UDHPlayerProgress* Me = GetGameInstance()->GetSubsystem<UDHPlayerProgress>();
+	Me->Pay(P->Marks);
+	for (const TPair<FName, int32>& N : P->Needs)
+	{
+		Me->Give(N.Key, -N.Value);
+	}
+	Book->Data().Mechs.Building = Part;
+	Book->Data().Mechs.BuildLeft = P->Build;
+	Changed();
+	return true;
+}
+
+void UDHMechProgress::PriceOfLevel(int32 Level, int32& Marks, int32& Plate, int32& Gear)
+{
+	const FDHLevelCost& L = FDHCatalogue::Get().LevelUp;
+	Marks = L.Marks * Level;
+	Plate = L.Plate * Level;
+	Gear = L.Gear * Level;
+}
+
+FText UDHMechProgress::WhyNotRaise(FName Part) const
+{
+	const UDHPlayerProgress* Me = GetGameInstance()->GetSubsystem<UDHPlayerProgress>();
+	if (!Me || !HasPart(Part))
+	{
+		return LOCTEXT("NotBuilt", "Not built yet.");
+	}
+	const FDHPartDef* P = FDHCatalogue::Get().Part(Part);
+	if (!P || P->Level.IsEmpty() || LevelOf(Part) >= FDHCatalogue::Get().LevelUp.Most)
+	{
+		return LOCTEXT("Best", "As good as it gets.");
+	}
+	int32 Marks, Plate, Gear;
+	PriceOfLevel(LevelOf(Part) + 1, Marks, Plate, Gear);
+	if (Me->Now().Marks < Marks || Me->Count(TEXT("Plate")) < Plate || Me->Count(TEXT("Gear")) < Gear)
+	{
+		return FText::Format(LOCTEXT("NeedLevel", "Needs {0} marks, {1} armour plate and {2} drive gear."), Marks, Plate, Gear);
+	}
+	return FText::GetEmpty();
+}
+
+bool UDHMechProgress::Raise(FName Part)
+{
+	if (!WhyNotRaise(Part).IsEmpty())
+	{
+		return false;
+	}
+	int32 Marks, Plate, Gear;
+	PriceOfLevel(LevelOf(Part) + 1, Marks, Plate, Gear);
+	UDHPlayerProgress* Me = GetGameInstance()->GetSubsystem<UDHPlayerProgress>();
+	Me->Pay(Marks);
+	Me->Give(TEXT("Plate"), -Plate);
+	Me->Give(TEXT("Gear"), -Gear);
+	++Book->Data().Mechs.Parts.FindOrAdd(Part);
+	Changed();
+	return true;
+}
+
+void UDHMechProgress::Sum(const FDHMachineRecord& M, const FString& Name, FName Instead, float& Add, float& Mul) const
+{
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	const FDHPartDef* Other = C.Part(Instead);
+	Add = Mul = 0.f;
+	for (const FDHSlotDef& S : C.Slots)
+	{
+		const FName Id = Other && Other->Slot == S.Id ? Instead : Fitted(M.Id, S.Id);
+		const FDHPartDef* P = SlotOpen(S) ? C.Part(Id) : nullptr;
+		if (!P)
+		{
+			continue;
+		}
+		for (const FDHEffect& E : P->Effects)
+		{
+			Add += E.Stat == Name ? E.Add : 0.f;
+			Mul += E.Stat == Name ? E.Mul : 0.f;
+		}
+		const int32 Level = LevelOf(Id);
+		for (const FDHEffect& E : P->Level)
+		{
+			Add += E.Stat == Name ? E.Add * Level : 0.f;
+			Mul += E.Stat == Name ? E.Mul * Level : 0.f;
+		}
+	}
+}
+
+/** Finds "MarchSpeed" on a machine, or "Guns.Direct" on one of its components. */
+static FNumericProperty* DHFindStat(UObject* Machine, const FString& Name, UObject*& Owner)
+{
+	FString Part, Field;
+	Owner = Machine;
+	if (Name.Split(TEXT("."), &Part, &Field))
+	{
+		Owner = Machine ? Machine->GetDefaultSubobjectByName(FName(*Part)) : nullptr;
+	}
+	else
+	{
+		Field = Name;
+	}
+	return Owner ? FindFProperty<FNumericProperty>(Owner->GetClass(), *Field) : nullptr;
+}
+
+static double DHReadStat(const FNumericProperty* P, const UObject* Owner)
+{
+	const void* At = P->ContainerPtrToValuePtr<void>(Owner);
+	return P->IsInteger() ? static_cast<double>(P->GetSignedIntPropertyValue(At)) : P->GetFloatingPointPropertyValue(At);
+}
+
+float UDHMechProgress::Stat(FName Id, const FString& Name, FName Instead, bool bBare) const
+{
+	const FDHMachineDef* D = FDHCatalogue::Get().Machine(Id);
+	UClass* K = D ? D->Class.TryLoadClass<AActor>() : nullptr;
+	UObject* Owner = nullptr;
+	const FNumericProperty* P = K ? DHFindStat(K->GetDefaultObject(), Name, Owner) : nullptr;
+	if (!P)
+	{
+		return 0.f;
+	}
+	const float Base = DHReadStat(P, Owner);
+	const FDHMachineRecord* M = Machine(Id);
+	if (!M || bBare)
+	{
+		return Base;
+	}
+	float Add, Mul;
+	Sum(*M, Name, Instead, Add, Mul);
+	return (Base + Add) * (1.f + Mul);
+}
+
+void UDHMechProgress::Outfit(AActor* Live, FName Id) const
+{
+	const FDHMachineRecord* M = Machine(Id);
+	if (!Live || !M)
+	{
+		return;
+	}
+	// every number any part of this machine can touch, so that taking a part off puts its numbers back
+	TSet<FString> Names;
+	for (const FDHPartDef& P : FDHCatalogue::Get().Parts)
+	{
+		if (P.Machine == Id)
+		{
+			for (const FDHEffect& E : P.Effects) { Names.Add(E.Stat); }
+			for (const FDHEffect& E : P.Level) { Names.Add(E.Stat); }
+		}
+	}
+	UDHHealthComponent* Health = Live->FindComponentByClass<UDHHealthComponent>();
+	const float Share = Health && Health->MaxHealth > 0.f ? Health->Health / Health->MaxHealth : 1.f;
+	for (const FString& N : Names)
+	{
+		UObject* Owner = nullptr;
+		FNumericProperty* P = DHFindStat(Live, N, Owner);
+		if (!P)
+		{
+			UE_LOG(LogDHProgress, Error, TEXT("%s has no number called %s"), *Id.ToString(), *N);
+			continue;
+		}
+		float Add, Mul;
+		Sum(*M, N, NAME_None, Add, Mul);
+		const double V = (DHReadStat(P, Owner->GetArchetype()) + Add) * (1.0 + Mul);
+		void* At = P->ContainerPtrToValuePtr<void>(Owner);
+		if (P->IsInteger())
+		{
+			P->SetIntPropertyValue(At, static_cast<int64>(FMath::Max(FMath::RoundToInt(V), 1)));
+		}
+		else
+		{
+			P->SetFloatingPointPropertyValue(At, V);
+		}
+	}
+	if (Health && Health->IsAlive())
+	{
+		Health->Health = Share * Health->MaxHealth;
+	}
+	if (ADHMech* Mech = Cast<ADHMech>(Live); Mech && Mech->HasActorBegunPlay())
+	{
+		const FDHSlotDef* S = FDHCatalogue::Get().Slot(TEXT("Special"));
+		const FDHPartDef* P = S && SlotOpen(*S) ? FDHCatalogue::Get().Part(Fitted(Id, S->Id)) : nullptr;
+		if (P && P->bDragon)
+		{
+			Mech->CarryDragon(true);
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- the world
+void UDHWorldProgress::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	Book = Collection.InitializeDependency<UDHSaveSubsystem>();
+	Book->OnNewGame.AddUObject(this, &UDHWorldProgress::Changed);
+	SecondHandle = Book->OnSecond.AddUObject(this, &UDHWorldProgress::Pass);
+}
+
+void UDHWorldProgress::Deinitialize()
+{
+	Super::Deinitialize();
+}
+
+void UDHWorldProgress::Changed()
+{
+	Book->Touch();
+	OnChanged.Broadcast();
+}
+
+FText UDHWorldProgress::WhyNotStudy(FName Id) const
+{
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	const FDHResearchDef* D = C.Project(Id);
+	const UDHPlayerProgress* Me = GetGameInstance()->GetSubsystem<UDHPlayerProgress>();
+	if (!D || !Me || Knows(Id))
+	{
+		return LOCTEXT("Known", "Found out.");
+	}
+	for (const FName N : D->Needs)
+	{
+		if (!Knows(N))
+		{
+			return FText::Format(LOCTEXT("First", "First: {0}."), C.Project(N) ? C.Project(N)->Name : FText::GetEmpty());
+		}
+	}
+	if (!Now().bResearch)
+	{
+		return LOCTEXT("NoAccess", "The engineers do not know you yet. Visit the research house in the city.");
+	}
+	if (!Now().Project.IsNone())
+	{
+		return LOCTEXT("AtWork", "The engineers are at work on something else.");
+	}
+	if (Me->Now().Marks < D->Marks || Me->Count(TEXT("Notes")) < D->Notes)
+	{
+		return FText::Format(LOCTEXT("NeedStudyCost", "Needs {0} marks and {1} field notes."), D->Marks, D->Notes);
+	}
+	return FText::GetEmpty();
+}
+
+bool UDHWorldProgress::Study(FName Id)
+{
+	if (!WhyNotStudy(Id).IsEmpty())
+	{
+		return false;
+	}
+	const FDHResearchDef* D = FDHCatalogue::Get().Project(Id);
+	UDHPlayerProgress* Me = GetGameInstance()->GetSubsystem<UDHPlayerProgress>();
+	Me->Pay(D->Marks);
+	Me->Give(TEXT("Notes"), -D->Notes);
+	Edit().Project = Id;
+	Edit().ProjectLeft = D->Time;
+	Changed();
+	return true;
+}
+
+void UDHWorldProgress::GrantResearch()
+{
+	if (!Now().bResearch)
+	{
+		Edit().bResearch = true;
+		UDHSaveSubsystem::Tell(this, LOCTEXT("Access", "The engineers will work for you now."));
+		Changed();
+	}
+}
+
+void UDHWorldProgress::Pass(float Seconds)
+{
+	FDHWorldRecord& R = Edit();
+	if (!R.Project.IsNone() && (R.ProjectLeft -= Seconds) <= 0.f)
+	{
+		const FName Done = R.Project;
+		R.Project = NAME_None;
+		R.ProjectLeft = 0.f;
+		R.Known.AddUnique(Done);
+		if (const FDHResearchDef* D = FDHCatalogue::Get().Project(Done))
+		{
+			UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("Found", "Research finished: {0}."), D->Name));
+		}
+		OnKnown.Broadcast(Done);
+		Changed();
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

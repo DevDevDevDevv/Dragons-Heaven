@@ -39,6 +39,8 @@ public:
 
 	/** Seconds in the hand without use before it is put away. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sword") float Patience = 8.f;
+	/** Every blow is this many times as hard as it was drawn. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sword") float Edge = 1.f;
 	/** What part of a blow from ahead gets past the shield, and the energy it costs to hold it up and to stop 100 points. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sword") float WardShare = 0.22f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sword") float WardCost = 7.f;

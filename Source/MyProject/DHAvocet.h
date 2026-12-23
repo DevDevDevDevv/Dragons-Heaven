@@ -31,11 +31,25 @@ class MYPROJECT_API ADHAvocet : public ACharacter
 
 public:
 	ADHAvocet(const FObjectInitializer& Initializer);
+	/** She holds her left wrist up and the view comes to the watch on it. */
+	UPROPERTY(BlueprintReadWrite, Category = "Avocet") bool bReadsWatch = false;
+	/** Where the eye stands for it, from the watch, in her own directions (ahead, right, up), how wide it sees, and how far left of the middle the watch lies (the page is on the right). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|View") FVector WatchEye = FVector(-16.f, -39.f, 37.f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|View") float WatchFov = 50.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|View") float WatchAside = 0.5f;
+
 	virtual void Tick(float DeltaTime) override;
+	virtual void BeginPlay() override;
+	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
+	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<USpringArmComponent> Arm;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UCameraComponent> Camera;
+	/** Her watch, on the left wrist. WatchSeat is where it lies on the figure at rest, in the space of her mesh; from there it goes wherever WatchBone goes. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UStaticMeshComponent> Watch;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") FTransform WatchSeat;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") FName WatchBone = TEXT("lowerarm_l");
 	/** A dark patch on the sand under her feet, as in drawn animation. The paint look shows no cast shadow of something her size, and without one she seems to float.
 	 *  Give it a flat 1 m mesh and a see-through dark material in the Blueprint. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UStaticMeshComponent> GroundShadow;
@@ -77,6 +91,9 @@ public:
 	static void ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow);
 
 private:
+	/** 0 with the ordinary view, 1 with the view on the watch, and the watch as the eye follows it: without the tremor of her hand. */
+	float ReadShare = 0.f;
+	FVector WatchHeld = FVector::ZeroVector;
 	UPROPERTY(Transient) TObjectPtr<ADHDragonsFire> Dragon;
 	float Behold = 1.f;
 	FVector EaseOffset = FVector::ZeroVector;

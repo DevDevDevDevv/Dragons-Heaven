@@ -11,6 +11,7 @@
 #include "DHGraphicsSubsystem.h"
 #include "DHLockOnComponent.h"
 #include "DHHealthComponent.h"
+#include "DHKeys.h"
 #include "DHMechBrain.h"
 #include "DHMechSubsystem.h"
 #include "DHTitleSubsystem.h"
@@ -45,7 +46,7 @@ public:
 	virtual bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& Event) override
 	{
 		UDHCombatTestSubsystem* S = Owner.Get();
-		if (!S || Event.IsRepeat() || Event.GetKey() != EKeys::F6 || !(S->IsMenuOpen() || (UDHCombatTestSubsystem::IsSwitchedOn() && S->GameHasFocus())))
+		if (!S || Event.IsRepeat() || !FDHKeys::Is(EDHAct::Bench, Event.GetKey()) || !(S->IsMenuOpen() || (UDHCombatTestSubsystem::IsSwitchedOn() && S->GameHasFocus())))
 		{
 			return false;
 		}

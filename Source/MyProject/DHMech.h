@@ -154,6 +154,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Dragon") FVector DragonAt = FVector(0, 0, 700);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mech|Dragon") float DragonScale = 1.f;
 
+	/** Coming down from the sky on its own burners, to be handed over. It lands, and then waits like any other empty machine. */
+	UPROPERTY(BlueprintReadWrite, Category = "Mech") bool bArriving = false;
+
 	/** Set each frame by whoever drives. */
 	UPROPERTY(BlueprintReadWrite, Category = "Mech") FDHMechOrder Order;
 	UPROPERTY(BlueprintReadWrite, Category = "Mech") FVector AimPoint = FVector::ZeroVector;

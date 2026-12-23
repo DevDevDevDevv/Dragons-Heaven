@@ -164,6 +164,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float SprintSpeed = 680.f;
 	/** Seconds of standing still before she checks the instruments on her arm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float LookEvery = 14.f;
+	/** Held in the middle of that look for as long as this is set: she reads the watch. */
+	bool bHoldLook = false;
+	/** The moment of the clip in which the dial faces her. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float LookHold = 1.9f;
 	/** Everything she can do in a fight. Without it she only walks. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UDHMoveSet> Moves;
 

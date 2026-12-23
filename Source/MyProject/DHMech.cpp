@@ -14,6 +14,7 @@
 #include "DHHealthComponent.h"
 #include "DHCombatTestSubsystem.h"
 #include "DHHoverVehicle.h"
+#include "DHKeys.h"
 #include "DHMechBrain.h"
 #include "DHMechWeapon.h"
 #include "DHVehicleAnimInstance.h"
@@ -259,7 +260,7 @@ void ADHMech::Tick(float DeltaTime)
 	{
 		// the desert streams in around the player: stay put until there is ground underneath
 		FVector P, N;
-		if (!FDHStock::Ground(GetWorld(), GetActorLocation(), P, N, 500.f, 8000.f))
+		if (!FDHStock::Ground(GetWorld(), GetActorLocation(), P, N, 500.f, bArriving ? 25000.f : 8000.f))
 		{
 			return;
 		}
@@ -267,11 +268,27 @@ void ADHMech::Tick(float DeltaTime)
 		GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 	}
 	SinceBoarding += DeltaTime;
+	if (bArriving)
+	{
+		// it falls until the ground is near, then stands on its burners and sinks the rest of the way
+		UCharacterMovementComponent* M = GetCharacterMovement();
+		AimPoint = GetActorLocation() + GetActorForwardVector() * 20000.f;
+		if (M->IsMovingOnGround())
+		{
+			bArriving = false;
+			SinceBoarding = 0.f;
+		}
+		else
+		{
+			const double Most = FMath::Clamp(static_cast<double>(HeightAbove) * 0.95, 620., 4200.);
+			M->Velocity = FVector(0., 0., FMath::Max(M->Velocity.Z, -Most));
+		}
+	}
 	APlayerController* P = Cast<APlayerController>(GetController());
 	if (P && !bWrecked)
 	{
 		Keys(P, DeltaTime);
-		if (SinceBoarding > 0.4f && (P->WasInputKeyJustPressed(EKeys::F) || P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)))
+		if (SinceBoarding > 0.4f && FDHKeys::Hit(P, EDHAct::Use))
 		{
 			Leave();
 			P = nullptr;
@@ -288,7 +305,7 @@ void ADHMech::Tick(float DeltaTime)
 			Order = FDHMechOrder();
 		}
 		APlayerController* Near = GetWorld()->GetFirstPlayerController();
-		if (Near && !bAIEnabled && !bWrecked && SinceBoarding > 0.4f && NearestToPlayer(Near->GetPawn()) && (Near->WasInputKeyJustPressed(EKeys::F) || Near->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)))
+		if (Near && !bAIEnabled && !bArriving && !bWrecked && SinceBoarding > 0.4f && NearestToPlayer(Near->GetPawn()) && FDHKeys::Hit(Near, EDHAct::Use))
 		{
 			Board(Near);
 		}
@@ -333,17 +350,17 @@ void ADHMech::Tick(float DeltaTime)
 
 void ADHMech::Keys(APlayerController* P, float DeltaTime)
 {
-	const auto Down = [P](const FKey& A, const FKey& B) { return P->IsInputKeyDown(A) || P->IsInputKeyDown(B); };
-	const auto Hit = [P](const FKey& A, const FKey& B) { return P->WasInputKeyJustPressed(A) || P->WasInputKeyJustPressed(B); };
+	const auto Down = [P](EDHAct A) { return FDHKeys::Down(P, A); };
+	const auto Hit = [P](EDHAct A) { return FDHKeys::Hit(P, A); };
 	const auto Stick = [P](const FKey& K) { const float V = P->GetInputAnalogKeyState(K); return FMath::Abs(V) > 0.18f ? V : 0.f; };
-	const float Fwd = (Down(EKeys::W, EKeys::Up) ? 1.f : 0.f) - (Down(EKeys::S, EKeys::Down) ? 1.f : 0.f) + Stick(EKeys::Gamepad_LeftY);
-	const float Side = (Down(EKeys::D, EKeys::Right) ? 1.f : 0.f) - (Down(EKeys::A, EKeys::Left) ? 1.f : 0.f) + Stick(EKeys::Gamepad_LeftX);
+	const float Fwd = FDHKeys::Axis(P, EDHAct::March, EDHAct::MarchBack) + Stick(EKeys::Gamepad_LeftY);
+	const float Side = FDHKeys::Axis(P, EDHAct::MarchRight, EDHAct::MarchLeft) + Stick(EKeys::Gamepad_LeftX);
 
 	float Mx = 0.f, My = 0.f;
 	P->GetInputMouseDelta(Mx, My);
 	FRotator R = P->GetControlRotation();
-	bZoom = Down(EKeys::C, EKeys::Gamepad_DPad_Down);
-	if (Hit(EKeys::T, EKeys::Gamepad_RightThumbstick) || P->WasInputKeyJustPressed(EKeys::MiddleMouseButton))
+	bZoom = Down(EDHAct::MechZoom);
+	if (Hit(EDHAct::MechLock))
 	{
 		bTrack = !bTrack;
 		if (bTrack && !Lock.IsValid())
@@ -364,7 +381,7 @@ void ADHMech::Keys(APlayerController* P, float DeltaTime)
 		}
 	}
 	bTrack &= Lock.IsValid() && IsStanding(Lock.Get());
-	if (Hit(EKeys::V, EKeys::Gamepad_DPad_Right))
+	if (Hit(EDHAct::MechShoulder))
 	{
 		Shoulder = -Shoulder;
 	}
@@ -387,16 +404,16 @@ void ADHMech::Keys(APlayerController* P, float DeltaTime)
 
 	const FRotator Flat(0, R.Yaw, 0);
 	Order.Move = (Flat.RotateVector(FVector::ForwardVector) * Fwd + Flat.RotateVector(FVector::RightVector) * Side).GetClampedToMaxSize(1.f);
-	Order.bBoost = Down(EKeys::LeftShift, EKeys::Gamepad_LeftThumbstick);
-	Order.bDodge = Hit(EKeys::LeftAlt, EKeys::Gamepad_FaceButton_Right);
-	Order.bJump = Hit(EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom);
-	Order.bHover = Down(EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom);
-	Order.bMain = Down(EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger);
-	Order.bSecond = Down(EKeys::RightMouseButton, EKeys::Gamepad_LeftTrigger);
-	Order.bMissiles = Down(EKeys::Q, EKeys::Gamepad_RightShoulder);
-	Order.bMelee = Down(EKeys::E, EKeys::Gamepad_LeftShoulder);
-	Order.bGuard = Down(EKeys::R, EKeys::Gamepad_FaceButton_Left);
-	Order.bDragon = Hit(EKeys::X, EKeys::Gamepad_DPad_Up);
+	Order.bBoost = Down(EDHAct::Boost);
+	Order.bDodge = Hit(EDHAct::MechDodge);
+	Order.bJump = Hit(EDHAct::MechJump);
+	Order.bHover = Down(EDHAct::MechJump);
+	Order.bMain = Down(EDHAct::MechMain);
+	Order.bSecond = Down(EDHAct::MechSecond);
+	Order.bMissiles = Down(EDHAct::MechMissiles);
+	Order.bMelee = Down(EDHAct::MechMelee);
+	Order.bGuard = Down(EDHAct::MechGuard);
+	Order.bDragon = Hit(EDHAct::MechDragon);
 
 	// what the pilot is looking at, ignoring anything between the camera and the machine
 	FVector Eye;
@@ -465,7 +482,7 @@ void ADHMech::Drive(float DeltaTime)
 	Seeing = FMath::Max(Seeing - DeltaTime, 0.f);
 	Heat = FMath::Max(Heat - Cooling * (bOverheated ? 1.5f : 1.f) * DeltaTime, 0.f);
 	bOverheated &= Heat > 35.f;
-	const bool bCrewed = GetController() || bAIEnabled;
+	const bool bCrewed = GetController() || bAIEnabled || bArriving;
 	Rest = FMath::FInterpTo(Rest, bCrewed && !bWrecked ? 0.f : 1.f, DeltaTime, bCrewed ? 3.f : 1.6f);
 
 	const bool bHeld = bWrecked || Planted > 0.f || Stun > 0.f || Rest > 0.35f;
@@ -875,7 +892,7 @@ void ADHMech::Wreck(AActor* Killer)
 void ADHMech::Effects(float DeltaTime)
 {
 	const bool bGround = GetCharacterMovement()->IsMovingOnGround();
-	const float Want = bWrecked ? 0.f : DodgeLeft > 0.f ? 1.7f : bHovering ? 1.15f : bBoosting ? 1.f : LungeLeft > 0.f ? 1.f : 0.f;
+	const float Want = bWrecked ? 0.f : bArriving ? FMath::GetMappedRangeValueClamped(FVector2f(7000.f, 3000.f), FVector2f(0.35f, 1.5f), HeightAbove) : DodgeLeft > 0.f ? 1.7f : bHovering ? 1.15f : bBoosting ? 1.f : LungeLeft > 0.f ? 1.f : 0.f;
 	Burn = FMath::FInterpTo(Burn, Want, DeltaTime, Want > Burn ? 22.f : 6.f);
 	for (int32 i = 0; i < Jets.Num(); ++i)
 	{
@@ -1147,7 +1164,7 @@ bool ADHMech::Claims(const APawn* Who, const FVector& Other)
 	for (TActorIterator<ADHMech> It(Who->GetWorld()); It; ++It)
 	{
 		const float Mine = FVector::DistSquared2D(Who->GetActorLocation(), It->GetActorLocation());
-		if (!It->bWrecked && !It->bAIEnabled && !It->GetController() && Mine < D && Mine < FMath::Square(It->BoardDistance))
+		if (!It->bWrecked && !It->bAIEnabled && !It->bArriving && !It->GetController() && Mine < D && Mine < FMath::Square(It->BoardDistance))
 		{
 			return true;
 		}
@@ -1272,9 +1289,9 @@ void ADHMech::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		DrawPanel(Canvas, P, Scale);
 	}
-	else if (P && P != GetController() && !bAIEnabled && NearestToPlayer(P->GetPawn()))
+	else if (P && P != GetController() && !bAIEnabled && !bArriving && NearestToPlayer(P->GetPawn()))
 	{
-		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::Format(NSLOCTEXT("DH", "BoardMech", "F   Climb into {0}"), DisplayName), GEngine->GetMediumFont(), DHCombatDraw::Paper(0.95f));
+		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::Format(NSLOCTEXT("DH", "BoardMech", "{1}   Climb into the {0}"), DisplayName, FDHKeys::Label(EDHAct::Use)), GEngine->GetMediumFont(), DHCombatDraw::Paper(0.95f));
 		T.Scale = FVector2D(1.6f * Scale);
 		T.bCentreX = true;
 		T.EnableShadow(DHCombatDraw::Ink(0.8f));
@@ -1327,14 +1344,14 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 	At.Y += 18.f * Scale;
 	Strip(At, 300.f * Scale, 7.f * Scale, Heat / 100.f, bOverheated ? Hex(TEXT("E2572B"), 0.6f + 0.4f * FMath::Sin(Clock * 12.f)) : Hex(TEXT("D89A3C"), 0.95f));
 	Say(At + FVector2D(306.f, -5.f) * Scale, bOverheated ? NSLOCTEXT("DH", "MechHot", "Overheated") : NSLOCTEXT("DH", "MechHeat", "Heat"), 0.8f, bOverheated ? Hex(TEXT("F0A070")) : Paper(0.8f));
-	Say(At + FVector2D(0, 20.f * Scale), NSLOCTEXT("DH", "MechKeysAll", "Shift boost    Alt dodge    Space jump, hold to hover    T hold the view on the enemy    C zoom    V other shoulder    F climb out"), 0.78f, Paper(0.65f));
+	Say(At + FVector2D(0, 20.f * Scale), FText::Format(NSLOCTEXT("DH", "MechKeysAll", "{0} boost    {1} dodge    {2} jump, hold to hover    {3} hold the view on the enemy    {4} zoom    {5} climb out    {6} watch"), FDHKeys::Label(EDHAct::Boost), FDHKeys::Label(EDHAct::MechDodge), FDHKeys::Label(EDHAct::MechJump), FDHKeys::Label(EDHAct::MechLock), FDHKeys::Label(EDHAct::MechZoom), FDHKeys::Label(EDHAct::Use), FDHKeys::Label(EDHAct::Watch)), 0.78f, Paper(0.65f));
 
 	// ---- weapons, bottom right
-	static const TCHAR* Names[] = {TEXT("LMB"), TEXT("RMB"), TEXT("Q"), TEXT("E")};
+	static const EDHAct Names[] = {EDHAct::MechMain, EDHAct::MechSecond, EDHAct::MechMissiles, EDHAct::MechMelee};
 	FVector2D W(Canvas->SizeX - 48.f * Scale, Canvas->SizeY - 60.f * Scale);
-	const auto Row = [&](const TCHAR* Key, const FText& Name, float Ready, const FString& Extra, bool bHot)
+	const auto Row = [&](EDHAct Key, const FText& Name, float Ready, const FString& Extra, bool bHot)
 	{
-		Say(W - FVector2D(0, 6.f * Scale), FText::FromString(FString::Printf(TEXT("%s%s   %s"), *Name.ToString(), *Extra, Key)), 1.f, bHot ? Hex(TEXT("F0A070")) : Paper(Ready >= 1.f ? 0.95f : 0.6f), false, true);
+		Say(W - FVector2D(0, 6.f * Scale), FText::FromString(FString::Printf(TEXT("%s%s   %s"), *Name.ToString(), *Extra, *FDHKeys::Label(Key).ToString())), 1.f, bHot ? Hex(TEXT("F0A070")) : Paper(Ready >= 1.f ? 0.95f : 0.6f), false, true);
 		Strip(W + FVector2D(-190.f, 14.f) * Scale, 190.f * Scale, 4.f * Scale, Ready, Ready >= 1.f ? Paper(0.9f) : Hex(TEXT("D89A3C"), 0.9f));
 		W.Y -= 36.f * Scale;
 	};
@@ -1342,7 +1359,7 @@ void ADHMech::DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale)
 	Box(Canvas, W + FVector2D(-236.f, 30.f - Rows) * Scale, FVector2D(252.f, Rows) * Scale, Ink(0.5f));
 	if (Dragon)
 	{
-		Row(TEXT("X"), NSLOCTEXT("DH", "DragonsFire", "Dragon's Fire"), Dragon->GetReady(), TEXT(""), Dragon->GetCharge() > 0.f);
+		Row(EDHAct::MechDragon, NSLOCTEXT("DH", "DragonsFire", "Dragon's Fire"), Dragon->GetReady(), TEXT(""), Dragon->GetCharge() > 0.f);
 	}
 	for (int32 i = Weapons.Num() - 1; i >= 0; --i)
 	{

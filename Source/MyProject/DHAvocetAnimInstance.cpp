@@ -117,14 +117,22 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	State.Stride = FMath::Frac(State.Stride + (bGrounded ? Dt * Speed / FMath::Max(Step, 1.f) : Dt * 0.3f));
 
 	StillFor = Speed < 5.f && bGrounded ? StillFor + Dt : 0.f;
+	if (bHoldLook && State.LookTime <= 0.f)
+	{
+		State.LookTime = 0.5f;
+	}
 	if (StillFor > LookEvery && State.LookTime <= 0.f)
 	{
 		State.LookTime = KINDA_SMALL_NUMBER;
 	}
 	if (State.LookTime > 0.f)
 	{
-		State.LookTime += Dt;
-		if (!IdleInstruments || State.LookTime >= IdleInstruments->GetPlayLength() || StillFor <= 0.f)
+		State.LookTime = bHoldLook ? FMath::Min(State.LookTime + Dt * 2.f, LookHold) : State.LookTime + Dt;
+		if (bHoldLook)
+		{
+			StillFor = 1.f;
+		}
+		else if (!IdleInstruments || State.LookTime >= IdleInstruments->GetPlayLength() || StillFor <= 0.f)
 		{
 			State.LookTime = 0.f;
 			StillFor = 0.f;

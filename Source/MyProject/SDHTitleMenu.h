@@ -28,11 +28,16 @@ public:
 
 private:
 	TSharedRef<SWidget> Line(int32 Index, FText Name);
+	void Pick(int32 Index);
 	/** Strength of the writing on the paper. */
 	float Words() const;
 
 	TWeakObjectPtr<UDHTitleSubsystem> Owner;
+	/** The first line there is: nothing can be continued before a game was begun. */
+	int32 First = 0;
 	int32 Cursor = 0;
+	/** A new game over an old one was asked for once already. */
+	bool bSure = false;
 	/** 1: the paper covers the whole screen, 0: it rests on the right. */
 	float Cover = 1.f;
 	/** Of the whole sheet; it fades when the game begins. */

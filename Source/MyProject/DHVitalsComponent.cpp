@@ -1,4 +1,5 @@
 #include "DHVitalsComponent.h"
+#include "DHProgress.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -108,6 +109,7 @@ float UDHVitalsComponent::ApplyHit(FDHHit Hit)
 	if (Health <= 0.f)
 	{
 		OnDied.Broadcast(Hit);
+		FDHFeats::OnFelled().Broadcast(GetOwner(), Hit.Causer, Hit.By);
 	}
 	return Lost;
 }

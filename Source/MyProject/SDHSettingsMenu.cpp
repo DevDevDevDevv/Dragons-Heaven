@@ -1,7 +1,9 @@
 #include "SDHSettingsMenu.h"
 
 #include "DHGraphicsSubsystem.h"
+#include "DHKeys.h"
 #include "DHTitleSubsystem.h"
+#include "DHWatchSubsystem.h"
 #include "Engine/World.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
@@ -131,10 +133,18 @@ void SDHSettingsMenu::Construct(const FArguments& InArgs)
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(0, 0, 0, 10)
 				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 30, 0)
+					[
+						Link(LOCTEXT("Controls", "Controls"), [] { return false; }, [this] { if (UDHWatchSubsystem* W = UDHWatchSubsystem::Get(Owner.IsValid() ? Owner->GetWorld() : nullptr)) { W->OpenControls(); } })
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
 					// from inside the game only: over the main menu it would lead nowhere
 					SNew(SBox).Visibility(Owner.IsValid() && !UDHTitleSubsystem::IsUp(Owner->GetWorld()) ? EVisibility::Visible : EVisibility::Collapsed)
 					[
 						Link(LOCTEXT("ToTitle", "Main menu"), [] { return false; }, [this] { if (Owner.IsValid()) { Owner->BackToTitle(); } })
+					]
 					]
 				]
 				+ SVerticalBox::Slot().AutoHeight()
@@ -143,7 +153,7 @@ void SDHSettingsMenu::Construct(const FArguments& InArgs)
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 					[
 						SNew(STextBlock).Font(Font("Regular", 13)).ColorAndOpacity(Soft())
-							.Text(LOCTEXT("Keys", "Arrows or mouse to change.  Q and E turn the page.  M closes."))
+							.Text(FText::Format(LOCTEXT("Keys", "Arrows or mouse to change.  Q and E turn the page.  {0} closes."), FDHKeys::Label(EDHAct::Settings)))
 					]
 				]
 			]

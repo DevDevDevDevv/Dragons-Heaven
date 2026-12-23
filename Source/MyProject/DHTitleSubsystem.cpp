@@ -1,5 +1,8 @@
 #include "DHTitleSubsystem.h"
 
+#include "DHProgress.h"
+#include "DHWatchSubsystem.h"
+
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "DHBlast.h"
@@ -52,7 +55,7 @@ bool UDHTitleSubsystem::Covers(const UWorld* World)
 	const UGameInstance* Game = World ? World->GetGameInstance() : nullptr;
 	const UDHGraphicsSubsystem* Settings = Game ? Game->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
 	const UDHCrowdSubsystem* Crowd = World ? World->GetSubsystem<UDHCrowdSubsystem>() : nullptr;
-	return IsUp(World) || (Settings && Settings->IsMenuOpen()) || (Crowd && Crowd->IsTalking()) || UDHMapSubsystem::IsOpen(World);
+	return IsUp(World) || (Settings && Settings->IsMenuOpen()) || (Crowd && Crowd->IsTalking()) || UDHMapSubsystem::IsOpen(World) || UDHWatchSubsystem::IsOpen(World);
 }
 
 APlayerController* UDHTitleSubsystem::Player() const
@@ -410,12 +413,17 @@ void UDHTitleSubsystem::Choose(int32 Line)
 	{
 		return;
 	}
-	if (Line == 0)
+	if (Line == 0 || Line == 1)
 	{
+		if (UDHSaveSubsystem* Book = UDHSaveSubsystem::Of<UDHSaveSubsystem>(this); Book && Line == 1)
+		{
+			Book->NewGame();
+			Book->Write();
+		}
 		Sound(TEXT("SW_DH_PaperClose"), 0.7f);
 		Enter(EDHTitleState::Leaving);
 	}
-	else if (Line == 1)
+	else if (Line == 2)
 	{
 		Sound(TEXT("SW_DH_PenTick"), 0.7f);
 		UDHGraphicsSubsystem* S = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
@@ -424,7 +432,14 @@ void UDHTitleSubsystem::Choose(int32 Line)
 			S->ToggleMenu();
 		}
 	}
-	else if (Line == 2)
+	else if (Line == 3)
+	{
+		if (UDHWatchSubsystem* W = UDHWatchSubsystem::Get(this))
+		{
+			W->OpenControls();
+		}
+	}
+	else if (Line == 4)
 	{
 		UKismetSystemLibrary::QuitGame(GetWorld(), Player(), EQuitPreference::Quit, false);
 	}

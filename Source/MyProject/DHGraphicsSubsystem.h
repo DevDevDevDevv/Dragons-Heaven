@@ -45,6 +45,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "DH|Settings")
 	bool IsMenuOpen() const { return Menu.IsValid(); }
+	/** The sheet gets the keys back from whatever lay over it. */
+	void TakeKeys();
 
 	/** Sets one option by key and applies it at once. Returns false for an unknown key or a choice this computer cannot use. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Settings")

@@ -1,5 +1,7 @@
 #include "SDHTitleMenu.h"
 
+#include "DHProgress.h"
+
 #include "DHTitleSubsystem.h"
 #include "Brushes/SlateNoResource.h"
 #include "Framework/Application/SlateApplication.h"
@@ -32,7 +34,8 @@ namespace DHTitleInk
 	}
 	// everything is laid out for a sheet 1080 high; the writing stands in a column this wide at the right
 	constexpr float Height = 1080.f, Column = 900.f, Sheet = 1200.f;
-	constexpr int32 Lines = 3;
+	// what the lines stand for, as the subsystem knows them
+	enum { Play, Fresh, Settings, Keys, Quit };
 }
 
 void SDHTitleMenu::Construct(const FArguments& InArgs)
@@ -40,6 +43,9 @@ void SDHTitleMenu::Construct(const FArguments& InArgs)
 	Owner = InArgs._Owner;
 	using namespace DHTitleInk;
 	UDHTitleSubsystem* T = Owner.Get();
+	const UDHSaveSubsystem* Book = UDHSaveSubsystem::Of<UDHSaveSubsystem>(T);
+	const bool bGame = Book && Book->HasGame();
+	First = Cursor = bGame ? Play : Fresh;
 	ChildSlot.HAlign(HAlign_Right).VAlign(VAlign_Fill)
 	[
 		SNew(SScaleBox).Stretch(EStretch::ScaleToFitY).HAlign(HAlign_Right).VAlign(VAlign_Center)
@@ -70,9 +76,11 @@ void SDHTitleMenu::Construct(const FArguments& InArgs)
 					[
 						SNew(SVerticalBox)
 						.Visibility_Lambda([this] { return bList ? EVisibility::SelfHitTestInvisible : EVisibility::Hidden; })
-						+ SVerticalBox::Slot().AutoHeight()[Line(0, LOCTEXT("Play", "Play"))]
-						+ SVerticalBox::Slot().AutoHeight()[Line(1, LOCTEXT("Settings", "Settings"))]
-						+ SVerticalBox::Slot().AutoHeight()[Line(2, LOCTEXT("Quit", "Quit"))]
+						+ SVerticalBox::Slot().AutoHeight()[bGame ? Line(Play, LOCTEXT("Continue", "Continue")) : SNullWidget::NullWidget]
+						+ SVerticalBox::Slot().AutoHeight()[Line(Fresh, LOCTEXT("NewGame", "New game"))]
+						+ SVerticalBox::Slot().AutoHeight()[Line(Settings, LOCTEXT("Settings", "Settings"))]
+						+ SVerticalBox::Slot().AutoHeight()[Line(Keys, LOCTEXT("Controls", "Controls"))]
+						+ SVerticalBox::Slot().AutoHeight()[Line(Quit, LOCTEXT("Quit", "Quit"))]
 					]
 				]
 			]
@@ -80,15 +88,30 @@ void SDHTitleMenu::Construct(const FArguments& InArgs)
 	];
 }
 
+void SDHTitleMenu::Pick(int32 Index)
+{
+	Cursor = Index;
+	if (!Owner.IsValid())
+	{
+		return;
+	}
+	if (Index == DHTitleInk::Fresh && First == DHTitleInk::Play && !bSure)
+	{
+		bSure = true;		// there is a game that would be lost: once more, to be certain
+		return;
+	}
+	Owner->Choose(Index);
+}
+
 TSharedRef<SWidget> SDHTitleMenu::Line(int32 Index, FText Name)
 {
 	using namespace DHTitleInk;
 	UDHTitleSubsystem* T = Owner.Get();
 	return SNew(SButton).ButtonStyle(Bare()).ContentPadding(0).IsFocusable(false).Cursor(EMouseCursor::Hand)
-		.OnClicked_Lambda([this, Index] { Cursor = Index; if (Owner.IsValid()) { Owner->Choose(Index); } return FReply::Handled(); })
+		.OnClicked_Lambda([this, Index] { Pick(Index); return FReply::Handled(); })
 		.OnHovered_Lambda([this, Index] { Cursor = Index; })
 		[
-			SNew(SBox).WidthOverride(420).HeightOverride(70)
+			SNew(SBox).WidthOverride(420).HeightOverride(64)
 			[
 				SNew(SOverlay)
 				+ SOverlay::Slot().Padding(FMargin(0, 1))
@@ -99,7 +122,7 @@ TSharedRef<SWidget> SDHTitleMenu::Line(int32 Index, FText Name)
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[
-					SNew(STextBlock).Font(Font("Bold", 26)).Text(Name)
+					SNew(STextBlock).Font(Font("Bold", 26)).Text_Lambda([this, Index, Name] { return Index == Fresh && bSure && Cursor == Index ? LOCTEXT("Sure", "Erase the old game?") : Name; })
 						.ColorAndOpacity_Lambda([this, Index] { return FSlateColor((Cursor == Index ? Paper() : Ink()).CopyWithNewOpacity(List * Words())); })
 				]
 			]
@@ -154,15 +177,15 @@ FReply SDHTitleMenu::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 	}
 	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up || K == EKeys::Gamepad_LeftStick_Up)
 	{
-		Cursor = (Cursor + DHTitleInk::Lines - 1) % DHTitleInk::Lines;
+		Cursor = Cursor > First ? Cursor - 1 : DHTitleInk::Quit;
 	}
 	else if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down || K == EKeys::Gamepad_LeftStick_Down)
 	{
-		Cursor = (Cursor + 1) % DHTitleInk::Lines;
+		Cursor = Cursor < DHTitleInk::Quit ? Cursor + 1 : First;
 	}
 	else if (bYes)
 	{
-		Owner->Choose(Cursor);
+		Pick(Cursor);
 	}
 	else if (K == EKeys::Gamepad_FaceButton_Right || K == EKeys::BackSpace)
 	{
@@ -206,7 +229,7 @@ int32 SDHTitleMenu::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const 
 		const float Mid = Size.X - Column * 0.5f * K, Half = 235.f * K;
 		for (int32 I = 0; I < 2; ++I)
 		{
-			const float Y = (I ? 910.f : 646.f) * K, A = W * 0.45f;
+			const float Y = (I ? 712.f + 66.f * (Quit - First) : 646.f) * K, A = W * 0.45f;
 			const float YP = FMath::Lerp((I ? 784.f : 704.f) * K, Y, FMath::SmoothStep(0.f, 1.f, List));
 			TArray<FVector2f> P;
 			for (int32 J = 0; J <= 16; ++J)

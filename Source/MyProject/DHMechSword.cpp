@@ -157,7 +157,7 @@ void UDHMechSword::Go(EDHSwordMove Move, float Blend)
 	At = IsStriking() ? 0.f : -1.f;
 	if (const FDHSwordBlow* B = DHBlowOf(Move))
 	{
-		Damage = B->Damage * (Move == EDHSwordMove::Slam ? 0.8f + 0.45f * Charge : 1.f);
+		Damage = B->Damage * (Edge) * (Move == EDHSwordMove::Slam ? 0.8f + 0.45f * Charge : 1.f);
 		Reach = B->Reach;
 		Arc = B->Arc;
 		Push = B->Push;

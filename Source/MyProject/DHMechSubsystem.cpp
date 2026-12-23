@@ -7,8 +7,10 @@
 #include "DHCombatTestSubsystem.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
+#include "DHKeys.h"
 #include "DHMech.h"
 #include "DHTitleSubsystem.h"
+#include "DHWatchSubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -46,12 +48,12 @@ public:
 			return false;
 		}
 		const FKey Key = Event.GetKey();
-		if (Key == EKeys::M || Key == EKeys::Gamepad_Special_Right)
+		if (FDHKeys::Is(EDHAct::Settings, Key))
 		{
 			S->OnOtherMenuKey();
 			return false;		// the settings sheet still opens
 		}
-		if (Key == EKeys::F || Key == EKeys::Gamepad_FaceButton_Top)
+		if (FDHKeys::Is(EDHAct::Use, Key))
 		{
 			return S->HandleUseKey();
 		}
@@ -69,7 +71,6 @@ UDHMechSubsystem::UDHMechSubsystem()
 {
 	MechClass = TSoftClassPtr<APawn>(FSoftObjectPath(TEXT("/Game/DragonsHeaven/Blueprints/BP_DH_PlayerMech.BP_DH_PlayerMech_C")));
 	PilotClass = TSoftClassPtr<APawn>(FSoftObjectPath(TEXT("/Game/DragonsHeaven/Characters/Avocet/BP_DH_Avocet.BP_DH_Avocet_C")));
-	SpeederClass = TSoftClassPtr<ADHHoverVehicle>(FSoftObjectPath(TEXT("/Game/DragonsHeaven/Vehicles/Whimbrel/BP_DH_Speeder.BP_DH_Speeder_C")));
 	MechName = NSLOCTEXT("DH", "Tollkeeper", "Tollkeeper");
 }
 
@@ -83,7 +84,6 @@ void UDHMechSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 	MechType = MechClass.LoadSynchronous();
 	PilotType = PilotClass.LoadSynchronous();
-	SpeederType = SpeederClass.LoadSynchronous();
 	if (!MechType)
 	{
 		UE_LOG(LogDHMech, Warning, TEXT("No walker class at %s: the exit menu is off"), *MechClass.ToString());
@@ -93,10 +93,6 @@ void UDHMechSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		UE_LOG(LogDHMech, Warning, TEXT("No pilot class at %s: a bare Avocet climbs out"), *PilotClass.ToString());
 		PilotType = ADHAvocet::StaticClass();
-	}
-	if (!SpeederType)
-	{
-		UE_LOG(LogDHMech, Warning, TEXT("No speeder class at %s: none will wait beside the walker"), *SpeederClass.ToString());
 	}
 	if (IsRunningDedicatedServer() || !FSlateApplication::IsInitialized())
 	{
@@ -140,7 +136,7 @@ bool UDHMechSubsystem::GameHasFocus() const
 	UWorld* W = GetWorld();
 	UGameViewportClient* V = W ? W->GetGameViewport() : nullptr;
 	const TSharedPtr<SViewport> Widget = V ? V->GetGameViewportWidget() : nullptr;
-	return Widget.IsValid() && (Widget->HasAnyUserFocus().IsSet() || Widget->HasFocusedDescendants());
+	return Widget.IsValid() && !UDHWatchSubsystem::IsOpen(W) && (Widget->HasAnyUserFocus().IsSet() || Widget->HasFocusedDescendants());
 }
 
 float UDHMechSubsystem::HalfWidth(const APawn* Mech)
@@ -339,39 +335,10 @@ bool UDHMechSubsystem::ClimbOut()
 		return false;
 	}
 
-	PlaceSpeeder(Mech);
 	PC->Possess(P);
 	PC->SetControlRotation(FRotator(-10.f, Yaw, 0));
 	LastSwap = World->GetRealTimeSeconds();
 	return true;
-}
-
-void UDHMechSubsystem::PlaceSpeeder(APawn* Mech)
-{
-	if (!SpeederType)
-	{
-		return;
-	}
-	// one speeder at a time: an idle one is brought round, a wreck is left where it burned
-	if (ADHHoverVehicle* Old = Speeder.Get())
-	{
-		if (!Old->IsWrecked() && !Old->GetController())
-		{
-			Old->Destroy();
-		}
-		Speeder.Reset();
-	}
-	const float Yaw = Mech->GetActorRotation().Yaw;
-	const FVector Right = FRotator(0, Yaw, 0).RotateVector(FVector::RightVector);
-	// on the walker's right, facing the way it faces, a little above the sand: it settles once it finds the ground
-	const FVector Spot = Ground(Mech->GetActorLocation() + Right * (HalfWidth(Mech) + SpeederGap), Mech) + FVector(0, 0, 120.f);
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	Speeder = GetWorld()->SpawnActor<ADHHoverVehicle>(SpeederType, Spot, FRotator(0, Yaw, 0), Params);
-	if (!Speeder.IsValid())
-	{
-		UE_LOG(LogDHMech, Warning, TEXT("The speeder could not be set down beside the walker"));
-	}
 }
 
 bool UDHMechSubsystem::ClimbIn()
@@ -413,7 +380,7 @@ void UDHMechSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	const float Scale = Canvas->SizeY / 900.f;
 	if (IsMech(PC->GetPawn()))
 	{
-		FCanvasTextItem T(FVector2D(48.f * Scale, Canvas->SizeY - 56.f * Scale), FText::Format(NSLOCTEXT("DH", "MechOut", "F   Climb out of the {0}"), MechName),
+		FCanvasTextItem T(FVector2D(48.f * Scale, Canvas->SizeY - 56.f * Scale), FText::Format(NSLOCTEXT("DH", "MechOut", "{1}   Climb out of the {0}"), MechName, FDHKeys::Label(EDHAct::Use)),
 			GEngine->GetMediumFont(), MechHudCream);
 		T.Scale = FVector2D(1.2f * Scale);
 		T.EnableShadow(MechHudInk);
@@ -422,7 +389,7 @@ void UDHMechSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	else if (MechInReach())
 	{
 		// a little above the vehicles' own prompt, in case one is in reach too
-		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.74f), FText::Format(NSLOCTEXT("DH", "MechIn", "F   Climb into the {0}"), MechName),
+		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.74f), FText::Format(NSLOCTEXT("DH", "MechIn", "{1}   Climb into the {0}"), MechName, FDHKeys::Label(EDHAct::Use)),
 			GEngine->GetMediumFont(), MechHudCream);
 		T.Scale = FVector2D(1.6f * Scale);
 		T.bCentreX = true;

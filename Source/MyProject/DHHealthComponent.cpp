@@ -1,4 +1,5 @@
 #include "DHHealthComponent.h"
+#include "DHProgress.h"
 #include "DHWeaponComponent.h"
 
 #include "GameFramework/Actor.h"
@@ -30,5 +31,6 @@ void UDHHealthComponent::Damaged(AActor* Actor, float Damage, const UDamageType*
 	{
 		UDHWeaponComponent::Blast(this, GetOwner()->GetActorLocation(), 900.f, ExplosionEffect, ExplosionShake, 2.5f);
 		OnDestroyed.Broadcast(Causer);
+		FDHFeats::OnFelled().Broadcast(GetOwner(), Causer, By);
 	}
 }

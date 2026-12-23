@@ -9,6 +9,7 @@
 #include "DHGunComponent.h"
 #include "DHHealthComponent.h"
 #include "DHHoverMovementComponent.h"
+#include "DHKeys.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHWeaponComponent.h"
 #include "DHWeaponData.h"
@@ -130,7 +131,7 @@ void ADHSpeeder::Drive(APlayerController* Player, float DeltaTime)
 {
 	Super::Drive(Player, DeltaTime);
 	HandGun(Player, DeltaTime);
-	Gun->bTrigger = !bSighting && (Player->IsInputKeyDown(EKeys::LeftMouseButton) || Player->IsInputKeyDown(EKeys::Gamepad_RightTrigger));
+	Gun->bTrigger = !bSighting && FDHKeys::Down(Player, EDHAct::VehicleFire);
 }
 
 // ---------------------------------------------------------------------------------------------- the rider's own firearm
@@ -174,19 +175,17 @@ void ADHSpeeder::HandGun(APlayerController* Player, float DeltaTime)
 		return;
 	}
 	const auto IsGun = [Arms](int32 Slot) { return Arms->Carried.IsValidIndex(Slot) && Arms->Carried[Slot] && Arms->Carried[Slot]->bGun; };
-	const auto Hit = [Player](const FKey& A, const FKey& B) { return Player->WasInputKeyJustPressed(A) || Player->WasInputKeyJustPressed(B); };
 
 	// ---- which one: the same numbers as on foot, or the wheel. Only firearms are of use up here
-	static const FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five};
-	for (int32 i = 0; i < UE_ARRAY_COUNT(Numbers); ++i)
+	for (int32 i = 0; i < 5; ++i)
 	{
-		if (Player->WasInputKeyJustPressed(Numbers[i]) && (i == 0 || IsGun(i - 1)))
+		if (FDHKeys::Hit(Player, static_cast<EDHAct>(static_cast<int32>(EDHAct::Slot1) + i)) && (i == 0 || IsGun(i - 1)))
 		{
 			Arms->Draw(i - 1);
 		}
 	}
-	const int32 Round = (Hit(EKeys::MouseScrollUp, EKeys::Gamepad_DPad_Right) ? 1 : 0) - (Hit(EKeys::MouseScrollDown, EKeys::Gamepad_DPad_Left) ? 1 : 0);
-	const bool bWants = Player->IsInputKeyDown(EKeys::RightMouseButton) || Player->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+	const int32 Round = (FDHKeys::Hit(Player, EDHAct::NextArm) || Player->WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1 : 0) - (FDHKeys::Hit(Player, EDHAct::LastArm) || Player->WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1 : 0);
+	const bool bWants = FDHKeys::Down(Player, EDHAct::VehicleSecond);
 	if (Round != 0 || (bWants && !IsGun(Arms->GetWanted())))
 	{
 		const int32 Count = Arms->Carried.Num();
@@ -226,11 +225,11 @@ void ADHSpeeder::HandGun(APlayerController* Player, float DeltaTime)
 	{
 		A->RideAim = Pointed;
 	}
-	if (bSighting && (Player->IsInputKeyDown(EKeys::LeftMouseButton) || Hit(EKeys::Gamepad_RightTrigger, EKeys::Gamepad_RightShoulder)))
+	if (bSighting && FDHKeys::Down(Player, EDHAct::VehicleFire))
 	{
 		Hand->Trigger();
 	}
-	if (Player->WasInputKeyJustPressed(EKeys::R))
+	if (FDHKeys::Hit(Player, EDHAct::Reload))
 	{
 		Hand->Reload();
 	}
@@ -305,7 +304,7 @@ void ADHSpeeder::DrawSight(AHUD* Hud, UCanvas* Canvas, float Scale)
 	const FLinearColor Cream(0.95f, 0.86f, 0.68f, 0.95f);
 	if (Rider->IsVisible())
 	{
-		FCanvasTextItem Keys(FVector2D(48.f * Scale, Canvas->SizeY - 118.f * Scale), NSLOCTEXT("DH", "SpeederKeys", "Left mouse  nose gun    Right mouse, held  aim your own gun    F  get off"), GEngine->GetSmallFont(), Cream);
+		FCanvasTextItem Keys(FVector2D(48.f * Scale, Canvas->SizeY - 118.f * Scale), FText::Format(NSLOCTEXT("DH", "SpeederKeys", "{0}  nose gun    {1}, held  aim your own gun    {2}  get off"), FDHKeys::Label(EDHAct::VehicleFire), FDHKeys::Label(EDHAct::VehicleSecond), FDHKeys::Label(EDHAct::Use)), GEngine->GetSmallFont(), Cream);
 		Keys.Scale = FVector2D(1.15f * Scale);
 		Keys.EnableShadow(FLinearColor(0.05f, 0.04f, 0.05f, 0.9f));
 		Canvas->DrawItem(Keys);
