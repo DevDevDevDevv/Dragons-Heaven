@@ -32,12 +32,15 @@ def turn(a):
 
 
 def storm(on):
-    """the storm is there at once, or gone at once"""
+    """the middle of a storm that stands still, or none: it is gone within a second or two. dh.StormSpeed stays at 25 until the next one: calm() at the end of a test"""
     def f():
-        import dh_looks as l
-        for k in ('Storm', 'TargetStorm'):
-            l.weather().set_editor_property(k, float(on))
+        p.cmd('dh.StormSpeed %d' % (0 if on else 25))
+        p.cmd('dh.Storm 1 -1500 6000' if on else 'dh.Storm 0')
     return f
+
+
+def calm():
+    p.cmd('dh.StormSpeed 1')
 
 
 def gallery(name='now', places=None, which=(1, 2, 3), each=4.2, extra=None, shots=False):
@@ -76,7 +79,7 @@ def gallery(name='now', places=None, which=(1, 2, 3), each=4.2, extra=None, shot
         if P.get('mech'):
             s += [(at, p.on_foot)]
             at += 1.0
-    w.go(sorted(s, key=lambda q: q[0]) + [(at, back), (at + 0.3, storm(0)), (at + 0.5, lambda: p.cmd('dh.DaySpeed 1')), (at + 1, lambda: say('GALLERY OVER'))])
+    w.go(sorted(s, key=lambda q: q[0]) + [(at, back), (at + 0.3, storm(0)), (at + 0.5, lambda: p.cmd('dh.DaySpeed 1')), (at + 0.9, calm), (at + 1, lambda: say('GALLERY OVER'))])
 
 
 def tries(name, place, rows, preset=3, each=3.6):
@@ -105,7 +108,7 @@ def tries(name, place, rows, preset=3, each=3.6):
         s += [(at, do(c)), (at + each - 1.9, lambda: S.update(t=p.R['t'], n=p.R['frames'])),
               (at + each - 0.4, (lambda n: lambda: say('%s %s: %.1f fps' % (place, n, (p.R['frames'] - S['n']) / max(p.R['t'] - S['t'], .01))))(n)), (at + each - 0.3, p.pic('t_%s_%s' % (name, n)))]
         at += each + 0.3
-    w.go(sorted(s, key=lambda q: q[0]) + [(at, lambda: [gfx().set_option(k, v) for k, v in kept.items()]), (at + 0.3, storm(0)), (at + 0.5, lambda: p.cmd('dh.DaySpeed 1')), (at + 1, lambda: say('TRIES OVER'))])
+    w.go(sorted(s, key=lambda q: q[0]) + [(at, lambda: [gfx().set_option(k, v) for k, v in kept.items()]), (at + 0.3, storm(0)), (at + 0.5, lambda: p.cmd('dh.DaySpeed 1')), (at + 0.9, calm), (at + 1, lambda: say('TRIES OVER'))])
 
 
 def dial(**kw):

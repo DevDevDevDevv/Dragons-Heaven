@@ -135,3 +135,19 @@ def clash(name='ck', away=130, seconds=36):
 def struck(name='cs', away=340, seconds=52):
     """a band rides by out of its own sight; one is hit from here: they are to come all the way and shoot"""
     near(name, away, 4, seconds=seconds, every=6, then=tuple([(12, hurt)] + [(a, machines('%d s' % a)) for a in range(11, seconds, 5)]))
+
+
+def quick(seconds=34):
+    """for the combined run after a build: a band rides by, one is struck from afar, all come and strike back"""
+    told = lambda ok, what: say('%s %s' % ('ok    ' if ok else 'WRONG ', what))
+    Z = dict(near=1e9, low=1e9, clouds=0, fights=False)
+    life = lambda: p.me().get_component_by_class(unreal.DHVitalsComponent).health
+
+    def look():
+        real = [v.get_distance_to(p.me()) / 100 for v in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHSpeeder)]
+        Z['near'], Z['low'] = min([Z['near']] + real), min(Z['low'], life())
+        Z['fights'] |= ' fights ' in bands().report()
+        Z['clouds'] = max(Z['clouds'], int(dust().report().split()[0]))
+    near('cq', 340, 4, seconds=seconds, every=8, then=tuple([(12, hurt)] + [(4 + .5 * i, look) for i in range(int((seconds - 5) * 2))] + [
+        (seconds - .4, lambda: told(Z['clouds'] > 20, 'their dust: %d clouds' % Z['clouds'])), (seconds - .3, lambda: told(Z['fights'], 'struck, they turn on her')),
+        (seconds - .2, lambda: told(Z['near'] < 60, 'they come up to her: %.0f m' % Z['near'])), (seconds - .1, lambda: told(Z['low'] < 99, 'and hurt her: health down to %.0f' % Z['low']))]))

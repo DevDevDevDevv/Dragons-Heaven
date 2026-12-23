@@ -29,6 +29,8 @@ namespace DHSkyLocal
 {
 	static float GSpeed = 1.f;
 	static FAutoConsoleVariableRef CVarSpeed(TEXT("dh.DaySpeed"), GSpeed, TEXT("How fast the day goes by: 1 as in Data/sky.json, 0 stands still."));
+	static float GMarch = 1.f;
+	static FAutoConsoleVariableRef CVarMarch(TEXT("dh.StormSpeed"), GMarch, TEXT("How fast a storm goes over the country: 1 as in Data/sky.json. For tests."));
 	static FAutoConsoleCommandWithWorldAndArgs CmdHour(TEXT("dh.Hour"), TEXT("Sets the clock: 0 to 24."), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& A, UWorld* W)
 	{
 		if (UDHSkySubsystem* S = A.Num() ? UDHSkySubsystem::Get(W) : nullptr)
@@ -195,6 +197,12 @@ void UDHSkySubsystem::Pass(float Seconds)
 	if (Seconds > 1.5f)
 	{
 		SetHour(Hour + FMath::Min(Seconds * Rate(), 24.f));
+		if (bFront)
+		{
+			// the storm has gone on meanwhile, and perhaps over
+			FrontAt += Book.StormPace * Seconds;
+			BackAt += Book.StormPace * Seconds;
+		}
 	}
 }
 
@@ -409,6 +417,11 @@ void UDHSkySubsystem::March(float Dt)
 		{
 			bFades = true;
 			ToStorm = FMath::Max(Book.StormEvery + Dice.FRandRange(-1.f, 1.f) * Book.StormSpread, 5.f) * 60.f;
+			if (bWasIn)
+			{
+				// it falls apart round the player instead of going over
+				UDHSaveSubsystem::Tell(this, LOCTEXT("Goes", "The wind is dropping."));
+			}
 		}
 		if (bFades && Wall <= 0.f)
 		{
@@ -417,7 +430,7 @@ void UDHSkySubsystem::March(float Dt)
 	}
 	const float In = FrontAt - Near;
 	Storm = bFront ? FMath::Clamp((In + 40.f) / 400.f, 0.f, 1.f) * FMath::Clamp((Near - BackAt + 120.f) / 600.f, 0.f, 1.f) * Wall : 0.f;
-	Loom = bFront && In < 40.f ? Wall * FMath::SmoothStep(-2300.f, -60.f, In) * (1.f - Storm) : FMath::Max(Loom - Dt * 0.1f, 0.f) * (1.f - Storm);
+	Loom = bFront && In < 40.f ? Wall * FMath::SmoothStep(-2300.f, -60.f, In) * (1.f - Storm) : FMath::Min(FMath::Max(Loom - Dt * 0.1f, 0.f), 1.f - Storm);
 	// is the sun behind it? Then no rays come down past its crest
 	const float Over = float(FVector2D(ToSun) | Way), Gap = bFront ? (Over < 0.f ? -In : Near - BackAt) / FMath::Max(FMath::Abs(Over), 0.05f) : -1.f;
 	const bool bHidden = Gap > 0.f && (Over < 0.f ? In < 0.f : Near > BackAt && FrontAt < Near);
@@ -443,6 +456,11 @@ void UDHSkySubsystem::March(float Dt)
 	Roof = FMath::FInterpTo(Roof, bRoof && Storm > 0.01f ? 1.f : 0.f, Dt, 2.f);
 }
 
+float UDHSkySubsystem::Against(const FVector& Going) const
+{
+	return Storm * FMath::Clamp(-float(FVector2D(Going.GetSafeNormal2D()) | Way), 0.f, 1.f);
+}
+
 void UDHSkySubsystem::TellPainter(bool bTitle)
 {
 	if (UMaterialParameterCollectionInstance* M = GetWorld()->GetParameterCollectionInstance(Graphics))
@@ -461,7 +479,7 @@ void UDHSkySubsystem::TellPainter(bool bTitle)
 
 void UDHSkySubsystem::Weather(float Dt)
 {
-	March(FMath::Min(Dt, 0.25f));
+	March(FMath::Min(Dt, 0.25f) * FMath::Clamp(DHSkyLocal::GMarch, 0.f, 30.f));
 	if (bFront)
 	{
 		return;

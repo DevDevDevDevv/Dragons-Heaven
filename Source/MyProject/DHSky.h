@@ -110,6 +110,8 @@ public:
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHSkySubsystem, STATGROUP_Tickables); }
 
 	/** 0 to 24. */
+	/** How hard the storm blows in the face of whoever goes this way, 0 to 1; 0 with the wind behind. */
+	float Against(const FVector& Going) const;
 	UFUNCTION(BlueprintPure, Category = "DH|Sky") float GetHour() const { return Hour; }
 	/** 0 by day, 1 when it is dark. */
 	UFUNCTION(BlueprintPure, Category = "DH|Sky") float GetNight() const { return Night; }

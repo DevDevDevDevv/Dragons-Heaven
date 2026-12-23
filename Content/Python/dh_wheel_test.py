@@ -130,3 +130,17 @@ def saddle(name='wr'):
         s += [(k, p.key('MouseScrollDown')), (k + .4, report('riding, down')), (k + .45, p.shot('%s_%d' % (name, i))), (k + .7, p.key('MiddleMouseButton')), (k + 1.7, report('riding, taken'))]
         k += 2.1
     w.go(s + [(k + .2, lambda: say('over'))])
+
+
+def quick():
+    """for the combined run after a build: every weapon by turn and press, and one long freeze with the wheel out"""
+    names = ['Garrison Repeater', 'Dust Gun', 'Salvage Hook', 'Reaver', 'Ward Staff', 'Empty hands', 'Signal Pistol']
+    told = lambda ok, what: say('%s %s' % ('ok    ' if ok else 'WRONG ', what))
+    s = [(2.2, give()), (3.0, p.key('MouseScrollDown')), (3.4, stall(1000)), (4.5, lambda: told(wh().is_up(), 'the wheel stays out through a freeze of a second'))]
+    t = 4.8
+    for i, n in enumerate(names):
+        s += [(t, p.key('MouseScrollDown')), (t + .5, p.key('MiddleMouseButton')), (t + 1.6, (lambda n: lambda: told(n + '*' in wh().report(), '%s comes to hand' % n))(n))]
+        if n == 'Empty hands':
+            s.append((t + .4, p.shot('wq_hand')))
+        t += 1.9
+    w.go(s + [(t + 2.6, lambda: told(not wh().is_up(), 'left alone it goes away')), (t + 2.8, lambda: say('over'))])
