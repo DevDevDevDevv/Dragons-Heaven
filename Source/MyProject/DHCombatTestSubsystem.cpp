@@ -3,6 +3,7 @@
 #include "Components/CapsuleComponent.h"
 #include "DHAvocet.h"
 #include "DHBlast.h"
+#include "DHCatalogue.h"
 #include "DHCombatComponent.h"
 #include "DHCombatDraw.h"
 #include "DHDragonsFire.h"
@@ -11,6 +12,7 @@
 #include "DHGraphicsSubsystem.h"
 #include "DHLockOnComponent.h"
 #include "DHHealthComponent.h"
+#include "DHHoverVehicle.h"
 #include "DHKeys.h"
 #include "DHMechBrain.h"
 #include "DHMechSubsystem.h"
@@ -269,6 +271,14 @@ void UDHCombatTestSubsystem::RemoveAll()
 		}
 	}
 	Mechs.RemoveAll([](const TWeakObjectPtr<ADHMech>& M) { return !M.IsValid() || M->IsActorBeingDestroyed(); });
+	for (const TWeakObjectPtr<ADHHoverVehicle>& V : Vehicles)
+	{
+		if (V.IsValid())
+		{
+			V->Destroy();
+		}
+	}
+	Vehicles.Reset();
 	Spawned.Reset();
 	Asked.Reset();
 }
@@ -276,13 +286,13 @@ void UDHCombatTestSubsystem::RemoveAll()
 // ---------------------------------------------------------------------------------------------- war machines
 TArray<FText> UDHCombatTestSubsystem::MechNames()
 {
-	return {NSLOCTEXT("DHCombatTest", "Carillon", "Carillon"), NSLOCTEXT("DHCombatTest", "Courser", "Courser"), NSLOCTEXT("DHCombatTest", "Thresher", "Thresher"), NSLOCTEXT("DHCombatTest", "Theodolite", "Theodolite"), NSLOCTEXT("DHCombatTest", "Castellan", "Castellan")};
+	return {NSLOCTEXT("DHCombatTest", "Carillon", "Carillon"), NSLOCTEXT("DHCombatTest", "Courser", "Courser"), NSLOCTEXT("DHCombatTest", "Thresher", "Thresher"), NSLOCTEXT("DHCombatTest", "Theodolite", "Theodolite"), NSLOCTEXT("DHCombatTest", "Castellan", "Castellan"), NSLOCTEXT("DHCombatTest", "Tollkeeper", "Tollkeeper")};
 }
 
 UClass* UDHCombatTestSubsystem::MechClassOf(int32 Type)
 {
-	static const TCHAR* Names[] = {TEXT("Carillon"), TEXT("Courser"), TEXT("Thresher"), TEXT("Theodolite"), TEXT("Castellan")};
-	Type = FMath::Clamp(Type, 0, 4);
+	static const TCHAR* Names[] = {TEXT("Carillon"), TEXT("Courser"), TEXT("Thresher"), TEXT("Theodolite"), TEXT("Castellan"), TEXT("Tollkeeper")};
+	Type = FMath::Clamp(Type, 0, 5);
 	return LoadClass<ADHMech>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Mecha/%s/BP_DH_%s.BP_DH_%s_C"), Names[Type], Names[Type], Names[Type]));
 }
 
@@ -323,6 +333,28 @@ ADHMech* UDHCombatTestSubsystem::SpawnMech(int32 Type, int32 Role)
 	const int32 Before = CountMechs();
 	const FVector At = Me->GetActorLocation() + (Role == 1 ? Ahead * 9000.f + Right * ((Before % 5) - 2) * 1700.f : Role == 2 ? Ahead * 600.f - Right * (1500.f + Out + (Before % 3) * 1200.f) : Ahead * (900.f + Out));
 	return PutMech(Type, At, Role == 1 ? View.Yaw + 180.f : Role == 0 ? View.Yaw + 90.f : View.Yaw, Role);
+}
+
+ADHHoverVehicle* UDHCombatTestSubsystem::SpawnVehicle(int32 Type)
+{
+	const APlayerController* PC = Player();
+	const APawn* Me = PC ? PC->GetPawn() : nullptr;
+	const FDHMachineDef* D = FDHCatalogue::Get().Machine(Type == 0 ? TEXT("Breakwater") : TEXT("Whimbrel"));
+	UClass* Kind = D ? D->Class.TryLoadClass<ADHHoverVehicle>() : nullptr;
+	if (!Me || !Kind)
+	{
+		return nullptr;
+	}
+	const FRotator View(0, PC->GetControlRotation().Yaw, 0);
+	FVector G, N;
+	FDHStock::Ground(GetWorld(), Me->GetActorLocation() + View.RotateVector(FVector(9000.f, ((Vehicles.Num() % 5) - 2) * 1500.f, 0)), G, N, 4000.f, 20000.f);
+	const FTransform T(FRotator(0, View.Yaw + 180.f, 0), G + FVector(0, 0, 250.f));
+	ADHHoverVehicle* V = GetWorld()->SpawnActorDeferred<ADHHoverVehicle>(Kind, T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	V->Team = 1;
+	V->bAIEnabled = bAI;
+	V->FinishSpawning(T);
+	Vehicles.Add(V);
+	return V;
 }
 
 ADHMech* UDHCombatTestSubsystem::BoardMech(int32 Type)

@@ -1,0 +1,90 @@
+{
+ "ArmourComposite": [
+  {
+   "mesh": "SM_DH_Fit_ArmourComposite_chest_L",
+   "bone": "chest"
+  },
+  {
+   "mesh": "SM_DH_Fit_ArmourComposite_shin_L",
+   "bone": "shin_L"
+  },
+  {
+   "mesh": "SM_DH_Fit_ArmourComposite_pauldron_L",
+   "bone": "pauldron_L"
+  },
+  {
+   "mesh": "SM_DH_Fit_ArmourComposite_chest_R",
+   "bone": "chest"
+  },
+  {
+   "mesh": "SM_DH_Fit_ArmourComposite_shin_R",
+   "bone": "shin_R"
+  },
+  {
+   "mesh": "SM_DH_Fit_ArmourComposite_pauldron_R",
+   "bone": "pauldron_R"
+  }
+ ],
+ "LegsLong": [
+  {
+   "mesh": "SM_DH_Fit_LegsLong_shin_L",
+   "bone": "shin_L"
+  },
+  {
+   "mesh": "SM_DH_Fit_LegsLong_thigh_L",
+   "bone": "thigh_L"
+  },
+  {
+   "mesh": "SM_DH_Fit_LegsLong_shin_R",
+   "bone": "shin_R"
+  },
+  {
+   "mesh": "SM_DH_Fit_LegsLong_thigh_R",
+   "bone": "thigh_R"
+  }
+ ],
+ "JetsRam": [
+  {
+   "mesh": "SM_DH_Fit_JetsRam_nozzle_L",
+   "bone": "nozzle_L"
+  },
+  {
+   "mesh": "SM_DH_Fit_JetsRam_nozzle_R",
+   "bone": "nozzle_R"
+  }
+ ],
+ "ReactorDeep": [
+  {
+   "mesh": "SM_DH_Fit_ReactorDeep_backpack",
+   "bone": "backpack"
+  }
+ ],
+ "CannonsLong": [
+  {
+   "mesh": "SM_DH_Fit_CannonsLong_gun_recoil_L",
+   "bone": "gun_recoil_L"
+  },
+  {
+   "mesh": "SM_DH_Fit_CannonsLong_gun_recoil_R",
+   "bone": "gun_recoil_R"
+  }
+ ],
+ "ForearmDrum": [
+  {
+   "mesh": "SM_DH_Fit_ForearmDrum_arm_gun",
+   "bone": "arm_gun"
+  }
+ ],
+ "RocketsSeeker": [
+  {
+   "mesh": "SM_DH_Fit_RocketsSeeker_pod",
+   "bone": "pod"
+  }
+ ],
+ "SensorsLong": [
+  {
+   "mesh": "SM_DH_Fit_SensorsLong_head",
+   "bone": "head"
+  }
+ ]
+}

@@ -11,6 +11,10 @@ import av_build as AB
 
 KITS = dict(hook=dict(name='Weapon01_SalvageHook', short='SalvageHook', mod='wp_hook', slots=dict(Head='A', Shaft='B')),
             pistol=dict(name='Weapon02_SignalPistol', short='SignalPistol', mod='wp_pistol', slots=dict(Metal='A', Stock='B')),
+            scatter=dict(name='Weapon05_DustGun', short='DustGun', mod='wp_scatter', slots=dict(Metal='A', Stock='B')),
+            repeater=dict(name='Weapon06_Repeater', short='Repeater', mod='wp_repeater', slots=dict(Metal='A', Stock='B')),
+            reaver=dict(name='Weapon07_Reaver', short='Reaver', mod='wp_reaver', slots=dict(Head='A', Shaft='B')),
+            staff=dict(name='Weapon08_WardStaff', short='WardStaff', mod='wp_staff', slots=dict(Head='A', Shaft='B')),
             watch=dict(name='Gear01_Watch', short='Watch', mod='wp_watch', slots=dict(Metal='A', Strap='B')))
 KIT = None
 
@@ -108,12 +112,36 @@ def pack(wd, size):
                   open(os.path.join(ROOT, 'Exports', 'SM_' + AB.SHORT + '.json'), 'w'), indent=1)
 
 
+def seats():
+    """where it sits in the hand and on the body: like the weapon whose moves it takes, whose numbers fight_bake.py wrote; the pieces of a gun are its own"""
+    import json, numpy as np
+    E = os.path.join(os.path.dirname(W), 'Weapons', 'Exports')
+    M = importlib.import_module(KIT['mod'])
+    gun = hasattr(M, 'MUZZLE')
+    J = json.load(open(os.path.join(E, 'SM_SignalPistol.json' if gun else 'SM_SalvageHook.json')))
+    if gun:
+        def put(at, A):
+            # metres and y to the left here, centimetres and y to the right there; each axis turned over the same way
+            q = {k: [round(float(v) * f * g, 5) for v, f in zip(np.asarray(A)[:, i], (1, -1, 1))] for i, (k, g) in enumerate((('x', 1), ('y', -1), ('z', 1)))}
+            return dict(at=[round(float(v) * f, 3) for v, f in zip(at, (100, -100, 100))], **q)
+        J['muzzle'] = put(M.MUZZLE, M.RT.T)
+        if hasattr(M, 'MAG'):
+            J['chamber'] = put(*M.MAG)
+            J.pop('barrel'), J.pop('open')
+        else:
+            J['barrel'] = put(M.PIECES['barrel'][0], M.RT.T)
+            J['chamber'] = put(M.CHAMBER, np.eye(3))
+    json.dump(J, open(os.path.join(E, 'SM_' + AB.SHORT + '.json'), 'w'), indent=1)
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     a = sys.argv[sys.argv.index('--') + 1:]
     if a[0] in KITS:
         use(a.pop(0))
     if a[0] == 'pack':
         pack(a[1], int(a[2]))
+        if AB.SHORT in ('DustGun', 'Repeater', 'Reaver', 'WardStaff'):
+            seats()
     else:
         # the studio's floor is at z = 0 and a pistol's grip hangs below the hand: stand it clear for its picture
         made = AB.parts

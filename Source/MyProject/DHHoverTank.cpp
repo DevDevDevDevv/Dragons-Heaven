@@ -4,11 +4,13 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "DHCameraShake.h"
 #include "DHHealthComponent.h"
+#include "DHHoverBrain.h"
 #include "DHHoverMovementComponent.h"
 #include "DHKeys.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHWeaponComponent.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
@@ -54,31 +56,38 @@ ADHHoverTank::ADHHoverTank()
 		Hover->LiftPoints.Add(FVector(PodX[i], PodSide[i] * PodY, 140.f - RootZ));
 	}
 	Hover->RideHeight = 140.f;
-	Hover->Frequency = 0.75f;
+	Hover->Frequency = 0.9f;
 	Hover->Damping = 0.62f;
-	Hover->MaxSpeed = 2300.f;
-	Hover->MaxReverse = 900.f;
-	Hover->Acceleration = 620.f;
-	Hover->Braking = 900.f;
-	Hover->Coasting = 190.f;
-	Hover->SideGrip = 620.f;
-	Hover->TurnRate = 42.f;
-	Hover->TurnResponse = 1.5f;
-	Hover->MaxBank = 5.f;
-	Hover->PitchWithThrust = 2.2f;
-	Hover->LevelFrequency = 0.6f;
+	Hover->MaxSpeed = 2500.f;
+	Hover->MaxReverse = 1200.f;
+	Hover->Acceleration = 1000.f;
+	Hover->Braking = 1500.f;
+	Hover->Coasting = 260.f;
+	Hover->SideGrip = 820.f;
+	Hover->TurnRate = 58.f;
+	Hover->TurnResponse = 2.8f;
+	Hover->MaxBank = 6.5f;
+	Hover->PitchWithThrust = 3.f;
+	Hover->LevelFrequency = 0.75f;
 
 	Health->MaxHealth = 2400.f;
-	Health->Armour = 30.f;
+	Health->Armour = 11.f;
 	Health->ExplosionShake = UDHShakeHeavy::StaticClass();
+	EngineLoop = TEXT("SW_DH_LoopLift");
+	EngineReach = 11000.f;
+	Brain->Tactics.Near = 3500.f;
+	Brain->Tactics.Far = 8500.f;
 
 	MainGun = CreateDefaultSubobject<UDHWeaponComponent>(TEXT("MainGun"));
 	MainGun->SetupAttachment(Mesh, TEXT("gun"));
 	MainGun->Muzzles = {TEXT("muzzle_main")};
 	MainGun->RecoilStroke = 46.f;
 	MainGun->RecoilReturn = 1.1f;
-	MainGun->Interval = 2.6f;
-	MainGun->Damage = 420.f;
+	MainGun->Interval = 2.3f;
+	MainGun->bShell = true;
+	MainGun->ShotSound = TEXT("SW_DH_GunShell");
+	MainGun->LoadSound = TEXT("SW_DH_Breech");
+	MainGun->Damage = 360.f;
 	MainGun->BlastRadius = 750.f;
 	MainGun->ShellSpeed = 26000.f;
 	MainGun->Kick = 135.f;
@@ -102,6 +111,8 @@ ADHHoverTank::ADHHoverTank()
 		W->Spread = 0.35f;
 		W->TracerWidth = 5.f;
 		W->FlashLight = 0.18f;
+		W->ShotSound = TEXT("SW_DH_GunAuto");
+		W->SoundEvery = 2;
 		W->FireShake = UDHShakeLight::StaticClass();
 	}
 	NoseGuns->Interval = 0.11f;
@@ -144,10 +155,16 @@ void ADHHoverTank::Drive(APlayerController* Player, float DeltaTime)
 	RoofGun->bTrigger = NoseGuns->bTrigger = FDHKeys::Down(Player, EDHAct::VehicleSecond);
 }
 
+void ADHHoverTank::Triggers(bool bMain, bool bSecond)
+{
+	MainGun->bTrigger = bMain;
+	RoofGun->bTrigger = NoseGuns->bTrigger = bSecond;
+}
+
 void ADHHoverTank::Animate(UDHVehicleAnimInstance* Anim, float DeltaTime)
 {
 	const float Power = Hover->GetPower();
-	if (!GetController())
+	if (!GetController() && !bAIEnabled)
 	{
 		MainGun->bTrigger = RoofGun->bTrigger = NoseGuns->bTrigger = false;
 	}
@@ -208,6 +225,10 @@ void ADHHoverTank::DrawSight(AHUD* Hud, UCanvas* Canvas, float Scale)
 	{
 		Mark(Canvas, FVector2D(Look), 13.f * Scale, Cream, 1.6f, true);
 	}
+	FCanvasTextItem Keys(FVector2D(48.f * Scale, Canvas->SizeY - 118.f * Scale), FText::Format(NSLOCTEXT("DH", "TankKeys", "{0}  cannon    {1}  automatic guns    {2}  boost    {3}  brake    {4}  get out"), FDHKeys::Label(EDHAct::VehicleFire), FDHKeys::Label(EDHAct::VehicleSecond), FDHKeys::Label(EDHAct::Rush), FDHKeys::Label(EDHAct::Brake), FDHKeys::Label(EDHAct::Use)), GEngine->GetSmallFont(), Cream);
+	Keys.Scale = FVector2D(1.15f * Scale);
+	Keys.EnableShadow(FLinearColor(0.05f, 0.04f, 0.05f, 0.9f));
+	Canvas->DrawItem(Keys);
 	const FVector From = MainGun->GetMuzzle(), Dir = MainGun->GetForwardVector();
 	const float Far = FMath::Max(FVector::Dist(From, AimPoint), 1500.f);
 	FHitResult H;

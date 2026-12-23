@@ -8,6 +8,7 @@
 #include "DHCameraShake.h"
 #include "DHGunComponent.h"
 #include "DHHealthComponent.h"
+#include "DHHoverBrain.h"
 #include "DHHoverMovementComponent.h"
 #include "DHKeys.h"
 #include "DHVehicleAnimInstance.h"
@@ -87,6 +88,11 @@ ADHSpeeder::ADHSpeeder()
 	Health->MaxHealth = 420.f;
 	Health->Armour = 4.f;
 	Health->ExplosionShake = UDHShakeHeavy::StaticClass();
+	EngineLoop = TEXT("SW_DH_LoopSkim");
+	Brain->Tactics.bRuns = true;
+	Brain->Tactics.Far = 9000.f;
+	Brain->Tactics.Slack = 3.f;
+	Brain->Tactics.Wander = 380.f;
 	DustRate = 15.f;
 	SeatBone = TEXT("seat");
 	JetSize = 13.f;
@@ -105,6 +111,8 @@ ADHSpeeder::ADHSpeeder()
 	Gun->RecoilReturn = 0.1f;
 	Gun->TracerWidth = 4.f;
 	Gun->FlashLight = 0.14f;
+	Gun->ShotSound = TEXT("SW_DH_GunAuto");
+	Gun->SoundEvery = 2;
 	Gun->FireShake = UDHShakeLight::StaticClass();
 }
 
@@ -249,7 +257,7 @@ void ADHSpeeder::HandGun(APlayerController* Player, float DeltaTime)
 void ADHSpeeder::Animate(UDHVehicleAnimInstance* Anim, float DeltaTime)
 {
 	const float Power = Hover->GetPower();
-	if (!GetController())
+	if (!GetController() && !bAIEnabled)
 	{
 		Gun->bTrigger = false;
 	}
@@ -324,6 +332,11 @@ void ADHSpeeder::DrawSight(AHUD* Hud, UCanvas* Canvas, float Scale)
 	{
 		Mark(Canvas, FVector2D(To), 9.f * Scale, Cream, 1.6f, false);
 	}
+}
+
+void ADHSpeeder::Triggers(bool bMain, bool bSecond)
+{
+	Gun->bTrigger = bMain;
 }
 
 void ADHSpeeder::Wreck(AActor* Killer)

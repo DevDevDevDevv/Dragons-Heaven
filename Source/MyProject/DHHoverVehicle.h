@@ -5,10 +5,12 @@
 #include "DHHoverVehicle.generated.h"
 
 class AHUD;
+class UAudioComponent;
 class UBoxComponent;
 class UCameraComponent;
 class UCanvas;
 class UDHHealthComponent;
+class UDHHoverBrain;
 class UDHHoverMovementComponent;
 class UDHVehicleAnimInstance;
 class UDHWeaponComponent;
@@ -41,6 +43,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle") TObjectPtr<UDHHoverMovementComponent> Hover;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle") TObjectPtr<UDHHealthComponent> Health;
 
+	/** Drives when nobody else does and bAIEnabled is set. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle") TObjectPtr<UDHHoverBrain> Brain;
+	/** 0 is the player's side, as with people and machines on legs. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle") uint8 Team = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle") bool bAIEnabled = false;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle") float MassKg = 30000.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle") FVector CentreOfMass = FVector::ZeroVector;
 	/** How close the player must stand to get in, in cm from the middle of the machine. */
@@ -56,6 +64,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") TObjectPtr<UNiagaraSystem> JetEffect;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") float JetSize = 55.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") TObjectPtr<UNiagaraSystem> WreckEffect;
+	/** What the engine sounds like: the name of a loop, and how high it sings. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") FString EngineLoop;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") float EnginePitch = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") float EngineReach = 9000.f;
 
 	UFUNCTION(BlueprintCallable, Category = "Vehicle") void Board(APlayerController* Player);
 	UFUNCTION(BlueprintCallable, Category = "Vehicle") void Leave();
@@ -63,10 +75,15 @@ public:
 	/** Comes in by itself, over the ground and down, and stops here. Called once, right after it was made; physics begins when it is there. */
 	void Arrive(const FVector& At, float Yaw, float Seconds);
 	bool IsArriving() const { return Arriving > 0.f; }
+	/** Whoever drives without keys pulls the triggers here: the first gun, and all the others. */
+	virtual void Triggers(bool bMain, bool bSecond) {}
+	/** The gun that is aimed with. */
+	virtual const UDHWeaponComponent* MainArm() const { return nullptr; }
 	/** Where the driver is looking. Scripts may set it while nobody drives. */
 	UPROPERTY(BlueprintReadWrite, Category = "Vehicle") FVector AimPoint = FVector::ZeroVector;
 
 protected:
+	UFUNCTION() void Hurt(AActor* Actor, float Damage, const UDamageType* Type, AController* By, AActor* Causer);
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	/** Reads the driver's keys. */
@@ -89,6 +106,7 @@ protected:
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Dust;
 	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Jets;
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Engine;
 	UPROPERTY(Transient) TObjectPtr<APawn> Driver;
 	bool bWrecked = false;
 	float BaseFov = 80.f;
@@ -97,7 +115,9 @@ protected:
 
 private:
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
-	bool bAwake = false;
+	void Sing(float DeltaTime);
+	bool bAwake = false, bRushed = false;
+	float Song = 0.f, Singing = 1.f;
 	FVector ArriveFrom = FVector::ZeroVector, ArriveAt = FVector::ZeroVector;
 	float Arriving = 0.f, ArriveTime = 1.f, ArriveYaw = 0.f;
 	float SinceBoarding = 0.f;

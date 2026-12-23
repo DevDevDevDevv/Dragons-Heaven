@@ -58,6 +58,12 @@ struct FDHMachineDef
 	/** Seconds from the call until it is seen, and until a wrecked one is fit again. */
 	UPROPERTY() float Wait = 4.f;
 	UPROPERTY() float Repair = 120.f;
+	/** What the works ask to take it into service. */
+	UPROPERTY() int32 Marks = 0;
+	UPROPERTY() TMap<FName, int32> Needs;
+	/** A deed that has to come first, and how that is put to the player. */
+	UPROPERTY() FName Deed;
+	UPROPERTY() FText DeedText;
 	UPROPERTY() TArray<FDHStatDef> Stats;
 };
 
@@ -70,6 +76,16 @@ struct FDHSlotDef
 	UPROPERTY() FText Name;
 	/** Closed until this is found out. */
 	UPROPERTY() FName Research;
+};
+
+/** A piece of a part that can be seen: a mesh with its origin on the bone it hangs on, drawn for the machine at rest. */
+USTRUCT()
+struct FDHPieceDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FSoftObjectPath Mesh;
+	UPROPERTY() FName Bone;
 };
 
 USTRUCT()
@@ -93,6 +109,7 @@ struct FDHPartDef
 	/** Once more for every level it has been raised. */
 	UPROPERTY() TArray<FDHEffect> Level;
 	UPROPERTY() bool bDragon = false;
+	UPROPERTY() TArray<FDHPieceDef> Pieces;
 };
 
 USTRUCT()

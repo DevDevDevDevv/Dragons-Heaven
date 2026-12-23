@@ -14,12 +14,22 @@ SRC = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + '
 DIR = ROOT + '/Weapons'
 # short name: the name of its paint, what the player reads, and the material of each slot of the mesh
 WEAPONS = dict(SalvageHook=('Weapon01_SalvageHook', 'Salvage Hook', dict(Head='A', Shaft='B')),
-               SignalPistol=('Weapon02_SignalPistol', 'Signal Pistol', dict(Metal='A', Stock='B')))
+               SignalPistol=('Weapon02_SignalPistol', 'Signal Pistol', dict(Metal='A', Stock='B')),
+               DustGun=('Weapon05_DustGun', 'Dust Gun', dict(Metal='A', Stock='B')),
+               Repeater=('Weapon06_Repeater', 'Garrison Repeater', dict(Metal='A', Stock='B')),
+               Reaver=('Weapon07_Reaver', 'Reaver', dict(Head='A', Shaft='B')),
+               WardStaff=('Weapon08_WardStaff', 'Ward Staff', dict(Head='A', Shaft='B')))
 # a gun has pieces of its own that move: each is a mesh beside the main one
-PIECES = dict(SignalPistol=('Barrel', 'Shell'))
+PIECES = dict(SignalPistol=('Barrel', 'Shell'), DustGun=('Barrel', 'Shell'), Repeater=('Shell',))
 # what a gun does, where it differs from what the code assumes
 GUNS = dict(SignalPistol=dict(capacity=1, spare=12, damage=55., stagger=1.7, push=380., shot_speed=15000., shot_gravity=.5, flash=.35,
-                              muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall'))
+                              muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall'),
+            # both barrels one after the other, a handful of scrap each: murder at arm's length, a sting across the street
+            DustGun=dict(capacity=2, spare=24, damage=8., pellets=6, stagger=.42, push=120., shot_speed=11000., shot_gravity=.8, range=4200., spread=4.2, spread_quick=6.5, climb=4., shake=1.8, flash=.42, magazine=True,
+                         tracer_width=2.6, tracer_colour=unreal.LinearColor(1., .55, .22, 1.), muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall', shot_sound='SW_DH_FootGun'),
+            # as long as the finger is down
+            Repeater=dict(capacity=14, spare=84, damage=9., pellets=1, stagger=.34, push=70., shot_speed=19000., shot_gravity=.4, range=9000., spread=.9, spread_quick=2.6, climb=.55, shake=.5, flash=.2, magazine=True, refire=.11,
+                          tracer_width=3., tracer_colour=unreal.LinearColor(1., .8, .3, 1.), muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall', shot_sound='SW_DH_FootRepeater'))
 
 
 def mesh(short):
@@ -75,7 +85,9 @@ def data(short):
         g = dict(GUNS[short])
         for k in ('muzzle_effect', 'hit_effect'):
             g[k] = unreal.load_asset('%s/FX/%s' % (ROOT, g[k]))
-        g.update(gun=True, muzzle=seat(s['muzzle']), barrel_mesh=unreal.load_asset('%s/SM_%s_Barrel' % (folder, short)), barrel=seat(s['barrel']), open_angle=s['open'],
+        if 'barrel' in s:
+            g.update(barrel_mesh=unreal.load_asset('%s/SM_%s_Barrel' % (folder, short)), barrel=seat(s['barrel']), open_angle=s['open'])
+        g.update(gun=True, muzzle=seat(s['muzzle']),
                  shell_mesh=unreal.load_asset('%s/SM_%s_Shell' % (folder, short)), chamber=seat(s['chamber']), feed_bone=s['shell_hand']['bone'], shell_in_hand=seat(s['shell_hand']))
         for k, v in g.items():
             w.set_editor_property(k, v)

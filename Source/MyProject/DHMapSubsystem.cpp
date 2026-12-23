@@ -370,7 +370,7 @@ void UDHMapSubsystem::Look()
 		{
 			if (!V->IsWrecked())
 			{
-				Add(A, EDHMapIcon::Speeder, false);
+				Add(A, V->Team != 0 ? EDHMapIcon::Enemy : EDHMapIcon::Speeder, false);
 			}
 			continue;
 		}

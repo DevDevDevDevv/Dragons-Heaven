@@ -777,6 +777,40 @@ def LoopWind():
     return x
 
 
+@loop
+def LoopLift():
+    """four great fans under a hover tank, not quite in step, and the turbine that drives them"""
+    global rng
+    rng = np.random.default_rng(43)
+    s = 6.
+    t = np.arange(int(s * R)) / R
+    lock = lambda f: round(f * s) / s                                 # a whole number of turns in the loop
+    x = np.zeros(len(t))
+    for i, f in enumerate((46.0, 46.5, 47.17, 48.0)):
+        beat = np.sin(2 * np.pi * lock(f) * t + i * 1.9)
+        x += (np.tanh(beat * 2.2) * .5 + .30 * np.sin(2 * np.pi * lock(f * 3) * t + i) + .16 * np.sin(2 * np.pi * lock(f * 7) * t + i * .6)) * .20
+    air = band(noise(s), 160, 1500)
+    x += air * (.26 + .10 * np.sin(2 * np.pi * lock(23.3) * t) + .05 * np.sin(2 * np.pi * lock(.5) * t))
+    x += .035 * np.sin(2 * np.pi * lock(1240) * t + 1.5 * np.sin(2 * np.pi * lock(.67) * t)) + .02 * np.sin(2 * np.pi * lock(1866) * t)
+    return x
+
+
+@loop
+def LoopSkim():
+    """a speeder: two propellers against each other, light and hoarse"""
+    global rng
+    rng = np.random.default_rng(44)
+    s = 5.
+    t = np.arange(int(s * R)) / R
+    lock = lambda f: round(f * s) / s
+    x = np.zeros(len(t))
+    for i, f in enumerate((92.0, 94.4)):
+        for k, g in ((1, .30), (2, .24), (3, .15), (5, .09), (8, .05)):
+            x += g * np.sin(2 * np.pi * lock(f * k) * t + i * 1.3 + k)
+    x = np.tanh(x * 1.5) * .5 + band(noise(s), 500, 3200) * (.16 + .06 * np.sin(2 * np.pi * lock(46) * t))
+    return x
+
+
 def save_loop(name, x):
     x = x - np.mean(x)
     x = np.tanh(x / (np.std(x) * 4.2)) * .80

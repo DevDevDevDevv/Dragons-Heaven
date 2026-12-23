@@ -249,12 +249,106 @@ def watch(q):
     return c, r, me_, bump
 
 
+# ------------------------------------------------------------------ what the others carry: raiders, gangs, the Empire
+def enamel(q, col, seed, bare='#8C877C', most=.9):
+    """paint over steel, knocked off along the edges, a rusty line round every chip"""
+    n = fbm(q.P, 120., 3, seed)
+    c = flat(q, col) * (1 + .10 * n)[:, None]
+    e = np.clip(sst(.02, .10, q.h) * .8 + sst(.45, .75, fbm(q.P, 95., 3, seed + 5)) * .8, 0, 1)
+    c = mix(c, flat(q, '#5A3A26'), sst(.10, .45, e) * .8)
+    c = mix(c, flat(q, bare), sst(.45, .60, e) * most)
+    k = sst(.45, .60, e)
+    return shade(q, c, .6), np.clip(.46 + .10 * n - .06 * k, .2, .9).astype(np.float32), (.85 * k).astype(np.float32), None
+
+
+def pipe(q, seed):
+    """hydraulic pipe: what is left of a machine's grey paint, a stripe of its yellow, rust everywhere else"""
+    c, r, m, b = enamel(q, '#66706C', seed, '#7A746A', .7)
+    z = q.P[:, 2]
+    c = mix(c, flat(q, '#B8923E'), sst(.770, .772, z) * sst(.860, .858, z) * sst(-.5, -.1, fbm(q.P, 80., 3, 12)) * .9)
+    c = mix(c, flat(q, '#6A3A22'), sst(.0, .5, fbm(q.P, 34., 4, seed + 3)) * .7)
+    return c, r, m, None
+
+
+def lacquer(q, seed):
+    z = q.P[:, 2]
+    c = flat(q, '#1C171A') * (1 + .10 * fbm(q.P, 120., 2, seed))[:, None]
+    for a_, w in ((.690, .006), (.704, .002), (.970, .006), (.956, .002), (1.290, .006), (1.304, .002)):
+        c = mix(c, flat(q, '#C99A45'), sst(w, w * .8, np.abs(z - a_)) * sst(-.6, -.2, fbm(q.P, 90., 3, 5)) * .95)
+    c = mix(c, flat(q, '#7A2622'), sst(.745, .747, z) * sst(.915, .913, z) * .95)
+    worn = sst(.35, .7, fbm(q.P, 60., 3, 21))
+    return shade(q, mix(c, flat(q, '#6A4A34'), worn * .6)), np.clip(.24 + .35 * worn, .2, .9).astype(np.float32), 0., None
+
+
+def arms(q):
+    p = q.part
+    n = p.name
+    sd = sum(map(ord, n)) % 97
+    if n == 'cord':
+        return cord(q, sd)
+    if n == 'wrap':
+        return strap(q, sd)
+    if n == 'grip' and AB.SHORT == 'Repeater':
+        t = np.abs(((q.P[:, 2]) / .0042) % 1 - .5) * 2
+        c = flat(q, '#26262A') * (.75 + .5 * sst(.2, .5, t))[:, None]
+        return shade(q, mix(c, flat(q, '#5A564E'), sst(.03, .12, q.h) * .4)), np.full(len(q.u), .72, np.float32), 0., None
+    c, r, me_ = np.zeros((len(q.u), 3), np.float32), np.zeros(len(q.u), np.float32), np.zeros(len(q.u), np.float32)
+    for m in set(np.unique(q.mat)):
+        k = q.mat == m
+        s = part_of(q, k)
+        if m == 'walnut':
+            o = walnut(s, 31, (0, 0, 1) if n == 'grip' else WG.BORE)
+            o = (o[0] * 1.15 + .012, np.clip(o[1] + .2, 0, .95), 0.)
+        elif m == 'canvas':
+            col = dict(DustGun='#8E3A2A', Reaver='#8E3A2A', WardStaff='#B0382C').get(AB.SHORT, '#8C7B5A')
+            o = cloth(s, col, sd, .0024, .8)
+        elif m == 'brass':
+            o = brass(s, sd)
+        elif m == 'bore':
+            o = (flat(s, '#0C0B0B'), np.full(len(s.u), .9, np.float32), .5)
+        elif m == 'iron':
+            o = iron(s, sd, '#645C52')
+        elif m == 'forged':
+            o = forged(s, sd)
+            if AB.SHORT == 'Reaver':
+                # still the green of the machine it came out of, behind the ground edge
+                g_ = sst(-.2, .2, fbm(s.P, 40., 3, 7)) * sst(.060, .040, s.P[:, 0]) * .75
+                o = (mix(o[0], flat(s, '#4E6A60'), g_), np.clip(o[1] + .1 * g_, 0, 1), o[2] * (1 - g_ * .7))
+            else:
+                o = (o[0] * 1.35, np.clip(o[1] - .15, .15, 1), o[2])
+        elif m == 'pipe':
+            o = pipe(s, sd)
+        elif m == 'lacquer':
+            o = lacquer(s, sd)
+        elif m == 'green':
+            o = enamel(s, '#38483A', sd)
+        elif m == 'ochre':
+            o = enamel(s, '#C08A34', sd)
+            if n == 'panels':
+                # the sun in eight rays, on each side
+                G = in_gun(s.P)
+                X, Y = G[:, 0] + .0270, G[:, 2] - .0008
+                d, a = np.hypot(X, Y), np.degrees(np.arctan2(X, Y)) % 360
+                ray = np.abs((a / 45 + .5) % 1 - .5) * 45 * np.pi / 180 * d
+                k_ = np.maximum(sst(.0026, .0022, d), sst(.0008, .0005, ray) * sst(.0034, .0036, d) * sst(.0064, .0061, d)) * (np.abs(G[:, 1]) > .017)
+                o = (mix(o[0], flat(s, '#26352B'), k_ * .95), o[1], o[2])
+        else:
+            o = blued(s, sd)
+            if AB.SHORT == 'DustGun':
+                ru = sst(-.1, .5, fbm(s.P, 60., 4, sd))
+                o = (mix(o[0], flat(s, '#6A4630'), ru * .6), np.clip(o[1] + .25 * ru, 0, .95), o[2])
+        c[k], r[k], me_[k] = o[0], o[1], o[2]
+    return c, r, me_, None
+
+
 def paint(q):
     p = q.part
     n = p.name
     if AB.SHORT == 'Watch':
         return watch(q)
-    if AB.SHORT == 'SignalPistol':
+    if AB.SHORT in ('DustGun', 'Repeater', 'Reaver', 'WardStaff') and n != 'shell':
+        return arms(q)
+    if AB.SHORT in ('SignalPistol', 'DustGun'):
         return pistol(q)
     sd = sum(map(ord, n)) % 97
     if n.startswith('shaft'):

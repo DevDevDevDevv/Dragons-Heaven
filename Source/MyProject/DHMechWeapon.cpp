@@ -276,7 +276,7 @@ float UDHMechWeapon::GetStroke() const
 
 FVector UDHMechWeapon::Muzzle() const
 {
-	return Muzzles.Num() ? Mech->PlaceOf(Muzzles[Count % Muzzles.Num()]) : Mech->GetActorLocation();
+	return Muzzles.Num() ? Mech->PlaceOf(Muzzles[Count % Muzzles.Num()]) + Barrel() * Ahead : Mech->GetActorLocation();
 }
 
 FVector UDHMechWeapon::Barrel() const
@@ -718,7 +718,7 @@ void UDHMechMelee::Sweep()
 		const FVector Shove = (To + FVector(0, 0, 0.25f)) * Push;
 		if (C->IsSimulatingPhysics())
 		{
-			C->AddImpulse(Shove, NAME_None, true);
+			C->AddImpulse(Shove * FDHStock::Give(C), NAME_None, true);
 		}
 		else if (ADHMech* M = Cast<ADHMech>(A))
 		{

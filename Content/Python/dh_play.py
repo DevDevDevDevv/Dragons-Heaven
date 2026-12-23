@@ -225,3 +225,8 @@ def view_off():
 
 def hi():
     cmd('HighResShot 1600x900')
+
+
+def pic(name, w=1280, h=900):
+    """a picture of the game alone, whatever shape the editor's window has"""
+    return lambda: cmd('HighResShot %dx%d filename="%s"' % (w, h, unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()) + 'Pics/' + name + '.png'))

@@ -4,12 +4,12 @@ import sys, os, json, time
 W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import bpy
 from citykit import *
-import cityhouses as H, cityprops as P, citygate as T, citytram as R, citynew as N
+import cityhouses as H, cityprops as P, citygate as T, citytram as R, citynew as N, citycamp as C
 
 a = sys.argv[sys.argv.index('--') + 1:]
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
-ALL = {**H.CATALOG, **P.PROPS, **T.GATE, **R.TRAM, **N.CATALOG}
+ALL = {**H.CATALOG, **P.PROPS, **T.GATE, **R.TRAM, **N.CATALOG, **C.CAMP}
 CAT = os.path.join(os.path.dirname(EXP), 'catalog.json')
 
 

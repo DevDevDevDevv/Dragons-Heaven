@@ -120,6 +120,11 @@ void FDHStock::Shake(const UObject* Context, const FVector& At, float Strength, 
 	}
 }
 
+float FDHStock::Give(const UPrimitiveComponent* What)
+{
+	return FMath::Clamp(520.f / FMath::Max(What ? What->GetMass() : 1.f, 1.f), 0.02f, 1.f);
+}
+
 bool FDHStock::IsSand(const FHitResult& Hit)
 {
 	const AActor* A = Hit.GetActor();
@@ -327,7 +332,7 @@ void UDHBlastSubsystem::Harm(const FVector& At, float Radius, float Damage, floa
 		UPrimitiveComponent* C = O.GetComponent();
 		if (C && C->IsSimulatingPhysics() && O.GetActor() != Causer)
 		{
-			C->AddRadialImpulse(At, Radius, Push, RIF_Linear, true);
+			C->AddRadialImpulse(At, Radius, Push * FDHStock::Give(C), RIF_Linear, true);
 		}
 	}
 }
@@ -877,7 +882,7 @@ void UDHBlastSubsystem::Roll(FWave& W, float DeltaTime)
 			}
 			if (P->IsSimulatingPhysics())
 			{
-				P->AddImpulse(Way * W.Push * (0.25f + K), NAME_None, true);
+				P->AddImpulse(Way * W.Push * (0.25f + K) * FDHStock::Give(P), NAME_None, true);
 			}
 			else if (ACharacter* Who = Cast<ACharacter>(A))
 			{

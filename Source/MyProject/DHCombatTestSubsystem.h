@@ -9,6 +9,7 @@
 #include "DHCombatTestSubsystem.generated.h"
 
 class ADHFighter;
+class ADHHoverVehicle;
 class ADHMech;
 class AHUD;
 class APawn;
@@ -42,7 +43,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") bool Strike(bool bPlayer, int32 Strength);
 	UFUNCTION(BlueprintPure, Category = "DH|Combat Test") int32 CountAlive() const;
 
-	/** War machines: 0 Carillon, 1 Courser, 2 Thresher, 3 Theodolite, 4 Castellan. As an enemy far ahead (1), a friend beside the player (2), or empty and waiting (0). */
+	/** War machines: 0 Carillon, 1 Courser, 2 Thresher, 3 Theodolite, 4 Castellan, 5 Tollkeeper. As an enemy far ahead (1), a friend beside the player (2), or empty and waiting (0). */
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") ADHMech* SpawnMech(int32 Type, int32 Role);
 	/** Sets one down where the player is and puts them in it. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") ADHMech* BoardMech(int32 Type);
@@ -54,6 +55,8 @@ public:
 	/** The first four against each other, two and two; or all five, Castellan and Courser against the other three. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") void MechBattle(bool bFlagship = false);
 	UFUNCTION(BlueprintPure, Category = "DH|Combat Test") int32 CountMechs() const;
+	/** A hover tank (0) or a speeder (1) with an enemy driver, far ahead. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Combat Test") ADHHoverVehicle* SpawnVehicle(int32 Type);
 	static TArray<FText> MechNames();
 	static UClass* MechClassOf(int32 Type);
 
@@ -78,6 +81,7 @@ private:
 
 	ADHMech* PutMech(int32 Type, const FVector& At, float Yaw, int32 Role);
 	TArray<TWeakObjectPtr<ADHMech>> Mechs;
+	TArray<TWeakObjectPtr<ADHHoverVehicle>> Vehicles;
 	/** The machine last set down for the player; it goes when the next one comes. */
 	TWeakObjectPtr<ADHMech> Mine;
 	TArray<TWeakObjectPtr<ADHFighter>> Spawned;

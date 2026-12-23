@@ -198,7 +198,8 @@ public:
 	/** Turned by the sensors: enemies are shown through hills until this runs out. */
 	UPROPERTY(BlueprintReadOnly, Category = "Mech|Sensors") float Seeing = 0.f;
 	/** All enemies of this machine within reach. */
-	TArray<AActor*> Foes(float Reach) const;
+	TArray<AActor*> Foes(float Reach) const { return FoesOf(this, Team, Reach); }
+	static TArray<AActor*> FoesOf(const AActor* Me, uint8 Team, float Reach);
 	/** A shot of the player's from here to there that passes through the body of an enemy machine, or grazes it: a machine is mostly
 	 *  struts and air, and a shell between two of them would be a miss nobody understands. */
 	bool Strikes(const FVector& From, const FVector& To, float Near, struct FHitResult& Hit) const;

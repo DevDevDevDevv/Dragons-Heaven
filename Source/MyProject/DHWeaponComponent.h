@@ -50,6 +50,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Effects") FLinearColor TracerColour = FLinearColor(1.f, 0.62f, 0.2f);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Effects") float TracerWidth = 9.f;
 
+	/** Sends a real shell with its own trail, that goes off like the shells of the machines on legs, instead of a streak. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") bool bShell = false;
+	/** The sound of the shot, how many shots share one, and the sound when it is ready again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Effects") FString ShotSound;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Effects") int32 SoundEvery = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Effects") FString LoadSound;
+
 	UPROPERTY(BlueprintReadWrite, Category = "Weapon") bool bTrigger = false;
 	UPROPERTY(BlueprintAssignable, Category = "Weapon") FDHFired OnFired;
 
@@ -75,4 +82,5 @@ private:
 	float Cooldown = 0.f;
 	float SinceShot = 100.f;
 	int32 Next = 0;
+	bool bLoading = false;
 };

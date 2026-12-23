@@ -4,10 +4,13 @@
 
 #include "Camera/CameraComponent.h"
 #include "CanvasItem.h"
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHAvocetAnimInstance.h"
+#include "DHBlast.h"
 #include "DHHealthComponent.h"
+#include "DHHoverBrain.h"
 #include "DHHoverMovementComponent.h"
 #include "DHKeys.h"
 #include "DHVehicleAnimInstance.h"
@@ -20,8 +23,11 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
 
 static const FLinearColor HudCream(0.95f, 0.86f, 0.68f, 0.95f), HudInk(0.05f, 0.04f, 0.035f, 0.75f);
 
@@ -76,6 +82,7 @@ ADHHoverVehicle::ADHHoverVehicle()
 
 	Hover = CreateDefaultSubobject<UDHHoverMovementComponent>(TEXT("Hover"));
 	Health = CreateDefaultSubobject<UDHHealthComponent>(TEXT("Health"));
+	Brain = CreateDefaultSubobject<UDHHoverBrain>(TEXT("Brain"));
 }
 
 void ADHHoverVehicle::BeginPlay()
@@ -85,6 +92,17 @@ void ADHHoverVehicle::BeginPlay()
 	HudHandle = AHUD::OnHUDPostRender.AddUObject(this, &ADHHoverVehicle::OnHud);
 	AimPoint = GetActorLocation() + GetActorForwardVector() * 20000.f + FVector(0, 0, 150);
 	BaseFov = Camera->FieldOfView;
+	OnTakeAnyDamage.AddDynamic(this, &ADHHoverVehicle::Hurt);
+	if (USoundBase* S = EngineLoop.IsEmpty() ? nullptr : FDHStock::Sound(*EngineLoop))
+	{
+		USoundAttenuation* Fall = NewObject<USoundAttenuation>(this);
+		Fall->Attenuation.bAttenuate = Fall->Attenuation.bSpatialize = true;
+		Fall->Attenuation.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+		Fall->Attenuation.dBAttenuationAtMax = -46.f;
+		Fall->Attenuation.AttenuationShapeExtents = FVector(700.f, 0, 0);
+		Fall->Attenuation.FalloffDistance = EngineReach;
+		Engine = UGameplayStatics::SpawnSoundAttached(S, Body, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, false, 0.001f, 1.f, 0.f, Fall, nullptr, false);
+	}
 	Hover->bBrake = true;
 	if (DustEffect)
 	{
@@ -101,8 +119,38 @@ void ADHHoverVehicle::BeginPlay()
 	}
 }
 
+void ADHHoverVehicle::Hurt(AActor*, float, const UDamageType*, AController* By, AActor* Causer)
+{
+	Brain->Felt(By && By->GetPawn() ? By->GetPawn() : Causer);
+}
+
+void ADHHoverVehicle::Sing(float DeltaTime)
+{
+	const float Push = FMath::Abs(Hover->GetThrust()), Speed = FMath::Clamp(FMath::Abs(Hover->GetForwardSpeed()) / FMath::Max(Hover->MaxSpeed, 1.f), 0.f, 1.5f);
+	const bool bManned = GetController() || bAIEnabled || Arriving > 0.f;
+	// nobody aboard: it idles, and one hears it only beside it
+	const float Loud = Arriving > 0.f ? 0.9f : Hover->GetPower() * (bManned ? 0.42f + 0.28f * FMath::Min(Push, 1.5f) + 0.2f * Speed : 0.14f);
+	Song = FMath::FInterpTo(Song, Loud, DeltaTime, 3.5f);
+	Singing = FMath::FInterpTo(Singing, EnginePitch * (0.35f + 0.65f * FMath::Max(Hover->GetPower(), Arriving > 0.f ? 1.f : 0.f)) * (0.82f + 0.22f * Speed + 0.16f * Push - (bManned ? 0.f : 0.12f)), DeltaTime, 3.f);
+	if (Engine)
+	{
+		Engine->SetVolumeMultiplier(FMath::Max(Song, 0.001f));
+		Engine->SetPitchMultiplier(FMath::Clamp(Singing, 0.2f, 2.2f));
+	}
+	const bool bRush = Hover->bBoost && Hover->Throttle > 0.5f && !bWrecked;
+	if (bRush && !bRushed)
+	{
+		FDHStock::Play(this, TEXT("SW_DH_BoostStart"), GetActorLocation(), 0.7f, 1.1f, 14000.f);
+	}
+	bRushed = bRush;
+}
+
 void ADHHoverVehicle::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (Engine)
+	{
+		Engine->Stop();
+	}
 	AHUD::OnHUDPostRender.Remove(HudHandle);
 	Super::EndPlay(Reason);
 }
@@ -147,6 +195,7 @@ FRotator ADHHoverVehicle::AimFrom(FName Pivot) const
 void ADHHoverVehicle::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	Sing(DeltaTime);
 	if (Arriving > 0.f)
 	{
 		Arriving = FMath::Max(Arriving - DeltaTime, 0.f);
@@ -193,6 +242,10 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 		{
 			Leave();
 		}
+	}
+	else if (!Player && !bWrecked && bAIEnabled)
+	{
+		Brain->Think(DeltaTime);
 	}
 	else if (!Player && !bWrecked && SinceBoarding > 0.4f)
 	{
@@ -274,13 +327,14 @@ void ADHHoverVehicle::Drive(APlayerController* Player, float DeltaTime)
 
 void ADHHoverVehicle::Board(APlayerController* Player)
 {
-	if (!Player || bWrecked || Arriving > 0.f)
+	if (!Player || bWrecked || Arriving > 0.f || bAIEnabled)
 	{
 		return;
 	}
 	Driver = Player->GetPawn();
 	Player->Possess(this);
 	Player->SetControlRotation(FRotator(-9.f, GetActorRotation().Yaw, 0.f));
+	FDHStock::Play(this, TEXT("SW_DH_PowerUp"), GetActorLocation(), 0.55f, 1.15f, 6000.f);
 	if (Driver)
 	{
 		Driver->SetActorHiddenInGame(true);
@@ -317,11 +371,28 @@ void ADHHoverVehicle::Leave()
 		return;
 	}
 	Driver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-	const FVector Out = Body->GetComponentLocation() - Body->GetRightVector() * (BoardDistance * 0.5f + Driver->GetSimpleCollisionRadius());
-	FHitResult H;
-	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHLeave), false, this);
-	const bool bGround = GetWorld()->LineTraceSingleByChannel(H, Out + FVector(0, 0, 600), Out - FVector(0, 0, 3000), ECC_Visibility, Q);
-	Driver->SetActorLocationAndRotation((bGround ? FVector(H.ImpactPoint) : Out) + FVector(0, 0, Driver->GetSimpleCollisionHalfHeight() + 5.f), FRotator(0, GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHLeave), false, this);
+	Q.AddIgnoredActor(Driver);
+	const float High = Driver->GetSimpleCollisionHalfHeight(), Round = Driver->GetSimpleCollisionRadius(), Reach = BoardDistance * 0.5f + Round;
+	const FVector Middle = Body->GetComponentLocation(), Fwd = Body->GetForwardVector().GetSafeNormal2D(), Beside(-Fwd.Y, Fwd.X, 0.);
+	FVector Foot = Middle - Beside * Reach;
+	// on the left, or wherever there is room to stand
+	for (const FVector& D : {FVector(-Beside), Beside, FVector(-Fwd * 1.3), FVector(Fwd * 1.4), FVector(-Beside * 1.5 - Fwd), FVector(Beside * 1.5 - Fwd)})
+	{
+		const FVector At = Middle + D * Reach;
+		FHitResult H;
+		if (!GetWorld()->LineTraceSingleByChannel(H, At + FVector(0, 0, 300), At - FVector(0, 0, 3000), ECC_Visibility, Q) || H.ImpactNormal.Z < 0.6f)
+		{
+			continue;
+		}
+		Foot = H.ImpactPoint;
+		if (!GetWorld()->OverlapBlockingTestByChannel(Foot + FVector(0, 0, High + 12.f), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(Round, High), Q)
+			&& !GetWorld()->LineTraceTestByChannel(Middle + FVector(0, 0, 60), Foot + FVector(0, 0, High), ECC_Visibility, Q))
+		{
+			break;
+		}
+	}
+	Driver->SetActorLocationAndRotation(Foot + FVector(0, 0, High + 5.f), FRotator(0, GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
 	Driver->SetActorHiddenInGame(false);
 	Driver->SetActorEnableCollision(true);
 	SeatRider(nullptr);
@@ -424,7 +495,7 @@ void ADHHoverVehicle::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		DrawSight(Hud, Canvas, Scale);
 	}
-	else if (P && Arriving <= 0.f && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
+	else if (P && Arriving <= 0.f && !bAIEnabled && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
 	{
 		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::Format(NSLOCTEXT("DH", "BoardVehicle", "{0}   Board the {1}"), FDHKeys::Label(EDHAct::Use), DisplayName), GEngine->GetMediumFont(), HudCream);
 		T.Scale = FVector2D(1.6f * Scale);

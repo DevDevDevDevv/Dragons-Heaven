@@ -69,6 +69,8 @@ struct MYPROJECT_API FDHStock
 	static bool Ground(const UWorld* World, const FVector& At, FVector& Point, FVector& Normal, float Up = 3000.f, float Down = 30000.f, bool* bSand = nullptr);
 	/** The desert itself, rather than paving, a roof or a rock. */
 	static bool IsSand(const FHitResult& Hit);
+	/** How much of a shove something loose takes: all of it up to the weight of a few people, and less and less the heavier it is. */
+	static float Give(const class UPrimitiveComponent* What);
 };
 
 /** Holds the meshes the sand needs. One stands in each world that has seen a blast. */

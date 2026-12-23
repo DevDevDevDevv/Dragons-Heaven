@@ -1,5 +1,8 @@
 #include "DHWeaponComponent.h"
+#include "DHBlast.h"
+#include "DHCrowdSubsystem.h"
 #include "DHFlashLight.h"
+#include "DHMechWeapon.h"
 
 #include "Camera/CameraShakeBase.h"
 #include "Components/LineBatchComponent.h"
@@ -42,10 +45,39 @@ bool UDHWeaponComponent::Fire()
 	const FVector Muzzle = GetMuzzle();
 	const FVector Dir = FMath::VRandCone(GetForwardVector(), FMath::DegreesToRadians(Spread));
 	UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(GetOwner()->GetRootComponent());
-	FShell S;
-	S.P = Muzzle;
-	S.V = Dir * ShellSpeed + (Body ? Body->GetComponentVelocity() : FVector::ZeroVector);
-	Shells.Add(S);
+	const FVector Speed = Dir * ShellSpeed + (Body ? Body->GetComponentVelocity() : FVector::ZeroVector);
+	if (bShell)
+	{
+		ADHShot::FPlan P;
+		P.Tier = EDHBlastTier::Shell;
+		P.Direct = Damage;
+		P.Velocity = Speed;
+		P.Gravity = ShellGravity;
+		P.Mesh = TEXT("SM_DH_Shell");
+		P.Scale = 1.2f;
+		P.Trail = TEXT("NS_DH_TrailShell");
+		P.TrailSize = 90.f;
+		ADHShot::Send(GetOwner(), Muzzle, P);
+		// the blast from the muzzle lifts the sand under it
+		FVector G, N;
+		if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this); B && FDHStock::Ground(GetWorld(), Muzzle, G, N, 50.f, 700.f))
+		{
+			B->Wave(G, 850.f, 80.f, 0.8f);
+		}
+		bLoading = true;
+	}
+	else
+	{
+		FShell S;
+		S.P = Muzzle;
+		S.V = Speed;
+		Shells.Add(S);
+	}
+	if (!ShotSound.IsEmpty() && Next % FMath::Max(SoundEvery, 1) == 0)
+	{
+		FDHStock::Play(this, *ShotSound, Muzzle, bShell ? 1.f : 0.7f, 1.f, bShell ? 30000.f : 16000.f);
+	}
+	UDHCrowdSubsystem::Noise(this, Muzzle, bShell ? 8000.f : 5000.f);
 	Cooldown += Interval;
 	SinceShot = 0.f;
 	++Next;
@@ -63,6 +95,14 @@ void UDHWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	SinceShot += DeltaTime;
 	Cooldown = FMath::Max(Cooldown - DeltaTime, bTrigger ? -Interval : 0.f);
+	if (bLoading && Cooldown < Interval * 0.35f)
+	{
+		bLoading = false;
+		if (!LoadSound.IsEmpty())
+		{
+			FDHStock::Play(this, *LoadSound, GetComponentLocation(), 0.6f, 1.f, 5000.f);
+		}
+	}
 	if (bTrigger)
 	{
 		for (int32 i = 0; i < 4 && Cooldown <= 0.f; ++i)	// small guns fire more often than frames come
@@ -116,7 +156,7 @@ void UDHWeaponComponent::Hit(const FHitResult& H, const FVector& Dir)
 			UPrimitiveComponent* C = O.GetComponent();
 			if (C && C->IsSimulatingPhysics() && O.GetActor() != GetOwner())
 			{
-				C->AddRadialImpulse(H.ImpactPoint, BlastRadius, BlastPush, RIF_Linear, true);
+				C->AddRadialImpulse(H.ImpactPoint, BlastRadius, BlastPush * FDHStock::Give(C), RIF_Linear, true);
 			}
 		}
 	}

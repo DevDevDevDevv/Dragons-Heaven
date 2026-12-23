@@ -846,9 +846,19 @@ TSharedRef<SWidget> SDHWatch::Call()
 		const FName Id = D.Id;
 		const bool bMine = Mine->Owns(Id);
 		const int32 Index = Rows.Add(Id);
-		const auto Ready = [Men, Id] { const EDHMachineState S = Men->StateOf(Id); return S == EDHMachineState::Home || S == EDHMachineState::Out; };
-		const auto Ask = [this, Men, Id]
+		const auto Ready = [Men, Mine, Id] { const EDHMachineState S = Men->StateOf(Id); return S == EDHMachineState::Home || S == EDHMachineState::Out || (S == EDHMachineState::None && Mine->WhyNotAcquire(Id).IsEmpty()); };
+		const auto Ask = [this, Men, Mine, Id]
 		{
+			if (!Mine->Owns(Id))
+			{
+				// it stands in the hangar from now on; the page is drawn anew by itself
+				if (UDHMechProgress::Get(Owner.Get())->Acquire(Id))
+				{
+					Owner->Sound(TEXT("SW_DH_PowerUp"), 0.5f);
+					Say(LOCTEXT("InService", "It is yours. The crew has it in the hangar."));
+				}
+				return;
+			}
 			bool bDone;
 			const FText Line = Men->Request(Id, bDone);
 			Say(Line);
@@ -874,11 +884,11 @@ TSharedRef<SWidget> SDHWatch::Call()
 					+ SVerticalBox::Slot().FillHeight(1.f)[Words(D.Text, 14, false, FSlateColor(Ink()), true)]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
 					[
-						Words(TAttribute<FText>::CreateLambda([Men, Id] { return Men->Describe(Id); }), 14, true, TAttribute<FSlateColor>::CreateLambda([Ready] { return FSlateColor(Ready() ? Green() : Red()); }))
+						Words(TAttribute<FText>::CreateLambda([Men, Mine, Id] { const FText Why = Mine->Owns(Id) ? Men->Describe(Id) : Mine->WhyNotAcquire(Id); return Why.IsEmpty() ? LOCTEXT("ForSale", "The works can deliver one") : Why; }), 14, true, TAttribute<FSlateColor>::CreateLambda([Ready] { return FSlateColor(Ready() ? Green() : Red()); }))
 					]
 					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
 					[
-						Plate(LOCTEXT("Send", "Send for it"), Ask, TAttribute<bool>::CreateLambda(Ready))
+						Plate(bMine ? LOCTEXT("Send", "Send for it") : FText::Format(LOCTEXT("Acquire", "Take into service, {0} marks"), D.Marks), Ask, TAttribute<bool>::CreateLambda(Ready))
 					]
 				]
 			]

@@ -32,8 +32,21 @@
         { "name": "Acceleration", "stat": "Hover.Acceleration", "unit": "m/s²", "scale": 0.01, "most": 40 },
         { "name": "Gun", "stat": "MainGun.Damage", "unit": "damage", "most": 400 }
       ],
-      "text": "Thirty tonnes on a cushion of air. Slow to start, slow to stop, and hard to argue with.",
-      "radius": 720, "height": 600, "wait": 6, "repair": 200 }
+      "text": "Thirty tonnes on a cushion of air. It does not turn like a speeder, and it does not need to.",
+      "marks": 900, "needs": { "Plate": 6, "Gear": 4 },
+      "radius": 720, "height": 600, "wait": 6, "repair": 200 },
+    { "id": "Tollkeeper", "name": "Tollkeeper", "kind": "Mech", "bStart": false, "class": "/Game/DragonsHeaven/Mecha/Tollkeeper/BP_DH_Tollkeeper.BP_DH_Tollkeeper_C",
+      "stats": [
+        { "name": "Hull", "stat": "Health.MaxHealth", "most": 9000 },
+        { "name": "Armour", "stat": "Health.Armour", "most": 40 },
+        { "name": "Walking speed", "stat": "MarchSpeed", "unit": "km/h", "scale": 0.036, "most": 60 },
+        { "name": "Boost speed", "stat": "BoostSpeed", "unit": "km/h", "scale": 0.036, "most": 180 },
+        { "name": "Barrier cannon", "stat": "Cannon.Direct", "unit": "damage", "most": 700 },
+        { "name": "Arm gun", "stat": "Gun.Direct", "unit": "damage", "most": 60 }
+      ],
+      "text": "It stood at the pass and took a coin from every caravan. The barrier is a cannon, and the lantern still burns.",
+      "marks": 1300, "needs": { "Plate": 10, "Gear": 6, "Lens": 1 }, "deed": "BeatTollkeeper", "deedText": "Beat one first. The works want to see how it comes apart.",
+      "radius": 560, "height": 1400, "wait": 4, "repair": 150 }
   ],
 
   "slots": [
@@ -53,42 +66,49 @@
     { "id": "ArmourPlate", "slot": "Armour", "name": "Garrison plate", "bStart": true, "text": "Riveted steel in three layers, repaired more often than it was painted.",
       "level": [ { "stat": "Health.MaxHealth", "mul": 0.06 } ] },
     { "id": "ArmourComposite", "slot": "Armour", "name": "Composite armour", "research": "Composite", "marks": 420, "needs": { "Plate": 8, "Alloy": 4 }, "build": 90,
+      "pieces": [ { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_ArmourComposite_chest_L.SM_DH_Fit_ArmourComposite_chest_L", "bone": "chest" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_ArmourComposite_shin_L.SM_DH_Fit_ArmourComposite_shin_L", "bone": "shin_L" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_ArmourComposite_pauldron_L.SM_DH_Fit_ArmourComposite_pauldron_L", "bone": "pauldron_L" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_ArmourComposite_chest_R.SM_DH_Fit_ArmourComposite_chest_R", "bone": "chest" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_ArmourComposite_shin_R.SM_DH_Fit_ArmourComposite_shin_R", "bone": "shin_R" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_ArmourComposite_pauldron_R.SM_DH_Fit_ArmourComposite_pauldron_R", "bone": "pauldron_R" } ],
       "text": "Fired clay between two skins of alloy. It cracks so that the machine does not.",
       "effects": [ { "stat": "Health.MaxHealth", "mul": 0.22 }, { "stat": "Health.Armour", "add": 3 }, { "stat": "MarchSpeed", "mul": -0.03 } ], "level": [ { "stat": "Health.MaxHealth", "mul": 0.06 } ] },
 
     { "id": "LegsField", "slot": "Legs", "name": "Field legs", "bStart": true, "text": "Honest walking legs with wide feet for sand.",
       "level": [ { "stat": "MarchSpeed", "mul": 0.04 }, { "stat": "TurnRate", "mul": 0.03 } ] },
     { "id": "LegsLong", "slot": "Legs", "name": "Long-stride legs", "research": "Strider", "marks": 380, "needs": { "Plate": 5, "Alloy": 5, "Gear": 3 }, "build": 80,
+      "pieces": [ { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_LegsLong_shin_L.SM_DH_Fit_LegsLong_shin_L", "bone": "shin_L" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_LegsLong_thigh_L.SM_DH_Fit_LegsLong_thigh_L", "bone": "thigh_L" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_LegsLong_shin_R.SM_DH_Fit_LegsLong_shin_R", "bone": "shin_R" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_LegsLong_thigh_R.SM_DH_Fit_LegsLong_thigh_R", "bone": "thigh_R" } ],
       "text": "Lighter shins and a second set of tendons. It walks faster and gets up into the air sooner.",
       "effects": [ { "stat": "MarchSpeed", "mul": 0.18 }, { "stat": "MarchAccel", "mul": 0.2 }, { "stat": "JumpSpeed", "mul": 0.12 }, { "stat": "Footing", "mul": -0.08 } ], "level": [ { "stat": "MarchSpeed", "mul": 0.04 }, { "stat": "TurnRate", "mul": 0.03 } ] },
 
     { "id": "JetsTwin", "slot": "Thrusters", "name": "Twin thrusters", "bStart": true, "text": "Two burners in the back, as old as the machine.",
       "level": [ { "stat": "BoostSpeed", "mul": 0.03 }, { "stat": "BoostAccel", "mul": 0.04 } ] },
     { "id": "JetsRam", "slot": "Thrusters", "name": "Ram thrusters", "research": "RamJets", "marks": 460, "needs": { "Alloy": 6, "Gear": 4 }, "build": 100,
+      "pieces": [ { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_JetsRam_nozzle_L.SM_DH_Fit_JetsRam_nozzle_L", "bone": "nozzle_L" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_JetsRam_nozzle_R.SM_DH_Fit_JetsRam_nozzle_R", "bone": "nozzle_R" } ],
       "text": "They swallow their own air at speed. Longer boosts, and a harder kick to begin them.",
       "effects": [ { "stat": "BoostSpeed", "mul": 0.16 }, { "stat": "BoostKick", "mul": 0.25 }, { "stat": "BoostCost", "mul": -0.12 }, { "stat": "HoverCost", "mul": -0.15 } ], "level": [ { "stat": "BoostSpeed", "mul": 0.03 }, { "stat": "BoostAccel", "mul": 0.04 } ] },
 
     { "id": "ReactorOld", "slot": "Reactor", "name": "Garrison reactor", "bStart": true, "text": "Runs on anything, complains about everything.",
       "level": [ { "stat": "EnergyRegen", "mul": 0.05 }, { "stat": "Cooling", "mul": 0.05 } ] },
     { "id": "ReactorDeep", "slot": "Reactor", "name": "Deep-cell reactor", "research": "DeepCell", "marks": 520, "needs": { "Alloy": 5, "Lens": 2, "Gear": 3 }, "build": 120,
+      "pieces": [ { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_ReactorDeep_backpack.SM_DH_Fit_ReactorDeep_backpack", "bone": "backpack" } ],
       "text": "Holds a third more and gives it back faster.",
       "effects": [ { "stat": "MaxEnergy", "mul": 0.3 }, { "stat": "EnergyRegen", "mul": 0.15 }, { "stat": "Cooling", "mul": 0.1 } ], "level": [ { "stat": "EnergyRegen", "mul": 0.05 }, { "stat": "Cooling", "mul": 0.05 } ] },
 
     { "id": "CannonsTwin", "slot": "Cannons", "name": "Twin cannons", "bStart": true, "text": "Two long guns with six shells a drum.",
       "level": [ { "stat": "Guns.Direct", "mul": 0.06 } ] },
     { "id": "CannonsLong", "slot": "Cannons", "name": "Rifled cannons", "research": "Rifling", "marks": 500, "needs": { "Plate": 4, "Alloy": 6, "Gear": 2 }, "build": 110,
+      "pieces": [ { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_CannonsLong_gun_recoil_L.SM_DH_Fit_CannonsLong_gun_recoil_L", "bone": "gun_recoil_L" }, { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_CannonsLong_gun_recoil_R.SM_DH_Fit_CannonsLong_gun_recoil_R", "bone": "gun_recoil_R" } ],
       "text": "Rifled barrels and a heavier shell. Slower to fire, and felt a street away.",
-      "effects": [ { "stat": "Guns.Direct", "mul": 0.38 }, { "stat": "Guns.ShellSpeed", "mul": 0.2 }, { "stat": "Guns.Interval", "mul": 0.15 }, { "stat": "Guns.Magazine", "add": -2 } ], "level": [ { "stat": "Guns.Direct", "mul": 0.06 } ] },
+      "effects": [ { "stat": "Guns.Direct", "mul": 0.38 }, { "stat": "Guns.ShellSpeed", "mul": 0.2 }, { "stat": "Guns.Interval", "mul": 0.15 }, { "stat": "Guns.Magazine", "add": -2 }, { "stat": "Guns.Ahead", "add": 170 } ], "level": [ { "stat": "Guns.Direct", "mul": 0.06 } ] },
 
     { "id": "ForearmTwin", "slot": "Forearms", "name": "Forearm guns", "bStart": true, "text": "A pair of quick guns for whatever is too small for a shell.",
       "level": [ { "stat": "Twins.Direct", "mul": 0.06 } ] },
     { "id": "ForearmDrum", "slot": "Forearms", "name": "Drum-fed guns", "research": "DrumFeed", "marks": 300, "needs": { "Plate": 3, "Gear": 5 }, "build": 60,
+      "pieces": [ { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_ForearmDrum_arm_gun.SM_DH_Fit_ForearmDrum_arm_gun", "bone": "arm_gun" } ],
       "text": "Half as much again in the drum, and it empties sooner.",
       "effects": [ { "stat": "Twins.Magazine", "mul": 0.5 }, { "stat": "Twins.Interval", "mul": -0.12 }, { "stat": "Twins.HeatPerShot", "mul": 0.05 } ], "level": [ { "stat": "Twins.Direct", "mul": 0.06 } ] },
 
     { "id": "RocketsEight", "slot": "Rockets", "name": "Eight-tube pod", "bStart": true, "text": "Eight rockets that follow what the sight is held on.",
       "level": [ { "stat": "Rockets.Direct", "mul": 0.06 } ] },
     { "id": "RocketsSeeker", "slot": "Rockets", "name": "Seeker pod", "research": "Seekers", "marks": 440, "needs": { "Alloy": 3, "Lens": 3, "Gear": 3 }, "build": 90,
+      "pieces": [ { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_RocketsSeeker_pod.SM_DH_Fit_RocketsSeeker_pod", "bone": "pod" } ],
       "text": "Each rocket has an eye of its own. They turn harder and forgive a bad aim.",
       "effects": [ { "stat": "Rockets.Turn", "mul": 0.4 }, { "stat": "Rockets.TopSpeed", "mul": 0.12 }, { "stat": "Rockets.ReloadTime", "mul": -0.12 } ], "level": [ { "stat": "Rockets.Direct", "mul": 0.06 } ] },
 
@@ -98,6 +118,7 @@
     { "id": "SensorsOptic", "slot": "Sensors", "name": "Three-eye optic", "bStart": true, "text": "Good glass, and a pilot who looks through it.",
       "level": [ { "stat": "LockRange", "mul": 0.05 }, { "stat": "LockTime", "mul": -0.05 } ] },
     { "id": "SensorsLong", "slot": "Sensors", "name": "Long-range targeting", "research": "Targeting", "marks": 360, "needs": { "Lens": 4, "Gear": 2 }, "build": 70,
+      "pieces": [ { "mesh": "/Game/DragonsHeaven/Mecha/Castellan/Fit/SM_DH_Fit_SensorsLong_head.SM_DH_Fit_SensorsLong_head", "bone": "head" } ],
       "text": "Finds them further out and holds them in half the time.",
       "effects": [ { "stat": "LockRange", "mul": 0.35 }, { "stat": "LockTime", "mul": -0.35 }, { "stat": "LockAngle", "mul": 0.2 } ], "level": [ { "stat": "LockRange", "mul": 0.05 }, { "stat": "LockTime", "mul": -0.05 } ] },
 

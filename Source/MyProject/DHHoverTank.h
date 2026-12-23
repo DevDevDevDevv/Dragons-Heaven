@@ -12,16 +12,18 @@ class MYPROJECT_API ADHHoverTank : public ADHHoverVehicle
 
 public:
 	ADHHoverTank();
+	virtual void Triggers(bool bMain, bool bSecond) override;
+	virtual const UDHWeaponComponent* MainArm() const override { return MainGun; }
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle") TObjectPtr<UDHWeaponComponent> MainGun;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle") TObjectPtr<UDHWeaponComponent> RoofGun;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle") TObjectPtr<UDHWeaponComponent> NoseGuns;
 
 	/** Degrees per second. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Turret") float TurretSpeed = 38.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Turret") float GunSpeed = 16.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Turret") float TurretSpeed = 72.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Turret") float GunSpeed = 36.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Turret") float GunLowest = -6.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Turret") float GunHighest = 17.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Turret") float GunHighest = 24.f;
 	/** How far the pods swing on their arms, in cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Suspension") float PodTravel = 24.f;
 

@@ -10,7 +10,7 @@ from dhkit import *
 from dh_materials import M, new_material, lin, MEL, MP
 
 ART = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'ArtCollection/'
-MECHS = dict(Carillon='Mech03_Carillon', Courser='Mech04_Courser', Thresher='Mech05_Thresher', Theodolite='Mech06_Theodolite', Castellan='Mech07_Castellan')
+MECHS = dict(Tollkeeper='Mech01_Tollkeeper', Carillon='Mech03_Carillon', Courser='Mech04_Courser', Thresher='Mech05_Thresher', Theodolite='Mech06_Theodolite', Castellan='Mech07_Castellan')
 WORN = dict(Castellan=('Curfew', 'Weapon04_Curfew'))            # what it carries: part of its mesh, with textures of its own
 
 
@@ -45,6 +45,20 @@ def heat():
     return g.done()
 
 
+def lantern():
+    """the glass of a lit lamp: warm all over, brightest where one looks straight in"""
+    p = ROOT + '/Materials/M_DH_LanternGlow'
+    if eal.does_asset_exist(p):
+        return load(p)
+    m = new_material('M_DH_LanternGlow', shading=unreal.MaterialShadingModel.MSM_UNLIT)
+    g = M(m)
+    c = g.custom('float k = saturate(dot(N, V)); return lerp(Rim.rgb, Core.rgb, smoothstep(0.25, 0.75, k)) * Glow;',
+                 [('N', g.node(unreal.MaterialExpressionPixelNormalWS)), ('V', g.node(unreal.MaterialExpressionCameraVectorWS)), ('Rim', g.vp('Rim', lin('#E8842C'))), ('Core', g.vp('Core', lin('#FFE3A0'))), ('Glow', g.sp('Glow', 2.2))], desc='lamp')
+    g.out(c, MP.MP_EMISSIVE_COLOR)
+    MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+    return g.done()
+
+
 def slots(m, by):
     out = []
     for s in m.get_editor_property('materials'):
@@ -73,7 +87,7 @@ def body(short, art, folder, src, sizes, sand, worn=None):
         for s, k in (('Armour', 'A'), ('Machinery', 'B')):
             by['%s_%s' % (n, s)] = dv.instance('MI_DH_%s_%s' % (n, s), folder, tx, k)
         mats += [by[n + '_Armour'], by[n + '_Machinery']]
-    slots(m, dict(by, Armour=mats[0], Machinery=mats[1], Glass=glass()))
+    slots(m, dict(by, Armour=mats[0], Machinery=mats[1], Glass=glass(), Glow=lantern() if short == 'Tollkeeper' else mats[0]))
     if sand:
         dv.skirt(mats, m, sand)
     else:
@@ -113,3 +127,34 @@ def all():
     for s in MECHS:
         mech(s)
     dragon()
+
+
+def parts():
+    """what can be seen of the parts fitted to the Castellan: static meshes that the code hangs on his bones (cp_game.py makes them)"""
+    import glob, os
+    folder = ROOT + '/Mecha/Castellan/Fit'
+    tx = dv.textures('Mech07_Castellan_Parts', folder, src=ART + 'Mecha/', small=('A', 'B'), grade=GRADE['Castellan'])
+    mats = {n: dv.instance('MI_DH_CastellanParts_' + n, folder, tx, k) for n, k in (('Armour', 'A'), ('Machinery', 'B'))}
+    for x in mats.values():
+        MEL.set_material_instance_scalar_parameter_value(x, 'SkirtBase', 50.0)
+        MEL.update_material_instance(x)
+        eal.save_loaded_asset(x, False)
+    ui = unreal.FbxImportUI()
+    for k, v in dict(import_mesh=True, import_as_skeletal=False, import_materials=False, import_textures=False, import_animations=False,
+                     mesh_type_to_import=unreal.FBXImportType.FBXIT_STATIC_MESH, automated_import_should_detect_type=False).items():
+        ui.set_editor_property(k, v)
+    d = ui.static_mesh_import_data
+    for k, v in dict(normal_import_method=unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS_AND_TANGENTS, combine_meshes=True, auto_generate_collision=False,
+                     generate_lightmap_u_vs=False, remove_degenerates=True).items():
+        d.set_editor_property(k, v)
+    ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    for f in sorted(glob.glob(ART + 'Mecha/Exports/SM_DH_Fit_*.fbx')):
+        n = os.path.basename(f)[:-4]
+        m = dv.task(f, folder, n, ui)
+        for i, s in enumerate(m.static_materials):
+            m.set_material(i, mats['Machinery' if 'Machinery' in str(s.material_slot_name) else 'Armour'])
+        o = unreal.StaticMeshReductionOptions(auto_compute_lod_screen_size=False, reduction_settings=[unreal.StaticMeshReductionSettings(1.0, 1.0), unreal.StaticMeshReductionSettings(0.4, 0.12), unreal.StaticMeshReductionSettings(0.15, 0.04)])
+        ed.set_lods(m, o)
+        eal.save_loaded_asset(m, False)
+        b = m.get_bounds()
+        print(n, [str(s.material_slot_name) for s in m.static_materials], [round(x) for x in b.origin.to_tuple()], [round(x) for x in b.box_extent.to_tuple()])

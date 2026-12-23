@@ -196,6 +196,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "DH|Machines") bool Owns(FName Id) const { return Machine(Id) != nullptr; }
 	UFUNCTION(BlueprintCallable, Category = "DH|Machines") void Grant(FName Id);
 	void Broken(FName Id);
+	/** A new machine from the works, for its price. */
+	UFUNCTION(BlueprintPure, Category = "DH|Machines") FText WhyNotAcquire(FName Id) const;
+	UFUNCTION(BlueprintCallable, Category = "DH|Machines") bool Acquire(FName Id);
 
 	UFUNCTION(BlueprintPure, Category = "DH|Machines") bool HasPart(FName Part) const { return Now().Parts.Contains(Part); }
 	UFUNCTION(BlueprintPure, Category = "DH|Machines") int32 LevelOf(FName Part) const { return Now().Parts.FindRef(Part); }
@@ -219,6 +222,8 @@ public:
 private:
 	void Pass(float Seconds);
 	void Changed();
+	/** Hangs what can be seen of the fitted parts on a live machine, and takes down what is no longer fitted. */
+	void Wear(AActor* Live, FName Machine) const;
 	FDHMachineRecord* Edit(FName Id) { return Book->Data().Mechs.Machines.FindByPredicate([Id](const FDHMachineRecord& M) { return M.Id == Id; }); }
 	/** What the parts of a machine add to one of its numbers: value = (base + Add) * (1 + Mul). */
 	void Sum(const FDHMachineRecord& M, const FString& Name, FName Instead, float& Add, float& Mul) const;

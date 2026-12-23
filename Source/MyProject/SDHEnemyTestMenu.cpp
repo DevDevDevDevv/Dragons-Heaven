@@ -85,11 +85,13 @@ void SDHEnemyTestMenu::Construct(const FArguments& InArgs)
 		[this, S] { if (S.IsValid()) { S->Strike(false, BlowToEnemy); } }});
 	Lines.Add({LOCTEXT("BlowPlayer", "Test blow to Avocet"), [this] { return Blow(BlowToPlayer); }, [this](int32 D) { BlowToPlayer = (BlowToPlayer + D + 3) % 3; },
 		[this, S] { if (S.IsValid()) { S->Strike(true, BlowToPlayer); } }});
-	Lines.Add({LOCTEXT("Mech", "Mech"), [this] { return UDHCombatTestSubsystem::MechNames()[Mech]; }, [this](int32 D) { Mech = (Mech + D + 5) % 5; }, nullptr});
+	Lines.Add({LOCTEXT("Mech", "Mech"), [this] { return UDHCombatTestSubsystem::MechNames()[Mech]; }, [this](int32 D) { const int32 N = UDHCombatTestSubsystem::MechNames().Num(); Mech = (Mech + D + N) % N; }, nullptr});
 	Lines.Add({LOCTEXT("MechBoard", "Pilot this mech"), nullptr, nullptr, [this, S] { if (S.IsValid()) { S->BoardMech(Mech); S->ToggleMenu(); } }});
 	Lines.Add({LOCTEXT("MechFoe", "Spawn it as an enemy"), [S] { return FText::Format(LOCTEXT("MechsStanding", "{0} standing"), FText::AsNumber(S.IsValid() ? S->CountMechs() : 0)); }, nullptr,
 		[this, S] { if (S.IsValid()) { S->SpawnMech(Mech, 1); } }});
 	Lines.Add({LOCTEXT("MechFriend", "Spawn it as an ally"), nullptr, nullptr, [this, S] { if (S.IsValid()) { S->SpawnMech(Mech, 2); } }});
+	Lines.Add({LOCTEXT("TankFoe", "Spawn an enemy hover tank"), nullptr, nullptr, [S] { if (S.IsValid()) { S->SpawnVehicle(0); } }});
+	Lines.Add({LOCTEXT("SpeederFoe", "Spawn an enemy speeder"), nullptr, nullptr, [S] { if (S.IsValid()) { S->SpawnVehicle(1); } }});
 	Lines.Add({LOCTEXT("MechFight", "Four mechs fight, two against two"), nullptr, nullptr, [S] { if (S.IsValid()) { S->MechBattle(false); } }});
 	Lines.Add({LOCTEXT("MechFightAll", "Castellan and Courser fight the other three"), nullptr, nullptr, [S] { if (S.IsValid()) { S->MechBattle(true); } }});
 	Lines.Add({LOCTEXT("MechFill", "Refill mech and weapons"), nullptr, nullptr, [S] { if (S.IsValid()) { S->RefillMech(); } }});

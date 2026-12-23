@@ -96,6 +96,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") FText Title;
 	/** Bones the shots leave from, by turns, and the way they point in the mesh at rest. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") TArray<FName> Muzzles;
+	/** How far a longer barrel puts the muzzle in front of its bone, cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") float Ahead = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") FVector Facing = FVector::ForwardVector;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") float Interval = 1.f;
 	/** Shots before it has to be loaded again, and the seconds that takes. */

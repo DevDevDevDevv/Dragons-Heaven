@@ -9,8 +9,13 @@
 #include "DHMech.h"
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -328,6 +333,14 @@ void UDHPlayerProgress::Felled(AActor* Victim, AActor* Causer, AController* By)
 			return;
 		}
 		Note(TEXT("Mechs"));
+		for (const FDHMachineDef& D : FDHCatalogue::Get().Machines)
+		{
+			// what the works want to have seen lying in the sand before they build one
+			if (!D.Deed.IsNone() && D.Class.ToString() == M->GetClass()->GetPathName())
+			{
+				Note(D.Deed);
+			}
+		}
 		Xp = 90 + FMath::RoundToInt(M->Health->MaxHealth * 0.02f);
 		Marks = FMath::RandRange(40, 70);
 		Loot(TEXT("Plate"), 2, 4, Lines);
@@ -335,8 +348,12 @@ void UDHPlayerProgress::Felled(AActor* Victim, AActor* Causer, AController* By)
 		Loot(TEXT("Alloy"), 0, 2, Lines);
 		Loot(TEXT("Lens"), 0, 1, Lines);
 	}
-	else if (Victim->IsA<ADHHoverVehicle>())
+	else if (const ADHHoverVehicle* Car = Cast<ADHHoverVehicle>(Victim))
 	{
+		if (Car->Team == 0)
+		{
+			return;
+		}
 		Note(TEXT("Vehicles"));
 		Xp = 60;
 		Marks = FMath::RandRange(15, 35);
@@ -418,6 +435,50 @@ void UDHMechProgress::Grant(FName Id)
 		UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("Granted", "The {0} is yours."), D->Name));
 		Changed();
 	}
+}
+
+FText UDHMechProgress::WhyNotAcquire(FName Id) const
+{
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	const FDHMachineDef* D = C.Machine(Id);
+	const UDHPlayerProgress* Me = GetGameInstance()->GetSubsystem<UDHPlayerProgress>();
+	if (!D || !Me || Owns(Id))
+	{
+		return LOCTEXT("Have", "You have it.");
+	}
+	if (!D->Deed.IsNone() && Me->Deeds(D->Deed) < 1)
+	{
+		return D->DeedText;
+	}
+	if (Me->Now().Marks < D->Marks)
+	{
+		return FText::Format(LOCTEXT("NeedMarks", "Needs {0} marks."), D->Marks);
+	}
+	for (const TPair<FName, int32>& N : D->Needs)
+	{
+		if (Me->Count(N.Key) < N.Value)
+		{
+			return FText::Format(LOCTEXT("NeedItem", "Needs {0} {1}, you have {2}."), N.Value, C.Item(N.Key) ? C.Item(N.Key)->Name : FText::GetEmpty(), Me->Count(N.Key));
+		}
+	}
+	return FText::GetEmpty();
+}
+
+bool UDHMechProgress::Acquire(FName Id)
+{
+	if (!WhyNotAcquire(Id).IsEmpty())
+	{
+		return false;
+	}
+	const FDHMachineDef* D = FDHCatalogue::Get().Machine(Id);
+	UDHPlayerProgress* Me = GetGameInstance()->GetSubsystem<UDHPlayerProgress>();
+	Me->Pay(D->Marks);
+	for (const TPair<FName, int32>& N : D->Needs)
+	{
+		Me->Give(N.Key, -N.Value);
+	}
+	Grant(Id);
+	return true;
 }
 
 void UDHMechProgress::Broken(FName Id)
@@ -695,6 +756,66 @@ void UDHMechProgress::Outfit(AActor* Live, FName Id) const
 		{
 			Mech->CarryDragon(true);
 		}
+	}
+	Wear(Live, Id);
+}
+
+void UDHMechProgress::Wear(AActor* Live, FName Id) const
+{
+	static const FName Mark(TEXT("Fitted"));
+	const ACharacter* Body = Cast<ACharacter>(Live);
+	USkeletalMeshComponent* Mesh = Body ? Body->GetMesh() : nullptr;
+	const USkeletalMesh* Asset = Mesh ? Mesh->GetSkeletalMeshAsset() : nullptr;
+	if (!Asset)
+	{
+		return;
+	}
+	TMap<FName, const FDHPieceDef*> Want;
+	for (const FDHSlotDef& S : FDHCatalogue::Get().Slots)
+	{
+		if (const FDHPartDef* P = SlotOpen(S) ? FDHCatalogue::Get().Part(Fitted(Id, S.Id)) : nullptr)
+		{
+			for (const FDHPieceDef& Q : P->Pieces)
+			{
+				Want.Add(FName(*Q.Mesh.GetAssetName()), &Q);
+			}
+		}
+	}
+	TInlineComponentArray<UStaticMeshComponent*> There(Live);
+	for (UStaticMeshComponent* C : There)
+	{
+		if (C->ComponentHasTag(Mark) && Want.Remove(C->GetStaticMesh() ? C->GetStaticMesh()->GetFName() : NAME_None) == 0)
+		{
+			C->DestroyComponent();
+		}
+	}
+	const FReferenceSkeleton& Bones = Asset->GetRefSkeleton();
+	for (const TPair<FName, const FDHPieceDef*>& W : Want)
+	{
+		UStaticMesh* Piece = Cast<UStaticMesh>(W.Value->Mesh.TryLoad());
+		const int32 Bone = Bones.FindBoneIndex(W.Value->Bone);
+		if (!Piece || Bone == INDEX_NONE)
+		{
+			UE_LOG(LogDHProgress, Error, TEXT("%s cannot be hung on %s"), *W.Key.ToString(), *W.Value->Bone.ToString());
+			continue;
+		}
+		FTransform Rest = FTransform::Identity;
+		for (int32 b = Bone; b != INDEX_NONE; b = Bones.GetParentIndex(b))
+		{
+			Rest = Rest * Bones.GetRefBonePose()[b];
+		}
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Live);
+		C->ComponentTags.Add(Mark);
+		C->SetStaticMesh(Piece);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCanEverAffectNavigation(false);
+		C->SetRenderCustomDepth(true);
+		C->SetCustomDepthStencilValue(2);
+		C->SetupAttachment(Mesh, W.Value->Bone);
+		// drawn upright round the bone's head, whichever way the bone itself lies
+		C->SetRelativeTransform(FTransform(Rest.GetLocation()).GetRelativeTransform(Rest));
+		C->RegisterComponent();
+		Live->AddInstanceComponent(C);
 	}
 }
 

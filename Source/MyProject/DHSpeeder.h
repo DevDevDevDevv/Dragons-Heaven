@@ -16,6 +16,8 @@ class MYPROJECT_API ADHSpeeder : public ADHHoverVehicle
 
 public:
 	ADHSpeeder();
+	virtual void Triggers(bool bMain, bool bSecond) override;
+	virtual const UDHWeaponComponent* MainArm() const override { return Gun; }
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle") TObjectPtr<UDHWeaponComponent> Gun;
 

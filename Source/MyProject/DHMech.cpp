@@ -1034,6 +1034,10 @@ uint8 ADHMech::TeamOf(const AActor* Who)
 	{
 		return M->Team;
 	}
+	if (const ADHHoverVehicle* H = Cast<ADHHoverVehicle>(Who))
+	{
+		return H->Team;
+	}
 	const UDHVitalsComponent* V = Who ? UDHVitalsComponent::Of(Who) : nullptr;
 	return V ? V->Team : 0;
 }
@@ -1047,20 +1051,21 @@ FVector ADHMech::MiddleOf(const AActor* Who)
 	return Who ? Who->GetActorLocation() : FVector::ZeroVector;
 }
 
-TArray<AActor*> ADHMech::Foes(float Reach) const
+TArray<AActor*> ADHMech::FoesOf(const AActor* Me, uint8 Team, float Reach)
 {
 	TArray<AActor*> Out;
-	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	for (TActorIterator<APawn> It(Me->GetWorld()); It; ++It)
 	{
 		APawn* A = *It;
-		if (A == this || TeamOf(A) == Team || !IsStanding(A) || FVector::DistSquared(A->GetActorLocation(), GetActorLocation()) > FMath::Square(Reach))
+		if (A == Me || TeamOf(A) == Team || !IsStanding(A) || FVector::DistSquared(A->GetActorLocation(), Me->GetActorLocation()) > FMath::Square(Reach))
 		{
 			continue;
 		}
 		// an empty machine is nobody's enemy
 		const bool bMachine = A->IsA<ADHMech>() || A->IsA<ADHHoverVehicle>() || !UDHVitalsComponent::Of(A);
 		const ADHMech* M = Cast<ADHMech>(A);
-		if (bMachine && !A->GetController() && !(M && M->bAIEnabled) && !(M && M->Team == 1))
+		const ADHHoverVehicle* H = Cast<ADHHoverVehicle>(A);
+		if (bMachine && !A->GetController() && !(M && M->bAIEnabled) && !(M && M->Team != 0) && !(H && H->bAIEnabled))
 		{
 			continue;
 		}
