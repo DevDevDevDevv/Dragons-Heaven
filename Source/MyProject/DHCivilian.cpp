@@ -137,6 +137,7 @@ void ADHCivilian::Wear(const UDHCivilKit& Kit, const FDHCivilLook& Look, int32 I
 				Parts[I]->SetLeaderPoseComponent(Parts[0], true);
 			}
 		}
+		Parts[I]->SetComponentTickEnabled(I == 0);          // the face leads; clothes and hair only follow, and need no tick of their own
 	}
 	SetActorHiddenInGame(false);
 	Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
@@ -145,6 +146,7 @@ void ADHCivilian::Wear(const UDHCivilKit& Kit, const FDHCivilLook& Look, int32 I
 void ADHCivilian::Release()
 {
 	Person = -1;
+	Parts[0]->SetComponentTickEnabled(false);
 	SetActorHiddenInGame(true);
 	Body->SetCollisionResponseToAllChannels(ECR_Ignore);
 	bStops = false;

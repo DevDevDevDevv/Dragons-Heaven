@@ -11,7 +11,7 @@ ROOT = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'Characters', 'Civil
 EXP = os.path.join(ROOT, 'Exports')
 RM = np.array([[0., -1, 0], [1, 0, 0], [0, 0, 1]])                       # a quarter turn: they face +X in the game
 SLOT = dict(skin=1, hair=2, main=3, second=4, trim=5, bottom=6, leather=7, acc=8, brow=9, iris=10, white=11, line=12, lip=13)
-FIXED = dict(ink='#2A2224', mouth='#7A3A34', metal='#9A968A', dark='#3A3634', gold='#D0A548', wood='#8A6440', sole='#3A302A', glass='#7FA7A8', paper='#EFE4C4')
+FIXED = dict(ink='#2A2224', mouth='#5E2B29', metal='#9A968A', dark='#3A3634', gold='#D0A548', wood='#8A6440', sole='#3A302A', glass='#7FA7A8', paper='#EFE4C4')
 
 
 def names():

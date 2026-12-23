@@ -75,8 +75,8 @@ void UDHCrowdSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Host->SetRootComponent(Root);
 	Root->RegisterComponent();
 	Host->SetActorLocation(FVector(City->Center, 0));
-	Crowds.SetNum(Kit->Pieces.Num());
-	Players.SetNum(Kit->Pieces.Num());
+	Crowds.SetNum(Kit->Pieces.Num() * 2);                       // the second half: the same pieces without a shadow, for people far off
+	Players.SetNum(Kit->Pieces.Num() * 2);
 	for (const FDHCivilPiece& P : Kit->Pieces)
 	{
 		// glasses and jewels are not worth drawing across a street
@@ -922,7 +922,7 @@ void UDHCrowdSubsystem::SendTracks(FDHResident& P)
 	{
 		if (P.Track[K] >= 0)
 		{
-			Players[P.Look.Piece[K]]->SetAutoPlayData(P.Track[K], 0, A);
+			Players[P.Batch(K, Kit->Pieces.Num())]->SetAutoPlayData(P.Track[K], 0, A);
 		}
 	}
 }
@@ -943,9 +943,10 @@ void UDHCrowdSubsystem::Draw(int32 I)
 		{
 			continue;
 		}
-		if (!Crowds[N])
+		const int32 C0 = P.Batch(K, Kit->Pieces.Num());
+		if (!Crowds[C0])
 		{
-			UInstancedSkinnedMeshComponent* C = NewObject<UInstancedSkinnedMeshComponent>(Host, *FString::Printf(TEXT("Crowd_%s"), *Kit->Pieces[N].Name.ToString()));
+			UInstancedSkinnedMeshComponent* C = NewObject<UInstancedSkinnedMeshComponent>(Host, *FString::Printf(TEXT("Crowd_%s%s"), P.bFaint ? TEXT("Far_") : TEXT(""), *Kit->Pieces[N].Name.ToString()));
 			C->SetupAttachment(Host->GetRootComponent());
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetSkinnedAssetAndUpdate(Kit->Pieces[N].Mesh);
@@ -953,15 +954,16 @@ void UDHCrowdSubsystem::Draw(int32 I)
 			C->bRenderCustomDepth = true;
 			C->CustomDepthStencilValue = 2;
 			C->bReceivesDecals = false;
+			C->SetCastShadow(!P.bFaint);
 			C->SetCanEverAffectNavigation(false);
-			Players[N] = UAnimSequenceTransformProviderDataInstance::CreateAnimSequenceTransformProviderDataInstance(Kit->Pieces[N].Crowd, C);
-			C->SetTransformProvider(Players[N]);
+			Players[C0] = UAnimSequenceTransformProviderDataInstance::CreateAnimSequenceTransformProviderDataInstance(Kit->Pieces[N].Crowd, C);
+			C->SetTransformProvider(Players[C0]);
 			C->RegisterComponent();
-			Crowds[N] = C;
+			Crowds[C0] = C;
 		}
-		P.Track[K] = Players[N]->AllocateTrack();
-		P.Shown[K] = Crowds[N]->AddInstance(T, P.Track[K], true);
-		Crowds[N]->SetCustomData(P.Shown[K], MakeArrayView(P.Look.Data, FDHCivilLook::NumData));
+		P.Track[K] = Players[C0]->AllocateTrack();
+		P.Shown[K] = Crowds[C0]->AddInstance(T, P.Track[K], true);
+		Crowds[C0]->SetCustomData(P.Shown[K], MakeArrayView(P.Look.Data, FDHCivilLook::NumData));
 	}
 	SendTracks(P);
 }
@@ -978,8 +980,8 @@ void UDHCrowdSubsystem::Undraw(int32 I)
 	{
 		if (P.Track[K] >= 0)
 		{
-			Crowds[P.Look.Piece[K]]->RemoveInstance(P.Shown[K]);
-			Players[P.Look.Piece[K]]->DeallocateTrack(P.Track[K]);
+			Crowds[P.Batch(K, Kit->Pieces.Num())]->RemoveInstance(P.Shown[K]);
+			Players[P.Batch(K, Kit->Pieces.Num())]->DeallocateTrack(P.Track[K]);
 			P.Track[K] = -1;
 		}
 	}
@@ -1079,6 +1081,12 @@ void UDHCrowdSubsystem::Choose()
 		}
 		else if (Keep[I])
 		{
+			FDHResident& P = People[I];
+			if (const bool bFaint = FVector::Dist(P.At, Eye) > (P.bFaint ? 7600.0 : 8400.0); bFaint != P.bFaint)
+			{
+				Undraw(I);
+				P.bFaint = bFaint;
+			}
 			Draw(I);
 			Drawn.Add(I);
 		}
@@ -1154,7 +1162,7 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 			{
 				if (P.Track[K] >= 0)
 				{
-					Crowds[P.Look.Piece[K]]->SetInstanceTransform(P.Shown[K], T, true);
+					Crowds[P.Batch(K, Kit->Pieces.Num())]->SetInstanceTransform(P.Shown[K], T, true);
 				}
 			}
 		}
@@ -1184,11 +1192,11 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 	{
 		CloseTalk();
 	}
-	if (APlayerController* PC = Speaker >= 0 ? Player() : nullptr; PC && Pawn && Pawn->GetSimpleCollisionRadius() < 90.f)
+	if (APlayerController* Seer = Speaker >= 0 ? Player() : nullptr; Seer && Pawn && Pawn->GetSimpleCollisionRadius() < 90.f)
 	{
 		// the view comes round until the player stands to the left and the other's face is free
 		const FVector To = People[Speaker].At - Pawn->GetActorLocation();
-		PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), FRotator(-7.f, FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) - 34.f, 0.f), DeltaSeconds, 3.2f));
+		Seer->SetControlRotation(FMath::RInterpTo(Seer->GetControlRotation(), FRotator(-7.f, FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) - 34.f, 0.f), DeltaSeconds, 3.2f));
 	}
 	SpentMs = FMath::Lerp(SpentMs, (FPlatformTime::Seconds() - Start) * 1000.0, .05);
 }

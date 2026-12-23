@@ -264,3 +264,31 @@ def flee(place='bazaar', turn=0):
     at = lambda: p.me().get_actor_location()
     _go([(5.0, p.on_foot), (8.0, walk_to(place, turn)), (13.0, shot(0)), (13.6, lambda: crowd().alarm(at(), 3200.0)), (14.4, shot(1)), (15.8, shot(2)), (18.0, shot(3)), (18.2, lambda: say(crowd().report())),
          (34.0, shot(4)), (34.3, lambda: p.throttle(True))])
+
+
+def levels(name, view, sets, secs=3.0, settle=2.5, first=8.0):
+    """the same view again and again, each time with something changed: sets is a list of (label, function)"""
+    global VIEWS
+    v = VIEWS[view]
+    for label, f in sets:
+        VIEWS[label] = v
+    keep = globals()['stand']
+
+    def with_change(at):
+        label = next((l for l, f in sets if VIEWS.get(l) is at and l == with_change.next[0]), None)
+        with_change.next.append(with_change.next.pop(0))
+        g, f = keep(at), dict(sets)[label]
+        return lambda: (g(), f())
+    with_change.next = [l for l, f in sets]
+    globals()['stand'] = with_change
+    try:
+        measure(name, [l for l, f in sets], secs, first, settle)
+    finally:
+        globals()['stand'] = keep
+
+
+def cells(f):
+    """does something to every batch of the city"""
+    for a in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHCityCell):
+        for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
+            f(c)

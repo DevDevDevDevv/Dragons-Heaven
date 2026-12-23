@@ -61,6 +61,9 @@ struct FDHResident
 	/** How they are shown. */
 	int32 Figure = -1;
 	bool bDrawn = false;
+	/** Too far off for a shadow of their own: such people are drawn by a second set of batches. */
+	bool bFaint = false;
+	int32 Batch(int32 K, int32 NumPieces) const { return Look.Piece[K] + (bFaint ? NumPieces : 0); }
 	FPrimitiveInstanceId Shown[FDHCivilLook::MaxPieces];
 	int32 Track[FDHCivilLook::MaxPieces] = {-1, -1, -1, -1, -1, -1, -1};
 	/** What has been said to the player, one bit a line. */
@@ -83,7 +86,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 NearCount = 30;
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") float NearRange = 3200.f;
 	/** The most people shown as crowd behind them, and how far they are drawn, cm. */
-	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 FarCount = 230;
+	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 FarCount = 340;
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") float FarRange = 26000.f;
 	/** Strollers, on top of merchants, workers and guards. */
 	UPROPERTY(Config, EditAnywhere, Category = "DH|Crowd") int32 Strollers = 1500;

@@ -246,8 +246,8 @@ def sleeves(k=1., mat='main', cut=None):
 
 
 def belt(kind, mat='leather', w=.034, z=1.045, buckle=True, k=1.):
-    r = np.array((.146, .146, .118, .120) if kind == 'f' else (.156, .156, .130, .130)) * k
-    L = Loft([(0, .010, z - w / 2), (0, .010, z + w / 2)], [tuple(r)] * 2, 2.25, x=(1, 0, 0), y=(0, -1, 0))
+    r = np.array((.146, .146, .118, .120) if kind == 'f' else (.162, .162, .135, .135)) * k
+    L = Loft([(0, .010, z - w / 2), (0, .010, z + w / 2)], [tuple(r)] * 2, 2.35, x=(1, 0, 0), y=(0, -1, 0))
     p = Part('belt', 'Cloth', mat, 'B', 1.)
     ring_band(p, L, 0, 1, 1 if w < .05 else 3, 36, .0045)
     skin(p, None, 'spine_01')
@@ -263,7 +263,7 @@ def belt(kind, mat='leather', w=.034, z=1.045, buckle=True, k=1.):
 
 def sash(kind):
     """a broad cloth wound round the waist, its ends hanging at the hip"""
-    P = belt(kind, 'trim', .085, 1.060, False, 1.02)
+    P = belt(kind, 'trim', .085, 1.060, False, 1.045)
     r = .150 if kind == 'f' else .160
     q = [(r * .80, -.075, 1.040), (r * .86, -.088, .985), (r * .90, -.092, .900), (r * .93, -.090, .800)]
     t = Part('sash_end', 'Cloth', 'trim', 'B', 1.)
@@ -275,10 +275,21 @@ def sash(kind):
 
 
 def collar(mat='main', h=.030, r=1.):
-    """a low standing collar"""
-    L = Loft([(0, .020, 1.408), (0, .017, 1.408 + h)], [(.076 * r, .076 * r, .070 * r, .078 * r), (.066 * r, .066 * r, .066 * r, .070 * r)], 2.15, x=(1, 0, 0), y=(0, -1, 0))
+    """a low standing collar: it follows the neckline of the top it belongs to, a little outside of it, so that nothing shows through"""
+    D = B.SURF['top']
+    vs = np.linspace(0, 1, 31)
+    c = np.array([0, .018, 0])
+    at = lambda u, o: D.P(np.full(30, u), vs[:-1]).reshape(-1, 3) + D.N(np.full(30, u), vs[:-1]).reshape(-1, 3) * o
+    us = np.linspace(.8, 1, 81)
+    z = np.array([D.P(np.full(1, u), np.full(1, .25)).reshape(3)[2] for u in us])
+    low = float(us[int(np.argmin(np.abs(z - (z[-1] - .013))))])
+    a, b = at(low, .0012), at(1., .0042)
+    mid = at((low + 1) / 2, .0046)
+    in_ = lambda q, k, up: (q - c) * [k, k, 1] + c + [0, 0, up]
+    top = in_(b, .955 * r, h * .75)
+    rows = [a, mid, b, in_(b, .985 * (1 + r) / 2, h * .38), top, in_(top, .972, .0022), in_(top, .935, .0002), in_(b, .90, -.004)]
     p = Part('collar', 'Cloth', mat, 'B', 1.)
-    ring_band(p, L, 0, 1, 2, 30, .0045, v0=.30, v1=1.20) if h > .035 else ring_band(p, L, 0, 1, 1, 30, .0045)
+    p.grid(np.stack(rows), np.array([0, .12, .25, .55, .92, .96, 1., 1.3]), vs, True)
     p.done()
     p.W = {'spine_03': np.full(len(p.V), .78), 'neck_01': np.full(len(p.V), .22)}
     return p
