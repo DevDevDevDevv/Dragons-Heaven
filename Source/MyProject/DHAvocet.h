@@ -106,13 +106,13 @@ public:
 private:
 	/** 0 with the ordinary view, 1 with the view on the watch, and the watch as the eye follows it: without the tremor of her hand. */
 	float ReadShare = 0.f;
+	/** The watch in the space of WatchBone, on the gauntlet. */
+	FTransform WatchBase;
 	FVector WatchHeld = FVector::ZeroVector;
 	UPROPERTY(Transient) TObjectPtr<ADHDragonsFire> Dragon;
 	float Behold = 1.f;
 	FVector EaseOffset = FVector::ZeroVector;
 	bool bEaseOffset = false;
-	/** The watch in the space of WatchBone, on the gauntlet. */
-	FTransform WatchBase;
 
 	/** Finds whom the view of a brawl is about, and which shoulder shows it best. */
 	void Watchful(float DeltaTime);
