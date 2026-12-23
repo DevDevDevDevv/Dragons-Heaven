@@ -91,3 +91,34 @@ def fight(n=3, lock=True, walled=False, secs=14., spread=50., name=None):
     s += [(t + 1. + i * 2.4, p.key('ADSW'[i % 4], .8)) for i in range(int(secs / 2.4))]
     s += [(t + .8 + i * secs / 6., p.shot('%s_%d' % (name, i))) for i in range(6)]
     w.go(s + [(t + secs, tell('%d %s%s' % (n, 'locked' if lock else 'free', ', walls' if walled else ''))), (t + secs + .1, c.clear), (t + secs + .2, lambda: say('over'))])
+
+
+def machine(name='fvm'):
+    """A speeder put down right behind her, on either side and square across: nothing of it may stand between the view and her."""
+    ways = [(-230, 0, 90), (-200, 120, 0), (-200, -120, 0), (-330, 60, 40)]
+    K = {}
+
+    def put():
+        K['v'] = p.bench().spawn_vehicle(1)
+        say('machine %s' % (K['v'] and K['v'].get_name()))
+
+    def stand(x, y, yaw):
+        def g():
+            f.put(p.me(), 0, 0, 0)
+            p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=0))
+            at = p.me().get_actor_location() + unreal.Vector(x, y, 60)
+            K['v'].set_actor_location_and_rotation(at, unreal.Rotator(roll=0, pitch=0, yaw=yaw), False, True)
+        return g
+
+    def look(i):
+        def g():
+            m = p.me()
+            cam = unreal.GameplayStatics.get_player_camera_manager(p.world(), 0).get_camera_location()
+            h = unreal.SystemLibrary.line_trace_single_for_objects(p.world(), cam, m.get_actor_location() + unreal.Vector(0, 0, 40), [unreal.ObjectTypeQuery.OBJECT_TYPE_QUERY5], False, [m], unreal.DrawDebugTrace.NONE, True)
+            say('%s machine %d at %s: view %.0f cm from her, machine %.0f cm from her' % ('ok    ' if not h else 'WRONG ', i, ways[i], unreal.Vector.distance(cam, m.get_actor_location()), K['v'].get_distance_to(m)))
+        return g
+    s = [(2.0, c.clear), (2.2, lambda: p.bench().set_ai(False)), (2.4, put)]
+    for i, a in enumerate(ways):
+        t = 3.5 + i * 2.6
+        s += [(t, stand(*a)), (t + 1.9, look(i)), (t + 1.95, p.shot('%s_%d' % (name, i)))]
+    w.go(s + [(14.6, c.clear), (14.8, lambda: say('over'))])
