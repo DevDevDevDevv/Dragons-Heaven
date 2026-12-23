@@ -11,6 +11,7 @@
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -20,6 +21,41 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "SDHMap.h"
+#include "TimerManager.h"
+
+namespace DHGo
+{
+	/** dh.Go x y z yaw wait command: for measurements of the game without the editor. Metres and degrees; the command follows after so many seconds. */
+	static void Go(const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 4)
+		{
+			return;
+		}
+		const FVector At(FCString::Atod(*Args[0]) * 100, FCString::Atod(*Args[1]) * 100, FCString::Atod(*Args[2]) * 100);
+		const FRotator Facing(0, FCString::Atod(*Args[3]), 0);
+		const float Wait = Args.Num() > 4 ? FCString::Atof(*Args[4]) : 0.f;
+		FString Then;
+		for (int32 I = 5; I < Args.Num(); ++I)
+		{
+			Then += Args[I] + TEXT(" ");
+		}
+		FTimerHandle A, B;
+		World->GetTimerManager().SetTimer(A, FTimerDelegate::CreateWeakLambda(World, [World, At, Facing]()
+		{
+			if (APlayerController* P = World->GetFirstPlayerController(); P && P->GetPawn())
+			{
+				P->GetPawn()->TeleportTo(At, Facing, false, true);
+				P->SetControlRotation(Facing);
+			}
+		}), 6.f, false);
+		if (!Then.IsEmpty())
+		{
+			World->GetTimerManager().SetTimer(B, FTimerDelegate::CreateWeakLambda(World, [World, Then]() { GEngine->Exec(World, *Then); }), 6.f + Wait, false);
+		}
+	}
+	static FAutoConsoleCommandWithWorldAndArgs Command(TEXT("dh.Go"), TEXT("x y z yaw [wait command]: puts the player somewhere, in metres."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Go));
+}
 
 #define LOCTEXT_NAMESPACE "DHMap"
 

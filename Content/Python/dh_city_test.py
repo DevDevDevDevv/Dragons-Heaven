@@ -127,7 +127,7 @@ def read(f):
                 pass
         if v and max(v) > 0:
             v.sort()
-            out[h] = [round(v[len(v) // 2], 3), round(v[int(len(v) * .95)], 3)]
+            out[h] = [round(v[len(v) // 2], 3), round(v[int(len(v) * .95)], 3), round(sum(v) / len(v), 3)]
     return out
 
 
@@ -292,3 +292,24 @@ def cells(f):
     for a in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHCityCell):
         for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
             f(c)
+
+
+def old_ways():
+    """what was there before the city still works: the walker, the pilot's guns, the big machines, the speeder; then in through the gate on foot"""
+    say = lambda s: p.LOG.append('%.1f %s' % (p.R['t'], s))
+    foes = lambda: ['%s %.2f' % (a.get_name()[:14], a.vitals.get_health_share() if hasattr(a.vitals, 'get_health_share') else a.vitals.health) for a in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter) if a != p.me()]
+    mechs = lambda: ['%s %.0f' % (a.get_name()[:18], a.health.health) for a in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHMech)]
+
+    def ride():
+        c = [a for a in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHHoverVehicle) if not a.is_wrecked()]
+        c.sort(key=lambda a: a.get_distance_to(p.me()))
+        say('boards %s of %d' % (c[0].get_name(), len(c)))
+        c[0].board(p.pc())
+
+    _go([(4.0, p.note('walker')), (4.2, p.key('W', 2.5)), (6.5, p.note('walker walks')), (6.6, p.shot('old_0')),
+         (7.5, p.on_foot), (10.5, p.note('on foot')), (10.6, lambda: p.bench().spawn(0, 1)), (12.0, p.key('Two')), (13.0, p.key('T')), (13.5, lambda: say(foes())),
+         (14.0, p.key('RightMouseButton', 4.0))] + [(14.8 + .5 * i, p.key('LeftMouseButton', .1)) for i in range(6)] + [
+         (16.4, p.shot('old_1')), (18.5, lambda: say(foes())), (18.7, p.key('One')), (19.0, lambda: p.bench().remove_all()),
+         (20.0, p.board(4)), (23.0, p.note('castellan')), (23.1, p.mech(1, 1)), (24.0, p.key('W', 2.5)), (26.0, p.key('T'))] + [(26.5 + .6 * i, p.key('LeftMouseButton', .4)) for i in range(5)] + [
+         (28.0, p.shot('old_2')), (30.0, lambda: say(mechs())), (30.2, p.note('castellan')), (30.5, lambda: p.bench().remove_all()), (31.0, p.on_foot), (34.0, p.note('on foot again')),
+         (34.2, ride), (36.0, p.key('W', 3.0)), (38.6, p.note('speeder')), (38.7, p.shot('old_3')), (40.0, p.on_foot), (43.0, p.note('off the speeder')), (43.2, lambda: say(crowd().report())), (43.5, lambda: p.throttle(True))])

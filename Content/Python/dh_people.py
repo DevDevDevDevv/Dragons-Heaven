@@ -196,6 +196,7 @@ def providers(part=0, parts=1):
             seq.append(s)
         a.set_editor_property('skinned_asset', load(DIR + '/Pieces/SK_Civ_' + n))
         a.set_editor_property('sequences', seq)
+        a.set_editor_property('bounds_quality', unreal.AnimSequenceBoundsQuality.CONSERVATIVE)      # the finer kinds read the upload memory back: 30 ms a frame for 1,500 tracks
         eal.save_loaded_asset(a, False)
         out.append(n)
     return len(out)

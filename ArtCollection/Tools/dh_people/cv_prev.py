@@ -37,7 +37,7 @@ mb.workbench(cavity=True)
 bpy.context.scene.display.shading.show_backface_culling = a[1] != 'face'
 N = len(specs)
 mid = (N - 1) * step / 2
-V = dict(face=dict(z=1.585, h=.42, views=[(0, 0), (-38, 3)]), bust=dict(z=1.42, h=.85, views=[(-20, 4), (160, 6)]), full=dict(z=.92, h=2.02, views=[(-18, 4), (160, 6)]), legs=dict(z=.48, h=1.05, views=[(-20, 5), (160, 6)]))[a[1]]
+V = dict(face=dict(z=1.585, h=.42, views=[(0, 0), (-38, 3), (-80, 2)]), bust=dict(z=1.42, h=.85, views=[(-20, 4), (160, 6)]), full=dict(z=.92, h=2.02, views=[(-18, 4), (160, 6)]), legs=dict(z=.48, h=1.05, views=[(-20, 5), (160, 6)]))[a[1]]
 W_ = N * step
 px = min(1900, int(W_ / V['h'] * 620))
 mb.sheet(a[0], views=V['views'], size=(px, int(px * V['h'] / W_)), target=(mid, 0, V['z']), scale=max(W_, V['h']), cols=1)

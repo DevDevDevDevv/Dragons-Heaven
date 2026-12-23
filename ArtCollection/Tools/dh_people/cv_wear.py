@@ -218,10 +218,41 @@ def torso(kind, mat='main'):
     return p
 
 
+def sew(p):
+    """the head of the sleeve is drawn down onto the top it belongs to and moves with the cloth there (Avocet's own is open: her cape hides it)"""
+    D = B.SURF['top']
+    u = np.zeros(len(p.done().V))
+    u[p.F.ravel()] = p.U[..., 0].ravel()
+    i = np.nonzero(u < .24)[0]
+    g = [q.ravel() for q in np.meshgrid(np.linspace(.45, 1, 90), np.linspace(-.25, .25, 141), indexing='ij')]
+    T = Part('t', 'Cloth', 'main', 'B', 1.)
+    T.done = lambda: T
+    T.V, N = D.P(*g).reshape(-1, 3), D.N(*g).reshape(-1, 3)
+    B.skin_z(T, [(.990, 'pelvis'), (1.040, 'spine_01'), (1.135, 'spine_02'), (1.245, 'spine_03'), (1.45, 'spine_03')])
+    B.arm_share(T)
+    V = p.V.copy()
+    lean = np.array([-.046, 0, .020]) * (sm(.15, 0, u[i]) * sm(1.34, 1.40, V[i, 2]))[:, None]                    # over the shoulder it runs up towards the neck, without a dip
+    n = np.array([np.argmin(((T.V - q) ** 2).sum(1)) for q in V[i] + lean])
+    out = ((V[i] - T.V[n]) * N[n]).sum(1) > -.004
+    a = np.clip(1 - u[i] / .15, 0, 1) ** 1.25 * out
+    V[i] += (T.V[n] - .004 * N[n] - V[i]) * a[:, None]
+    p.V = V
+    b = np.zeros(len(V))
+    b[i] = sm(.22, .02, u[i])
+    for q in set(p.W) | set(T.W):
+        t = np.zeros(len(V))
+        if q in T.W:
+            t[i] = T.W[q][n]
+        w = p.W.get(q, np.zeros(len(V))) * (1 - b) + t * b
+        if w.max() > 1e-4:
+            p.W[q] = w
+    return p
+
+
 def sleeves(k=1., mat='main', cut=None):
     """cut: keep the sleeve only down to this share of its length, with a rolled edge"""
     with tables(SL_R=wider(B.SL_R, [1., 1.02] + [k] * 6 + [1. if cut else .98])):
-        p = B.sleeve(1)
+        p = sew(B.sleeve(1))
         S_ = B.SURF['sleeve']
     p = dye([p], jacket=mat)[0]
     P = [p]

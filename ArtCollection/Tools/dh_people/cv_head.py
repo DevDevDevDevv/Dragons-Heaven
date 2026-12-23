@@ -80,10 +80,10 @@ def strokes(f):
 def beard(f, kind):
     """a shell of hair over jaw and chin that follows this very face"""
     if kind == 'full':
-        th = np.radians(np.linspace(-88, 88, n_(30) + 1))
+        th = np.radians(np.linspace(-93, 93, n_(32) + 1))
         d = np.abs(np.degrees(th))
-        z1 = np.interp(d, [0, 9, 13, 22, 40, 62, 76, 88], [MZ - .0065, MZ - .0062, MZ + .0040, MZ + .0125, MZ + .0165, 1.5360, 1.5600, 1.5760])
-        z0 = np.interp(d, [0, 20, 50, 75, 88], [1.4716, 1.4730, 1.4860, 1.5150, 1.5500]) - f['chin'] * np.interp(d, [0, 60], [1, 0])
+        z1 = np.interp(d, [0, 9, 13, 22, 40, 62, 78, 93], [MZ - .0065, MZ - .0062, MZ + .0040, MZ + .0125, MZ + .0165, 1.5340, 1.5560, 1.5900])
+        z0 = np.interp(d, [0, 20, 50, 75, 93], [1.4716, 1.4726, 1.4790, 1.4890, 1.5080]) - f['chin'] * np.interp(d, [0, 60], [1, 0])
         lng, thick = .024, .0085
     else:
         th = np.radians(np.linspace(-17, 17, n_(10) + 1))
@@ -102,7 +102,7 @@ def beard(f, kind):
             p, pt = head(t, th), head(t + e, th)
             t = np.clip(t + (z - p[:, 2]) / np.where(np.abs(pt[:, 2] - p[:, 2]) < 1e-9, 1e-9, (pt[:, 2] - p[:, 2])) * e, .16, .9)
         p, N = head(t, th), normal(t, th)
-        k = np.sin(np.clip(u, 0, 1) * pi) ** .6 * np.interp(d, [0, 60, 88] if kind == 'full' else [0, 17], [1, .55, .25] if kind == 'full' else [1, .4])
+        k = np.sin(np.clip(u, 0, 1) * pi) ** .6 * np.interp(d, [0, 60, 93] if kind == 'full' else [0, 17], [1, .55, .25] if kind == 'full' else [1, .4])
         rid = 1 + .28 * np.sin(np.degrees(th) * .9 + 2.5 * u)
         q = p + N * (.0004 + thick * k * rid)[:, None]
         q[:, 2] -= lng * k * (1 - u) ** 1.0 * np.interp(d, [0, 25, 60], [1, .55, .0]) * rid
