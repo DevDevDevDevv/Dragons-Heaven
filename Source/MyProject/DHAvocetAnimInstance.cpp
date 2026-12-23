@@ -59,6 +59,7 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	State.Look = IdleInstruments;
 	State.Walk = Walk;
 	State.Run = Run;
+	State.Sprint = Sprint;
 	State.Jump = Jump;
 	State.Fall = Fall;
 	State.Land = Land;
@@ -86,7 +87,7 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 		const float Turned = FMath::Clamp(State.RideAim.Yaw * 0.62f, -62.f, 62.f);
 		const FRotator Along(FMath::Clamp(State.RideAim.Pitch * 0.7f, -30.f, 35.f), FMath::Clamp(State.RideAim.Yaw - Turned, -62.f, 62.f), 0.f);
 		State.Head = FMath::RInterpTo(State.Head, FMath::Lerp(FRotator(0, 10.f * Steer, 0), Along, State.RideWeight), Dt, State.RideWeight > 0.f ? 9.f : 4.f);
-		State.Lean = State.FootWeight = State.ActWeight = State.GuardWeight = State.BlockWeight = State.StopWeight = 0.f;
+		State.Surge = State.Twist = State.Sink = State.Panting = State.Lean = State.FootWeight = State.ActWeight = State.GuardWeight = State.BlockWeight = State.StopWeight = 0.f;
 		Face(Dt);
 		GetProxyOnGameThread<FDHAvocetProxy>().S = State;
 		return;
@@ -110,7 +111,9 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	State.MoveWeight = FMath::FInterpTo(State.MoveWeight, FMath::Clamp(Speed / (WalkSpeed * 0.8f), 0.f, 1.f), Dt, 12.f);
 	State.RunWeight = FMath::FInterpTo(State.RunWeight, FMath::Clamp((Speed - WalkSpeed * 1.15f) / (RunSpeed * 0.85f - WalkSpeed * 1.15f), 0.f, 1.f), Dt, 10.f);
 	const float WalkStep = WalkSpeed * (Walk ? Walk->GetPlayLength() : 1.f), RunStep = RunSpeed * (Run ? Run->GetPlayLength() : 1.f);
-	const float Step = FMath::Lerp(WalkStep, RunStep, State.RunWeight) * FMath::Max(State.MoveWeight, 0.5f);
+	State.SprintWeight = FMath::FInterpTo(State.SprintWeight, Sprint ? FMath::Clamp((Speed - RunSpeed * 1.04f) / (SprintSpeed * 0.97f - RunSpeed * 1.04f), 0.f, 1.f) : 0.f, Dt, 7.f);
+	const float SprintStep = Sprint ? SprintSpeed * Sprint->GetPlayLength() : RunStep;
+	const float Step = FMath::Lerp(FMath::Lerp(WalkStep, RunStep, State.RunWeight), SprintStep, State.SprintWeight) * FMath::Max(State.MoveWeight, 0.5f);
 	State.Stride = FMath::Frac(State.Stride + (bGrounded ? Dt * Speed / FMath::Max(Step, 1.f) : Dt * 0.3f));
 
 	StillFor = Speed < 5.f && bGrounded ? StillFor + Dt : 0.f;
@@ -164,7 +167,33 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	const float Yaw = Pawn ? Pawn->GetActorRotation().Yaw : 0.f;
 	const float Turn = Dt > 0.f ? FMath::FindDeltaAngleDegrees(LastYaw, Yaw) / Dt : 0.f;
 	LastYaw = Yaw;
-	State.Lean = FMath::FInterpTo(State.Lean, FMath::Clamp(Turn * Speed * 0.00013f, -13.f, 13.f), Dt, 6.f);
+	State.Lean = FMath::FInterpTo(State.Lean, FMath::Clamp(Turn * Speed * 0.00015f, -15.f, 15.f), Dt, 6.f);
+	// she looks and turns into a bend with her shoulders before her feet are round it
+	State.Twist = FMath::FInterpTo(State.Twist, FMath::Clamp(Turn * 0.05f, -13.f, 13.f) * State.MoveWeight, Dt, 5.f);
+
+	// ---- weight: a start throws the body ahead of the feet, a stop sets it back, and both swing out a little before they come to rest
+	if (Pawn && Dt > 0.f)
+	{
+		const FVector Ahead = Pawn->GetActorForwardVector();
+		const float Pull = FMath::Clamp(float(FVector::DotProduct(V - LastV, Ahead)) / Dt, -2600.f, 2600.f);
+		LastV = V;
+		Pulled = FMath::FInterpTo(Pulled, bGrounded ? Pull : 0.f, Dt, 14.f);
+		const int32 Parts = FMath::Clamp(FMath::CeilToInt(Dt * 120.f), 1, 12);
+		const float Bit = FMath::Min(Dt, 0.1f) / Parts;
+		const float WantSurge = FMath::Clamp(Pulled * 0.0085f, -11.f, 10.f), WantSink = FMath::Clamp(FMath::Abs(Pulled) * 0.0042f, 0.f, 5.f);
+		for (int32 i = 0; i < Parts; ++i)
+		{
+			SurgeSpeed += ((WantSurge - State.Surge) * 150.f - SurgeSpeed * 13.f) * Bit;
+			State.Surge += SurgeSpeed * Bit;
+			SinkSpeed += ((WantSink - State.Sink) * 190.f - SinkSpeed * 15.f) * Bit;
+			State.Sink += SinkSpeed * Bit;
+		}
+		State.Surge = FMath::Clamp(State.Surge, -13.f, 13.f);
+		State.Sink = FMath::Clamp(State.Sink, -2.f, 7.f);
+	}
+	// after a run she is out of breath for a while
+	State.Panting = FMath::Clamp(State.Panting + Dt * (Speed > RunSpeed * 0.8f ? (Speed > RunSpeed * 1.15f ? 0.22f : 0.09f) : -0.10f), 0.f, 1.f);
+	State.Breath = FMath::Fmod(State.Breath + Dt * FMath::Lerp(2.2f, 7.5f, State.Panting), 2.f * UE_PI);
 
 	Fight(Dt, V);
 
@@ -555,6 +584,12 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 				Sample(S.Run, S.Stride * S.Run->GetPlayLength(), true, C);
 				Mix(B, C, S.RunWeight);
 			}
+			if (S.SprintWeight > 0.001f && S.Sprint)
+			{
+				FCompactPose C;
+				Sample(S.Sprint, S.Stride * S.Sprint->GetPlayLength(), true, C);
+				Mix(B, C, S.SprintWeight);
+			}
 			Mix(A, B, Stroll);
 		}
 		if (S.LandWeight > 0.f && S.Land)
@@ -680,6 +715,8 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 	const float Trunk = FMath::Clamp(S.RideAim.Yaw * 0.62f, -62.f, 62.f) * Ridden;
 	const FVector Bore = FRotator(S.RideAim.Pitch + 16.f * Kick, S.RideAim.Yaw, 0.f).Vector();
 	const int32 Spines[3] = {Find(TEXT("spine_01")), Find(TEXT("spine_02")), Find(TEXT("spine_03"))}, Holds = Find(TEXT("hand_grip_r"));
+	// how much of the body's own weight shows: a move, a stance and an aim are drawn with their own
+	const float Own = S.bSeated ? 0.f : (1.f - S.ActWeight) * (1.f - S.GuardWeight) * (1.f - S.AimWeight) * (1.f - S.LimbWeight) * (1.f - S.AirWeight);
 	const FVector OnBar = Hand[0] != INDEX_NONE ? Rest[Hand[0]].GetLocation() : FVector::ZeroVector;
 	FQuat KneeTurn[2] = {FQuat::Identity, FQuat::Identity}, ElbowTurn[2] = {FQuat::Identity, FQuat::Identity};
 	bool bBent[2] = {false, false};
@@ -715,8 +752,20 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			{
 				Delta[i] = Delta[i] * About(FVector::ZeroVector, FRotator(0, 0, S.Lean).Quaternion());
 			}
+			if (Own > 0.01f)
+			{
+				// about the feet, so that the hips go ahead of them or stay behind
+				Delta[i] = Delta[i] * About(FVector::ZeroVector, FRotator(-S.Surge * 0.55f * Own, 0, 0).Quaternion());
+				Delta[i].AddToTranslation(FVector(0, 0, -S.Sink * Own));
+			}
 			// sighting from the saddle she comes up off the seat, clear of the cockpit's edge
 			Delta[i].AddToTranslation(FVector(0, 0, Drop + 13.f * Ridden));
+		}
+		else if (Own > 0.01f && (i == Spines[0] || i == Spines[1] || i == Spines[2]))
+		{
+			const float Heave = FMath::Sin(S.Breath) * S.Panting * (1.f - 0.6f * S.MoveWeight);
+			const float Bow = i == Spines[2] ? 1.4f * Heave : -0.8f * Heave - 1.2f * S.Panting * (1.f - S.MoveWeight);
+			Delta[i] = Delta[i] * About(H, FRotator((Bow - S.Surge * 0.22f) * Own, S.Twist / 3.f * Own, 0).Quaternion());
 		}
 		else if (i == Neck || i == HeadBone)
 		{

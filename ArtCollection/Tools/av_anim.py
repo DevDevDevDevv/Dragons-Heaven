@@ -207,48 +207,79 @@ def _gait(t, T, duty, front, back, toe, push, lift, kick):
     return y, z, pitch
 
 
-WALK, RUN = (1.46, 1.0), (4.70, .64)                            # metres per second, seconds per cycle
+WALK, RUN, SPRINT = (1.46, .98), (4.70, .66), (6.80, .56)        # metres per second, seconds per cycle
+
+
+def _swing(p, t, sw, mid, bend, more, out, late, curl, wrist, twist=0., low=25.):
+    """arms that hang from moving shoulders: the upper arm leads, the elbow opens and closes a little behind it, the hand trails last"""
+    for S, s, h in (('l', 1, 0.), ('r', -1, .5)):                   # the left arm goes back when the left heel lands
+        a = wave(t, 1, late + h)
+        el = wave(t, 1, late + .055 + h)
+        ha = wave(t, 1, late + .130 + h)
+        up = mid + sw * a + (.10 * sw) * wave(t, 2, late + h)       # quicker ahead than back
+        fa = (J['hand'] - J['lowerarm']) * [s, 1, 1]
+        hinge = unit(np.cross(fa, v3(0, -1, 0)))
+        p.turn('clavicle_' + S, Y(s * (low * .16 + 1.6 * wave(t, 2, late + .10))) @ Z(s * -.10 * up) @ X(up * .09))
+        p.turn('upperarm_' + S, X(up * .91) @ Z(s * twist * -a) @ Y(s * (low * .84 - out - .10 * abs(up))))
+        p.turn('lowerarm_' + S, rot(hinge, bend - more * el))
+        p.turn('hand_' + S, rot(hinge, wrist * ha + 5.))
+        p.fingers(S, curl + 5 * ha, curl * .5)
 
 
 def walk(t):
+    """an easy, long-legged stroll: the hips carry the step, the shoulders answer them, the head stays with where she is going"""
     p = Pose()
     V, T = WALK
     duty = .60
     run_ = V * T * duty
     c = lambda s: wave(t, 1, s)
-    p.off['pelvis'] = (.020 * c(.31), -.012, -.034 + .014 * wave(t, 2, .30 * 2))
-    p.turn('pelvis', Z(-6.5 * c(.02)) @ Y(-3.2 * c(.28)) @ X(3.))
-    p.turn('spine_01', Z(3 * c(.02)) @ Y(1.8 * c(.28)))
-    p.turn('spine_02', Z(4.5 * c(.03)) @ Y(1.8 * c(.28)) @ X(.8))
-    p.turn('spine_03', Z(5 * c(.04)) @ Y(.6 * c(.28)) @ X(.5 + .8 * wave(t, 2, .2)))
-    p.turn('neck_01', Z(-3 * c(.04)) @ X(-1.5))
-    p.turn('head', Z(-3 * c(.04)) @ X(-1.6 - .9 * wave(t, 2, .25)) @ Y(.8 * c(.28)))
+    d = lambda s: wave(t, 2, s * 2)
+    p.off['pelvis'] = (.027 * c(.30), -.014 + .006 * d(.12), -.036 + .020 * d(.315))
+    p.turn('pelvis', Z(-9.5 * c(.02)) @ Y(-5.2 * c(.24)) @ X(3.4 + 1.0 * d(.05)))
+    p.turn('spine_01', Z(5.0 * c(.035)) @ Y(3.0 * c(.25)) @ X(-1.6))
+    p.turn('spine_02', Z(6.5 * c(.055)) @ Y(2.6 * c(.27)) @ X(-.6 + .9 * d(.10)))
+    p.turn('spine_03', Z(6.5 * c(.075)) @ Y(1.7 * c(.30)) @ X(.4 + 1.5 * d(.14)))
+    p.turn('neck_01', Z(-4.2 * c(.06)) @ Y(-1.0 * c(.29)) @ X(-1.0 - .8 * d(.18)))
+    p.turn('head', Z(-4.4 * c(.07)) @ Y(-1.6 * c(.32)) @ X(-1.0 - 1.5 * d(.22)))
     for S, q in (('l', t % 1), ('r', (t + .5) % 1)):
-        y, z, a = _gait(q, T, duty, -.385, -.385 + run_, 24, 34, .085, 52)
-        p.foot(S, y, z, a, yaw=-5, x=-.034)
-    sw = 23 * c(.05)
-    arms(p, 25, out=(3, 4), swing=(sw - 3, -sw - 3), bend=(27 - 13 * c(.10), 27 + 13 * c(.10)), curl=24)
+        y, z, a = _gait(q, T, duty, -.390, -.390 + run_, 25, 37, .098, 58)
+        p.foot(S, y, z, a, yaw=-6 + 4 * wave(q, 1, .78), x=-.040)
+    _swing(p, t, 22, 3, 19, 9, 3, .045, 22, 9, twist=5)
+    return p
+
+
+def _stride(t, V, T, duty, front, lean, dip, lift, toe, push, kick, hip, side, sh, foot_in):
+    """what a run and a sprint have in common"""
+    p = Pose()
+    st = V * T * duty
+    c = lambda s: wave(t, 1, s)
+    d = lambda s: wave(t, 2, s * 2)
+    low = duty * .46                                              # deepest while the leg under her is loaded, highest in the air
+    p.off['pelvis'] = (.016 * c(low), -.030, -.056 - dip * d(low) - .15 * dip * wave(t, 4, low * 4 + .1))
+    p.turn('pelvis', Z(-hip * c(-.03)) @ Y(-side * c(low + .02)) @ X(lean * .55 + 2.0 * d(low + .06)))
+    k = (hip + sh) / 3
+    p.turn('spine_01', Z(k * .80 * c(-.015)) @ Y(side * .60 * c(low + .03)) @ X(lean * .10 + 1.0 * d(low + .08)))
+    p.turn('spine_02', Z(k * 1.05 * c(.005)) @ Y(side * .45 * c(low + .05)) @ X(lean * .17 + 1.4 * d(low + .10)))
+    p.turn('spine_03', Z(k * 1.15 * c(.025)) @ Y(side * .20 * c(low + .07)) @ X(lean * .18 + 2.0 * d(low + .13)))
+    p.turn('neck_01', Z(-sh * .42 * c(.02)) @ X(-lean * .40 - 1.6 * d(low + .15)))
+    p.turn('head', Z(-sh * .50 * c(.03)) @ Y(-side * .22 * c(low + .08)) @ X(-lean * .46 - 2.2 * d(low + .18)))
+    for S, q in (('l', t % 1), ('r', (t + .5) % 1)):
+        y, z, a = _gait(q, T, duty, front, front + st, toe, push, lift, kick)
+        p.foot(S, y, z, a, yaw=-3, x=foot_in)
     return p
 
 
 def run(t):
-    p = Pose()
-    V, T = RUN
-    duty = .30
-    st = V * T * duty
-    c = lambda s: wave(t, 1, s)
-    p.off['pelvis'] = (.012 * c(.16), -.030, -.052 - .038 * wave(t, 2, .16 * 2))
-    p.turn('pelvis', Z(-9 * c(-.02)) @ Y(-4 * c(.15)) @ X(11))
-    p.turn('spine_01', Z(5 * c(0)) @ Y(2.2 * c(.15)) @ X(2))
-    p.turn('spine_02', Z(7 * c(.01)) @ Y(2.2 * c(.15)) @ X(2))
-    p.turn('spine_03', Z(8 * c(.02)) @ X(1 + 1.5 * wave(t, 2, .2)))
-    p.turn('neck_01', Z(-5 * c(.02)) @ X(-7))
-    p.turn('head', Z(-6 * c(.02)) @ X(-8 - 1.2 * wave(t, 2, .22)))
-    for S, q in (('l', t % 1), ('r', (t + .5) % 1)):
-        y, z, a = _gait(q, T, duty, -.345, -.345 + st, 12, 46, .345, 88)
-        p.foot(S, y, z, a, yaw=-3, x=-.050)
-    sw = 40 * c(.02)
-    arms(p, 25, out=(7, 8), swing=(sw + 4, -sw + 4), bend=(84 - 16 * c(.02), 84 + 16 * c(.02)), curl=62)
+    """a light, driving run: she sinks into each landing, springs off, and the arms pump from the shoulders"""
+    p = _stride(t, RUN[0], RUN[1], .30, -.340, 18, .046, .400, 11, 50, 96, 12, 5.0, 17, -.056)
+    _swing(p, t, 43, -3, 86, 20, 9, .010, 50, 12, twist=14)
+    return p
+
+
+def sprint(t):
+    """flat out: the whole body falls ahead, knees high, elbows driving back"""
+    p = _stride(t, SPRINT[0], SPRINT[1], .235, -.330, 30, .040, .480, 4, 58, 112, 14, 4.5, 20, -.062)
+    _swing(p, t, 58, -2, 92, 26, 8, -.005, 30, 8, twist=16)
     return p
 
 
@@ -354,7 +385,7 @@ def sit(t, steer=0.):
     return p
 
 
-CLIPS = {'Idle': (idle, 5.0, 1), 'Idle_Instruments': (idle_look, 5.0, 0), 'Walk': (walk, WALK[1], 1), 'Run': (run, RUN[1], 1), 'Jump': (jump, .60, 0), 'Fall': (fall, 1.0, 1), 'Land': (land, .50, 0), 'Sit': (sit, 2.6, 1)}
+CLIPS = {'Idle': (idle, 5.0, 1), 'Idle_Instruments': (idle_look, 5.0, 0), 'Walk': (walk, WALK[1], 1), 'Run': (run, RUN[1], 1), 'Sprint': (sprint, SPRINT[1], 1), 'Jump': (jump, .60, 0), 'Fall': (fall, 1.0, 1), 'Land': (land, .50, 0), 'Sit': (sit, 2.6, 1)}
 EXTRA = {'Sit_Left': (lambda t: sit(t, 1.), 2.6, 1), 'Sit_Right': (lambda t: sit(t, -1.), 2.6, 1)}
 CLIPS.update(EXTRA)
 

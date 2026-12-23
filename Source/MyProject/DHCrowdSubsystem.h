@@ -99,7 +99,11 @@ public:
 	bool HandleUseKey();
 	void OpenTalk(int32 Person);
 	void CloseTalk();
+	/** Where somebody's face is. */
+	FVector FaceOf(const FDHResident& P) const;
 	bool IsTalking() const { return Speaker >= 0; }
+	/** For tests: the answers are there to be picked. */
+	UFUNCTION(BlueprintPure, Category = "DH|Crowd") bool IsWaitingForAnswer() const;
 	/** What this person says about a topic; not the same thing twice until they run out. */
 	FText Say(int32 Person, EDHTalkTopic Topic);
 	/** Raised with every line, for quests and other stories to listen to. */
@@ -148,6 +152,8 @@ private:
 	int32 InReach() const;
 	APlayerController* Player() const;
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
+	/** Where the view stands while two people talk: right up to the other, as if the player leaned in. */
+	bool TalkShot(FVector& At, FRotator& Way, float& Lens) const;
 	bool Occupied(int32 Spot) const { return Owner.IsValidIndex(Spot) && Owner[Spot] >= 0; }
 
 	UPROPERTY(Transient) TObjectPtr<UDHCityData> City;
@@ -181,5 +187,12 @@ private:
 	int32 Speaker = -1;
 	double TalkClosed = -10;
 	TSharedPtr<SDHTalkCard> Card;
+	UPROPERTY(Transient) TObjectPtr<class ACameraActor> TalkView;
+	/** Over which shoulder, and for how long already. */
+	float TalkSide = 1.f, TalkFor = 0.f;
+	bool bVeiled = false;
+	/** The soft background of a talk is switched off elsewhere in the game; this is what it goes back to, or -1. */
+	int32 SoftBefore = -1;
+	void Soften(bool bSoft);
 	FDelegateHandle HudHandle;
 };

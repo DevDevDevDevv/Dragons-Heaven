@@ -110,6 +110,12 @@ def material():
     return s.num_pixel_shader_instructions
 
 
+def levels(m):
+    """hair, face and clothes of a person change their detail at the same distances, 4, 9 and 20 metres, whatever the size of the piece"""
+    r = m.get_bounds().sphere_radius / 100
+    unreal.DHAssetTools.set_lod_screen_sizes(m, [1.0] + [round(2.0 * r / d, 4) for d in (4., 9., 20.)])
+
+
 def piece(n):
     ui = unreal.FbxImportUI()
     first = eal.does_asset_exist(DIR + '/Pieces/SK_Civ_face_f1')
@@ -137,12 +143,21 @@ def piece(n):
     b.set_editor_property('recompute_normals', False)
     b.set_editor_property('recompute_tangents', False)
     sub.set_lod_build_settings(m, 0, b)
-    sub.regenerate_lod(m, 4, False, False)
+    if n[:5] == 'face_':                                 # faces are drawn anew for each distance (cv_head.LODS): a thinned face loses its eyes and brows
+        sub.regenerate_lod(m, 1, False, False)
+        for i in (1, 2, 3):
+            sub.import_lod(m, i, '%sExports/SK_Civ_%s_L%d.fbx' % (SRC, n, i))
+            b = sub.get_lod_build_settings(m, i)
+            b.set_editor_property('recompute_normals', False)
+            b.set_editor_property('recompute_tangents', False)
+            sub.set_lod_build_settings(m, i, b)
+    else:
+        sub.regenerate_lod(m, 4, False, False)
     for i in range(1, 4):
         b = sub.get_lod_build_settings(m, i)
         b.set_editor_property('optimize_for_instancing', True)
         sub.set_lod_build_settings(m, i, b)
-    unreal.DHAssetTools.set_lod_screen_sizes(m, [1.0, .28, .12, .055])
+    levels(m)
     eal.save_loaded_asset(m, False)
     return n, [sub.get_num_verts(m, i) for i in range(sub.get_lod_count(m))]
 

@@ -9,6 +9,9 @@
 #include "DHTitleSubsystem.h"
 #include "SDHTalkCard.h"
 #include "Animation/AnimSequenceTransformProviderData.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
@@ -22,7 +25,11 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "HAL/IConsoleManager.h"
+#include "Rendering/SlateRenderer.h"
+#include "Styling/CoreStyle.h"
 #include "Widgets/SViewport.h"
 
 namespace DHCrowd
@@ -95,6 +102,7 @@ void UDHCrowdSubsystem::Deinitialize()
 {
 	AHUD::OnHUDPostRender.Remove(HudHandle);
 	CloseTalk();
+	Soften(false);
 	Super::Deinitialize();
 }
 
@@ -1202,6 +1210,9 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 	}
 	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	const bool bOnFoot = Pawn && Pawn->IsA<ACharacter>() && Pawn->GetSimpleCollisionRadius() < 60.f;
+	// a narrow view brings people nearer: they are drawn as finely as they look large
+	const float Lens = PC && PC->PlayerCameraManager ? FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(PC->PlayerCameraManager->GetFOVAngle(), 5.f, 150.f) * .5f)) : 1.f;
+	const FVector Heard = Speaker >= 0 ? People[Speaker].At : Eye;
 	for (int32 I : Close)
 	{
 		FDHResident& P = People[I];
@@ -1213,7 +1224,12 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 			F->SetActorLocationAndRotation(P.At + FVector(0, 0, 84.f), FRotator(0, P.Yaw, 0));
 			F->SetSolid(bOnFoot);
 			// whoever brushes past the camera is left out for that moment instead of filling the picture
-			F->SetActorHiddenInGame(FVector::DistSquared2D(P.At, Eye) < FMath::Square(F->IsHidden() ? 115.f : 100.f) && Eye.Z > P.At.Z - 20.f && Eye.Z < P.At.Z + 215.f);
+			const bool bBrushes = FVector::DistSquared2D(P.At, Eye) < FMath::Square(F->IsHidden() ? 115.f : 100.f) && Eye.Z > P.At.Z - 20.f && Eye.Z < P.At.Z + 215.f;
+			// and so is whoever walks between the player and the one they talk to
+			const bool bBetween = Speaker >= 0 && I != Speaker && FMath::PointDistToSegmentSquared(FVector(P.At.X, P.At.Y, 0), FVector(Eye.X, Eye.Y, 0), FVector(Heard.X, Heard.Y, 0)) < FMath::Square(F->IsHidden() ? 80.f : 62.f);
+			F->SetActorHiddenInGame(bBrushes || bBetween);
+			const float Looks = float(FVector::Dist(P.At + FVector(0, 0, 120.f), Eye)) * Lens;
+			F->SetDetail(Looks < 420.f ? 0 : Looks < 950.f ? 1 : Looks < 2100.f ? 2 : 3);
 			const auto Moment = [&](EDHCivilClip C, double Began, float Rate) { return float(FMath::Fmod(FMath::Max(Now - Began, 0.0) * Rate, double(Kit->Length(C)))); };
 			F->Play(*Kit, P.Clip, Moment(P.Clip, P.Began, P.Rate), P.Was, Moment(P.Was, P.WasBegan, P.WasRate), FMath::SmoothStep(0.f, 1.f, float((Now - P.Changed) / .34)), P.HeadYaw, P.HeadPitch);
 		}
@@ -1227,11 +1243,35 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 	{
 		CloseTalk();
 	}
-	if (APlayerController* Seer = Speaker >= 0 ? Player() : nullptr; Seer && Pawn && Pawn->GetSimpleCollisionRadius() < 90.f)
+	if (TalkView && PC && PC->GetPawn())
 	{
-		// the view comes round until the player stands to the left and the other's face is free
-		const FVector To = People[Speaker].At - Pawn->GetActorLocation();
-		Seer->SetControlRotation(FMath::RInterpTo(Seer->GetControlRotation(), FRotator(-7.f, FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) - 34.f, 0.f), DeltaSeconds, 3.2f));
+		// the player is left out while the eye passes through them, and as long as they would stand in the picture
+		APawn* Me = PC->GetPawn();
+		const FVector Mine = Me->GetActorLocation();
+		const bool bIn = FVector::DistSquared2D(Mine, Eye) < FMath::Square(bVeiled ? 95.f : 80.f)
+			|| (Speaker >= 0 && FMath::PointDistToSegmentSquared(FVector(Mine.X, Mine.Y, 0), FVector(Eye.X, Eye.Y, 0), FVector(People[Speaker].At.X, People[Speaker].At.Y, 0)) < FMath::Square(75.f));
+		const bool bVeil = bIn && (Speaker >= 0 || GetWorld()->GetRealTimeSeconds() - TalkClosed < 1.f);
+		if (bVeil != bVeiled)
+		{
+			bVeiled = bVeil;
+			Me->SetActorHiddenInGame(bVeil);
+		}
+	}
+	if (Speaker < 0 && SoftBefore >= 0 && GetWorld()->GetRealTimeSeconds() - TalkClosed > .55)
+	{
+		Soften(false);
+	}
+	if (Speaker >= 0 && TalkView)
+	{
+		FVector At;
+		FRotator Way;
+		float Wide = 60.f;
+		TalkFor += DeltaSeconds;
+		if (TalkShot(At, Way, Wide))
+		{
+			TalkView->SetActorLocationAndRotation(FMath::VInterpTo(TalkView->GetActorLocation(), At, DeltaSeconds, 5.f), FMath::RInterpTo(TalkView->GetActorRotation(), Way, DeltaSeconds, 5.f));
+			TalkView->GetCameraComponent()->SetFieldOfView(Wide);
+		}
 	}
 	SpentMs = FMath::Lerp(SpentMs, (FPlatformTime::Seconds() - Start) * 1000.0, .05);
 }
@@ -1370,6 +1410,64 @@ bool UDHCrowdSubsystem::HandleUseKey()
 	return true;
 }
 
+bool UDHCrowdSubsystem::IsWaitingForAnswer() const
+{
+	return Speaker >= 0 && Card.IsValid() && Card->IsWaiting();
+}
+
+FVector UDHCrowdSubsystem::FaceOf(const FDHResident& P) const
+{
+	return P.At + FVector(0, 0, P.Seated != 0 ? 112.f : 152.f * P.Look.Scale.Z);
+}
+
+void UDHCrowdSubsystem::Soften(bool bSoft)
+{
+	IConsoleVariable* Q = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DepthOfFieldQuality"));
+	if (Q && bSoft && SoftBefore < 0)
+	{
+		SoftBefore = Q->GetInt();
+		Q->Set(2, ECVF_SetByConsole);
+	}
+	else if (Q && !bSoft && SoftBefore >= 0)
+	{
+		Q->Set(SoftBefore, ECVF_SetByConsole);
+		SoftBefore = -1;
+	}
+}
+
+bool UDHCrowdSubsystem::TalkShot(FVector& At, FRotator& Way, float& Lens) const
+{
+	const APlayerController* PC = Player();
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	const UGameViewportClient* View = GetWorld()->GetGameViewport();
+	if (!Pawn || !View || !People.IsValidIndex(Speaker))
+	{
+		return false;
+	}
+	const FDHResident& P = People[Speaker];
+	const FVector Me = Pawn->GetActorLocation();
+	const FVector To = FVector(P.At.X - Me.X, P.At.Y - Me.Y, 0).GetSafeNormal(UE_SMALL_NUMBER, Pawn->GetActorForwardVector());
+	const FVector Side = FVector(-To.Y, To.X, 0) * TalkSide;
+	const float Face = FaceOf(P).Z;
+	// the eye goes up to them, past the player, and creeps a little closer still while they talk
+	const float In = 12.f * FMath::SmoothStep(0.f, 1.f, TalkFor / 9.f);
+	At = FVector(P.At.X, P.At.Y, Face - 4.f) - To * (172.f - In) + Side * 34.f;
+	const FVector Look = FVector(P.At.X - At.X, P.At.Y - At.Y, 0).GetSafeNormal();
+	const FVector Mark = FVector(P.At.X, P.At.Y, Face - 11.f) + FVector(-Look.Y, Look.X, 0) * 21.f;             // they stand left of the middle, their words right of it
+	FVector2D Size(16, 9);
+	View->GetViewportSize(Size);
+	Lens = FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(12.8f)) * float(Size.X / FMath::Max(Size.Y, 1.))));
+	FHitResult H;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHTalkShot), false, Pawn);
+	const FVector From = FVector(Me.X, Me.Y, At.Z);
+	if (GetWorld()->SweepSingleByChannel(H, From, At, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(11.f), Q) && !H.bStartPenetrating)
+	{
+		At = H.Location;
+	}
+	Way = (Mark - At).Rotation();
+	return true;
+}
+
 void UDHCrowdSubsystem::OpenTalk(int32 I)
 {
 	APlayerController* PC = Player();
@@ -1394,6 +1492,40 @@ void UDHCrowdSubsystem::OpenTalk(int32 I)
 			P.WantYaw = FMath::RadiansToDegrees(FMath::Atan2(V.Y, V.X));
 		}
 		PC->GetPawn()->SetActorRotation(FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(-V.Y, -V.X)), 0));
+	}
+	// the view goes over the shoulder that has more room behind it
+	FVector At[2];
+	FRotator Way[2];
+	float Wide = 60.f;
+	TalkFor = 0.f;
+	bool bShot = true;
+	for (int32 K = 0; K < 2; ++K)
+	{
+		TalkSide = K ? -1.f : 1.f;
+		bShot &= TalkShot(At[K], Way[K], Wide);
+	}
+	if (bShot)
+	{
+		const FVector Me = PC->GetPawn()->GetActorLocation();
+		const int32 K = FVector::Dist2D(At[1], Me) > FVector::Dist2D(At[0], Me) + 25.0 ? 1 : 0;
+		TalkSide = K ? -1.f : 1.f;
+		if (!TalkView)
+		{
+			FActorSpawnParameters Spawn;
+			Spawn.ObjectFlags |= RF_Transient;
+			TalkView = GetWorld()->SpawnActor<ACameraActor>(Spawn);
+			UCameraComponent* C = TalkView->GetCameraComponent();
+			C->SetConstraintAspectRatio(false);
+			// what lies behind them goes soft
+			C->PostProcessSettings.bOverride_DepthOfFieldFstop = true;
+			C->PostProcessSettings.DepthOfFieldFstop = 1.2f;
+			C->PostProcessSettings.bOverride_DepthOfFieldFocalDistance = true;
+			C->PostProcessSettings.DepthOfFieldFocalDistance = 168.f;
+		}
+		TalkView->SetActorLocationAndRotation(At[K], Way[K]);
+		TalkView->GetCameraComponent()->SetFieldOfView(Wide);
+		PC->SetViewTargetWithBlend(TalkView, .75f, VTBlend_EaseInOut, 2.6f);
+		Soften(true);
 	}
 	Card = SNew(SDHTalkCard).Owner(this).Person(I);
 	View->AddViewportWidgetContent(Card.ToSharedRef(), 40);
@@ -1439,6 +1571,10 @@ void UDHCrowdSubsystem::CloseTalk()
 	{
 		PC->SetInputMode(FInputModeGameOnly());
 		PC->SetShowMouseCursor(false);
+		if (PC->GetPawn() && PC->GetViewTarget() == TalkView)
+		{
+			PC->SetViewTargetWithBlend(PC->GetPawn(), .5f, VTBlend_EaseInOut, 2.2f);
+		}
 	}
 }
 
@@ -1453,13 +1589,35 @@ void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		return;
 	}
-	const float Scale = Canvas->SizeY / 900.f;
-	FCanvasTextItem T(FVector2D(Canvas->SizeX * .5f, Canvas->SizeY * .78f), FText::Format(NSLOCTEXT("DHCrowd", "Prompt", "F   Talk to {0}, {1}"), FText::FromString(People[I].Look.Name), Trade(People[I]).ToLower()),
-		GEngine->GetMediumFont(), DHCombatDraw::Paper());
-	T.Scale = FVector2D(1.45f * Scale);
-	T.bCentreX = true;
-	T.EnableShadow(DHCombatDraw::Ink());
-	Canvas->DrawItem(T);
+	// a small plate over their head: the key, the name, the trade
+	const FDHResident& P = People[I];
+	const float Scale = FMath::Max(Canvas->SizeY / 900.f, .5f);
+	const FVector Over = Canvas->Project(P.At + FVector(0, 0, P.Seated != 0 ? 165.f : 196.f * P.Look.Scale.Z), false);
+	if (Over.Z <= 0.f)
+	{
+		return;
+	}
+	const auto Font = [Scale](const ANSICHAR* Face, float Size) { return FCoreStyle::GetDefaultFontStyle(FName(Face), FMath::Max(FMath::RoundToInt(Size * Scale), 6)); };
+	const FText Texts[3] = {NSLOCTEXT("DHCrowd", "TalkKey", "F"), FText::FromString(P.Look.Name), Trade(P)};
+	const FSlateFontInfo Fonts[3] = {Font("Bold", 11), Font("Bold", 11), Font("Regular", 9)};
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	FVector2D Size[3];
+	for (int32 K = 0; K < 3; ++K)
+	{
+		Size[K] = FVector2D(Measure->Measure(Texts[K], Fonts[K]));
+	}
+	const float Pad = 7.f * Scale, High = 24.f * Scale, Key = High;
+	const float Width = Key + Pad + Size[1].X + Pad + Size[2].X + Pad * 1.3f;
+	const FVector2D At(FMath::RoundToFloat(FMath::Clamp(Over.X - Width * .5f, 8.f, Canvas->SizeX - Width - 8.f)), FMath::RoundToFloat(FMath::Clamp(Over.Y - High, Canvas->SizeY * .06f, Canvas->SizeY * .86f)));
+	DHCombatDraw::Box(Canvas, At, FVector2D(Width, High), DHCombatDraw::Ink(.86f));
+	DHCombatDraw::Box(Canvas, At, FVector2D(Key, High), DHCombatDraw::Red());
+	const float X[3] = {float(At.X + (Key - Size[0].X) * .5f), float(At.X + Key + Pad), float(At.X + Key + Pad * 2.f + Size[1].X)};
+	const FLinearColor Colour[3] = {DHCombatDraw::Paper(), DHCombatDraw::Paper(), DHCombatDraw::Hex(TEXT("D9B66E"))};
+	for (int32 K = 0; K < 3; ++K)
+	{
+		FCanvasTextItem T(FVector2D(X[K], At.Y + (High - Size[K].Y) * .5f), Texts[K], Fonts[K], Colour[K]);
+		Canvas->DrawItem(T);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------- tests

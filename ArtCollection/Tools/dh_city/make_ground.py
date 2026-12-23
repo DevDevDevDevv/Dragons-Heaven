@@ -16,6 +16,17 @@ exec(compile(ast.Module(_k, []), 'plan', 'exec'))
 G = np.load(os.path.join(os.path.dirname(EXP), 'city_ground.npz'))
 SD, MAIN, TER, GR = G['SD'], G['MAIN'], G['TER'], G['GROUND']
 N, O = 1120, -560.
+# the road runs on through the gate and out to the desert, where the sand takes it back
+_x, _y = np.meshgrid(np.arange(N) + O + .5, np.arange(N) + O + .5)
+_half = np.interp(_x, [-560, -545, -532, -502, -494], [7., 10., 17., 17., 9.])
+_road = np.maximum(np.abs(_y) - _half, np.maximum(-551 - _x, _x + 492))
+_paved = lambda s: np.clip(.5 - s / 3., 0, 1)
+_raw = np.where(_x < -488, np.minimum(G['WALKZ'], GR + .35 - .48 * _paved(SD)), 0)          # the bare landscape there
+_new = np.minimum(SD, _road)
+_at = (_road < 8) & (_x < -488)
+GR = np.where(_at, _raw - .35 + .48 * _paved(_new), GR)
+SD = np.where(_at, _new, SD)
+MAIN = np.where(_at, np.minimum(MAIN, _road + 1.), MAIN)
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
 
@@ -27,11 +38,11 @@ def smp(R, x, y):
     return (R[j, i] * (1 - fu) + R[j, i + 1] * fu) * (1 - fv) + (R[j + 1, i] * (1 - fu) + R[j + 1, i + 1] * fu) * fv
 
 
-ax = np.arange(-544, 545, 2.)
+ax = np.arange(-680, 545, 2.)                                            # one tile more on the side of the gate; it is called w
 X, Y = np.meshgrid(ax, ax)
 sd, mn, tr, z = [smp(R, X, Y) for R in (SD, MAIN, TER, GR)]
 raised = tr > .02
-use = (sd < 3.4) | raised
+use = ((sd < 3.4) | raised) & (X > -559)
 z = np.where(sd > 3.3, np.where(raised, z, z), z)
 cell = use[:-1, :-1] & use[1:, :-1] & use[:-1, 1:] & use[1:, 1:]
 T = 136
@@ -65,7 +76,7 @@ for tj in range(0, n - 1, T // 2):
             p.use_smooth = True
         m = bpy.data.materials.get('M_DH_CityGround') or bpy.data.materials.new('M_DH_CityGround')
         me.materials.append(m)
-        nm = 'SM_DH_CG_%d_%d' % (ti // (T // 2), tj // (T // 2))
+        nm = 'SM_DH_CG_%s_%d' % (ti // (T // 2) - 1 if ti else 'w', tj // (T // 2) - 1)
         ob = bpy.data.objects.new(nm, me)
         bpy.context.scene.collection.objects.link(ob)
         bpy.ops.object.select_all(action='DESELECT')

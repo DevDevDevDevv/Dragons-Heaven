@@ -58,12 +58,15 @@ public:
 	void Release();
 	/** Somebody on foot cannot walk through them; machines are never stopped by them. */
 	void SetSolid(bool bSolid);
+	/** How finely all of their pieces are drawn: 0 the finest, 3 the coarsest. */
+	void SetDetail(int32 Level);
 	/** The clip in hand, at which moment, and the share of the one before it that still shows. */
 	void Play(const UDHCivilKit& Kit, EDHCivilClip Clip, float Time, EDHCivilClip Was, float WasTime, float Blend, float HeadYaw, float HeadPitch);
 
 	/** Which of the crowd's people this is right now; -1: nobody. */
 	int32 Person = -1;
 	bool bStops = false;
+	int32 Detail = -1;
 
 	virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* By, AActor* Causer) override;
 

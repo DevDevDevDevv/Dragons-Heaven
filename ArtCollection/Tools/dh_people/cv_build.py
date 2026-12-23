@@ -42,7 +42,8 @@ def belly(P):
 def crowd_piece(n):
     if n.startswith('top_') and n.endswith('_s'):
         return belly(cv_kit.piece(n[:-1] + 'm'))
-    return cv_kit.piece(n)
+    n, _, lod = n.partition('@')
+    return cv_kit.piece(n, int(lod or 0))
 
 
 def armature(name, M=RM, k=100.):
@@ -185,13 +186,13 @@ def main(a):
         return
     sc.unit_settings.system, sc.unit_settings.scale_length = 'METRIC', .01
     if a[0] == 'mesh':
-        todo = a[3].split(',') if len(a) > 3 else names()[int(a[1])::int(a[2])]
+        todo = a[3].split(',') if len(a) > 3 else [q for n in names()[int(a[1])::int(a[2])] for q in ([n] + ['%s@%d' % (n, i) for i in (1, 2, 3)] if n[:5] == 'face_' else [n])]
         arm = armature('Armature')
         for n in todo:
             o = mesh(n)
             o.parent = arm
             o.modifiers.new('Armature', 'ARMATURE').object = arm
-            fbx(os.path.join(EXP, f'SK_Civ_{n}.fbx'), [arm, o], object_types={'ARMATURE', 'MESH'}, bake_anim=False, mesh_smooth_type='FACE', use_tspace=False, colors_type='SRGB')
+            fbx(os.path.join(EXP, f'SK_Civ_{n.replace("@", "_L")}.fbx'), [arm, o], object_types={'ARMATURE', 'MESH'}, bake_anim=False, mesh_smooth_type='FACE', use_tspace=False, colors_type='SRGB')
             print('PIECE', n, len(o.data.polygons), flush=True)
             bpy.data.objects.remove(o)
     else:

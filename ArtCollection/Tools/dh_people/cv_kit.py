@@ -6,11 +6,12 @@ RES = .7
 NAMES = dict(eyew='white', iris='iris', lash='ink', brow='brow', mouth='mouth')
 
 
-def piece(n):
+def piece(n, lod=0):
+    """lod: how coarse, faces only"""
     k, _, r = n.partition('_')
-    ck.RES = 1. if k == 'face' else RES
+    ck.RES = (1., .6, .4, .3)[lod] if k == 'face' else RES
     if k == 'face':
-        P = cv_head.build(r)
+        P = cv_head.build(r, lod)
         for p in P:
             m = NAMES.get(p.name.split('_')[0])
             if m:

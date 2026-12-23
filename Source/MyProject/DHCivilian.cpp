@@ -176,6 +176,18 @@ float ADHCivilian::TakeDamage(float, const FDamageEvent&, AController*, AActor*)
 	return 0.f;
 }
 
+void ADHCivilian::SetDetail(int32 Level)
+{
+	if (Level != Detail)
+	{
+		Detail = Level;
+		for (USkeletalMeshComponent* M : Parts)
+		{
+			M->SetForcedLOD(Level + 1);
+		}
+	}
+}
+
 void ADHCivilian::SetSolid(bool bSolid)
 {
 	if (bSolid != bStops)

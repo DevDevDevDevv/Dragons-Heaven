@@ -20,6 +20,14 @@ FACES = dict(
 )
 
 EXTRA = r'''
+def _thin(q, k, even=False):
+    """every k-th line of the grid, the last one always; even: the same on both sides of the nose"""
+    if even:
+        h = _thin(q[q >= 0], k)
+        return np.concatenate([-h[:0:-1], h])
+    return np.unique(np.concatenate([q[::k], q[-1:]]))
+
+
 def _warp(R, f):
     out = []
     for i, (F, S_, B_, nf, nb) in enumerate(R):
@@ -38,10 +46,10 @@ def stroke(name, fr, pts, w, mat='line', h=.00030, n=7, closed_end=True):
     q = c(s)
     t = np.gradient(q, axis=0)
     t = t / np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
-    ww = np.interp(s, np.linspace(0, 1, len(w)), w)
+    ww = np.interp(s, np.linspace(0, 1, len(w)), w) * BOLD ** .75
     a = np.stack([q[:, 0] + t[:, 1] * ww, q[:, 0] - t[:, 1] * ww], 1)
     b = np.stack([q[:, 1] - t[:, 0] * ww, q[:, 1] + t[:, 0] * ww], 1)
-    P, N = on_face(fr, a, b, h)
+    P, N = on_face(fr, a, b, h * (3 if LOD else 1))
     return card(name, mat, 2., P, N, a, b)
 
 
@@ -143,10 +151,10 @@ def build_civil(f):
     F = face()
     Ld, shut = lid()
     Ld.morph['blink'] = shut
-    cards = [eye_white(), iris(), Ld, lash(), brow()]
+    cards = [eye_white(), iris(), Ld, lash(), brow()] if LOD < 3 else [eye_white(), iris(), lash(), brow()]
     Mo = mouth()
     Mo.morph['open'] = mouth(1.)
-    st = strokes(f)
+    st = strokes(f) if LOD < 2 else [q for q in strokes(f) if q[0].name in ('nose_side', 'fold_l')]
     for p in [F, Mo] + cards + [s for s, _ in st]:
         for q in ('open', 'smile', 'brow'):
             if q not in p.morph:
@@ -174,9 +182,15 @@ def build_civil(f):
 '''
 
 
-def module(name):
+# Faces seen from further off are drawn anew, not thinned out: (every n-th row and column of the skin, how much higher the drawing floats over
+# the coarser skin, how much bolder its lines are, how much larger the iris). A thinned face swallowed its eyes and brows three steps away.
+LODS = ((1, 1., 1., 1.), (2, 3., 1.9, 1.02), (3, 5., 3.1, 1.08), (4, 8., 5., 1.16))
+
+
+def module(name, lod=0):
     """Avocet's head script with this face's numbers"""
     f = dict(BASE, **FACES[name])
+    step, lift, bold, big = LODS[lod]
     s = open(os.path.join(os.path.dirname(HERE), 'av_head.py'), encoding='utf8').read()
 
     def sub(a, b):
@@ -192,23 +206,31 @@ def module(name):
     sub("MW = .0095 ", "MW = %.5f " % f['mw'])
     sub("EC = .0385 ", "EC = %.5f " % f['ec'])
     sub("EW, ET, EB, TILT = .0222, .0238, .0182, .0012", "EW, ET, EB, TILT = %.5f, %.5f, %.5f, %.5f" % (f['ew'], f['et'], f['eb'], f['tilt']))
-    sub("IA, IB, IRX, IRZ = -.0006, .0030, .0142, .0205", "IA, IB, IRX, IRZ = -.0006, %.5f, %.5f, %.5f" % (.0030 * e, .0142 * e ** .62, .0205 * e ** .86))
-    sub("[.0002, .0020, .0038, .0044, .0040, .0030, .0016, .0002])", "np.array([.0002, .0020, .0038, .0044, .0040, .0030, .0016, .0002]) * %.3f)" % f['lash'])
-    if not f['flick']:
+    sub("IA, IB, IRX, IRZ = -.0006, .0030, .0142, .0205", "IA, IB, IRX, IRZ = -.0006, %.5f, %.5f, %.5f" % (.0030 * e, .0142 * e ** .62 * big, .0205 * e ** .86 * big))
+    sub("[.0002, .0020, .0038, .0044, .0040, .0030, .0016, .0002])", "np.array([.0002, .0020, .0038, .0044, .0040, .0030, .0016, .0002]) * %.3f)" % (f['lash'] * bold ** .45))
+    if lod:
+        sub("tr, th = refine(TR), refine(TH)", "tr, th = _thin(TR, %d), _thin(TH, %d, True)" % (step, step))
+        sub("+ N * (np.zeros(tt.shape) + h)[..., None], shade_n", "+ N * (np.zeros(tt.shape) + h * %.2f)[..., None], shade_n" % lift)
+        sub("    n = n_(22)\n    ph = np.radians(np.linspace(172, -12, n + 1))", "    n = %d\n    ph = np.radians(np.linspace(172, -12, n + 1))" % (0, 12, 8, 6)[lod])
+        sub("na = n_(22)", "na = %d" % (0, 12, 8, 6)[lod])
+        sub("r = np.array([0, .22, .45, .62, .76, .88, .97, 1.0, .90, .72]) if RES < 2 else", "r = np.array(%s) if RES < 2 else" % (0, [0, .45, .76, .97, .72], [0, .76, .97, .72], [0, .97, .72])[lod])
+        sub("h = np.interp(np.linspace(0, 9, len(r)), np.arange(10), [-", "h = np.interp(%s, np.arange(10), [-" % (0, [0, 2, 4, 6, 9], [0, 4, 6, 9], [0, 6, 9])[lod])
+        sub("def lid_m(ph):", "LID_F, LID_H, LID_K = LID_F[%s], LID_H[%s], LID_K[%s]\n\n\ndef lid_m(ph):" % (([0, 3, 6, 9, 11, 13],) * 3 if lod < 2 else ([0, 5, 9, 13],) * 3))
+    if lod or not f['flick']:
         sub("in ((9, .0058, 22), (25, .0068, 28), (43, .0050, 34)):", "in ():")
     # a bolder line than hers: it has to read from across a street
-    sub("top, bot = .00045 * e, -.00045 * e - op", "top, bot = .00095 * e ** .8, -.00095 * e ** .8 - op")
-    sub("d = (.00030 if op else .00043) * e ", "d = (.00060 if op else .00092) * e ** .8 ")
+    sub("top, bot = .00045 * e, -.00045 * e - op", "top, bot = %.5f * e ** .8, -%.5f * e ** .8 - op" % (.00095 * bold ** .8, .00095 * bold ** .8))
+    sub("d = (.00030 if op else .00043) * e ", "d = (.00060 if op else %.5f) * e ** .8 " % (.00092 * bold ** .8))
     b, a, w = f['browy'], f['browa'], f['brow']
     sub("BROW = Crv([(-.0200, .0350), (-.0085, .0394), (.0085, .0406), (.0260, .0362)])",
         "BROW = Crv([(-.0200, %.5f), (-.0085, %.5f), (.0085, %.5f), (.0260, %.5f)])" % (.0350 + b - a, .0394 + b - a * .4, .0406 + b + a * .4, .0362 + b + a))
-    sub("[.00070, .00115, .00110, .00070, .00008])", "np.array([.00070, .00115, .00110, .00070, .00008]) * %.3f)" % w)
+    sub("[.00070, .00115, .00110, .00070, .00008])", "np.array([.00070, .00115, .00110, .00070, .00008]) * %.3f)" % (w * bold ** (.9 if w < 1.6 else .62)))
     sub("P, N = on_face(FRONT, X, MZ + z, .00040)", "P, N = on_face(FRONT, X, MZ + z + %.5f * (X / MW) ** 2, .00040)" % f['curve'])
     head_, tail_ = s.split("EZ = 1.5630", 1)
     x = EXTRA.split("\n\ndef stroke", 1)
     m = types.ModuleType('cv_head_' + name)
     m.__file__ = __file__
-    m.FC = f
+    m.FC, m.LOD, m.BOLD = f, lod, bold
     src = head_ + x[0] + "\n\n\nEZ = 1.5630" + tail_ + "\n\ndef stroke" + x[1]
     exec(compile(src, 'cv_head_' + name, 'exec'), m.__dict__)
     return m
@@ -217,14 +239,14 @@ def module(name):
 _M = {}
 
 
-def get(name):
-    if name not in _M:
-        _M[name] = module(name)
-    return _M[name]
+def get(name, lod=0):
+    if (name, lod) not in _M:
+        _M[name, lod] = module(name, lod)
+    return _M[name, lod]
 
 
-def build(name):
-    m = get(name)
+def build(name, lod=0):
+    m = get(name, lod)
     return m.build_civil(m.FC)
 
 

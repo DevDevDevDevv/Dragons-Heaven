@@ -14,7 +14,8 @@ tot = []
 for i, sp in enumerate(specs):
     n = 0
     for nm in sp.split('+'):
-        for p in cv_kit.piece(nm):
+        nm, _, lod = nm.partition('@')                                       # face_f1@2: as it is drawn further off
+        for p in cv_kit.piece(nm, int(lod or 0)):
             p.done()
             F = [list(dict.fromkeys(map(int, f))) for f in p.F]
             ok = [len(f) > 2 for f in F]

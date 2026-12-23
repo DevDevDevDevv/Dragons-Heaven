@@ -6,7 +6,7 @@ from dhkit import *
 
 SRC = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'ArtCollection/Characters/'
 DIR = ROOT + '/Characters/Avocet'
-CLIPS = ['Idle', 'Idle_Instruments', 'Walk', 'Run', 'Jump', 'Fall', 'Land', 'Sit', 'Sit_Left', 'Sit_Right']
+CLIPS = ['Idle', 'Idle_Instruments', 'Walk', 'Run', 'Sprint', 'Jump', 'Fall', 'Land', 'Sit', 'Sit_Left', 'Sit_Right']
 
 
 def model(grade=(1.6, 0.98)):
@@ -57,7 +57,7 @@ def blueprints():
         ab = dv.tools.create_asset('ABP_DH_Avocet', DIR, unreal.AnimBlueprint, f)
     unreal.BlueprintEditorLibrary.compile_blueprint(ab)
     c = unreal.get_default_object(ab.generated_class())
-    for k, n in dict(idle='Idle', idle_instruments='Idle_Instruments', walk='Walk', run='Run', jump='Jump', fall='Fall', land='Land', sit='Sit', sit_left='Sit_Left', sit_right='Sit_Right').items():
+    for k, n in dict(idle='Idle', idle_instruments='Idle_Instruments', walk='Walk', run='Run', sprint='Sprint', jump='Jump', fall='Fall', land='Land', sit='Sit', sit_left='Sit_Left', sit_right='Sit_Right').items():
         c.set_editor_property(k, clip(n))
     unreal.BlueprintEditorLibrary.compile_blueprint(ab)
     eal.save_loaded_asset(ab, False)

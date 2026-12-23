@@ -62,11 +62,11 @@ def stand(v):
     return f
 
 
-def _go(steps):
+def _go(steps, game=False):
     def go(dt=0.0):
         if p.world() and p.me():
             unreal.unregister_slate_post_tick_callback(go.h)
-            p.run(steps)
+            p.run(steps, game=game)
     p.throttle(False)
     p.begin()
     go.h = unreal.register_slate_post_tick_callback(go)
@@ -215,12 +215,18 @@ def walk_to(place, turn=0, back=0.):
     return f
 
 
-def talk(place='bazaar', turn=0):
-    """on foot in the street: the prompt, the card, an answer, and people running from a shot"""
-    say = lambda s: p.LOG.append(str(s))
-    _go([(5.0, p.on_foot), (8.0, walk_to(place, turn)), (12.5, lambda: p.cmd('shot showui filename=talk_0')),
-         (13.5, lambda: say(crowd().talk_to_nearest())), (16.5, lambda: p.cmd('shot showui filename=talk_1')), (17.5, lambda: say(crowd().ask(unreal.DHTalkTopic.CITY))), (21.0, lambda: p.cmd('shot showui filename=talk_2')),
-         (22.0, lambda: say(crowd().ask(unreal.DHTalkTopic.NEWS))), (25.0, lambda: say(crowd().ask(unreal.DHTalkTopic.FAREWELL))), (30.0, lambda: say(crowd().report())), (30.5, lambda: p.throttle(True))])
+def talk(place='bazaar', turn=0, name='talk', keys=('1', '2')):
+    """on foot in the street: the prompt, the view gliding up to the face, the balloon being written, the numbered answers, an answer picked with its key, goodbye"""
+    say = lambda s: p.LOG.append('%.1f %s' % (p.R['t'], s))
+    shot = lambda k: p.shot('%s_%d' % (name, k))
+    words = dict(zip('12345', ('One', 'Two', 'Three', 'Four', 'Five')))
+    steps = [(4.0, p.on_foot), (7.0, walk_to(place, turn)), (10.5, shot(0)), (11.0, lambda: say(crowd().talk_to_nearest())), (11.35, shot(1)), (12.3, shot(2)), (16.0, shot(3)),
+             (16.1, lambda: say('waiting %s' % crowd().is_waiting_for_answer()))]
+    t = 16.6
+    for i, k in enumerate(keys):
+        steps += [(t, lambda k=k: say('key %s: %s' % (k, ui('PressKey', Key=words[k])))), (t + 1.0, shot(4 + 2 * i)), (t + 5.5, shot(5 + 2 * i)), (t + 5.6, lambda: say('waiting %s' % crowd().is_waiting_for_answer()))]
+        t += 6.0
+    _go(steps + [(t, lambda: say(crowd().ask(unreal.DHTalkTopic.FAREWELL))), (t + 2.6, shot(4 + 2 * len(keys))), (t + 3, lambda: say(crowd().report())), (t + 3.2, lambda: p.throttle(True))])
 
 
 def sub(cls):
@@ -385,3 +391,115 @@ def later(places=('wheel', 'cistern', 'assembly'), turns=(0, 1), wait=90., fast=
             steps += [(t + .2, lambda: p.cmd('slomo %g' % fast)), (t + .2 + wait, say), (t + .3 + wait, lambda: p.cmd('slomo 1'))]
             t += wait + 1
     _go(steps + [(t + .5, lambda: p.throttle(True))])
+
+
+def faces(ks=(0, 4, 9, 14), fars=(1.8, 3.0, 4.5, 7.0, 11.0, 18.0), view='s_bazaar', fov=80):
+    """the same faces from near to far, with the game's own lens: face_<person>_<n>.png, 1600 x 900, the face in the middle"""
+    if view[:2] == 's_':
+        streets([view[2:]])
+    steps, t = [(4.0, dl.calm(0)), (4.0, stand(VIEWS[view]))], 7.5
+    for k in ks:
+        who = []
+
+        def pick(k=k, who=who):
+            a = [f for f in figures() if f.get_velocity().length() < 5] or figures()
+            who.append(a[k % len(a)])
+
+        def go(far, who=who):
+            a = who[0]
+            at, yaw = a.get_actor_location(), a.get_actor_rotation().yaw + 14
+            r = unreal.MathLibrary.get_forward_vector(unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+            eye = unreal.Vector(at.x + r.x * far * 100, at.y + r.y * far * 100, at.z - 84 + 158)
+            c = p.R['eye']
+            c.set_actor_location_and_rotation(eye, unreal.MathLibrary.find_look_at_rotation(eye, unreal.Vector(at.x, at.y, at.z - 84 + 155)), False, True)
+            c.camera_component.set_editor_property('field_of_view', fov)
+        steps.append((t, pick))
+        for i, far in enumerate(fars):
+            steps += [(t + .05, lambda far=far, go=go: go(far)), (t + .45, lambda k=k, i=i: p.cmd('HighResShot 1600x900 filename=face_%d_%d' % (k, i)))]
+            t += .95
+    _go(steps + [(t + .5, lambda: p.throttle(True))])
+
+
+def motion(speed='run', n=12, side=90, dist=330, gap=.045, first=2.2, start=(930, 30), yaw=0., name='', view='gait'):
+    """the player on foot along the avenue with the real keys, seen from beside: speed is walk, run or sprint. gait_<speed>_<nn>.png"""
+    beat = dict(walk=.98, run=.66, sprint=.56)[speed] * (n + 1) / n                        # every picture a little later in the step than the one before
+    keys = dict(walk=['W', 'LeftControl'], run=['W'], sprint=['W', 'LeftShift'])[speed]
+
+    def go():
+        a = p.me()
+        a.set_actor_location(unreal.Vector(start[0] * 100, start[1] * 100, ground(*start) * 100 + 95), False, True)
+        a.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=yaw), True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=yaw))
+
+    def beside():
+        c = p.R['eye']
+        a = p.me()
+        at = a.get_actor_location()
+        r = unreal.MathLibrary.get_forward_vector(unreal.Rotator(roll=0, pitch=0, yaw=a.get_actor_rotation().yaw + side))
+        c.set_actor_location_and_rotation(unreal.Vector(at.x + r.x * dist, at.y + r.y * dist, at.z + 10), unreal.Rotator(roll=0, pitch=-2, yaw=a.get_actor_rotation().yaw + side + 180), False, True)
+        c.camera_component.set_editor_property('field_of_view', 50)
+        c.camera_component.set_editor_property('constrain_aspect_ratio', False)
+        p.pc().set_view_target_with_blend(c)
+        a.set_actor_hidden_in_game(False)
+
+    def eye():
+        c = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.CameraActor)[0]
+        c.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+        c.camera_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+        p.R['eye'], p.R['eye_world'] = c, p.world()
+
+    steps = [(3.0, p.on_foot), (6.0, eye), (6.2, go)] + [(8.0, p.key(k, first + 1.4 + n * beat)) for k in keys]
+    for i in range(n):
+        q = 8.0 + first + i * beat
+        steps += [(q, beside), (q + .001, lambda i=i: p.cmd('shot filename=%s%s_%02d_' % (view, name or speed, i)))]
+    _go(steps + [(8.0 + first + n * beat + .1, lambda: p.LOG.append('%s %.0f' % (speed, p.me().get_velocity().length())))], True)
+
+
+def fronts(names, far=(11., 20.), name='front', fov=62, turn=0, gap=2.6, up=.42):
+    """each kind of house from the street in front of it, as a walker sees it: <name>_<house>.png. turn picks another place"""
+    b = book()
+    spots = {}
+    for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
+            n = c.static_mesh.get_name().replace('SM_DH_C_', '') if c.static_mesh else ''
+            if n in names:
+                box = c.static_mesh.get_bounding_box()
+                for i in range(c.get_instance_count()):
+                    spots.setdefault(n, []).append((c.get_instance_transform(i, True), box))
+    steps, t = [(3.5, dl.calm(0))], 4.0
+    for n in names:
+        best = []
+        for q, box in spots.get(n, []):
+            half = max(box.max.x - box.min.x, box.max.y - box.min.y) / 200
+            at, f = q.translation, unreal.MathLibrary.quat_rotator(q.rotation).get_right_vector() if hasattr(unreal.Rotator, 'get_right_vector') else q.transform_vector(unreal.Vector(0, 1, 0))
+            for v in b['nodes']:
+                x, y = 1400 + v[0] - at.x / 100, 30 + v[1] - at.y / 100
+                d = (x * x + y * y) ** .5
+                if half * .75 + far[0] < d < half * .75 + far[1]:
+                    best.append((-(x * f.x + y * f.y) / d, v[0] + 1400, v[1] + 30, at, box))
+        best.sort(key=lambda r: r[0])
+        if not best:
+            print('no place for', n)
+            continue
+        s, x, y, at, box = best[min(turn, len(best) - 1)]
+        VIEWS['f_' + n] = ((x, y, 1.7), (at.x / 100, at.y / 100, (box.max.z / 100) * up), fov)
+        steps += [(t, stand(VIEWS['f_' + n])), (t + gap - .5, lambda n=n: p.cmd('HighResShot 1600x900 filename=%s_%s' % (name, n)))]
+        t += gap
+    _go(steps + [(t + .3, lambda: p.throttle(True))])
+    return len(steps) // 2, t
+
+
+def through_gate(start=(838, 30), secs=16., n=5):
+    """the walker goes in through the gate on the W key: where it is every two seconds, and pictures"""
+    def go():
+        a = p.me()
+        a.set_actor_location(unreal.Vector(start[0] * 100, start[1] * 100, ground(*start) * 100 + 900), False, True)
+        a.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=0), True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-4, yaw=0))
+
+    def where():
+        at = p.me().get_actor_location()
+        p.LOG.append('%s (%.0f, %.0f, %.0f)' % (p.me().get_name()[:18], at.x / 100, at.y / 100, at.z / 100))
+    steps = [(4.0, go), (8.0, lambda: p.key('W', secs)())]
+    steps += [(8.2 + i * secs / 8, where) for i in range(9)] + [(9.0 + i * secs / n, p.shot('gatewalk_%d' % i)) for i in range(n)]
+    _go(steps + [(8.8 + secs, lambda: p.throttle(True))])

@@ -73,6 +73,12 @@ def dome_open(k, o, r, z, n=6):
     k.ring((x, y, z + 2.35), r * 1.02, .14, 'trim', n=18)
 
 
+def back_half(k, w, y0, y1, r, z0, z1, paint='wall'):
+    """the closed rear of a house whose front is open; the corners are rounded like those of the floor above"""
+    P = [(-w / 2, y0), (w / 2, y0)] + [(w / 2 - r + r * math.cos(a), y1 - r + r * math.sin(a)) for a in np.linspace(0, PI / 2, 5)] + [(-w / 2 + r - r * math.sin(a), y1 - r + r * math.cos(a)) for a in np.linspace(0, PI / 2, 5)]
+    k.prism(P, z0, z1, paint)
+
+
 # ================================================================== homes
 @house(15, 15, 'home', n=2)
 def home_drum(k, v):
@@ -80,7 +86,7 @@ def home_drum(k, v):
     foot(k, 14.4, 14.4, 5)
     R, H = (6.0, 7.2) if v == 0 else (6.3, 10.4)
     k.lathe_house([(R + .55, .4), (R + .15, 1.4), (R, 2.2), (R, H - .6), (R + .35, H - .3), (R + .35, H), (R - .1, H + .05)])
-    k.lathe([(R + .05, 3.55), (R + .28, 3.65), (R + .28, 3.85), (R + .05, 3.95)], 'trim', n=24, cap=False)
+    k.lathe([(R - .3, 3.55), (R + .28, 3.65), (R + .28, 3.85), (R - .3, 3.95)], 'trim', n=24, cap=False)
     k.rail([(math.cos(a) * (R - .1), math.sin(a) * (R - .1), H) for a in np.linspace(0, TAU, 13)[:-1]], .95, True, 2.2)
     r2, z = 3.4, H
     k.push((-1.2, 1.6, 0))
@@ -208,6 +214,10 @@ def flat_terrace(k, v):
             for i in range(n):
                 k.window(-(n - 1) * 1.35 + 2.7 * i, 1.6, .95, 1.3, 0)
         z += 3.0
+    with k.push((0, 7.9, .5), 180):                                          # the back door and the store rooms
+        k.door(-3.4, 1.4, 2.4, 0, 'green'), k.vent(8.8, 1.9)
+        for x in (-9.6, -6.6, 0, 3.0, 6.0):
+            k.window(x, 1.9, 1.0, 1.2, 0)
     with k.push((0, -4.32, .5)):
         k.door(0, 1.9, 2.7, 1, 'red')
         for x in (-10.5, -7, -3.6, 3.6, 7, 10.5):
@@ -234,7 +244,9 @@ def flat_hive(k, v):
         with k.push((0, 0, 0), a):
             r = 1.75
             y = -8.2 if z < 24 else -7.0
-            k.lathe([(r * .25, -r * 1.7), (r * .92, -r * .7), (r, r * .5), (r * .55, r * 1.35), (r * .1, r * 2.3)], 'ivory', (0, y, z), 12)
+            k.mass = True
+            k.lathe([(r * .25, -r * 1.7), (r * .92, -r * .7), (r, r * .5), (r * .55, r * 1.35), (r * .1, r * 2.3)], 'ivory', (0, y, z), 16)
+            k.mass = False
             for q in (-1, 0, 1):
                 with k.push((0, y, z), q * 48):
                     with k.push((0, -r * .97, 0)):
@@ -266,7 +278,7 @@ def home_court(k, v):
     with k.push((0, 4.2, .5)):
         k.door(0, 1.7, 2.6, 1, 'blue')
         bay(k, (-4.4, 4.4), (1.7,), 1.3, 1.6, (2,))
-        for x in (-7.5, -4.5, 0, 4.5, 7.5):
+        for x in (-4.5, 0, 4.5):                                               # the wings stand before the outer bays
             k.window(x, 5.4, 1.1, 1.5, 2)
         k.balcony(0, 4.1, 5.6, 1.4, 1)
     for x, h in ((-9.4, 6.2), (9.4, 5.2)):
@@ -297,12 +309,13 @@ def shop_row(k, v):
     """three open shops with homes above"""
     foot(k, 24.6, 12.6, .6, .3)
     H = (7.6, 9.8, 7.0)[v]
-    k.box((0, 3.6, 2.0), (24, 5.0, 3.5), 'wall', solid=True)
-    for x in (-11.7, -4, 4, 11.7):
-        k.box((x, -1.4, 2.0), (1.1, 5.2, 3.5), 'wall', solid=True)
+    back_half(k, 24.4, .7, 6.0, .9, .25, 3.7)
+    k.rbox((0, .9), (24.7, 10.5), 1.0, 3.56, 3.80, 'trim')
+    for x in (-11.66, -3.93, 3.93, 11.66):
+        k.box((x, -1.7, 2.0), (1.1, 5.0, 3.5), 'wall', solid=True)
     for i in range(3):
         with k.push((-7.85 + 7.85 * i, -3.95, .3)):
-            k.shop(0, 6.5, 3.05, 4.4, (v + i) % 4, ((0, 0, 4, 1), (4, 0, 4, 1), (0, 1, 4, 1), (4, 1, 4, 1), (0, 2, 4, 1), (4, 2, 4, 1))[(v * 3 + i) % 6])
+            k.shop(0, 6.5, 3.05, 4.4, (v + i) % 4, ((0, 0, 4, 1), (4, 0, 4, 1), (0, 1, 4, 1), (4, 1, 4, 1), (0, 2, 4, 1), (4, 2, 4, 1))[(v * 3 + i) % 6], top=3.45)
     k.rbox((0, .9), (24.4, 10.2), .9, 3.7, H, 'wall', .12)
     k.rbox((0, .9), (24.9, 10.7), 1.0, H - .5, H - .15, 'trim')
     with k.push((0, -4.2, 0)):
@@ -369,12 +382,17 @@ def shop_corner(k, v):
 def shop_tall(k, v):
     """a narrow house of trade: shop, workshop, store and home, one on the other, and signs all the way up"""
     foot(k, 16.6, 14.6, 1, .3)
-    k.box((0, 3.8, 2.2), (15.4, 6.2, 4), 'wall', solid=True)
+    back_half(k, 16.0, .2, 7.0, 1.0, .25, 4.2)
+    k.rbox((0, .7), (16.4, 13.0), 1.1, 4.04, 4.30, 'trim')
+    with k.push((0, 7.0, .3), 180):
+        k.door(-4.6, 1.3, 2.3, 0, 'green'), k.vent(6.0, 2.6)
+        for x in (-1.6, 1.4, 4.0):
+            k.window(x, 2.1, 1.0, 1.3, 0)
     for x in (-7.4, 0, 7.4):
         k.box((x, -2.2, 2.2), (1.0, 6, 4), 'wall', solid=True)
     for i in (0, 1):
         with k.push((-3.7 + 7.4 * i, -4.9, .3)):
-            k.shop(0, 6.3, 3.4, 5.0, 1 + 2 * i, ((0, 1, 4, 1), (4, 2, 4, 1))[i])
+            k.shop(0, 6.3, 3.4, 5.0, 1 + 2 * i, ((0, 1, 4, 1), (4, 2, 4, 1))[i], top=3.95)
     z = 4.2
     for f, (w, d, h, r) in enumerate(((16, 12.6, 3.4, 1.0), (14.6, 11.6, 3.2, 1.6), (14.6, 11.6, 3.2, 1.6), (12.2, 10.2, 3.2, 3.0), (9.4, 8.6, 3.0, 4.0))):
         k.rbox((0, .7), (w, d), r, z, z + h, 'wall' if f % 2 == 0 else 'wall2', solid=True)
@@ -403,16 +421,15 @@ def inn(k, v):
     k.lathe_house([(7.6, .6), (7.4, 1.4), (7.4, 4.2), (10.6, 4.35), (10.6, 4.75), (7.3, 5.6), (7.1, 9.0), (7.7, 9.4), (7.7, 9.9)], n=28)
     k.dome((0, 0, 9.9), 7.3, 4.6, 'teal', 14, n=28)
     for i in range(14):
-        a = TAU * (i + .5) / 14
-        if abs(math.sin(a)) * 10 < 9.4 or True:
-            x, y = math.cos(a) * 10.1, math.sin(a) * 9.1 if False else math.sin(a) * 10.1
-            if y < 8.4:
-                k.lathe([(.32, .6), (.22, 1.0), (.2, 3.8), (.4, 4.3)], 'trim', (x, y, 0), 8)
-                k.pod((x * .97, y * .97, 3.45), .2)
+        a = TAU * i / 14                                                      # the way to the door stays free
+        x, y = math.cos(a) * 10.1, math.sin(a) * 10.1
+        if y < 8.4:
+            k.lathe([(.32, .6), (.22, 1.0), (.2, 3.8), (.4, 4.3)], 'trim', (x, y, 0), 8)
+            k.pod((x * .97, y * .97, 3.45), .2)
     k.around((0, 0, 0), 7.4, 2.4, 13, lambda i: k.window(0, .1, 1.5, 1.7, 2), skip=(0,))
     k.around((0, 0, 0), 7.15, 7.3, 14, lambda i: k.window(0, 0, 1.1, 1.6, 4 if i % 2 else 2))
     with k.push((0, -7.45, .65)):
-        k.door(0, 2.2, 2.8, 1, 'red')
+        k.door(0, 2.2, 2.7, 1, 'red', crown=.46)
     with k.push((0, -10.7, 0)):
         k.board((0, 0, 5.3), 7.6, 1.6, (4, 1, 4, 1))
     with k.push((0, -7.2, 0)):
@@ -481,8 +498,12 @@ def exchange(k, v):
             a = TAU * i / 12
             k.box((math.cos(a) * 1.9, 0, math.sin(a) * 1.9), (.16, .1, .5), 'charcoal', R=rot(0, math.degrees(-a) + 90, 0))
         k.box((.3, -.05, .5), (.14, .08, 1.7), 'red', R=rot(0, 32, 0)), k.box((-.5, -.05, .1), (.18, .08, 1.2), 'charcoal', R=rot(0, -78, 0))
-        k.box((0, 1.9, -1.6), (3, 2.6, 3.2), 'wall2')
+        k.box((0, 1.9, -1.6), (2.2, 2.6, 3.2), 'wall2')
     sides(k, 28, 17.4, lambda k, L, i: k.push((0, 0, 0)) and ([k.window(x + (-2.2 if i == 2 else 2.2 if i == 1 else 0), 4.0, 1.3, 2.2, 2) for x in np.arange(-L / 2 + 4, L / 2 - 3, 3.4)] if i < 3 else None, k.pop()))
+    with k.push((0, 10.9, 1.4), 180):
+        k.door(0, 1.8, 2.8, 0, 'teal')
+        for x in (-9.6, -6.4, -3.2, 3.2, 6.4, 9.6):
+            k.window(x, 2.6, 1.3, 2.2, 2), k.window(x, 6.0, 1.1, 1.3, 1)
     for s in (-1, 1):
         k.pod((s * 6.2, -11.6, 4.4), .5)
         k.lathe([(.5, .8), (.3, 1.4), (.12, 1.8), (.12, 3.6)], 'charcoal', (s * 6.2, -11.6, 0), 8)
@@ -530,7 +551,8 @@ def works(k, v):
             k.box((0, -.25, 5.5), (6.8, .7, .5), 'bronze')
             k.window(0, 8.4, 2.2, 1.6, 0)
             k.pod((-4.6, -.9, 4.4), .3), k.cyl((-4.6, 0, 5.0), (-4.6, -.9, 5.0), .06, 'charcoal')
-    sides(k, 35.4, 21, lambda k, L, i: [k.window(x, 4.6, 2.0, 1.2, 0) for x in np.arange(-8 if i < 3 else -15, 9 if i < 3 else 16, 3.9)])
+    with k.push((0, 1.5, 0)):
+        sides(k, 35.4, 21, lambda k, L, i: [k.window(x, 4.6, 2.0, 1.2, 0) for x in np.arange(-8 if i < 3 else -15, 9 if i < 3 else 16, 3.9)])
     k.lathe_house([(3.1, .2), (2.6, 2), (1.9, 12), (1.8, 21), (2.3, 21.8), (2.3, 23), (1.7, 23.4)], 'wall3', (6, 9.2, 0), 16)
     k.lathe([(1.95, 15), (1.95, 17)], 'red', (6, 9.2, 0), 16, cap=False), k.lathe([(2.36, 22), (2.36, 22.9)], 'charcoal', (6, 9.2, 0), 16, cap=False)
     k.pipe([(-16, 4, 7.6), (-16, 4, 12.6), (-6, 4, 13.4), (4.2, 9, 13.4)], .55, 'bronze', 2.8)
@@ -621,6 +643,10 @@ def workshop(k, v):
     with k.push((0, -8.6, 0)):
         k.board((0, 0, 7.4), 8, 1.4, (4, 2, 4, 1)), k.blade(-10.4, 5, 1.1, 2.6, (4, 3, 1, 2))
     roof_kit(k, -9, 9, 0, 6, 6.75, 6)
+    with k.push((0, 8.6, 0), 180):
+        for x in (-8, -4.4, 4.4, 8):
+            k.window(x, 3.7, 1.8, 1.1, 0)
+        k.door(0, 1.5, 2.5, 0, 'red'), k.vent(2.2, 4.4, .8), k.pipe([(10.4, -.2, 0), (10.4, -.2, 6)], .14, 'green')
     sides(k, 22, 15, lambda k, L, i: [k.window(x, 3.6, 1.8, 1.1, 0) for x in ((-4, 0, 4) if i < 3 else (-8, -4, 0, 4, 8))] if i < 3 else None, False)
 
 
@@ -725,9 +751,21 @@ def hangar(k, v):
         for y in np.linspace(-11, 15, 6):
             k.box((s * 19.6, y, 5.0), (1.2, 1.6, 10), 'wall3', R=rot(0, -5 * s, 0))
         with k.push((s * 19.45, 1.5, 0), 90 * s):
-            for x in np.arange(-10.6, 11, 5.2):
-                k.window(x, 7.4, 2.2, 1.2, 0)
-    k.box((0, 16, 9), (32, 1.2, 18), 'wall3', solid=True)
+            for y in np.arange(-8.4, 13, 5.2):                                 # midway between the buttresses
+                k.window(s * (y - 1.5), 7.4, 2.2, 1.2, 0)
+    A = [(-19.0, .1)] + [(-19.0 * math.cos(a), 12 + 11.2 * math.sin(a)) for a in np.linspace(0, PI, 19)] + [(19.0, .1)]
+    m = len(A)                                                               # the rear wall fills the vault to its crown
+    k.mass = True
+    k.add([(x, y, z) for y in (15.4, 16.56) for x, z in A], [tuple(range(m))[::-1], tuple(m + i for i in range(m))] + [(i, (i + 1) % m, m + (i + 1) % m, m + i) for i in range(m)], 'wall3')
+    k.mass = False
+    k.hull([(x, y, z) for y in (15.4, 16.5) for x, z in A])
+    with k.push((0, 16.56, 0), 180):
+        for x in (-12, -6, 0, 6, 12):
+            k.window(x, 8.2, 2.2, 1.4, 0)
+        for x in (-6, 0, 6):
+            k.window(x, 15.4, 1.8, 1.8, 1)
+        k.door(-9.4, 1.6, 2.6, 0, 'green'), k.vent(9, 3.2, 1.0), k.vent(5.6, 3.2, 1.0)
+        k.pipe([(15.2, -.3, 0), (15.2, -.3, 11)], .2, 'green'), k.box((0, -.16, 11.6), (35, .4, .5), 'trim')
     k.vault(-19.4, 19.4, -13.6, 16.6, 12, 11.5, 'green', 18, 'metal', t=.7)
     for y in np.linspace(-13.4, 16.4, 7):
         k.tube([(-19.5 * math.cos(a), y, 12 + 11.6 * math.sin(a)) for a in np.linspace(0, PI, 15)], .34, 'charcoal', 6, joint=False)
@@ -757,7 +795,7 @@ def hangar(k, v):
 def watch(k, v):
     """a watchtower"""
     foot(k, 12.6, 12.6, 1, .4)
-    P = [(math.cos(TAU * (i + .5) / 6) * 4.6, math.sin(TAU * (i + .5) / 6) * 4.6) for i in range(6)]
+    P = [(math.cos(TAU * i / 6) * 4.6, math.sin(TAU * i / 6) * 4.6) for i in range(6)]
     k.prism(P, .3, 9, 'wall2', foot=1.2), k.prism([(x * .82, y * .82) for x, y in P], 9, 21, 'wall', foot=.8)
     k.prism([(x * 1.02, y * 1.02) for x, y in P], 8.7, 9.4, 'wall3', .1)
     k.lathe_house([(3.8, 20.4), (6.0, 21.8), (6.0, 23), (5.6, 23.1)], 'wall3', n=18)

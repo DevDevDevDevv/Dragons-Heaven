@@ -17,7 +17,7 @@ TArray<float> UDHAssetTools::SetLodScreenSizes(USkeletalMesh* Mesh, const TArray
 			if (Sizes.IsValidIndex(i))
 			{
 				L->ScreenSize.Default = Sizes[i];
-				L->LODHysteresis = 0.02f;
+				L->LODHysteresis = FMath::Min(0.02f, Sizes[i] * 0.06f);
 			}
 			Now.Add(L->ScreenSize.Default);
 		}

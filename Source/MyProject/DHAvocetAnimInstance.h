@@ -42,13 +42,17 @@ struct FDHAvocetState
 	const UAnimSequence* Look = nullptr;
 	const UAnimSequence* Walk = nullptr;
 	const UAnimSequence* Run = nullptr;
+	const UAnimSequence* Sprint = nullptr;
 	const UAnimSequence* Jump = nullptr;
 	const UAnimSequence* Fall = nullptr;
 	const UAnimSequence* Land = nullptr;
 	const UAnimSequence* Sit = nullptr;
 	const UAnimSequence* SitLeft = nullptr;
 	const UAnimSequence* SitRight = nullptr;
-	float IdleTime = 0, LookTime = 0, LookWeight = 0, Stride = 0, MoveWeight = 0, RunWeight = 0;
+	float IdleTime = 0, LookTime = 0, LookWeight = 0, Stride = 0, MoveWeight = 0, RunWeight = 0, SprintWeight = 0;
+	/** The weight of the body: how far it leans into a start and back against a stop, how it turns ahead of its feet, how it sinks when it
+	 *  is caught, and the breath left over from a run. Degrees, degrees, cm, radians, share. */
+	float Surge = 0, Twist = 0, Sink = 0, Breath = 0, Panting = 0;
 	float JumpTime = 0, FallTime = 0, FallWeight = 0, AirWeight = 0, LandTime = 0, LandWeight = 0;
 	float SitTime = 0, Steer = 0, Lean = 0, FootWeight = 0;
 	bool bSeated = false;
@@ -146,6 +150,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> IdleInstruments;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Walk;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Run;
+	/** Flat out. Without it the run is played faster. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Sprint;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Jump;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Fall;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") TObjectPtr<UAnimSequence> Land;
@@ -155,6 +161,7 @@ public:
 	/** Ground speed at which each clip's feet stand still, in cm per second. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float WalkSpeed = 146.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float RunSpeed = 470.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float SprintSpeed = 680.f;
 	/** Seconds of standing still before she checks the instruments on her arm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Clips") float LookEvery = 14.f;
 	/** Everything she can do in a fight. Without it she only walks. */
@@ -185,7 +192,8 @@ private:
 	void Face(float DeltaSeconds);
 	float StillFor = 0.f, AirFor = 0.f, Clock = 0.f, NextBlink = 2.f, Blink = 0.f, NextDart = 1.f;
 	FRotator Dart = FRotator::ZeroRotator;
-	float LastYaw = 0.f;
+	float LastYaw = 0.f, SurgeSpeed = 0.f, SinkSpeed = 0.f, Pulled = 0.f;
+	FVector LastV = FVector::ZeroVector;
 	void Fight(float DeltaSeconds, const FVector& Velocity);
 	void Ride(float DeltaSeconds);
 	void Overlay();

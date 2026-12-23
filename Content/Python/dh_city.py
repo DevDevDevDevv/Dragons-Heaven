@@ -70,7 +70,7 @@ else if (kind > 4.5 && kind < 5.5)
 }
 else if (kind > 3.5 && kind < 4.5)                                       // glass: dusty by day; behind many windows somebody is at home
 {
-    float2 u = UV;
+    float2 u = float2(UV.x, 1 - UV.y);                                   // the import turns every second coordinate upside down
     float3 room = lerp(float3(0.045, 0.065, 0.075), float3(0.10, 0.13, 0.14), saturate(u.y * 1.1 + (n1.r - 0.5) * 0.5));
     float home = step(0.42, h1);
     float3 warm = lerp(float3(0.95, 0.60, 0.24), float3(1.0, 0.80, 0.46), h2);
@@ -83,6 +83,88 @@ else if (kind > 3.5 && kind < 4.5)                                       // glas
     in1 = lerp(in1, lerp(Cloth1.rgb, Cloth3.rgb, h2) * 0.75, curtain * 0.85);
     c = lerp(room, in1, home);
     own = home * 0.75 * (1 - smoothstep(500.0, 1200.0, dist) * 0.5);
+    float size = floor(1.5 - Id.y);
+    float seen = (1 - smoothstep(75.0, 120.0, dist)) * step(0.5, size) * step(an.z, 0.8);
+    if (seen > 0.001)                                                    // near by there is a real room behind the glass: the line of sight is followed to its walls
+    {
+        float w = fmod(size, 32.0) * 0.2, h = floor(size / 32.0) * 0.25;
+        float h3 = frac(h1 * 917.3 + h2 * 3.1), h4 = frac(h2 * 533.7 + 0.21), h5 = frac(h3 * 271.9 + h1);
+        float3 T = normalize(cross(float3(0, 0, 1), N)), B = cross(N, T), E = normalize(WP - CamPos);
+        float3 d = float3(dot(E, T), dot(E, B), max(-dot(E, N), 0.02));
+        d.xy += step(abs(d.xy), 0.0001) * 0.0002;
+        float3 p = float3(u.x * w, u.y * h, 0);
+        float3 lo = float3(-0.35 - 0.9 * h3, -0.90, 0), hi = float3(w + 0.35 + 0.9 * h4, h + 0.40, 2.1 + 1.7 * h5);
+        float3 t3 = float3(((d.x > 0 ? hi.x : lo.x) - p.x) / d.x, ((d.y > 0 ? hi.y : lo.y) - p.y) / d.y, hi.z / d.z);
+        float t = min(t3.x, min(t3.y, t3.z));
+        float3 q = p + d * t;
+        float up = q.y - lo.y;                                               // metres over the floor
+        float3 paint = h3 < 0.3 ? Cream.rgb : h3 < 0.5 ? Cloth5.rgb : h3 < 0.7 ? lerp(Cloth2.rgb, Cream.rgb, 0.45) : h3 < 0.85 ? lerp(Cloth3.rgb, Cream.rgb, 0.4) : lerp(Cloth4.rgb, Cream.rgb, 0.5);
+        float3 in2 = paint;
+        if (t == t3.z)                                                       // the wall opposite: a dado, a shelf with things on it, a picture, a dark door
+        {
+            float along = q.x - lo.x, len = hi.x - lo.x;
+            in2 = lerp(in2, in2 * 0.62, step(up, 0.95));
+            in2 = lerp(in2, Rust.rgb * 0.7, step(abs(up - 0.97), 0.03));
+            float2 sh = float2(along - len * (0.25 + 0.4 * h4), up - 1.32);
+            float level = floor(sh.y / 0.42), inlevel = frac(sh.y / 0.42) * 0.42, slot = floor(sh.x / 0.17);
+            float onshelf = step(abs(sh.x), 0.62) * step(0, sh.y) * step(sh.y, 0.84);
+            float r1 = frac(sin(slot * 12.9 + level * 78.2 + h1 * 40.0) * 4375.5);
+            float3 thing = r1 < 0.25 ? Cloth1.rgb : r1 < 0.5 ? Cloth2.rgb : r1 < 0.7 ? Cloth3.rgb : r1 < 0.85 ? Cream.rgb : Cloth4.rgb;
+            float is = step(inlevel, 0.10 + 0.22 * r1) * step(abs(frac(sh.x / 0.17) - 0.5), 0.30 + 0.12 * r1);
+            in2 = lerp(in2, lerp(in2 * 0.7, thing, is), onshelf);
+            in2 = lerp(in2, Rust.rgb * 0.55, onshelf * step(inlevel, 0.035));
+            float2 pc = float2(along - len * (0.80 - 0.25 * h5), up - 1.75);
+            float pic = step(abs(pc.x), 0.24) * step(abs(pc.y), 0.30) * step(0.35, h5) * (1 - onshelf);
+            in2 = lerp(in2, step(max(abs(pc.x) - 0.19, abs(pc.y) - 0.25), 0) > 0.5 ? (pc.y > -0.05 + 0.05 * sin(pc.x * 18.0) ? Cloth3.rgb : Cloth2.rgb) : Under.rgb * 0.5, pic);
+            float dr = step(abs(along - len * 0.94), 0.42) * step(up, 2.0) * step(h5, 0.35);
+            in2 = lerp(in2, in2 * 0.18, dr);
+        }
+        else if (t == t3.x) { in2 *= 0.80; in2 = lerp(in2, in2 * 0.62, step(up, 0.95)); }
+        else if (d.y < 0)                                                    // boards, and a rug
+        {
+            in2 = Rust.rgb * (0.85 + 0.15 * step(0.08, frac(q.x / 0.24)));
+            float2 rg = abs(float2(q.x - w * 0.5, q.z - 1.3)) - float2(0.8, 0.5);
+            in2 = lerp(in2, max(rg.x, rg.y) > -0.08 ? Cream.rgb : Cloth1.rgb, step(max(rg.x, rg.y), 0));
+        }
+        else in2 *= 0.72;
+        float3 lamp = float3(w * 0.5 + (h4 - 0.5) * 0.7, hi.y - 0.55, 1.25);
+        float3 a2 = q - lamp;
+        float light = 0.30 + 1.05 / (1.0 + 0.9 * dot(a2, a2));
+        // somebody walks about, a table stands in the middle, and a lamp hangs over it
+        float3 m = p + d * (1.75 / d.z);
+        float px2 = w * 0.5 + (w * 0.5 + 0.5) * sin(Time * 0.13 * (0.6 + h2) + h1 * 40.0) * smoothstep(-0.2, 0.5, sin(Time * 0.05 + h2 * 30.0));
+        float2 b = float2(m.x - px2, m.y - lo.y);
+        float skin = step(length((b - float2(0, 1.52)) * float2(1.15, 1.0)), 0.125);
+        float hair = step(length((b - float2(0, 1.57)) * float2(1.05, 1.0)), 0.135) * step(1.55, b.y);
+        float coat = step(abs(b.x) - 0.21 - 0.05 * saturate(1.3 - b.y) + max(0, b.y - 1.20) * 0.62, 0) * step(b.y, 1.40);
+        float here = step(1.75 / d.z, t) * step(0.50, h2);
+        float3 who = h5 < 0.33 ? Cloth1.rgb : h5 < 0.66 ? Cloth4.rgb : Cloth6.rgb;
+        in2 = lerp(in2, who * 0.8, coat * here);
+        in2 = lerp(in2, float3(0.50, 0.29, 0.17), skin * here);
+        in2 = lerp(in2, float3(0.05, 0.035, 0.03), hair * here);
+        m = p + d * (1.25 / d.z);
+        float tb = step(1.25 / d.z, t);
+        b = float2(m.x - lamp.x, m.y - lo.y);
+        float tab = step(abs(b.x), 0.62) * step(abs(b.y - 0.75), 0.03) + step(abs(abs(b.x) - 0.52), 0.03) * step(b.y, 0.75);
+        float jug = step(length((b - float2(0.18, 0.86)) * float2(1.0, 0.75)), 0.085);
+        in2 = lerp(in2, Under.rgb * 0.75, saturate(tab) * tb);
+        in2 = lerp(in2, Cloth2.rgb, jug * tb);
+        float2 lb = float2(m.x - lamp.x, m.y - lamp.y);
+        float shade = step(abs(lb.x) - 0.10 + lb.y * 0.7, 0) * step(abs(lb.y), 0.09) * tb;
+        float cord = step(abs(lb.x), 0.008) * step(0, lb.y) * tb;
+        in2 = lerp(in2, in2 * 0.2, cord);
+        float3 day = in2 * float3(0.20, 0.25, 0.28) * lerp(1.5, 0.75, saturate(q.z / 2.5));      // nobody has lit the lamp: only what falls in from outside
+        float3 eve = in2 * warm * light * 1.25;
+        eve = lerp(eve, float3(1.25, 1.0, 0.66), shade);
+        float3 cur = lerp(Cloth1.rgb, Cloth3.rgb, h2) * (0.70 + 0.22 * sin(u.x * w * 42.0));
+        float drawn = h4 < 0.55 ? 0.0 : h4 < 0.85 ? 0.17 : 0.34;
+        float2 cp = p.xy + d.xy * (0.10 / d.z);
+        float cl = saturate(step(cp.x, w * drawn) + step(w * (1 - drawn), cp.x)) * step(0.01, drawn);
+        float3 it = lerp(lerp(day, cur * 0.32, cl), lerp(eve, cur * 0.80, cl), home);
+        it *= lerp(0.55, 1.0, smoothstep(0.0, 0.07, min(min(u.x * w, (1 - u.x) * w), (1 - u.y) * h)));      // the shadow of the frame
+        c = lerp(c, it, seen);
+        own = lerp(own, lerp(0.30, 0.80, home), seen);
+    }
     float gl = smoothstep(0.02, 0.0, abs(frac(u.x * 0.8 + u.y * 0.55 + h1) - 0.5) - 0.05);
     c = lerp(c, float3(0.62, 0.72, 0.74), gl * 0.16 * (1 - smoothstep(60.0, 160.0, dist)));
 }
@@ -233,6 +315,10 @@ def meshes(part=0, parts=1, only=None):
     out = []
     for n in ns:
         ground = n.startswith('SM_DH_CG_')
+        old = load(CITY + '/Meshes/' + n) if eal.does_asset_exist(CITY + '/Meshes/' + n) else None
+        d = old and old.get_editor_property('asset_import_data')
+        if isinstance(d, unreal.FbxStaticMeshImportData):                     # what the mesh remembers wins over the options: left at 'ignore' it would stretch the old paint over the new shape
+            d.set_editor_property('vertex_color_import_option', unreal.VertexColorImportOption.REPLACE)
         import_file(os.path.join(SRC, 'Exports', n + '.fbx'), CITY + '/Meshes', n, _options(not ground))
         sm = load(CITY + '/Meshes/' + n)
         if not sm:

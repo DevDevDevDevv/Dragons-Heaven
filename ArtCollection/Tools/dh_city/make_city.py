@@ -4,12 +4,12 @@ import sys, os, json, time
 W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import bpy
 from citykit import *
-import cityhouses as H, cityprops as P
+import cityhouses as H, cityprops as P, citygate as T
 
 a = sys.argv[sys.argv.index('--') + 1:]
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
-ALL = {**H.CATALOG, **P.PROPS}
+ALL = {**H.CATALOG, **P.PROPS, **T.GATE}
 CAT = os.path.join(os.path.dirname(EXP), 'catalog.json')
 
 
@@ -64,7 +64,14 @@ else:
     c.type = 'ORTHO'; c.ortho_scale = max(x + 1, (top * 1.1 + 8) * 1.78); c.clip_end = 2000
     d = mathutils.Vector((-.38, -1, .42)).normalized()
     co.location = mathutils.Vector((x / 2, 0, top * .42)) - (-d) * 400 if False else mathutils.Vector((x / 2, 0, top * .42)) + mathutils.Vector((.45, 1, .30)).normalized() * 400
-    co.rotation_euler = (mathutils.Vector((x / 2, 0, top * .42)) - co.location).to_track_quat('-Z', 'Y').to_euler()
+    if len(a) > 3:                                                           # look <x,y,z,x,y,z,lens>: from there to there
+        q = [float(v) for v in a[3].split(',')]
+        c.type, c.lens = 'PERSP', q[6]
+        ob.location = (0, 0, 0)
+        co.location = q[:3]
+        co.rotation_euler = (mathutils.Vector(q[3:6]) - co.location).to_track_quat('-Z', 'Y').to_euler()
+    else:
+     co.rotation_euler = (mathutils.Vector((x / 2, 0, top * .42)) - co.location).to_track_quat('-Z', 'Y').to_euler()
     sc.render.engine = 'CYCLES'; sc.cycles.samples = 12; sc.cycles.use_denoising = False
     sc.render.resolution_x, sc.render.resolution_y = 1500, 844
     sc.render.filepath = a[1]
