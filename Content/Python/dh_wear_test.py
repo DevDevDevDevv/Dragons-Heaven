@@ -1,0 +1,150 @@
+"""The clothes, tried in the game (UDHWardrobe).
+
+    import dh_wear_test as t
+    t.sheet(t.OUTFITS, t.MOVES)       a picture of every outfit in every pose, from the side the light is on
+    t.tints()                         every garment in every colour
+    t.rules()                         owning, wearing, colours, outfits, trying on: one line each that says ok or WRONG
+
+Pictures go to Saved/Pics/wear_<outfit>_<pose>.png; Saved/Pics is not in the repository. Nothing is written to her saved game."""
+import json
+import math
+import unreal
+import dh_play as p
+import dh_fight_test as f
+
+ANIM = '/Game/DragonsHeaven/Characters/Avocet/'
+OUTFITS = {'first': '',
+           'city': 'LinenShirt+StraightTrousers+LowShoes', 'market': 'RolledShirt:1+MidiSkirt+AnkleBoots:2+LeatherBelt+Satchel+ShortScarf', 'evening': 'WrapBlouse+LongSkirt+Sandals+Sash+Necklace',
+           'nomad': 'LinenShirt+WideTrousers:2+Sandals+DesertPoncho+HeadWrap+HandWraps', 'rider': 'ServiceShirt+StraightTrousers:1+AnkleBoots+DusterCoat+WideHat+DustMask',
+           'guard': 'HighNeck:2+CargoTrousers+FieldBoots+FieldCoat+FieldCap', 'garage': 'HighNeck:1+StraightTrousers+FieldBoots+LeatherJacket+LeatherBelt',
+           'works': 'WorkTop+WorkTrousers+WorkBoots+WorkVest+ToolBelt+WorkGloves+WorkVisor+Headset', 'mixed': 'FlightJacket+LongSkirt+RunnerBoots+Pack+RoundGlasses'}
+#        name: (animation, share of its length, which way the camera stands in degrees: 0 in front of her, 90 to her left)
+STAND = {'front': ('Idle', 0, 25), 'back': ('Idle', 0, 205)}
+MOVES = {'walk': ('Walk', .25, 50), 'run': ('Run', .30, 60), 'run2': ('Run', .75, -40), 'sprint': ('Sprint', .2, 70), 'jump': ('Jump', .5, 40), 'land': ('Land', .35, 40), 'sit': ('Rest_Sit_A', .3, 45), 'saddle': ('Sit', 0, 60)}
+FIGHT = {'guard': ('Fight_Guard', .2, 30), 'jab': ('Fight_Light_1', .4, 70), 'hook': ('Fight_Light_3', .45, -60), 'heavy': ('Fight_Heavy', .45, 60), 'kick': ('Fight_Heavy_Fwd', .45, 80), 'block': ('Fight_Block', .5, 20), 'down': ('Fight_Knockdown', .8, 90), 'pistol': ('Fight_Pistol_Aim', .5, 50)}
+COVER = {'low': ('Cover_Low_L', .3, 40), 'lowpeek': ('Cover_LowPeek_R', .5, 50), 'high': ('Cover_High_L', .3, 30), 'highpeek': ('Cover_HighPeek_R', .5, 40), 'gun': ('Cover_Gun', .3, 40), 'rail': ('Rest_Rail_A', .3, 150), 'wall': ('Rest_Wall_A', .3, 30)}
+
+
+def her():
+    return p.me().mesh
+
+
+def wear(o):
+    """off with everything but her first clothes, then the outfit"""
+    def g():
+        q = [x for x in OUTFITS.get(o, o).split('+') if x]
+        w, own = ward(), [x['id'] for x in book() if x.get('bStart')]
+        for x in w.worn_all():
+            w.take_off(x)
+        for x in own:
+            if not q or x in ('FlightJacket', 'RunnerTrousers', 'RunnerBoots'):
+                w.wear(x, 0)
+        for x in q:
+            p.cmd('dh.Wear ' + x.replace(':', ' '))
+    return g
+
+
+def pose(name, share):
+    def g():
+        a = unreal.load_asset(ANIM + ('' if name.startswith('Fight') else 'Animations/') + ('Fight/' if name.startswith('Fight') else '') + 'A_Avocet_' + name)
+        m = her()
+        m.play_animation(a, False)
+        m.set_position(share * a.get_play_length(), False)
+        m.set_play_rate(0.0)
+    return g
+
+
+def eye(turn, dist=600., up=2., fov=38., high=30.):
+    def g():
+        c = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.CameraActor)[0]
+        c.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+        o = p.me().get_actor_location()
+        d = math.radians(p.me().get_actor_rotation().yaw + turn)
+        at = o + unreal.Vector(math.cos(d) * dist, math.sin(d) * dist, high)
+        c.set_actor_location_and_rotation(at, unreal.MathLibrary.find_look_at_rotation(at, o + unreal.Vector(0, 0, up)), False, True)
+        c.camera_component.set_editor_property('constrain_aspect_ratio', False)
+        c.camera_component.set_editor_property('field_of_view', fov)
+        p.pc().set_view_target_with_blend(c)
+    return g
+
+
+def stage(yaw=200.):
+    def g():
+        p.on_foot()
+        p.me().set_actor_hidden_in_game(False)
+        p.bench().remove_all()
+        f.put(p.me(), 0, 0, yaw)
+        p.cmd('dh.HUD 0')
+    return g
+
+
+def go(steps):
+    f._go([(3.0, stage()), (4.0, stage())] + steps + [(steps[-1][0] + 1.0, lambda: p.throttle(True)), (steps[-1][0] + 1.2, lambda: print('WEAR DONE', p.LOG))], game=False)
+
+
+def sheet(outfits, poses, dt=.45, w=420, h=600, **cam):
+    s, t = [], 5.0
+    for o in outfits:
+        s.append((t, wear(o)))
+        t += 1.2
+        for n, (a, share, turn) in poses.items():
+            s += [(t, pose(a, share)), (t, eye(turn, **cam)), (t + dt * .7, p.pic('wear_%s_%s' % (o.split('+')[0], n), w, h))]
+            t += dt
+    go(s)
+    return t
+
+
+def book():
+    return json.load(open(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()) + 'DragonsHeaven/Data/clothing.json', encoding='utf8'))['garments']
+
+
+def tints(slots=('Upper', 'Lower', 'Outer'), only=None):
+    """one picture a colour, front only"""
+    s, t = [], 5.0
+    for g in book():
+        if g['slot'] not in slots or only and g['id'] not in only:
+            continue
+        for i in range(len(g['tints'])):
+            s += [(t, wear('%s:%d' % (g['id'], i))), (t, pose('Idle', 0)), (t, eye(25)), (t + .6, p.pic('tint_%s_%d' % (g['id'], i), 300, 430))]
+            t += .75
+    go(s)
+    return t
+
+
+def ward():
+    for o in unreal.ObjectIterator(unreal.DHWardrobe):
+        if o.get_world() == p.world():
+            return o
+
+
+def rules():
+    def g():
+        w, A, S, N = ward(), [], unreal.DHWearSlot, None
+
+        def ok(what, x):
+            A.append(('ok     ' if x is True else 'WRONG  ') + what + ('' if x is True else '   got %s' % x))
+        report = lambda: w.report(her())
+        ok('she begins in her own clothes', all(w.is_worn(x) for x in ('FlightJacket', 'RunnerTrousers', 'RunnerBoots')))
+        ok('does not own the duster', not w.owns('DusterCoat'))
+        ok('cannot wear what she does not own', not w.wear('DusterCoat', -1))
+        w.try_('DusterCoat', 1) if hasattr(w, 'try_') else getattr(w, 'try')('DusterCoat', 1)
+        ok('but can try it on', 'DusterCoat' in report())
+        w.end_try()
+        ok('and it is gone afterwards', 'DusterCoat' not in report())
+        ok('given once', w.give('DusterCoat'))
+        ok('and only once', not w.give('DusterCoat'))
+        ok('worn', w.wear('DusterCoat', 2) and w.is_worn('DusterCoat') and w.tint_of('DusterCoat') == 2)
+        ok('in place of the mantle', not w.is_worn('RunnerMantle'))
+        ok('dyed', w.dye('DusterCoat', 0) and w.tint_of('DusterCoat') == 0)
+        ok('no such colour', not w.dye('DusterCoat', 99))
+        w.save_outfit(0)
+        ok('outfit kept', w.has_outfit(0))
+        ok('coat off', w.take_off('DusterCoat') and not w.is_worn('DusterCoat'))
+        ok('trousers stay on', not w.take_off('RunnerTrousers') and str(w.why_not_take_off('RunnerTrousers')) != '')
+        ok('outfit back on', w.wear_outfit(0) and w.is_worn('DusterCoat'))
+        w.clear_outfit(0)
+        ok('outfit forgotten', not w.has_outfit(0))
+        for x in A:
+            p.LOG.append(x)
+        print('RULES\n' + '\n'.join(A))
+    go([(5.0, g)])

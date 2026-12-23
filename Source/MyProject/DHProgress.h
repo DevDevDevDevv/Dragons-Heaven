@@ -9,6 +9,7 @@
 #include "DHCatalogue.h"
 #include "GameFramework/SaveGame.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "DHWardrobeData.h"
 #include "DHProgress.generated.h"
 
 /** Something was felled: a person, a mech, a vehicle. Whoever keeps count of such things listens here. */
@@ -34,6 +35,8 @@ struct FDHPlayerRecord
 	UPROPERTY() TArray<FName> Weapons;
 	/** Deeds by name: People, Mechs, Vehicles, Missions, Failed, Camps, Parries ... A new one needs no new field. */
 	UPROPERTY() TMap<FName, int32> Tally;
+	/** Her clothes: see DHWardrobe.h. */
+	UPROPERTY() FDHWardrobeRecord Wardrobe;
 	/** Seconds in the game. */
 	UPROPERTY() float Played = 0.f;
 };

@@ -15,6 +15,7 @@
 #include "DHKeys.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHTitleSubsystem.h"
+#include "DHWardrobe.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
@@ -364,6 +365,11 @@ void ADHHoverVehicle::SeatRider(APawn* Who)
 		{
 			A->bSeated = true;
 		}
+	}
+	// she rides in what she wears
+	if (UDHWardrobe* W = UDHWardrobe::Get(this))
+	{
+		bSit ? W->Follow(Rider) : W->Unfollow(Rider);
 	}
 }
 

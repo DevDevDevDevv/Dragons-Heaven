@@ -1,0 +1,310 @@
+{
+ "skin": "/Game/DragonsHeaven/Clothing/SK_Wear_Skin.SK_Wear_Skin",
+ "bareWrist": 3.0,
+ "watchWrist": 4.6,
+ "collections": [
+  {"id": "Runner", "name": "Runner's own", "text": "What she crossed the desert in."},
+  {"id": "City", "name": "City wear", "text": "What people put on to be nobody in particular."},
+  {"id": "Desert", "name": "Desert wear", "text": "Cut for sun, wind and long roads."},
+  {"id": "Guard", "name": "Garrison surplus", "text": "Honest cloth with a past."},
+  {"id": "Works", "name": "Foundry line", "text": "New cloth from the workshops, made to be seen."}
+ ],
+ "garments": [
+  {"id": "Goggles", "slot": "Head", "name": "Riding goggles", "text": "Pushed up on the brow, with the little radio on the strap.", "collection": "Runner", "bStart": true, "own": ["Goggles"],
+   "tints": [
+    {"name": "As worn", "colour": "#8A5A34", "second": "#D9CBA6", "trim": "#4F6A77"}
+   ]},
+  {"id": "FlightJacket", "slot": "Upper", "name": "Flight jacket", "text": "Warm at night. The elbows have been mended twice.", "collection": "Runner", "bStart": true, "own": ["Jacket", "Sleeve", "Toggle", "Armband"], "covers": ["Arm"], "key": "#913E31",
+   "tints": [
+    {"name": "Brick red", "colour": "#913E31", "second": "#D9B98C", "trim": "#D8CBA8"},
+    {"name": "Olive", "colour": "#5F6440", "second": "#D9B98C", "trim": "#D8CBA8"},
+    {"name": "Slate blue", "colour": "#435A70", "second": "#D9B98C", "trim": "#D8CBA8"},
+    {"name": "Sand", "colour": "#B79A66", "second": "#D9B98C", "trim": "#D8CBA8"},
+    {"name": "Charcoal", "colour": "#3E3C42", "second": "#D9B98C", "trim": "#D8CBA8"}
+   ]},
+  {"id": "RunnerTrousers", "slot": "Lower", "name": "Runner's trousers", "text": "Close at the knee and wide at the thigh, with pads for kneeling on hot plate.", "collection": "Runner", "bStart": true, "own": ["Legs", "Knee", "CuffAlt"], "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_RunnerCuffs.SK_Wear_RunnerCuffs", "covers": ["Shin"], "key": "#B09A70",
+   "tints": [
+    {"name": "Sand", "colour": "#B09A70", "second": "#6E5A3C", "trim": "#8C4636"},
+    {"name": "Umber", "colour": "#6E5138", "second": "#6E5A3C", "trim": "#8C4636"},
+    {"name": "Grey green", "colour": "#71775C", "second": "#6E5A3C", "trim": "#8C4636"},
+    {"name": "Ink blue", "colour": "#3F4A5E", "second": "#6E5A3C", "trim": "#8C4636"}
+   ]},
+  {"id": "RunnerBoots", "slot": "Feet", "name": "Runner's boots", "text": "Steel at the toe, and high enough to keep the sand out.", "collection": "Runner", "bStart": true, "own": ["Boot"], "covers": ["Foot", "Cuff"], "key": "#7A4A30",
+   "tints": [
+    {"name": "Brown", "colour": "#7A4A30", "second": "#D0AE7C", "trim": "#2E2A27"},
+    {"name": "Black", "colour": "#37302E", "second": "#D0AE7C", "trim": "#2E2A27"},
+    {"name": "Tan", "colour": "#A9784A", "second": "#D0AE7C", "trim": "#2E2A27"}
+   ]},
+  {"id": "RunnerGauntlets", "slot": "Hands", "name": "Runner's gauntlets", "text": "Leather to the elbow, with a guard on the forearm.", "collection": "Runner", "bStart": true, "own": ["Glove", "Gauntlet"], "covers": ["Hand", "Wrist"], "wrist": 4.6, "key": "#5B3B28",
+   "tints": [
+    {"name": "Dark brown", "colour": "#5B3B28", "second": "#52341F", "trim": "#D2C5A8"},
+    {"name": "Black", "colour": "#332C2B", "second": "#52341F", "trim": "#D2C5A8"},
+    {"name": "Ochre", "colour": "#96682F", "second": "#52341F", "trim": "#D2C5A8"}
+   ]},
+  {"id": "RunnerMantle", "slot": "Outer", "name": "Runner's mantle", "text": "A short cape under plates that once belonged to a machine.", "collection": "Runner", "bStart": true, "own": ["Mantle"], "covers": ["Collar"], "key": "#D3C6A6",
+   "tints": [
+    {"name": "Ivory", "colour": "#D3C6A6", "second": "#8F3F33", "trim": "#93463A"},
+    {"name": "Rust", "colour": "#A4573A", "second": "#8F3F33", "trim": "#93463A"},
+    {"name": "Moss", "colour": "#7C8358", "second": "#8F3F33", "trim": "#93463A"},
+    {"name": "Dusk blue", "colour": "#5B6F86", "second": "#8F3F33", "trim": "#93463A"}
+   ]},
+  {"id": "RunnerScarf", "slot": "Accessory", "place": "Neck", "name": "Long scarf", "text": "It has been every runner's flag at one time or another.", "collection": "Runner", "bStart": true, "own": ["Scarf", "ScarfTail"], "covers": ["Collar"], "key": "#D9C290",
+   "tints": [
+    {"name": "Straw", "colour": "#D9C290", "second": "#8F3F33", "trim": "#4F6A77"},
+    {"name": "Signal red", "colour": "#B8402E", "second": "#8F3F33", "trim": "#4F6A77"},
+    {"name": "Teal", "colour": "#3F7F80", "second": "#8F3F33", "trim": "#4F6A77"},
+    {"name": "Lilac", "colour": "#9B86A8", "second": "#8F3F33", "trim": "#4F6A77"}
+   ]},
+  {"id": "RunnerBelts", "slot": "Accessory", "place": "Waist", "name": "Belts and tails", "text": "Two belts, the pouches, the holster, and the long cloths behind.", "collection": "Runner", "bStart": true, "own": ["Belt", "Tails", "Chest", "Holster"], "covers": ["Tail"], "key": "#5E7C92",
+   "tints": [
+    {"name": "Faded blue", "colour": "#5E7C92", "second": "#D8CBA8", "trim": "#C9BB98"},
+    {"name": "Wine", "colour": "#7A3440", "second": "#D8CBA8", "trim": "#C9BB98"},
+    {"name": "Ochre", "colour": "#B78B3C", "second": "#D8CBA8", "trim": "#C9BB98"},
+    {"name": "Green", "colour": "#5E7350", "second": "#D8CBA8", "trim": "#C9BB98"}
+   ]},
+  {"id": "WideHat", "slot": "Head", "name": "Wide straw hat", "text": "Shade that goes where you go.", "collection": "Desert", "marks": 140, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WideHat.SK_Wear_WideHat", "covers": ["Hair"],
+   "tints": [
+    {"name": "Straw", "colour": "#D8B876", "second": "#C9A864", "trim": "#8F3F33"},
+    {"name": "Dark straw", "colour": "#8E6A3E", "second": "#C9A864", "trim": "#3F4A5E"},
+    {"name": "Bleached", "colour": "#E9DFC4", "second": "#C9A864", "trim": "#4F7F80"},
+    {"name": "Black felt", "colour": "#3A3536", "second": "#C9A864", "trim": "#B08A3E"}
+   ]},
+  {"id": "HeadWrap", "slot": "Head", "name": "Head wrap", "text": "Four metres of cotton, and nobody winds it the same way twice.", "collection": "Desert", "marks": 110, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_HeadWrap.SK_Wear_HeadWrap", "covers": ["Hair"],
+   "tints": [
+    {"name": "Indigo", "colour": "#3F5272", "second": "#D9CBA6", "trim": "#D9B24C"},
+    {"name": "Undyed", "colour": "#DCCBA4", "second": "#B98F5C", "trim": "#8F3F33"},
+    {"name": "Madder", "colour": "#A2432F", "second": "#E0C893", "trim": "#3F4A5E"},
+    {"name": "Turquoise stripe", "colour": "#3E8A86", "second": "#E7DAB8", "trim": "#C9663A", "weave": 1}
+   ]},
+  {"id": "FieldCap", "slot": "Head", "name": "Field cap", "text": "Old army issue. The badge has been filed smooth.", "collection": "Guard", "marks": 120, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_FieldCap.SK_Wear_FieldCap", "covers": ["Hair"],
+   "tints": [
+    {"name": "Olive", "colour": "#6B6E48", "second": "#4A4A34", "trim": "#8F3F33"},
+    {"name": "Sand", "colour": "#BCA374", "second": "#7A6242", "trim": "#8F3F33"},
+    {"name": "Grey", "colour": "#7C7F80", "second": "#44484C", "trim": "#4F6A77"}
+   ]},
+  {"id": "Headset", "slot": "Head", "name": "Workshop headset", "text": "Shuts out the hammers and lets the foreman in.", "collection": "Works", "marks": 220, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_Headset.SK_Wear_Headset", "covers": ["Hair"],
+   "tints": [
+    {"name": "Signal orange", "colour": "#D9782E", "second": "#3E4248", "trim": "#E8E2D0"},
+    {"name": "White", "colour": "#E6E1D4", "second": "#565B60", "trim": "#D9782E"},
+    {"name": "Teal", "colour": "#3C8784", "second": "#3E4248", "trim": "#E8E2D0"}
+   ]},
+  {"id": "LinenShirt", "slot": "Upper", "name": "Linen shirt", "text": "Loose, cool, and good enough for a market day.", "collection": "City", "marks": 90, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_LinenShirt.SK_Wear_LinenShirt", "covers": ["Arm"],
+   "tints": [
+    {"name": "Cream", "colour": "#E6DAB9", "second": "#D9CBA6", "trim": "#B98F5C"},
+    {"name": "Sky", "colour": "#8FAFBE", "second": "#E6DAB9", "trim": "#B98F5C"},
+    {"name": "Blue stripe", "colour": "#E4DCC6", "second": "#5E7C92", "trim": "#5E7C92", "weave": 1},
+    {"name": "Terracotta", "colour": "#B9694A", "second": "#E6DAB9", "trim": "#B98F5C"},
+    {"name": "Checked", "colour": "#D9C08A", "second": "#8F4A36", "trim": "#8F4A36", "weave": 3}
+   ]},
+  {"id": "RolledShirt", "slot": "Upper", "name": "Rolled-sleeve shirt", "text": "For people who mean to get something done before noon.", "collection": "City", "marks": 75, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_RolledShirt.SK_Wear_RolledShirt",
+   "tints": [
+    {"name": "Leaf green", "colour": "#7E8F58", "second": "#D9CBA6", "trim": "#B98F5C"},
+    {"name": "White", "colour": "#E9E2D0", "second": "#5E7C92", "trim": "#B98F5C"},
+    {"name": "Mustard", "colour": "#C79638", "second": "#6B4430", "trim": "#B98F5C"},
+    {"name": "Red check", "colour": "#C4563F", "second": "#E6D2A8", "trim": "#5A2F2A", "weave": 3}
+   ]},
+  {"id": "WrapBlouse", "slot": "Upper", "name": "Wrap blouse", "text": "Crossed at the front and tied out of sight. Worn to supper.", "collection": "City", "marks": 130, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WrapBlouse.SK_Wear_WrapBlouse",
+   "tints": [
+    {"name": "Plum", "colour": "#74506E", "second": "#D9CBA6", "trim": "#D8B56A"},
+    {"name": "Coral", "colour": "#CF7658", "second": "#E9DFC4", "trim": "#F0DDB2"},
+    {"name": "Night, lozenges", "colour": "#38455E", "second": "#B9A46A", "trim": "#D9B24C", "weave": 4},
+    {"name": "Sea green", "colour": "#5F9A8C", "second": "#E9DFC4", "trim": "#EADFC0"}
+   ]},
+  {"id": "HighNeck", "slot": "Upper", "name": "High-necked jersey", "text": "Knitted close. The desert is cold at four in the morning.", "collection": "City", "marks": 85, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_HighNeck.SK_Wear_HighNeck", "covers": ["Arm"],
+   "tints": [
+    {"name": "Charcoal", "colour": "#45434B", "second": "#38363D", "trim": "#38363D"},
+    {"name": "Oatmeal", "colour": "#D0BE98", "second": "#BFAA82", "trim": "#BFAA82"},
+    {"name": "Rust", "colour": "#A55232", "second": "#8C4329", "trim": "#8C4329"},
+    {"name": "Banded", "colour": "#D9CFB6", "second": "#3F5272", "trim": "#3F5272", "weave": 2}
+   ]},
+  {"id": "ServiceShirt", "slot": "Upper", "name": "Service shirt", "text": "Cut for the old garrison. The pockets still hold a full clip.", "collection": "Guard", "marks": 150, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_ServiceShirt.SK_Wear_ServiceShirt", "covers": ["Arm"],
+   "tints": [
+    {"name": "Khaki", "colour": "#A8935F", "second": "#7C6A42", "trim": "#7C6A42"},
+    {"name": "Olive", "colour": "#696F4B", "second": "#4C5038", "trim": "#4C5038"},
+    {"name": "Blue grey", "colour": "#66788A", "second": "#465564", "trim": "#465564"}
+   ]},
+  {"id": "WorkTop", "slot": "Upper", "name": "Foundry top", "text": "Padded at the shoulder, with a strip that glows when the gas does.", "collection": "Works", "marks": 190, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WorkTop.SK_Wear_WorkTop", "covers": ["Arm"],
+   "tints": [
+    {"name": "Slate and orange", "colour": "#59636C", "second": "#3A4047", "trim": "#D9782E"},
+    {"name": "Sand and teal", "colour": "#CDBB90", "second": "#3C7A78", "trim": "#2C3036"},
+    {"name": "White and red", "colour": "#DCD6C6", "second": "#A33F30", "trim": "#33353A"}
+   ]},
+  {"id": "StraightTrousers", "slot": "Lower", "name": "Straight trousers", "text": "Plain cloth, well sewn. They go with everything.", "collection": "City", "marks": 80, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_StraightTrousers.SK_Wear_StraightTrousers", "covers": ["Shin"],
+   "tints": [
+    {"name": "Walnut", "colour": "#7A5A3E", "second": "#5C432E", "trim": "#5C432E"},
+    {"name": "Ink blue", "colour": "#435069", "second": "#333E52", "trim": "#333E52"},
+    {"name": "Stone", "colour": "#C6B68E", "second": "#A99870", "trim": "#A99870"},
+    {"name": "Pinstripe", "colour": "#5A5558", "second": "#8C8478", "trim": "#A09684", "weave": 1}
+   ]},
+  {"id": "WideTrousers", "slot": "Lower", "name": "Wide trousers", "text": "Drawn in at the ankle, wide everywhere else. The wind walks with you.", "collection": "Desert", "marks": 95, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WideTrousers.SK_Wear_WideTrousers", "covers": ["Shin"],
+   "tints": [
+    {"name": "Undyed", "colour": "#DBCBA2", "second": "#B98F5C", "trim": "#8F3F33"},
+    {"name": "Indigo", "colour": "#43557A", "second": "#D9CBA6", "trim": "#D9B24C"},
+    {"name": "Saffron", "colour": "#D19A3C", "second": "#A2432F", "trim": "#A2432F"},
+    {"name": "Zigzag", "colour": "#A2543A", "second": "#E0C893", "trim": "#3F4A5E", "weave": 5}
+   ]},
+  {"id": "CargoTrousers", "slot": "Lower", "name": "Cargo trousers", "text": "Two bellows pockets, each large enough for a lunch or a grenade.", "collection": "Guard", "marks": 130, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_CargoTrousers.SK_Wear_CargoTrousers", "covers": ["Shin"],
+   "tints": [
+    {"name": "Olive", "colour": "#6D7050", "second": "#4F5239", "trim": "#4F5239"},
+    {"name": "Desert tan", "colour": "#B79C6B", "second": "#8E7448", "trim": "#8E7448"},
+    {"name": "Black", "colour": "#403D40", "second": "#2E2C2F", "trim": "#2E2C2F"}
+   ]},
+  {"id": "WorkTrousers", "slot": "Lower", "name": "Foundry trousers", "text": "Hard pads at the knee and a strap for every tool.", "collection": "Works", "marks": 170, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WorkTrousers.SK_Wear_WorkTrousers", "covers": ["Shin"],
+   "tints": [
+    {"name": "Slate", "colour": "#535C66", "second": "#343A41", "trim": "#D9782E"},
+    {"name": "Sand", "colour": "#C2AE80", "second": "#3C7A78", "trim": "#2C3036"},
+    {"name": "White", "colour": "#D8D2C2", "second": "#A33F30", "trim": "#33353A"}
+   ]},
+  {"id": "LongSkirt", "slot": "Lower", "name": "Long skirt", "text": "Nine gores of light wool. It takes the stride of someone who runs.", "collection": "City", "marks": 110, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_LongSkirt.SK_Wear_LongSkirt", "covers": ["Tail", "Tails", "Holster"],
+   "tints": [
+    {"name": "Brick", "colour": "#A44E3A", "second": "#D9CBA6", "trim": "#E0C07A"},
+    {"name": "Forest", "colour": "#4F6B54", "second": "#D9CBA6", "trim": "#D9B24C"},
+    {"name": "Dusk blue", "colour": "#5A6F8E", "second": "#D9CBA6", "trim": "#E8DDBE"},
+    {"name": "Bands", "colour": "#CDB27A", "second": "#8F3F33", "trim": "#4F6A77", "weave": 2}
+   ]},
+  {"id": "MidiSkirt", "slot": "Lower", "name": "Short skirt and leggings", "text": "Room to climb, and nothing to catch on a ladder.", "collection": "City", "marks": 105, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_MidiSkirt.SK_Wear_MidiSkirt", "covers": ["Shin", "Tail", "Tails", "Holster"],
+   "tints": [
+    {"name": "Ochre and brown", "colour": "#C28B3A", "second": "#4A3A34", "trim": "#8F3F33"},
+    {"name": "Teal and black", "colour": "#3F7F80", "second": "#37343A", "trim": "#E0C07A"},
+    {"name": "Checked", "colour": "#8F5A48", "second": "#3D3A44", "trim": "#D9B98C", "weave": 3}
+   ]},
+  {"id": "LowShoes", "slot": "Feet", "name": "Low leather shoes", "text": "They make a pleasant sound on flagstones.", "collection": "City", "marks": 70, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_LowShoes.SK_Wear_LowShoes", "covers": ["Foot"],
+   "tints": [
+    {"name": "Chestnut", "colour": "#7E4B2E", "second": "#5A3421", "trim": "#5A3421"},
+    {"name": "Black", "colour": "#37312F", "second": "#26211F", "trim": "#26211F"},
+    {"name": "Cream", "colour": "#D8C7A0", "second": "#7E4B2E", "trim": "#7E4B2E"}
+   ]},
+  {"id": "AnkleBoots", "slot": "Feet", "name": "Laced ankle boots", "text": "Good for the city and for the road just outside it.", "collection": "City", "marks": 95, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_AnkleBoots.SK_Wear_AnkleBoots", "covers": ["Foot"],
+   "tints": [
+    {"name": "Tan", "colour": "#A5713F", "second": "#6B4430", "trim": "#D8CBA8"},
+    {"name": "Dark brown", "colour": "#5B3B28", "second": "#3E281B", "trim": "#D8CBA8"},
+    {"name": "Ox red", "colour": "#7F3B33", "second": "#4A2320", "trim": "#D8CBA8"}
+   ]},
+  {"id": "FieldBoots", "slot": "Feet", "name": "Field boots", "text": "Twelve holes of lace and two buckles. They march by themselves.", "collection": "Guard", "marks": 160, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_FieldBoots.SK_Wear_FieldBoots", "covers": ["Foot", "Cuff"],
+   "tints": [
+    {"name": "Black", "colour": "#3A3432", "second": "#4A423E", "trim": "#D8CBA8"},
+    {"name": "Brown", "colour": "#6B4430", "second": "#7E5236", "trim": "#D8CBA8"},
+    {"name": "Tan", "colour": "#A9875A", "second": "#8A6A42", "trim": "#D8CBA8"}
+   ]},
+  {"id": "Sandals", "slot": "Feet", "name": "Desert sandals", "text": "The sand comes in. The sand goes out.", "collection": "Desert", "marks": 45, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_Sandals.SK_Wear_Sandals",
+   "tints": [
+    {"name": "Leather", "colour": "#8E5C36", "second": "#6B4430", "trim": "#6B4430"},
+    {"name": "Black", "colour": "#3A3230", "second": "#3A3230", "trim": "#3A3230"},
+    {"name": "Red", "colour": "#A2432F", "second": "#6B2F26", "trim": "#6B2F26"}
+   ]},
+  {"id": "WorkBoots", "slot": "Feet", "name": "Foundry boots", "text": "Shells at toe and heel. Nothing in a workshop falls hard enough.", "collection": "Works", "marks": 175, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WorkBoots.SK_Wear_WorkBoots", "covers": ["Foot"],
+   "tints": [
+    {"name": "Slate and orange", "colour": "#4E565E", "second": "#D9782E", "trim": "#2E3238"},
+    {"name": "Sand and teal", "colour": "#BBA677", "second": "#3C7A78", "trim": "#2E3238"},
+    {"name": "White and grey", "colour": "#D8D2C2", "second": "#70767C", "trim": "#33353A"}
+   ]},
+  {"id": "WorkGloves", "slot": "Hands", "name": "Work gloves", "text": "Short in the cuff, padded over the knuckles.", "collection": "Works", "marks": 60, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WorkGloves.SK_Wear_WorkGloves", "covers": ["Hand", "Wrist"], "wrist": 3.8,
+   "tints": [
+    {"name": "Yellow hide", "colour": "#C9993F", "second": "#7A5A30", "trim": "#3E4248"},
+    {"name": "Black", "colour": "#3A3638", "second": "#57595E", "trim": "#D9782E"},
+    {"name": "Brown", "colour": "#75492D", "second": "#4E3020", "trim": "#D8CBA8"}
+   ]},
+  {"id": "HandWraps", "slot": "Hands", "name": "Hand wraps", "text": "Linen bands from the knuckles to halfway up the forearm.", "collection": "Desert", "marks": 35, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_HandWraps.SK_Wear_HandWraps", "covers": ["Wrist"], "wrist": 3.9,
+   "tints": [
+    {"name": "Undyed", "colour": "#DCCBA4", "second": "#DCCBA4", "trim": "#8F3F33"},
+    {"name": "Indigo", "colour": "#43557A", "second": "#43557A", "trim": "#D9CBA6"},
+    {"name": "Black", "colour": "#403B3C", "second": "#403B3C", "trim": "#A2432F"}
+   ]},
+  {"id": "DesertPoncho", "slot": "Outer", "name": "Desert poncho", "text": "A blanket by night, a shadow by day.", "collection": "Desert", "marks": 150, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_DesertPoncho.SK_Wear_DesertPoncho", "covers": ["Chest", "Toggle", "Armband"],
+   "tints": [
+    {"name": "Clay and cream", "colour": "#B5643F", "second": "#E4D3A6", "trim": "#3F5272"},
+    {"name": "Bands", "colour": "#DCC592", "second": "#A2432F", "trim": "#3F5272", "weave": 2},
+    {"name": "Indigo zigzag", "colour": "#41547A", "second": "#E4D3A6", "trim": "#D9B24C", "weave": 5},
+    {"name": "Moss lozenges", "colour": "#7D8456", "second": "#E0CD98", "trim": "#8F3F33", "weave": 4}
+   ]},
+  {"id": "DusterCoat", "slot": "Outer", "name": "Duster", "text": "It has outridden four storms and means to outride you.", "collection": "Desert", "marks": 320, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_DusterCoat.SK_Wear_DusterCoat", "covers": ["Body", "Jacket", "Toggle", "Armband", "Sleeve", "Arm", "Tail", "Chest", "Strap", "Belt", "Tails", "Holster", "Legs", "Knee", "ShortSkirt"],
+   "tints": [
+    {"name": "Dust", "colour": "#B49A6E", "second": "#7A5A3E", "trim": "#5C432E"},
+    {"name": "Oilcloth brown", "colour": "#5E4632", "second": "#3E2D20", "trim": "#3E2D20", "shine": 0.35},
+    {"name": "Grey", "colour": "#8B8A84", "second": "#55575A", "trim": "#55575A"},
+    {"name": "Black oilcloth", "colour": "#38353A", "second": "#26242A", "trim": "#26242A", "shine": 0.4}
+   ]},
+  {"id": "LeatherJacket", "slot": "Outer", "name": "Leather jacket", "text": "Heavy at the shoulder. It creaks when you laugh.", "collection": "City", "marks": 280, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_LeatherJacket.SK_Wear_LeatherJacket", "covers": ["Body", "Jacket", "Toggle", "Armband", "Sleeve", "Arm", "Tail", "Chest", "Strap"],
+   "tints": [
+    {"name": "Brown", "colour": "#6E4329", "second": "#4A2C1C", "trim": "#4A2C1C", "shine": 0.5},
+    {"name": "Black", "colour": "#393335", "second": "#2A2628", "trim": "#2A2628", "shine": 0.6},
+    {"name": "Oxblood", "colour": "#6E2E2A", "second": "#45201E", "trim": "#45201E", "shine": 0.5},
+    {"name": "Suede tan", "colour": "#AD8250", "second": "#7A5834", "trim": "#7A5834"}
+   ]},
+  {"id": "FieldCoat", "slot": "Outer", "name": "Field coat", "text": "Four pockets, two tongues, one owner before you.", "collection": "Guard", "marks": 300, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_FieldCoat.SK_Wear_FieldCoat", "covers": ["Body", "Jacket", "Toggle", "Armband", "Sleeve", "Arm", "Tail", "Chest", "Strap", "Belt", "Tails", "Holster"],
+   "tints": [
+    {"name": "Olive", "colour": "#666B48", "second": "#474B34", "trim": "#474B34"},
+    {"name": "Sand", "colour": "#B69D6C", "second": "#836B45", "trim": "#836B45"},
+    {"name": "Blue grey", "colour": "#5F7082", "second": "#414F5D", "trim": "#414F5D"}
+   ]},
+  {"id": "WorkVest", "slot": "Outer", "name": "Signal vest", "text": "So that the crane sees you before you see the crane.", "collection": "Works", "marks": 160, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WorkVest.SK_Wear_WorkVest", "covers": ["Toggle", "Chest", "Strap"],
+   "tints": [
+    {"name": "Orange", "colour": "#D9702B", "second": "#40464D", "trim": "#EFE6C8"},
+    {"name": "Sand", "colour": "#CDB57E", "second": "#4E5A5C", "trim": "#EFE6C8"},
+    {"name": "Teal", "colour": "#3A7F7C", "second": "#2F363C", "trim": "#F0C35A"}
+   ]},
+  {"id": "ShortScarf", "slot": "Accessory", "place": "Neck", "name": "Neck scarf", "text": "Two turns and a knot.", "collection": "City", "marks": 40, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_ShortScarf.SK_Wear_ShortScarf", "covers": ["Collar"],
+   "tints": [
+    {"name": "Turquoise", "colour": "#4C9490", "second": "#E4D3A6", "trim": "#E4D3A6"},
+    {"name": "Rust", "colour": "#B2563A", "second": "#E4D3A6", "trim": "#E4D3A6"},
+    {"name": "Mustard check", "colour": "#CB9C3E", "second": "#7F3B33", "trim": "#7F3B33", "weave": 3},
+    {"name": "Undyed", "colour": "#DCCBA4", "second": "#8F3F33", "trim": "#8F3F33"}
+   ]},
+  {"id": "Necklace", "slot": "Accessory", "place": "Neck", "name": "Glass beads", "text": "From the shore, they say. Nobody has seen the shore.", "collection": "City", "marks": 65, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_Necklace.SK_Wear_Necklace",
+   "tints": [
+    {"name": "Turquoise", "colour": "#4C9490", "second": "#C9563A", "trim": "#D0A548", "shine": 0.6},
+    {"name": "Amber", "colour": "#C98A32", "second": "#7F3B33", "trim": "#D0A548", "shine": 0.6},
+    {"name": "Bone", "colour": "#E4D8BC", "second": "#3F5272", "trim": "#D0A548"}
+   ]},
+  {"id": "LeatherBelt", "slot": "Accessory", "place": "Waist", "name": "Leather belt", "text": "One hole more than you need.", "collection": "City", "marks": 30, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_LeatherBelt.SK_Wear_LeatherBelt", "covers": ["Tail"],
+   "tints": [
+    {"name": "Brown", "colour": "#6B4430", "second": "#4A2C1C", "trim": "#4A2C1C", "shine": 0.3},
+    {"name": "Black", "colour": "#37312F", "second": "#26211F", "trim": "#26211F", "shine": 0.3},
+    {"name": "Tan", "colour": "#A9784A", "second": "#6B4430", "trim": "#6B4430"}
+   ]},
+  {"id": "Sash", "slot": "Accessory", "place": "Waist", "name": "Waist sash", "text": "Silk, by the way it falls.", "collection": "Desert", "marks": 55, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_Sash.SK_Wear_Sash", "covers": ["Tail"],
+   "tints": [
+    {"name": "Crimson", "colour": "#A2352F", "second": "#D9B24C", "trim": "#E0B95A"},
+    {"name": "Saffron", "colour": "#D79C35", "second": "#8F3F33", "trim": "#8F3F33"},
+    {"name": "Sea green", "colour": "#4F8F80", "second": "#E4D3A6", "trim": "#E4D3A6"},
+    {"name": "Striped", "colour": "#5A4A72", "second": "#D9B98C", "trim": "#D9B98C", "weave": 1}
+   ]},
+  {"id": "ToolBelt", "slot": "Accessory", "place": "Waist", "name": "Tool belt", "text": "Everything you need, and one thing nobody can name.", "collection": "Works", "marks": 120, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_ToolBelt.SK_Wear_ToolBelt", "covers": ["Tail"],
+   "tints": [
+    {"name": "Slate and orange", "colour": "#4A5057", "second": "#5C646C", "trim": "#D9782E"},
+    {"name": "Leather", "colour": "#6B4430", "second": "#8A5C38", "trim": "#D8CBA8"},
+    {"name": "Teal", "colour": "#33706E", "second": "#4A5057", "trim": "#F0C35A"}
+   ]},
+  {"id": "RoundGlasses", "slot": "Accessory", "place": "Face", "name": "Round glasses", "text": "They make people explain things to you.", "collection": "City", "marks": 50, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_RoundGlasses.SK_Wear_RoundGlasses",
+   "tints": [
+    {"name": "Brass", "colour": "#C9A24C", "second": "#B08A3E", "trim": "#B08A3E", "shine": 0.6},
+    {"name": "Black", "colour": "#2E2B2A", "second": "#2E2B2A", "trim": "#2E2B2A", "shine": 0.4},
+    {"name": "Steel", "colour": "#9A968A", "second": "#8A8578", "trim": "#8A8578", "shine": 0.6}
+   ]},
+  {"id": "WorkVisor", "slot": "Accessory", "place": "Face", "name": "Work visor", "text": "Noon looks like evening through it.", "collection": "Works", "marks": 180, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WorkVisor.SK_Wear_WorkVisor",
+   "tints": [
+    {"name": "Orange frame", "colour": "#D9782E", "second": "#3E4248", "trim": "#E8E2D0"},
+    {"name": "White frame", "colour": "#E6E1D4", "second": "#3E4248", "trim": "#D9782E"},
+    {"name": "Black frame", "colour": "#33353A", "second": "#3E4248", "trim": "#3C8784"}
+   ]},
+  {"id": "DustMask", "slot": "Accessory", "place": "Face", "name": "Dust cloth", "text": "Tied behind the ears when the horizon turns brown.", "collection": "Desert", "marks": 35, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_DustMask.SK_Wear_DustMask",
+   "tints": [
+    {"name": "Undyed", "colour": "#D9C8A0", "second": "#A8794A", "trim": "#A8794A"},
+    {"name": "Red", "colour": "#A2432F", "second": "#E0C893", "trim": "#E0C893"},
+    {"name": "Indigo", "colour": "#43557A", "second": "#D9CBA6", "trim": "#D9CBA6"},
+    {"name": "Black", "colour": "#3C383B", "second": "#6B6468", "trim": "#6B6468"}
+   ]},
+  {"id": "Satchel", "slot": "Accessory", "place": "Back", "name": "Satchel", "text": "For letters, bread, and what you found on the way.", "collection": "City", "marks": 90, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_Satchel.SK_Wear_Satchel", "covers": ["Holster"],
+   "tints": [
+    {"name": "Brown", "colour": "#7A4E30", "second": "#52341F", "trim": "#D8CBA8", "shine": 0.2},
+    {"name": "Canvas", "colour": "#A99A6E", "second": "#6B4430", "trim": "#6B4430"},
+    {"name": "Oxblood", "colour": "#74322C", "second": "#45201E", "trim": "#D8CBA8", "shine": 0.3}
+   ]},
+  {"id": "Pack", "slot": "Accessory", "place": "Back", "name": "Travel pack", "text": "Bedroll on top, luck at the bottom.", "collection": "Desert", "marks": 140, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_Pack.SK_Wear_Pack", "covers": ["ScarfTail"],
+   "tints": [
+    {"name": "Canvas", "colour": "#A4925F", "second": "#6B4430", "trim": "#8F4A36"},
+    {"name": "Olive", "colour": "#697050", "second": "#4A3A2A", "trim": "#B59A62"},
+    {"name": "Blue", "colour": "#4F6684", "second": "#5C432E", "trim": "#D2BE8C"}
+   ]}
+ ]
+}

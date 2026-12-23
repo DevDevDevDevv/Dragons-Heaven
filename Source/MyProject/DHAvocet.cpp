@@ -26,6 +26,7 @@
 #include "DHTram.h"
 #include "DHVitalsComponent.h"
 #include "DHWheel.h"
+#include "DHWardrobe.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -265,8 +266,26 @@ void ADHAvocet::PossessedBy(AController* NewController)
 }
 
 void ADHAvocet::Tick(float DeltaTime)
+			WatchBase = Watch->GetRelativeTransform();
 {
 	Super::Tick(DeltaTime);
+	if (UDHWardrobe* W = UDHWardrobe::Get(this))
+	{
+		W->Follow(GetMesh());
+	}
+}
+
+void ADHAvocet::SeatWatch(float Share)
+{
+	// closer to the bone and smaller by the same share, so that the strap goes around whatever is on her wrist
+	const USkeletalMesh* M = GetMesh()->GetSkeletalMeshAsset();
+	const int32 Hand = M ? M->GetRefSkeleton().FindBoneIndex(TEXT("hand_l")) : INDEX_NONE;
+	if (Hand != INDEX_NONE)
+	{
+		const FVector Along = WatchBase.GetLocation().ProjectOnTo(M->GetRefSkeleton().GetRefBonePose()[Hand].GetLocation());
+		Watch->SetRelativeLocation(FMath::Lerp(Along, WatchBase.GetLocation(), Share));
+		Watch->SetRelativeScale3D(WatchBase.GetScale3D() * Share);
+	}
 	ShadeUnder(this, GroundShadow, bShowGroundShadow);
 	if (UDHAvocetAnimInstance* A = Cast<UDHAvocetAnimInstance>(GetMesh()->GetAnimInstance()))
 	{

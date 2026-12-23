@@ -51,6 +51,8 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UStaticMeshComponent> Watch;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") FTransform WatchSeat;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") FName WatchBone = TEXT("lowerarm_l");
+	/** Draws the watch in or out to whatever is on her wrist: 1 on the gauntlet it was made for, less on a sleeve or bare skin. */
+	void SeatWatch(float Share);
 	/** A dark patch on the sand under her feet, as in drawn animation. The paint look shows no cast shadow of something her size, and without one she seems to float.
 	 *  Give it a flat 1 m mesh and a see-through dark material in the Blueprint. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UStaticMeshComponent> GroundShadow;
@@ -109,6 +111,8 @@ private:
 	float Behold = 1.f;
 	FVector EaseOffset = FVector::ZeroVector;
 	bool bEaseOffset = false;
+	/** The watch in the space of WatchBone, on the gauntlet. */
+	FTransform WatchBase;
 
 	/** Finds whom the view of a brawl is about, and which shoulder shows it best. */
 	void Watchful(float DeltaTime);
