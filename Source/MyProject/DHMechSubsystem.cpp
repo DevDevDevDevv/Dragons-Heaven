@@ -4,6 +4,7 @@
 #include "CanvasItem.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHAvocet.h"
+#include "DHBoutique.h"
 #include "DHCombatTestSubsystem.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
@@ -237,6 +238,11 @@ bool UDHMechSubsystem::HandleUseKey()
 	}
 	UDHMissionSubsystem* Work = GetWorld()->GetSubsystem<UDHMissionSubsystem>();
 	if (Work && Work->HandleUseKey())
+	{
+		return true;
+	}
+	UDHBoutiqueSubsystem* Shop = GetWorld()->GetSubsystem<UDHBoutiqueSubsystem>();
+	if (Shop && Shop->HandleUseKey())
 	{
 		return true;
 	}

@@ -9,7 +9,8 @@
   "stormHaze": "D8B988", "stormHazeSun": "F2D8A8", "stormShadow": "CDBCC0", "stormLit": "FFF0DA", "stormSkyA": "E0C292", "stormSkyB": "CFB48C",
 
   "hours": [
-    { "place": "research_desk", "opens": 6.5, "closes": 22 }
+    { "place": "research_desk", "opens": 6.5, "closes": 22 },
+    { "place": "clothes_desk", "opens": 7.5, "closes": 22 }
   ],
 
   "keys": [

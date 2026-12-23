@@ -1,5 +1,6 @@
 #include "DHCrowdSubsystem.h"
 
+#include "DHBoutique.h"
 #include "DHKeys.h"
 
 #include "DHCityData.h"
@@ -2036,6 +2037,10 @@ void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	}
 	// nothing is drawn over the person: a quiet line low on the screen says who it is and which key speaks to them
 	const FDHResident& P = People[I];
+	if (const UDHBoutiqueSubsystem* Shop = UDHBoutiqueSubsystem::Get(this); Shop && Shop->HasPrompt())
+	{
+		return;		// the shop says it itself: its desk and its mirrors
+	}
 	if (const UDHMissionSubsystem* Work = UDHMissionSubsystem::Get(this); Work && Work->HasPrompt())
 	{
 		return;		// the desk comes before the clerk
