@@ -391,7 +391,7 @@ void SDHFurnishers::BuildDetail()
 	}, Why.IsEmpty())];
 	if (Free)
 	{
-		Do->AddSlot().AutoWidth()[Button(1, FText::Format(LOCTEXT("Sell", "Sell one, {0} marks"), Store->Worth(Id)), [this, Store, Id, Name = D->Name]
+		Do->AddSlot().AutoWidth()[Button(1, FText::Format(LOCTEXT("Sell", "Sell, {0} marks"), Store->Worth(Id)), [this, Store, Id, Name = D->Name]
 		{
 			if (Store->Sell(Id))
 			{

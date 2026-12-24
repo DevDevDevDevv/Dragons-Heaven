@@ -890,7 +890,7 @@ TSharedRef<SWidget> SDHWatch::FurnitureDetail(const FDHBelonging& Of)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[Do(LOCTEXT("ToHome", "Mark it on the map"), [Lead, At = H->At, Name = H->Name] { Lead(At, Name); })]
-			+ SHorizontalBox::Slot().AutoWidth()[Do(LOCTEXT("ToShop", "Mark the furniture shop"), ToShop, Shop != nullptr)]
+			+ SHorizontalBox::Slot().AutoWidth()[Do(LOCTEXT("ToShop", "Mark the shop"), ToShop, Shop != nullptr)]
 		];
 		return V;
 	}
