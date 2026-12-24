@@ -3,10 +3,12 @@
 #include "DHWatchSubsystem.h"
 
 #include "DHBlast.h"
+#include "DHCatalogue.h"
 #include "DHCityCell.h"
 #include "DHTram.h"
 #include "DHCombatTestSubsystem.h"
 #include "DHCrowdSubsystem.h"
+#include "DHDeckMap.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
 #include "DHIntroduction.h"
@@ -27,6 +29,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "SDHDeckMap.h"
 #include "SDHMap.h"
 #include "TimerManager.h"
 
@@ -182,6 +185,16 @@ void UDHMapSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			Quarters.Add({EDHQuarter(I), Sum[I] / Count[I]});
 		}
 	}
+	for (const FDHCityPlace& Q : City->Places)
+	{
+		Spots.Add({Q.Name, Q.At, Q.Kind, 0.f});
+	}
+	FDHOasisFile Waters;
+	FDHCatalogue::Read(TEXT("oases.json"), FDHOasisFile::StaticStruct(), &Waters);
+	for (const FDHOasisDef& Q : Waters.Oases)
+	{
+		Spots.Add({Q.Name, FVector2D(Q.At), EDHPlace::Square, FMath::Max(Q.Radius, 1000.f)});
+	}
 	Input = MakeShared<FDHMapInput>(this);
 	FSlateApplication::Get().RegisterInputPreProcessor(Input, 0);
 }
@@ -201,7 +214,7 @@ void UDHMapSubsystem::Deinitialize()
 		}
 		if (Screen.IsValid())
 		{
-			V->RemoveViewportWidgetContent(StaticCastSharedPtr<SWidget>(Screen).ToSharedRef());
+			V->RemoveViewportWidgetContent(Screen.ToSharedRef());
 		}
 	}
 	Small.Reset();
@@ -293,8 +306,19 @@ void UDHMapSubsystem::OpenMap()
 	}
 	LendMouse(false);
 	Look();
-	SAssignNew(Screen, SDHMapScreen).Owner(this);
-	V->AddViewportWidgetContent(StaticCastSharedPtr<SWidget>(Screen).ToSharedRef(), 50);
+	if (UDHDeckMap* Decks = UDHDeckMap::Get(this); Decks && Decks->IsOn())
+	{
+		const TSharedRef<SDHDeckScreen> Sheet = SNew(SDHDeckScreen).Map(Decks).OnClose(FSimpleDelegate::CreateUObject(this, &UDHMapSubsystem::CloseMap));
+		Floors = Sheet;
+		Screen = Sheet;
+	}
+	else
+	{
+		const TSharedRef<SDHMapScreen> Sheet = SNew(SDHMapScreen).Owner(this);
+		Wide = Sheet;
+		Screen = Sheet;
+	}
+	V->AddViewportWidgetContent(Screen.ToSharedRef(), 50);
 	PC->FlushPressedKeys();
 	FInputModeUIOnly Mode;
 	Mode.SetWidgetToFocus(Screen);
@@ -312,7 +336,7 @@ void UDHMapSubsystem::CloseMap()
 	}
 	if (UGameViewportClient* V = GetWorld()->GetGameViewport())
 	{
-		V->RemoveViewportWidgetContent(StaticCastSharedPtr<SWidget>(Screen).ToSharedRef());
+		V->RemoveViewportWidgetContent(Screen.ToSharedRef());
 	}
 	Screen.Reset();
 	Closed = GetWorld()->GetRealTimeSeconds();
@@ -333,7 +357,18 @@ void UDHMapSubsystem::SetGoal(FVector2D At, FText Name)
 
 bool UDHMapSubsystem::Pick(const FString& Name)
 {
-	return Screen.IsValid() && Screen->PickByName(Name);
+	const TSharedPtr<SDHMapScreen> Sheet = Wide.Pin();
+	return Sheet.IsValid() && Sheet->PickByName(Name);
+}
+
+bool UDHMapSubsystem::ShowDeck(int32 View, int32 Deck, float Turn)
+{
+	const TSharedPtr<SDHDeckScreen> Sheet = Floors.Pin();
+	if (Sheet.IsValid())
+	{
+		Sheet->Set(View, Deck, Turn);
+	}
+	return Sheet.IsValid();
 }
 
 /** Looks round for what moves: a few times a second is often enough for a map. */
@@ -484,6 +519,10 @@ void UDHMapSubsystem::Tick(float Dt)
 					}
 				}
 			}
+		}
+		else if (const FDHMapSpot* Water = Spots.FindByPredicate([this](const FDHMapSpot& Q) { return Q.Water > 0.f && FVector2D::DistSquared(Q.At, Me) < FMath::Square(double(Q.Water)); }))
+		{
+			Where = Water->Name;
 		}
 		if (bGoal && FVector2D::DistSquared(Goal, Me) < FMath::Square(1500.0))
 		{

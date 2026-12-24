@@ -12,6 +12,7 @@
 
 class APlayerController;
 class IInputProcessor;
+class SDHDeckScreen;
 class SDHMapScreen;
 class SWidget;
 class UTexture2D;
@@ -31,6 +32,38 @@ struct FDHMapMark
 	bool bAlways = false;
 	/** Somebody or something of its own: drawn larger, and with this name under it on the big sheet. */
 	FText Name;
+};
+
+/** Water in the desert, out of Data/oases.json; the wide sheet has them painted, what the game adds is their names. */
+USTRUCT()
+struct FDHOasisDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	UPROPERTY() FText Name;
+	/** The middle of the water, world cm. */
+	UPROPERTY() FVector At = FVector::ZeroVector;
+	/** As far as things grow round it, cm. */
+	UPROPERTY() float Radius = 0.f;
+};
+
+USTRUCT()
+struct FDHOasisFile
+{
+	GENERATED_BODY()
+
+	UPROPERTY() TArray<FDHOasisDef> Oases;
+};
+
+/** Whatever has a name on the map and can be chosen: first the places of the city, in its order, then the waters of the desert. */
+struct FDHMapSpot
+{
+	FText Name;
+	FVector2D At = FVector2D::ZeroVector;
+	EDHPlace Kind = EDHPlace::Square;
+	/** Above 0 for water: how far from the middle one is still there, cm. */
+	float Water = 0.f;
 };
 
 UCLASS()
@@ -63,8 +96,11 @@ public:
 	FText GetGoalName() const { return GoalName; }
 	/** For tests: picks a place on the sheet by name. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Map") bool Pick(const FString& Name);
+	/** For tests: how the open sheet of a place with several floors is looked at; see SDHDeckScreen::Set. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Map") bool ShowDeck(int32 View, int32 Deck, float Turn);
 
 	const UDHCityData* GetCity() const { return City; }
+	const TArray<FDHMapSpot>& GetSpots() const { return Spots; }
 	/** Everything that moves, renewed a few times a second. */
 	const TArray<FDHMapMark>& GetMovers() const { return Movers; }
 	/** Where the player is, every frame. */
@@ -101,6 +137,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> IconPicture;
 	FSlateBrush CityBrush, WorldBrush, Icons[int32(EDHMapIcon::Num)];
 	TArray<FDHMapMark> Movers;
+	TArray<FDHMapSpot> Spots;
 	TArray<TPair<EDHQuarter, FVector2D>> Quarters;
 	FVector2D Me = FVector2D::ZeroVector, Goal = FVector2D::ZeroVector;
 	float MyYaw = 0.f, Reach = 95.f, NextLook = 0.f, NextWhere = 0.f;
@@ -108,6 +145,9 @@ private:
 	bool bGoal = false, bMouse = false;
 	double Closed = -1;
 	TSharedPtr<SWidget> Small;
-	TSharedPtr<SDHMapScreen> Screen;
+	/** Whichever sheet is up: the desert's, or that of a place with several floors (UDHDeckMap). */
+	TSharedPtr<SWidget> Screen;
+	TWeakPtr<SDHMapScreen> Wide;
+	TWeakPtr<SDHDeckScreen> Floors;
 	TSharedPtr<IInputProcessor> Input;
 };

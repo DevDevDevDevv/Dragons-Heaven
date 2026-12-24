@@ -110,3 +110,30 @@ def escape():
     go([(2.6, begin), (2.8, lambda: deck().test_story('Climb')), (3.4, expect('the archive is not marked yet', 'goal - ')), (3.5, saw('anteroom')), (4.1, expect('its door has been found: it is marked', 'goal archive')), (4.2, told()),
         (4.3, saw('research', 'gangofficers', 'archive', 'inner', 'towerfoot', 'gallery', 'gangcommand', 'chart', 'cabin', 'pantry', 'garden')), (4.4, stand('archive')), (4.6, lambda: deck().test_story('Escape')), (5.4, expect('the roof is the goal', 'goal roof')), (5.5, told()),
         (5.6, p.shot('dm_small_escape')), (6.0, press('N')), (7.0, show(1, 6)), (9.0, p.shot('dm_escape')), (9.2, show(0, 5)), (10.8, p.shot('dm_escape_deck')), (11.0, press('N')), (12.0, over('ESCAPE'))])
+
+
+def aboard():
+    """on the ship itself, as far as it stands: the map must say the room the plan has there, and turn with the ship. Needs a ship in the world"""
+    global BAD, OK
+    BAD, OK = judge()
+    H = {}
+
+    def find():
+        a = unreal.GameplayStatics.get_actor_of_class(p.world(), unreal.DHAirship)
+        H['ship'] = a
+        OK('there is a ship', bool(a), True)
+        if a:
+            deck().begin('airship', a.get_editor_property('root_component'))
+            deck().forget()
+
+    def put(r):
+        def f():
+            if H.get('ship'):
+                q = inside(r)
+                p.me().set_actor_location(H['ship'].get_actor_transform().transform_position(unreal.Vector(q.x * 100, q.y * 100, q.z * 100 + 120)), False, True)
+        return f
+    s, t = [(2.6, find)], 4.0
+    for r in [q for q in ship()['rooms'] if q['id'] in ('hold', 'engine', 'mess', 'crewhall', 'trophy', 'archive', 'garden', 'command', 'roof')]:
+        s += [(t, put(r)), (t + 1.2, lambda r=r: OK(r['id'], 'room %s,' % r['id'] in deck().report() and 'on 1' in deck().report(), True)), (t + 1.3, p.shot('dm_on_' + r['id']))]
+        t += 2.0
+    go(s + [(t, press('N')), (t + 2.5, p.shot('dm_on_map')), (t + 3, press('N')), (t + 4, over('ABOARD'))])

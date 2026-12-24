@@ -209,7 +209,7 @@ public:
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHDeckMap, STATGROUP_Tickables); }
 
 	/** There is such a place now. Id: its plan in Content/DragonsHeaven/Data, without ".json". Root: what it moves with; the plan's zero is there. */
-	void Begin(FName Id, USceneComponent* Root);
+	UFUNCTION(BlueprintCallable, Category = "DH|Map") void Begin(FName Id, USceneComponent* InRoot);
 	/** It is gone. What she knows of it stays known. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Map") void End();
 	/** She has a plan of this floor: its rooms are drawn with their names although she has not been there. */

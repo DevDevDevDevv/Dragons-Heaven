@@ -1,9 +1,11 @@
 #include "SDHMap.h"
 
 #include "DHKeys.h"
+#include "SDHDeckMap.h"
 
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
@@ -52,6 +54,13 @@ namespace DHMapInk
 		static const FButtonStyle S = FButtonStyle().SetNormal(FSlateNoResource()).SetHovered(FSlateNoResource()).SetPressed(FSlateNoResource()).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0, 1, 0, 0));
 		return &S;
 	}
+	/** Water has no mark among the painted ones: a drop of the river's blue, ringed with paper. */
+	static const FSlateBrush* Drop()
+	{
+		static const FSlateRoundedBoxBrush B(Hex(TEXT("4F9FA8")), 32.f, Hex(TEXT("F1E6C8")), 2.f, FVector2f(20.f, 20.f));
+		return &B;
+	}
+	static const FSlateBrush* Stamp(const UDHMapSubsystem& M, const FDHMapSpot& Q) { return Q.Water > 0.f ? Drop() : M.Icon(EDHMapIcon(Q.Kind)); }
 	static FText Metres(double Cm)
 	{
 		const double M = Cm / 100.;
@@ -130,6 +139,11 @@ public:
 		if (!M || !M->GetCity() || Fade < .02f)
 		{
 			return Layer;
+		}
+		// in a place with several floors the small map shows the one she is on
+		if (const UDHDeckMap* Decks = UDHDeckMap::Get(M); Decks && Decks->IsOn())
+		{
+			return DHPaintSmallDeck(*Decks, Geo, Out, Layer, Fade, Side, Foot, M->HasMouse() && IsHovered());
 		}
 		const FVector2D Mid(Side * .5), Me = M->GetPlayer();
 		const double Scale = (Side * .5 - 4.) / (M->GetReach() * 100.);
@@ -260,6 +274,13 @@ public:
 		Want = At;
 		WantReach = FMath::Min(WantReach, R);
 	}
+	/** To a place in the desert, with enough round it to see where it lies. */
+	void GoFar(const FVector2D& At)
+	{
+		WantReach = FMath::Max(WantReach, 190000.);
+		Want = At;
+		Bound();
+	}
 	void Zoom(double By) { WantReach = FMath::Clamp(WantReach * By, 6000., UDHMapSubsystem::WorldHalf); }
 	void Pan(const FVector2D& By) { Want += By * WantReach; Bound(); }
 
@@ -288,11 +309,15 @@ public:
 		P.Sheets();
 		const double MetrePx = P.Scale * 100.;
 		const bool bClose = MetrePx > .45;
-		const TArray<FDHCityPlace>& Places = M->GetCity()->Places;
+		const TArray<FDHMapSpot>& Places = M->GetSpots();
 		if (bClose)
 		{
 			for (int32 I = 0; I < Places.Num(); ++I)
 			{
+				if (Places[I].Water > 0.f)
+				{
+					continue;
+				}
 				const FVector2D L = P.To(Places[I].At);
 				const bool bMain = Places[I].Kind == EDHPlace::Square || Places[I].Kind == EDHPlace::Civic || Places[I].Kind == EDHPlace::Gate;
 				const bool bPicked = I == Chosen || I == Over;
@@ -309,6 +334,21 @@ public:
 			P.Icon(EDHMapIcon::Gate, P.To(M->GetCity()->Center - FVector2D(52000, 0)), 26.f);
 			P.Text(LOCTEXT("TheCity", "The city"), P.To(M->GetCity()->Center) - FVector2D(0, 10), Font("Black", 15, 1), Ink());
 		}
+		// the waters of the desert are painted; near and far they have their names under them
+		for (int32 I = 0; I < Places.Num(); ++I)
+		{
+			if (Places[I].Water > 0.f)
+			{
+				const bool bPicked = I == Chosen || I == Over;
+				const FVector2D L = P.To(Places[I].At);
+				if (bPicked && !bClose)
+				{
+					P.Box(L - FVector2D(8, 8), FVector2D(16, 16), Hex(TEXT("4F9FA8")), Drop());
+				}
+				P.Text(Places[I].Name, L + FVector2D(0, bClose ? FMath::Min(Places[I].Water * P.Scale * .7, 200.) : 13.), Font(bPicked ? "Black" : "Bold", bPicked ? 14 : 12, bPicked ? 2 : 1), I == Chosen ? Red() : bPicked ? Ink() : Hex(TEXT("2F6A73")));
+			}
+		}
+		++Layer;
 		if (bClose && MetrePx < 1.6)
 		{
 			for (const TPair<EDHQuarter, FVector2D>& Q : M->GetQuarters())
@@ -349,7 +389,7 @@ public:
 		}
 		for (int32 I : {Over, Chosen})
 		{
-			if (bClose && Places.IsValidIndex(I))
+			if (bClose && Places.IsValidIndex(I) && Places[I].Water <= 0.f)
 			{
 				P.Text(Places[I].Name, P.To(Places[I].At) + FVector2D(0, 19), Font("Black", 14, 2), I == Chosen ? Red() : Ink());
 				if (Over == Chosen)
@@ -432,16 +472,20 @@ private:
 	{
 		const UDHMapSubsystem* M = Owner.Get();
 		const double S = Scale(Geo);
-		if (!M || S * 100. <= .45)
+		if (!M)
 		{
 			return -1;
 		}
 		const FVector2D L(Geo.AbsoluteToLocal(Screen));
 		double Best = FMath::Square(17.);
 		int32 Found = -1;
-		const TArray<FDHCityPlace>& Places = M->GetCity()->Places;
+		const TArray<FDHMapSpot>& Places = M->GetSpots();
 		for (int32 I = 0; I < Places.Num(); ++I)
 		{
+			if (Places[I].Water <= 0.f && S * 100. <= .45)
+			{
+				continue;		// from far away the city is one thing
+			}
 			const double D = FVector2D::DistSquared(FVector2D(Geo.GetLocalSize()) * .5 + (Places[I].At - Focus) * S, L);
 			if (D < Best)
 			{
@@ -475,14 +519,14 @@ TSharedRef<SWidget> SDHMapScreen::Row(int32 I)
 {
 	using namespace DHMapInk;
 	const UDHMapSubsystem* M = Owner.Get();
-	const FDHCityPlace& Q = M->GetCity()->Places[I];
+	const FDHMapSpot& Q = M->GetSpots()[I];
 	TSharedPtr<SButton> B;
 	SAssignNew(B, SButton).ButtonStyle(Bare()).IsFocusable(false).HAlign(HAlign_Fill).OnClicked_Lambda([this, I] { Choose(I); return FReply::Handled(); });
 	TWeakPtr<SButton> Weak = B;
 	B->SetContent(SNew(SBorder).BorderImage(Flat()).Padding(FMargin(6, 3)).BorderBackgroundColor_Lambda([this, I, Weak] { return FSlateColor(Sheet->Chosen == I || (Weak.IsValid() && Weak.Pin()->IsHovered()) ? Wash() : FLinearColor(0, 0, 0, 0)); })
 	[
 		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(22).HeightOverride(22)[SNew(SImage).Image(M->Icon(EDHMapIcon(Q.Kind)))]]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(22).HeightOverride(22)[SNew(SImage).Image(Stamp(*M, Q))]]
 		+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(8, 0, 0, 0)[SNew(STextBlock).Font(Font("Regular", 13)).ColorAndOpacity(Ink()).Text(Q.Name)]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(Font("Regular", 11)).ColorAndOpacity(Soft()).Text(Metres(FVector2D::Distance(Q.At, M->GetPlayer())))]
 	]);
@@ -509,13 +553,13 @@ void SDHMapScreen::Construct(const FArguments& InArgs)
 		}
 	};
 	SAssignNew(List, SScrollBox).ScrollBarThickness(FVector2D(5, 5));
-	const TArray<FDHCityPlace>& Places = M->GetCity()->Places;
+	const TArray<FDHMapSpot>& Places = M->GetSpots();
 	for (EDHPlace K : {EDHPlace::Square, EDHPlace::Civic, EDHPlace::Shop, EDHPlace::Inn, EDHPlace::Tram, EDHPlace::Work, EDHPlace::Garrison, EDHPlace::Home, EDHPlace::Gate})
 	{
 		bool bHead = false;
 		for (int32 I = 0; I < Places.Num(); ++I)
 		{
-			if (Places[I].Kind != K)
+			if (Places[I].Kind != K || Places[I].Water > 0.f)
 			{
 				continue;
 			}
@@ -528,6 +572,20 @@ void SDHMapScreen::Construct(const FArguments& InArgs)
 			List->AddSlot()[Row(I)];
 		}
 	}
+	bool bWater = false;
+	for (int32 I = 0; I < Places.Num(); ++I)
+	{
+		if (Places[I].Water > 0.f)
+		{
+			if (!bWater)
+			{
+				bWater = true;
+				List->AddSlot().Padding(6, 12, 0, 3)[SNew(STextBlock).Font(Font("Bold", 11)).ColorAndOpacity(Red()).Text(LOCTEXT("KWater", "Water in the desert"))];
+			}
+			Order.Add(I);
+			List->AddSlot()[Row(I)];
+		}
+	}
 	const auto Told = [this]
 	{
 		const UDHMapSubsystem* S = Owner.Get();
@@ -535,7 +593,7 @@ void SDHMapScreen::Construct(const FArguments& InArgs)
 		{
 			return FText::GetEmpty();
 		}
-		const TArray<FDHCityPlace>& All = S->GetCity()->Places;
+		const TArray<FDHMapSpot>& All = S->GetSpots();
 		return All.IsValidIndex(Sheet->Chosen) ? All[Sheet->Chosen].Name : Sheet->Own.IsSet() ? LOCTEXT("OwnPoint", "A point of your own") : S->GetWhere();
 	};
 	const auto Far = [this]
@@ -545,7 +603,7 @@ void SDHMapScreen::Construct(const FArguments& InArgs)
 		{
 			return FText::GetEmpty();
 		}
-		const TArray<FDHCityPlace>& All = S->GetCity()->Places;
+		const TArray<FDHMapSpot>& All = S->GetSpots();
 		if (!All.IsValidIndex(Sheet->Chosen) && !Sheet->Own.IsSet())
 		{
 			return LOCTEXT("Here", "You are here");
@@ -611,13 +669,20 @@ void SDHMapScreen::Construct(const FArguments& InArgs)
 void SDHMapScreen::Choose(int32 I)
 {
 	const UDHMapSubsystem* M = Owner.Get();
-	if (!M || !M->GetCity()->Places.IsValidIndex(I))
+	if (!M || !M->GetSpots().IsValidIndex(I))
 	{
 		return;
 	}
 	Sheet->Chosen = I;
 	Sheet->Own.Reset();
-	Sheet->GoTo(M->GetCity()->Places[I].At, 26000.);
+	if (const FDHMapSpot& Q = M->GetSpots()[I]; Q.Water > 0.f)
+	{
+		Sheet->GoFar(Q.At);
+	}
+	else
+	{
+		Sheet->GoTo(Q.At, 26000.);
+	}
 	if (Rows.Contains(I))
 	{
 		List->ScrollDescendantIntoView(Rows[I], true);
@@ -627,9 +692,9 @@ void SDHMapScreen::Choose(int32 I)
 bool SDHMapScreen::PickByName(const FString& Name)
 {
 	const UDHMapSubsystem* M = Owner.Get();
-	for (int32 I = 0; M && I < M->GetCity()->Places.Num(); ++I)
+	for (int32 I = 0; M && I < M->GetSpots().Num(); ++I)
 	{
-		if (M->GetCity()->Places[I].Name.ToString() == Name)
+		if (M->GetSpots()[I].Name.ToString() == Name)
 		{
 			Choose(I);
 			Mark();
@@ -655,7 +720,7 @@ void SDHMapScreen::Mark()
 	{
 		return;
 	}
-	const TArray<FDHCityPlace>& Places = M->GetCity()->Places;
+	const TArray<FDHMapSpot>& Places = M->GetSpots();
 	if (Places.IsValidIndex(Sheet->Chosen))
 	{
 		M->SetGoal(Places[Sheet->Chosen].At, Places[Sheet->Chosen].Name);
