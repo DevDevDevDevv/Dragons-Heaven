@@ -355,7 +355,7 @@ def bench():
     go(keys(2.4, ['F6']) + [(3.0, p.shot('am_f6_combat')), (3.2, shut(True))] + keys(3.6, ['E']) + [(4.4, p.shot('am_f6_missions'))] + keys(5.0, ['S', 'S', 'Enter'])
         + [(7.6, shut()), (7.8, on()), (8.0, st('Travel')), (8.4, p.shot('am_f6_begun'))]
         # at the station, over the one that is running
-        + keys(9.0, ['F6', 'E', 'S', 'D', 'S', 'Enter']) + [(15.0, shut()), (15.2, st('Infiltrate')), (15.4, on()), (15.6, safe()), (16.0, p.shot('am_f6_station'))]
+        + keys(9.0, ['F6', 'E', 'S', 'D', 'S', 'Enter']) + [(15.0, shut()), (15.2, st('Infiltrate')), (15.4, on()), (15.6, safe()), (15.65, lambda: check(p.me().get_component_by_class(unreal.DHVitalsComponent).is_alive(), 'unharmed: %s | %s' % (hush().report()[:200], i.feet()))), (16.0, p.shot('am_f6_station'))]
         # out of a mech, into the air
         + [(17.0, p.board(1)), (20.0, lambda: check(isinstance(p.me(), unreal.DHMech), 'she sits in the machine')), (20.4, start('Climb')), (24.0, st('Climb')), (24.2, aboard()), (24.4, lambda: check(isinstance(p.me(), unreal.DHAvocet), 'on foot again')), (24.6, p.shot('am_f6_air'))]
         # aboard already: the same again, and the escape

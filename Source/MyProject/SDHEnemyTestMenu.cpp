@@ -67,7 +67,7 @@ void SDHEnemyTestMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Ink()).Padding(4)
 				[
-					SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Paper()).Padding(FMargin(26, 22, 26, 20))
+					SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Paper()).Padding(FMargin(26, 16, 26, 14))
 					[
 						SNew(SBox).WidthOverride(430)
 						[
@@ -78,7 +78,7 @@ void SDHEnemyTestMenu::Construct(const FArguments& InArgs)
 								+ SHorizontalBox::Slot().AutoWidth()[Head(Combat, LOCTEXT("Title", "Combat"))]
 								+ SHorizontalBox::Slot().AutoWidth().Padding(26, 0, 0, 0)[Head(Missions, LOCTEXT("TitleTwo", "Missions"))]
 							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 14)
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 8)
 							[
 								SNew(STextBlock).Font(Font("Regular", 12)).ColorAndOpacity(Red()).Text(LOCTEXT("Sub", "Developer's bench. Not part of the game."))
 							]
@@ -248,7 +248,7 @@ void SDHEnemyTestMenu::Fill()
 	List->ClearChildren();
 	for (int32 i = 0; i < Lines.Num(); ++i)
 	{
-		List->AddSlot().AutoHeight().Padding(0, Gaps.Contains(i) ? 12 : 2, 0, 0)[Row(i)];
+		List->AddSlot().AutoHeight().Padding(0, Gaps.Contains(i) ? 10 : 1, 0, 0)[Row(i)];
 	}
 }
 
@@ -302,7 +302,7 @@ TSharedRef<SWidget> SDHEnemyTestMenu::Row(int32 Index)
 			return FReply::Handled();
 		});
 	B->SetContent(
-		SNew(SBorder).BorderImage(Flat()).Padding(FMargin(10, 6))
+		SNew(SBorder).BorderImage(Flat()).Padding(FMargin(10, 3))
 			.BorderBackgroundColor_Lambda([this, Index] { return FSlateColor(Cursor == Index ? Wash() : FLinearColor::Transparent); })
 			.OnMouseMove_Lambda([this, Index](const FGeometry&, const FPointerEvent&) { Cursor = Index; return FReply::Unhandled(); })
 		[
@@ -318,12 +318,12 @@ TSharedRef<SWidget> SDHEnemyTestMenu::Row(int32 Index)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
 				// lines that do something are set heavier than lines that only hold a value
-				SNew(STextBlock).Font(Font(bDoes && !bSteps ? "Bold" : "Regular", 15)).Text(L.Name)
+				SNew(STextBlock).Font(Font(bDoes && !bSteps ? "Bold" : "Regular", 14)).Text(L.Name)
 					.ColorAndOpacity_Lambda([this, Index] { return FSlateColor(Cursor == Index ? Ink() : Soft()); })
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Font(Font("Bold", 15)).ColorAndOpacity(Ink())
+				SNew(STextBlock).Font(Font("Bold", 14)).ColorAndOpacity(Ink())
 					.Text_Lambda([this, Index, bSteps]
 					{
 						const FText V = Lines[Index].Value ? Lines[Index].Value() : FText::GetEmpty();

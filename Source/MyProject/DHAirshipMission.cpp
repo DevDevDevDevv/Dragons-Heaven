@@ -1486,7 +1486,14 @@ bool UDHAirshipMission::StartAt(FName To)
 	}
 	if (!After(TEXT("Stowed")))
 	{
-		TestPut(FVector(0., FDHShipPlan::Get().StationHalf.Y / 100. + 12., 0.), -90.f, true);
+		// in the sand before the mouth of the old water pipe, from where one of the quiet ways begins: not before the gate, under the eyes of the guards
+		TestPut(FVector(FDHShipPlan::Get().StationHalf.X / 100. + 38., 132., 0.), 180.f, true);
+		ADHAvocet* Her = FDHState::OnFoot(this);
+		FVector G, N;
+		if (Her && FDHStock::Ground(GetWorld(), Her->GetActorLocation(), G, N, 4000.f, 20000.f))
+		{
+			Her->SetActorLocation(G + FVector(0, 0, Her->GetSimpleCollisionHalfHeight() + 4.f), false, nullptr, ETeleportType::TeleportPhysics);
+		}
 	}
 	else if (!After(TEXT("Climb")))
 	{
