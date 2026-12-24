@@ -9,6 +9,7 @@ from dhkit import *
 import dh_materials as dm
 import dh_ink
 import dh_night
+import dh_oasis
 import dh_rich
 import dh_storm
 
@@ -59,6 +60,20 @@ panMask *= 1 - rk;
 windward *= 1 - rk;
 '''
     s = s[:k] + extra + s[k:]
+    # along the water of an oasis the sand is dark and damp, and above that there is a green breath on it
+    e = s.rindex('return c;')
+    s = s[:e] + r'''[branch] if (dist < 900.0) for (int o = 0; o < Pools; o++)
+{
+    float od = length(p - Pool[o].xy), oh = WP.z * 0.01 - Pool[o].z + (n1.g - 0.5) * 0.30;
+    if (od < Pool[o].w)
+    {
+        float rim = 1 - smoothstep(Pool[o].w * 0.75, Pool[o].w, od);
+        c *= lerp(1.0, float3(0.86, 0.96, 0.70), rim * (1 - smoothstep(0.7, 2.6, oh)) * (0.45 + 0.55 * smoothstep(0.40, 0.60, n2.g)));
+        c *= lerp(1.0, float3(0.66, 0.60, 0.52), rim * (1 - smoothstep(0.10, 0.42, oh)));
+    }
+}
+''' + s[e:]
+    s = dh_oasis.hlsl() + s
     # drifting streaks do not climb rock
     s = _swap(s, 'c = lerp(c, StreakCol.rgb, streak * 0.75);', 'c = lerp(c, StreakCol.rgb, streak * 0.75 * (1 - rk * 0.85));')
     return s
@@ -287,7 +302,19 @@ def fast_pp_code():
               '  bl = smoothstep(0.06, 0.45, bl + wob * 0.5);\n  col += BaseColor.rgb * float3(0.20, 0.15, 0.09) * bl * (1 - lit) * Bounce;\n}\n'
               '[branch] if (Shine > 0.01) {\n  float mt = SceneTextureLookup(uv, 7, false).r;\n  col = lerp(col, scene * 1.5, smoothstep(0.5, 0.9, mt) * 0.65 * Shine);\n}\n'
               'if (lb < 0.004) col = scene;')
-    return dh_storm.paint(dh_rich.paint(dh_night.paint(dh_ink.repaint(s))))
+    return pin(dh_storm.paint(dh_rich.paint(dh_night.paint(dh_ink.repaint(s)))))
+
+
+def pin(s):
+    """brush, pen and paint grain are laid on by the place in the world. Aboard the airship, which moves, they are laid on by the place in the ship instead
+    (allowed by dev on 24 December 2026). Ride: where the ship is and how far it reaches, all 0 without one (ADHAirship::Noise): then WQ is WP, to the bit."""
+    s = _swap(s, 'float2 wuv = ((an.z > 0.6) ? WP.xy : ((an.x > an.y) ? WP.yz : WP.xz)) * 0.01;',
+              'float3 WQ = WP;\n[branch] if (Ride.w > 1.0 && sten > 0.5 && length(WP - Ride.xyz) < Ride.w) WQ = WP - Ride.xyz;\n'
+              'float2 wuv = ((an.z > 0.6) ? WQ.xy : ((an.x > an.y) ? WQ.yz : WQ.xz)) * 0.01;')
+    s = _swap(s, 'float2 wp2 = WP.xy * 0.01;', 'float2 wp2 = WQ.xy * 0.01;')
+    s = _swap(s, 'WP.yz * 0.01 + sw, aSide, sz, mp)', 'WQ.yz * 0.01 + sw, aSide, sz, mp)')
+    s = _swap(s, 'WP.xz * 0.01 + sw, aSide + 0.35, sz, mp)', 'WQ.xz * 0.01 + sw, aSide + 0.35, sz, mp)')
+    return _swap(s, 'lerp(WP, float3(fl, fromPawn.z)', 'lerp(WQ, float3(fl, fromPawn.z)')
 
 
 CREASE = r'''float crease = 0;

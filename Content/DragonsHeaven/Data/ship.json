@@ -1,0 +1,103 @@
+{
+ "note": "Written by ArtCollection/Tools/dh_ship/ship.py. What the ship is made of outside, metres. The inside: ship_inside.json, the same form.",
+ "legs": [
+  [
+   72,
+   -62,
+   9.0
+  ],
+  [
+   72,
+   62,
+   9.0
+  ],
+  [
+   -30,
+   -62,
+   9.0
+  ],
+  [
+   -30,
+   62,
+   9.0
+  ],
+  [
+   103,
+   -23.5,
+   9.0
+  ],
+  [
+   103,
+   23.5,
+   9.0
+  ],
+  [
+   -80,
+   -20,
+   9.0
+  ],
+  [
+   -80,
+   20,
+   9.0
+  ]
+ ],
+ "ramp": [
+  112.2,
+  0,
+  4.949999999999999
+ ],
+ "door": [
+  110.2,
+  0,
+  4.6
+ ],
+ "pieces": [
+  {
+   "mesh": "SM_DH_S_starboard",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "solid": true
+  },
+  {
+   "mesh": "SM_DH_S_port",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "solid": true
+  },
+  {
+   "mesh": "SM_DH_S_aft",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "solid": true
+  },
+  {
+   "mesh": "SM_DH_S_fore",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "solid": true
+  },
+  {
+   "mesh": "SM_DH_S_panes",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "solid": false,
+   "glass": true
+  }
+ ]
+}

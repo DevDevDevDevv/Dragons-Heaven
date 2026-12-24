@@ -1,0 +1,1066 @@
+#include "DHAirship.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "Components/AudioComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "DHBlast.h"
+#include "DHDust.h"
+#include "DHShipSky.h"
+#include "DHSky.h"
+#include "DHStory.h"
+#include "Dom/JsonObject.h"
+#include "Engine/AssetManager.h"
+#include "Engine/CollisionProfile.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StreamableManager.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogDHShip, Log, All);
+
+namespace DHShipWay
+{
+	/** Straight up at first: so high, in so many seconds. */
+	constexpr double Rise = 4000.;
+	constexpr float RiseTime = 16.f;
+	/** Then forward: when it begins to move, how long it gathers speed, and the speed, cm/s. */
+	constexpr float Go = 11.f, Gather = 58.f, Fast = 12500.f;
+	/** It climbs over the first range of mountains while it covers so much ground. */
+	constexpr double Climb = 91000., ClimbOver = 520000.;
+	/** Where it stops for real, in the bank of cloud over the valley behind that range. */
+	constexpr double Far = 616000.;
+	constexpr double GatherWay = double(Fast) * Gather * 0.5;
+	constexpr float Until = float(Go + Gather + (Far - GatherWay) / Fast);
+	/** The white: nothing else is seen closer to the stop than White, nothing of it further than Clear. */
+	constexpr double White = 32000., Clear = 90000.;
+	/** The story goes on when it has flown away for so long; it is drawn for longer. */
+	constexpr float GoneAfter = 45.f, DrawnFor = 190.f;
+	/** The box somebody aboard is in, cm in the ship's space. */
+	const FBox Hull(FVector(-15500., -9800., 420.), FVector(16600., 9800., 9900.));
+	/** The platform on its back. */
+	constexpr double Roof = 7200.;
+	const TCHAR* const Meshes = TEXT("/Game/DragonsHeaven/Ship/Meshes/");
+	constexpr int32 MostLights = 10;
+
+	double Even(double X) { X = FMath::Clamp(X, 0., 1.); return X * X * X * (X * (6. * X - 15.) + 10.); }
+	/** The way that comes of a speed that grows like Even. */
+	double EvenWay(double X) { X = FMath::Clamp(X, 0., 1.); return X * X * X * X * (X * X - 3. * X + 2.5); }
+
+	ADHAirship* Find(const UObject* Context)
+	{
+		const UWorld* W = Context ? Context->GetWorld() : nullptr;
+		static TWeakObjectPtr<ADHAirship> Last;
+		if (!W || (Last.IsValid() && Last->GetWorld() == W))
+		{
+			return W ? Last.Get() : nullptr;
+		}
+		// asked for by every shot in every frame: a world without a ship is looked through once a second only
+		static TWeakObjectPtr<const UWorld> In;
+		static double At = -1.;
+		const double Now = FPlatformTime::Seconds();
+		if (In.Get() == W && Now - At < 1.)
+		{
+			return nullptr;
+		}
+		In = W;
+		At = Now;
+		for (TActorIterator<ADHAirship> It(W); It; ++It)
+		{
+			Last = *It;
+			return *It;
+		}
+		return nullptr;
+	}
+
+	void Order(const TArray<FString>& A, UWorld* W)
+	{
+		const FString What = A.Num() ? A[0].ToLower() : FString();
+		ADHAirship* S = What == TEXT("come") ? ADHAirship::Summon(W) : ADHAirship::Get(W);
+		if (!S)
+		{
+			UE_LOG(LogDHShip, Display, TEXT("no ship"));
+			return;
+		}
+		const float N = A.Num() > 1 ? FCString::Atof(*A[1]) : 0.f;
+		bool bOk = true;
+		if (What == TEXT("off")) { bOk = S->TakeOff(); }
+		else if (What == TEXT("back")) { bOk = S->TurnBack(N > 0.f ? N : 120.f); }
+		else if (What == TEXT("leave")) { bOk = S->Leave(); }
+		else if (What == TEXT("skip")) { S->Skip(N); }
+		UE_LOG(LogDHShip, Display, TEXT("%s%s"), bOk ? TEXT("") : TEXT("NOT NOW. "), *S->Report());
+	}
+	FAutoConsoleCommandWithWorldAndArgs Command(TEXT("dh.Ship"), TEXT("come, off, back [seconds], leave, skip <seconds>, or nothing: what it does."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Order));
+}
+
+// ---------------------------------------------------------------------------------------------- its beginnings
+ADHAirship::ADHAirship()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PrePhysics;
+	PrimaryActorTick.bHighPriority = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Root->SetMobility(EComponentMobility::Movable);
+	RootComponent = Root;
+	Sky = CreateDefaultSubobject<UDHShipSky>(TEXT("Sky"));
+}
+
+ADHAirship* ADHAirship::Get(const UObject* Context)
+{
+	return DHShipWay::Find(Context);
+}
+
+ADHAirship* ADHAirship::Summon(const UObject* Context)
+{
+	if (ADHAirship* S = Get(Context))
+	{
+		return S;
+	}
+	UWorld* W = Context ? Context->GetWorld() : nullptr;
+	if (!W || !W->IsGameWorld())
+	{
+		return nullptr;
+	}
+	for (TActorIterator<ADHAirship> It(W); It; ++It)
+	{
+		return *It;
+	}
+	const ADHAirship* D = GetDefault<ADHAirship>();
+	FActorSpawnParameters P;
+	P.ObjectFlags |= RF_Transient;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	return W->SpawnActor<ADHAirship>(D->Dock, FRotator(0., D->Heading, 0.), P);
+}
+
+void ADHAirship::BeginPlay()
+{
+	Super::BeginPlay();
+	Before = GetActorTransform();
+	ReadPieces(TEXT("ship.json"), false);
+	if (FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("DragonsHeaven/Data/ship_inside.json")))
+	{
+		ReadPieces(TEXT("ship_inside.json"), true);
+	}
+	if (Bulbs.IsEmpty())
+	{
+		ReadPieces(TEXT("airship.json"), true);
+	}
+	Dress(false);
+	Sky->Raise(Dock + FRotator(0., Heading, 0.).Vector() * DHShipWay::Far + FVector(0, 0, DHShipWay::Rise + DHShipWay::Climb));
+	for (int32 I = 0; I < DHShipWay::MostLights; ++I)
+	{
+		UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetupAttachment(Root);
+		L->SetCastShadows(false);
+		L->SetIntensityUnits(ELightUnits::Unitless);
+		L->bUseInverseSquaredFalloff = false;
+		L->LightFalloffExponent = 2.2f;
+		L->SetIntensity(0.f);
+		L->SetVisibility(false);
+		L->RegisterComponent();
+		Lights.Add(L);
+	}
+	if (UDHStorySubsystem* S = UDHStorySubsystem::Get(this))
+	{
+		// the number on the screen is the flight itself, and the flight is written down with the story
+		const TWeakObjectPtr<ADHAirship> Me(this);
+		S->SetClock([Me] { return Me.IsValid() ? Me->SecondsToLanding() : -1.f; });
+		S->Keep<FDHShipRecord>(TEXT("Ship"), [Me] { return Me.IsValid() ? Me->GetRecord() : FDHShipRecord(); }, [Me](const FDHShipRecord& R) { if (Me.IsValid()) { Me->Restore(R); } });
+	}
+	// one is heard from afar, the other only by those who are in it
+	static const TCHAR* Names[] = {TEXT("SW_DH_LoopShip"), TEXT("SW_DH_LoopShipIn")};
+	for (int32 I = 0; I < 2; ++I)
+	{
+		USoundBase* S = FDHStock::Sound(Names[I]);
+		UAudioComponent* A = nullptr;
+		if (S && I == 0)
+		{
+			USoundAttenuation* Fall = NewObject<USoundAttenuation>(this);
+			Fall->Attenuation.bAttenuate = Fall->Attenuation.bSpatialize = true;
+			Fall->Attenuation.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+			Fall->Attenuation.dBAttenuationAtMax = -42.f;
+			Fall->Attenuation.AttenuationShapeExtents = FVector(13000.f, 0, 0);
+			Fall->Attenuation.FalloffDistance = 260000.f;
+			A = UGameplayStatics::SpawnSoundAttached(S, Root, NAME_None, FVector(-9000., 0, 3000.), EAttachLocation::KeepRelativeOffset, false, 0.001f, 1.f, 0.f, Fall, nullptr, false);
+		}
+		else if (S)
+		{
+			A = UGameplayStatics::SpawnSound2D(this, S, 0.001f, 1.f, 0.f, nullptr, false, false);
+		}
+		Loops.Add(A);
+	}
+}
+
+void ADHAirship::EndPlay(const EEndPlayReason::Type Reason)
+{
+	Sky->Strike();
+	Undress();
+	for (UAudioComponent* A : Loops)
+	{
+		if (A)
+		{
+			A->Stop();
+		}
+	}
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->PlayerCameraManager && Tremble)
+	{
+		PC->PlayerCameraManager->StopCameraShake(Tremble, true);
+	}
+	for (const TWeakObjectPtr<ACharacter>& C : Aboard)
+	{
+		if (C.IsValid())
+		{
+			C->GetCharacterMovement()->bStayBasedInAir = false;
+			C->GetCharacterMovement()->bBasedMovementIgnoreAttachedActors = false;
+		}
+	}
+	Super::EndPlay(Reason);
+}
+
+// ---------------------------------------------------------------------------------------------- what it is made of
+/** {"pieces": [{"mesh": "SM_DH_S_fore", "at": [x, y, z], "yaw": 0, "shown": true, "solid": false}], "lamps": [[x, y, z, reach, strength]]}, in metres.
+ *  Of the inside only the lamps are read: its rooms hang there by UDHShipFrame. The plan of the decks has them as {"at", "power", "colour"}. */
+void ADHAirship::ReadPieces(const TCHAR* File, bool bIn)
+{
+	FString Text;
+	TSharedPtr<FJsonObject> O;
+	const FString Path = FPaths::ProjectContentDir() / TEXT("DragonsHeaven/Data") / File;
+	if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), O) || !O)
+	{
+		UE_LOG(LogDHShip, Warning, TEXT("%s is missing or cannot be read"), File);
+		return;
+	}
+	const auto Point = [](const TArray<TSharedPtr<FJsonValue>>& A) { return A.Num() > 2 ? FVector(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber()) * 100. : FVector::ZeroVector; };
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (!bIn && O->TryGetArrayField(TEXT("pieces"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			const TSharedPtr<FJsonObject> P = V->AsObject();
+			FPiece& Q = Pieces.AddDefaulted_GetRef();
+			Q.Mesh = P->GetStringField(TEXT("mesh"));
+			const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+			double Yaw = 0.;
+			P->TryGetNumberField(TEXT("yaw"), Yaw);
+			Q.At = FTransform(FRotator(0., Yaw, 0.), P->TryGetArrayField(TEXT("at"), At) ? Point(*At) : FVector::ZeroVector);
+			Q.bSolid = bIn;
+			P->TryGetBoolField(TEXT("solid"), Q.bSolid);
+			P->TryGetBoolField(TEXT("shown"), Q.bShown);
+			P->TryGetBoolField(TEXT("glass"), Q.bGlass);
+			Q.bInside = bIn;
+		}
+	}
+	if (O->TryGetArrayField(TEXT("lamps"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			if (V->Type == EJson::Object)
+			{
+				const TSharedPtr<FJsonObject> P = V->AsObject();
+				const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+				double Power = 1.;
+				FString Colour;
+				P->TryGetNumberField(TEXT("power"), Power);
+				P->TryGetStringField(TEXT("colour"), Colour);
+				if (P->TryGetArrayField(TEXT("at"), At))
+				{
+					Bulbs.Add({Point(*At), 1500.f, float(Power) * 2.2f, Colour == TEXT("cold") ? FLinearColor(0.62f, 0.84f, 1.f) : Colour == TEXT("green") ? FLinearColor(0.62f, 1.f, 0.70f)
+						: Colour == TEXT("red") ? FLinearColor(1.f, 0.24f, 0.14f) : Colour == TEXT("fire") ? FLinearColor(1.f, 0.52f, 0.20f) : FLinearColor(1.f, 0.80f, 0.55f)});
+				}
+				continue;
+			}
+			const TArray<TSharedPtr<FJsonValue>>& A = V->AsArray();
+			if (A.Num() > 4)
+			{
+				Bulbs.Add({Point(A), float(A[3]->AsNumber()) * 100.f, float(A[4]->AsNumber()), FLinearColor(1.f, 0.80f, 0.55f)});
+			}
+		}
+	}
+	if (O->TryGetArrayField(TEXT("legs"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			LegAt.Add(Point(V->AsArray()));
+		}
+	}
+	if (O->TryGetArrayField(TEXT("ramp"), List)) { RampAt = Point(*List); }
+	if (O->TryGetArrayField(TEXT("door"), List)) { DoorAt = Point(*List); }
+}
+
+void ADHAirship::Dress(bool bIn)
+{
+	const auto Full = [](const FString& Name) { return Name.StartsWith(TEXT("/")) ? Name : FString(DHShipWay::Meshes) + Name + TEXT(".") + Name; };
+	const auto Make = [this, &Full](const FString& Name, const FTransform& At, bool bShown, bool bSolid) -> UStaticMeshComponent*
+	{
+		UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Full(Name));
+		if (!M)
+		{
+			UE_LOG(LogDHShip, Warning, TEXT("no mesh %s"), *Name);
+			return nullptr;
+		}
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(M);
+		C->SetupAttachment(Root);
+		C->SetRelativeTransform(At);
+		if (bSolid)
+		{
+			C->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+			// brains, cover, shots and the search for ground ask for what does not move, and to whoever is aboard this does not
+			C->SetCollisionObjectType(ECC_WorldStatic);
+		}
+		else
+		{
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+		C->SetGenerateOverlapEvents(false);
+		C->SetCanEverAffectNavigation(false);
+		C->SetRenderCustomDepth(bShown);
+		C->SetCustomDepthStencilValue(3);
+		C->SetVisibility(bShown);
+		C->bReceivesDecals = false;
+		C->RegisterComponent();
+		return C;
+	};
+	if (bIn && !bAsked)
+	{
+		// what is inside is fetched while she walks up to it
+		TArray<FSoftObjectPath> Want;
+		for (const FPiece& P : Pieces)
+		{
+			if (P.bInside)
+			{
+				Want.AddUnique(FSoftObjectPath(Full(P.Mesh)));
+			}
+		}
+		bAsked = true;
+		if (Want.Num())
+		{
+			Loading = UAssetManager::GetStreamableManager().RequestAsyncLoad(Want);
+		}
+		return;
+	}
+	if (bIn && Loading.IsValid() && !Loading->HasLoadCompleted() && !(IsFlying() || Holds(GetActorLocation())))
+	{
+		return;
+	}
+	int32 Made = 0;
+	for (FPiece& P : Pieces)
+	{
+		if (P.bInside != bIn || P.Body.IsValid())
+		{
+			continue;
+		}
+		P.Body = Make(P.Mesh, P.At, P.bShown, P.bSolid);
+		if (bIn && ++Made >= 3 && !IsFlying())
+		{
+			return;		// the rest in the next frames
+		}
+	}
+	if (bIn)
+	{
+		bInside = true;
+		return;
+	}
+	for (const FVector& At : LegAt)
+	{
+		Legs.Add(Make(TEXT("SM_DH_S_leg"), FTransform(At), true, true));
+	}
+	Ramp = Make(TEXT("SM_DH_S_ramp"), FTransform(RampAt), true, true);
+	Door = Make(TEXT("SM_DH_S_door"), FTransform(DoorAt), true, true);
+	Gear(0.f);
+}
+
+void ADHAirship::Undress()
+{
+	for (FPiece& P : Pieces)
+	{
+		if (P.bInside && P.Body.IsValid())
+		{
+			P.Body->DestroyComponent();
+			P.Body.Reset();
+		}
+	}
+	Loading.Reset();
+	bInside = bAsked = false;
+}
+
+void ADHAirship::Bring(AActor* Who)
+{
+	if (Who && Who != this && Who->GetRootComponent())
+	{
+		Who->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+		Who->AttachToComponent(Root, FAttachmentTransformRules::KeepWorldTransform);
+	}
+}
+
+/** Legs, ramp and door. */
+void ADHAirship::Gear(float DeltaTime)
+{
+	const float Left = SecondsToLanding();
+	const bool bStands = Leg == ELeg::Dock || Leg == ELeg::Down;
+	const bool bLegs = bStands || (Leg == ELeg::Back && Left < 15.f) || ((Leg == ELeg::Out || Leg == ELeg::Away) && Clock < 5.f);
+	const float Was = Open;
+	Open = FMath::FInterpConstantTo(Open, bLegs ? 1.f : 0.f, DeltaTime, 0.14f);
+	const float In = float(DHShipWay::Even(1. - Open));
+	for (int32 I = 0; I < Legs.Num(); ++I)
+	{
+		if (Legs[I] && (Was != Open || DeltaTime <= 0.f))
+		{
+			Legs[I]->SetRelativeLocation(LegAt[I] + FVector(0, 0, 500. * In));
+		}
+	}
+	const float Mouth = Door ? FMath::Clamp(float((Door->GetRelativeLocation().Z - DoorAt.Z) / 1280.), 0.f, 1.f) : 0.f;
+	const float To = DeltaTime > 0.f ? FMath::FInterpConstantTo(Mouth, bStands ? 1.f : 0.f, DeltaTime, 0.22f) : bStands ? 1.f : 0.f;
+	if (Door && (To != Mouth || DeltaTime <= 0.f))
+	{
+		Door->SetRelativeLocation(DoorAt + FVector(0, 0, 1280. * To));
+	}
+	if (Ramp && (To != Mouth || DeltaTime <= 0.f))
+	{
+		const float Out = float(DHShipWay::Even(To));
+		Ramp->SetRelativeLocationAndRotation(RampAt + FVector(-2700. * (1.f - Out), 0, -90. * (1.f - Out)), FRotator(-11.f * FMath::Clamp(Out * 3.f - 2.f, 0.f, 1.f), 0, 0));
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- the flight
+void ADHAirship::Course(float Seconds, double& Along, double& Up, float& Pace)
+{
+	using namespace DHShipWay;
+	const double T = FMath::Max(Seconds, 0.f);
+	const double G = (T - Go) / Gather;
+	Along = G <= 1. ? double(Fast) * Gather * EvenWay(G) : GatherWay + (T - Go - Gather) * Fast;
+	Pace = float(Fast * Even(G));
+	Up = Rise * Even(T / RiseTime) + Climb * FMath::SmoothStep(0., ClimbOver, Along);
+}
+
+float ADHAirship::GetCover() const
+{
+	using namespace DHShipWay;
+	double Away;
+	if (Leg == ELeg::Out || Leg == ELeg::Back)
+	{
+		const float T = Leg == ELeg::Out ? Clock : Total - Clock;
+		double Along, Up;
+		float V;
+		Course(T, Along, Up, V);
+		Away = FMath::Abs(Along - Far);
+	}
+	else
+	{
+		return 0.f;
+	}
+	return float(1. - FMath::SmoothStep(White, Clear, Away));
+}
+
+float ADHAirship::SecondsToLanding() const
+{
+	return Leg == ELeg::Back ? FMath::Max(Total - Clock, 0.f) : Leg == ELeg::Down ? 0.f : -1.f;
+}
+
+bool ADHAirship::TakeOff()
+{
+	if (Leg != ELeg::Dock)
+	{
+		return false;
+	}
+	if (UDHSkySubsystem* S = UDHSkySubsystem::Get(this); S && S->GetStorm() > 0.05f)
+	{
+		S->CallStorm(false);
+	}
+	if (!bInside)
+	{
+		Dress(true);
+	}
+	Leg = ELeg::Out;
+	Clock = 0.f;
+	FDHStock::Play(this, TEXT("SW_DH_ShipLift"), ToWorld(FVector(-4000., 0, 3000.)), 1.f, 1.f, 260000.f);
+	SetStage(EDHShipStage::Lifting);
+	return true;
+}
+
+bool ADHAirship::TurnBack(float Seconds)
+{
+	if (Leg != ELeg::Out || Stage == EDHShipStage::Lifting)
+	{
+		return false;
+	}
+	// at least the way over land, and time enough behind the clouds that they close and open again
+	Total = FMath::Max(Seconds, DHShipWay::Until + float(DHShipWay::Clear / DHShipWay::Fast) + 2.f);
+	Clock = 0.f;
+	Leg = ELeg::Back;
+	double Along, Up;
+	float V;
+	Course(DHShipWay::Until, Along, Up, V);
+	const FVector Stop = Dock + FRotator(0., Heading, 0.).Vector() * Along + FVector(0, 0, Up);
+	SetParked(true);
+	bTurned = true;
+	Place(Stop, Heading + 180.f);
+	SetStage(EDHShipStage::Returning);
+	return true;
+}
+
+bool ADHAirship::Leave()
+{
+	if (Leg != ELeg::Down)
+	{
+		return false;
+	}
+	Leg = ELeg::Away;
+	Clock = 0.f;
+	FDHStock::Play(this, TEXT("SW_DH_ShipLift"), ToWorld(FVector(-4000., 0, 3000.)), 1.f, 1.f, 260000.f);
+	SetStage(EDHShipStage::Leaving);
+	return true;
+}
+
+EDHShipStage ADHAirship::Reckon() const
+{
+	const bool bWhite = GetCover() > 0.02f;
+	switch (Leg)
+	{
+	case ELeg::Dock: return EDHShipStage::Docked;
+	case ELeg::Out: return Clock < DHShipWay::RiseTime ? EDHShipStage::Lifting : bWhite ? EDHShipStage::CloudOut : Clock < DHShipWay::Until ? EDHShipStage::Crossing : EDHShipStage::Cruise;
+	case ELeg::Back: return bWhite ? EDHShipStage::CloudBack : Total - Clock > DHShipWay::Until ? EDHShipStage::Returning : EDHShipStage::Approach;
+	case ELeg::Down: return EDHShipStage::Landed;
+	case ELeg::Away: return Clock < DHShipWay::GoneAfter ? EDHShipStage::Leaving : EDHShipStage::Gone;
+	default: return EDHShipStage::Gone;
+	}
+}
+
+void ADHAirship::SetStage(EDHShipStage To)
+{
+	if (Stage != To)
+	{
+		Stage = To;
+		UE_LOG(LogDHShip, Display, TEXT("%s"), *Report());
+		OnStage.Broadcast(To);
+	}
+}
+
+/** What is true of the flight now. Said again and again rather than once: nobody has to be there at the right moment to hear it. */
+void ADHAirship::Tell() const
+{
+	UDHStorySubsystem* S = UDHStorySubsystem::Get(this);
+	if (!S || !S->IsLive())
+	{
+		return;
+	}
+	const auto Say = [S](bool bTrue, const TCHAR* Fact)
+	{
+		if (bTrue && !S->Has(Fact))
+		{
+			S->Say(Fact);
+		}
+	};
+	Say(Stage == EDHShipStage::Docked, TEXT("ShipDocked"));
+	Say(Leg == ELeg::Out && Stage != EDHShipStage::Lifting, TEXT("Airborne"));
+	Say(Leg == ELeg::Out && bParked, TEXT("AtSea"));
+	Say(Leg == ELeg::Back, TEXT("Turned"));
+	Say(Stage == EDHShipStage::Landed, TEXT("Landed"));
+	Say(Stage == EDHShipStage::Gone, TEXT("ShipGone"));
+}
+
+void ADHAirship::SetParked(bool bTo)
+{
+	if (bParked != bTo)
+	{
+		bParked = bTo;
+		Sky->SetParked(bTo);
+	}
+}
+
+/** Puts the ship somewhere with everybody aboard. */
+void ADHAirship::Place(const FVector& At, float Yaw)
+{
+	const FTransform Was = GetActorTransform();
+	const FTransform To(FRotator(0., Yaw, 0.), At);
+	if (To.Equals(Was, 0.001))
+	{
+		return;
+	}
+	const FTransform Did = Was.Inverse() * To;
+	const bool bJump = !To.GetRotation().Equals(Was.GetRotation(), 0.0001) || FVector::DistSquared(At, Was.GetLocation()) > FMath::Square(3000.);
+	// Everybody aboard is set down again at his place in the ship, in every step. The engine's own way to carry people fails here: it sweeps them two
+	// metres a frame into whoever has not been moved yet, and whoever jumps or falls has no floor to be carried by.
+	TArray<TPair<ACharacter*, FTransform>, TInlineAllocator<160>> All;
+	const auto Take = [&](ACharacter* C)
+	{
+		if (C && !C->GetAttachParentActor() && Holds(C->GetActorLocation(), bJump ? 0.f : 300.f))
+		{
+			All.Emplace(C, C->GetActorTransform() * Did);
+		}
+	};
+	if (bJump)
+	{
+		for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
+		{
+			Take(*It);
+		}
+	}
+	else
+	{
+		for (const TWeakObjectPtr<ACharacter>& C : Aboard)
+		{
+			Take(C.Get());
+		}
+	}
+	// never as a moving thing in the eyes of physics: whoever lies on its floor would be dragged along by a floor that rushes at a hundred metres a second
+	SetActorLocationAndRotation(At, To.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+	for (const TPair<ACharacter*, FTransform>& P : All)
+	{
+		P.Key->SetActorLocationAndRotation(P.Value.GetLocation(), P.Value.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+		P.Key->GetCharacterMovement()->SaveBaseLocation();
+		if (APlayerController* PC = bJump ? Cast<APlayerController>(P.Key->GetController()) : nullptr)
+		{
+			PC->SetControlRotation(PC->GetControlRotation() + FRotator(0., To.Rotator().Yaw - Was.Rotator().Yaw, 0.));
+			if (PC->PlayerCameraManager)
+			{
+				PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+			}
+		}
+	}
+	Step = bJump ? FVector::ZeroVector : At - Was.GetLocation();
+	// limbs that hang loose belong to physics and to nobody's floor: they are carried along by hand, their own speeds stay what they are
+	for (const TWeakObjectPtr<ACharacter>& C : Aboard)
+	{
+		USkeletalMeshComponent* M = C.IsValid() ? C->GetMesh() : nullptr;
+		if (!M || !M->IsAnySimulatingPhysics())
+		{
+			continue;
+		}
+		for (FBodyInstance* B : M->Bodies)
+		{
+			if (B && B->IsInstanceSimulatingPhysics())
+			{
+				B->SetBodyTransform(B->GetUnrealWorldTransform() * Did, ETeleportType::TeleportPhysics);
+			}
+		}
+	}
+	OnMoved.Broadcast(Did);
+}
+
+void ADHAirship::Advance(float DeltaTime)
+{
+	using namespace DHShipWay;
+	const FVector North = FRotator(0., Heading, 0.).Vector();
+	double Along = 0., Up = 0., Moved = 0.;
+	float V = 0.f;
+	const float Had = Pace;
+	switch (Leg)
+	{
+	case ELeg::Out:
+	case ELeg::Back:
+	{
+		const bool bOut = Leg == ELeg::Out;
+		if (!(bHeld && bParked))
+		{
+			Clock += DeltaTime;
+		}
+		if (!bOut && Clock >= Total)
+		{
+			Clock = Total;
+		}
+		const float T = bOut ? Clock : Total - Clock;
+		Course(FMath::Min(T, Until), Along, Up, V);
+		// the change is made at the middle of the white, whichever way it is flown
+		const bool bSea = T >= Until;
+		if (bSea != bParked)
+		{
+			SetParked(bSea);
+		}
+		if (bSea)
+		{
+			Moved = (bOut ? -1. : 1.) * North.Y * Fast * DeltaTime;		// the sky comes to meet it
+		}
+		Place(Dock + North * Along + FVector(0, 0, Up), GetActorRotation().Yaw);
+		if (!bOut && Clock >= Total)
+		{
+			Leg = ELeg::Down;
+			V = 0.f;
+			FDHStock::Play(this, TEXT("SW_DH_ShipLand"), GetActorLocation(), 1.f, 1.f, 200000.f);
+			FDHStock::Shake(this, GetActorLocation(), 0.55f, 40000.f, true);
+		}
+		break;
+	}
+	case ELeg::Away:
+		Clock += DeltaTime;
+		Course(Clock, Along, Up, V);
+		Place(Dock + GetActorForwardVector() * Along + FVector(0, 0, Up), GetActorRotation().Yaw);
+		if (Clock > DrawnFor)
+		{
+			Leg = ELeg::Gone;
+			Destroy();
+			return;
+		}
+		break;
+	default:
+		break;
+	}
+	Pace = V;
+	Speed = DeltaTime > 0.f ? Step / DeltaTime : FVector::ZeroVector;
+	// what the engines have to do: hold it up, and push it or hold it back
+	const float Push = DeltaTime > 0.f ? FMath::Abs(Pace - Had) / DeltaTime / 400.f : 0.f;
+	const bool bLow = IsFlying() && Up < Rise + 200.;
+	const float Work = IsFlying() ? 0.38f + 0.45f * FMath::Min(Push, 1.f) + (bLow ? 0.55f : 0.f) : 0.05f;
+	Rumble = FMath::FInterpTo(Rumble, Work, DeltaTime, 0.8f);
+
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const FVector Eye = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	Sky->Show(GetCover(), Moved, Holds(Eye, 2500.f));
+	if (bLow && Leg != ELeg::Dock)
+	{
+		// the sand is blown away from under it
+		if (UDHDustSubsystem* Sand = UDHDustSubsystem::Get(this))
+		{
+			const float Near = 1.f - float(FMath::Clamp(Up / Rise, 0., 1.));
+			if (FMath::FRand() < DeltaTime * 26.f * (0.25f + Near))
+			{
+				const float A = FMath::FRandRange(0.f, UE_TWO_PI);
+				FVector G = ToWorld(FVector(FMath::Cos(A) * 14500., FMath::Sin(A) * 10500., 0.));
+				G.Z = UDHDustSubsystem::Height(G.X, G.Y);
+				Sand->Cloud(G, FMath::FRandRange(26.f, 52.f), FMath::FRandRange(9.f, 17.f), 0.35f + 0.5f * Near);
+			}
+		}
+	}
+	SetStage(Reckon());
+}
+
+void ADHAirship::Skip(float Seconds)
+{
+	// in steps, so that every change is made and told of in its order
+	for (float T = 0.f; T < Seconds && IsValid(this); T += 0.1f)
+	{
+		Advance(0.1f);
+	}
+}
+
+void ADHAirship::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	Step = FVector::ZeroVector;
+	Advance(DeltaTime);
+	if (Leg == ELeg::Gone)
+	{
+		Tell();
+		return;
+	}
+	Gear(DeltaTime);
+	Crew();
+	Tell();
+	SinceLook += DeltaTime;
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* P = PC ? PC->GetPawn() : nullptr;
+	if (P && SinceLook > 0.2f)
+	{
+		SinceLook = 0.f;
+		const double Away = FMath::Sqrt(DHShipWay::Hull.ComputeSquaredDistanceToPoint(ToShip(P->GetActorLocation())));
+		if (!bInside && Away < 42000. && Leg != ELeg::Away)
+		{
+			Dress(true);
+		}
+		else if ((bInside || bAsked) && Away > 80000.)
+		{
+			Undress();
+		}
+	}
+	else if (!bInside && bAsked && P && Loading.IsValid() && Loading->HasLoadCompleted())
+	{
+		Dress(true);
+	}
+	Lamps();
+	Noise(DeltaTime);
+}
+
+// ---------------------------------------------------------------------------------------------- those aboard
+bool ADHAirship::Holds(const FVector& World, float Slack) const
+{
+	return DHShipWay::Hull.ExpandBy(Slack).IsInsideOrOn(ToShip(World));
+}
+
+FVector ADHAirship::StepAt(const UObject* Context, const FVector& World)
+{
+	const ADHAirship* S = Get(Context);
+	return S && !S->Step.IsZero() && S->Holds(World, 300.f) ? S->Step : FVector::ZeroVector;
+}
+
+FVector ADHAirship::SpeedAt(const UObject* Context, const FVector& World)
+{
+	const ADHAirship* S = Get(Context);
+	return S && !S->Speed.IsZero() && S->Holds(World, 300.f) ? S->Speed : FVector::ZeroVector;
+}
+
+FVector ADHAirship::WindAt(const UObject* Context, const FVector& World, const FVector& Outside)
+{
+	const ADHAirship* S = Get(Context);
+	if (!S || !S->Holds(World))
+	{
+		return Outside;
+	}
+	const FVector L = S->ToShip(World);
+	if (L.Z < DHShipWay::Roof - 100.)
+	{
+		return Outside * 0.08f;                                                // a draught in the corridors
+	}
+	// up on the platform the ride itself blows; the back of the ship keeps most of it off
+	return Outside * 0.6f - S->GetActorForwardVector() * FMath::Min(S->Pace * 0.12f, 1100.f);
+}
+
+ADHAirship* ADHAirship::Under(const AActor* Who)
+{
+	ADHAirship* S = Who ? Get(Who) : nullptr;
+	return S && S->Holds(Who->GetActorLocation(), 100.f) ? S : nullptr;
+}
+
+void ADHAirship::Crew()
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	ACharacter* She = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+	if (She && She->GetCharacterMovement())
+	{
+		const FVector At = She->GetActorLocation();
+		const double Up = GetActorLocation().Z - Dock.Z;
+		if (Holds(At))
+		{
+			if (She->GetCharacterMovement()->IsMovingOnGround())
+			{
+				Safe = ToShip(At);
+				bSafe = true;
+			}
+		}
+		else if (bSafe && IsFlying() && Up > 1500. && !She->GetAttachParentActor() && !Holds(At, 400.f))
+		{
+			// nobody falls into the sea: she finds herself where she last stood
+			She->SetActorLocation(ToWorld(Safe) + FVector(0, 0, 4.), false, nullptr, ETeleportType::TeleportPhysics);
+			She->GetCharacterMovement()->StopMovementImmediately();
+			if (PC->PlayerCameraManager)
+			{
+				PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, 0.9f, FLinearColor::Black);
+			}
+			UE_LOG(LogDHShip, Display, TEXT("she fell overboard and is back"));
+		}
+		else if (Up <= 1500.)
+		{
+			bSafe = false;
+		}
+	}
+	SinceCrew += GetWorld()->GetDeltaSeconds();
+	if (SinceCrew < 0.4f)
+	{
+		return;
+	}
+	SinceCrew = 0.f;
+	const auto Tell = [](ACharacter* C, bool bOn)
+	{
+		if (UCharacterMovementComponent* M = C ? C->GetCharacterMovement() : nullptr)
+		{
+			// a jump is a jump from the deck, and a door that flies along is not in the way
+			M->bStayBasedInAir = bOn;
+			M->bBasedMovementIgnoreAttachedActors = bOn;
+		}
+	};
+	for (int32 I = Aboard.Num() - 1; I >= 0; --I)
+	{
+		if (!Aboard[I].IsValid() || !Holds(Aboard[I]->GetActorLocation(), 300.f))
+		{
+			Tell(Aboard[I].Get(), false);
+			Aboard.RemoveAtSwap(I);
+		}
+	}
+	for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
+	{
+		if (Holds(It->GetActorLocation()) && !Aboard.Contains(*It))
+		{
+			Tell(*It, true);
+			Aboard.Add(*It);
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------- light and noise
+void ADHAirship::Lamps()
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->PlayerCameraManager)
+	{
+		return;
+	}
+	const bool bIn = bInside && Holds(PC->PlayerCameraManager->GetCameraLocation(), -60.f);
+	if (bIn != bEyeIn)
+	{
+		bEyeIn = bIn;
+		for (const FPiece& P : Pieces)
+		{
+			if (P.bGlass && P.Body.IsValid())
+			{
+				P.Body->SetVisibility(!bIn);
+			}
+		}
+	}
+	if (Bulbs.IsEmpty())
+	{
+		return;
+	}
+	const FVector Eye = ToShip(PC->PlayerCameraManager->GetCameraLocation());
+	if (!DHShipWay::Hull.ExpandBy(2500.).IsInside(Eye))
+	{
+		for (UPointLightComponent* L : Lights)
+		{
+			L->SetVisibility(false);
+		}
+		return;
+	}
+	// the nearest ones; on another deck counts for more than on the same
+	TArray<TPair<double, int32>, TInlineAllocator<256>> Near;
+	for (int32 I = 0; I < Bulbs.Num(); ++I)
+	{
+		FVector D = Bulbs[I].At - Eye;
+		D.Z *= 2.4;
+		Near.Emplace(D.Size() - Bulbs[I].Reach * 0.5, I);
+	}
+	Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	const double Edge = Near.Num() > Lights.Num() ? Near[Lights.Num()].Key : MAX_dbl;
+	for (int32 I = 0; I < Lights.Num(); ++I)
+	{
+		UPointLightComponent* L = Lights[I];
+		if (I >= Near.Num())
+		{
+			L->SetVisibility(false);
+			continue;
+		}
+		const FLamp& B = Bulbs[Near[I].Value];
+		// it has gone out by the time another takes its place
+		const float On = float(FMath::Clamp((Edge - Near[I].Key) / 350., 0., 1.));
+		L->SetRelativeLocation(B.At);
+		L->SetAttenuationRadius(B.Reach);
+		L->SetLightColor(B.Tint);
+		L->SetIntensity(B.Strength * On);
+		L->SetVisibility(On > 0.01f);
+	}
+}
+
+void ADHAirship::Noise(float DeltaTime)
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->PlayerCameraManager)
+	{
+		return;
+	}
+	const bool bIn = Holds(PC->PlayerCameraManager->GetCameraLocation(), 200.f);
+	if (Loops.IsValidIndex(0) && Loops[0])
+	{
+		Loops[0]->SetVolumeMultiplier(FMath::Max((bIn ? 0.22f : 1.f) * FMath::Min(Rumble, 1.1f), 0.001f));
+		Loops[0]->SetPitchMultiplier(0.72f + 0.40f * Rumble);
+	}
+	if (Loops.IsValidIndex(1) && Loops[1])
+	{
+		const float Now = Loops[1]->VolumeMultiplier;
+		Loops[1]->SetVolumeMultiplier(FMath::Max(FMath::FInterpTo(Now, bIn ? 0.16f + 0.62f * Rumble : 0.f, DeltaTime, 2.f), 0.001f));
+		Loops[1]->SetPitchMultiplier(0.84f + 0.22f * Rumble);
+	}
+	const bool bShiver = bIn && IsFlying();
+	if (bShiver && !Tremble)
+	{
+		Tremble = PC->PlayerCameraManager->StartCameraShake(UDHTremble::StaticClass(), 1.f);
+	}
+	else if (!bShiver && Tremble)
+	{
+		PC->PlayerCameraManager->StopCameraShake(Tremble, false);
+		Tremble = nullptr;
+	}
+	if (Tremble)
+	{
+		// felt when it lifts and brakes, hardly at all on the way
+		Tremble->ShakeScale = FMath::Square(FMath::Max(Rumble - 0.22f, 0.f)) * 1.6f + 0.35f * GetCover();
+	}
+	// brush and pen are pinned to the walls instead of the desert (Content/Python/dh_ship.py)
+	static TWeakObjectPtr<UMaterialParameterCollection> Paints;
+	if (!Paints.IsValid())
+	{
+		Paints = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/DragonsHeaven/Materials/MPC_DH_Graphics.MPC_DH_Graphics"));
+	}
+	if (Paints.IsValid())
+	{
+		const FVector A = GetActorLocation();
+		const bool bPin = Leg != ELeg::Dock || bIn;
+		UKismetMaterialLibrary::SetVectorParameterValue(this, Paints.Get(), TEXT("Ride"), FLinearColor(A.X, A.Y, A.Z, bPin ? 21000.f : 0.f));
+	}
+}
+
+void UDHTremblePattern::UpdateShakePatternImpl(const FCameraShakePatternUpdateParams& Params, FCameraShakePatternUpdateResult& R)
+{
+	Age += Params.DeltaTime;
+	const float K = Params.GetTotalScale();
+	const auto N = [this](float Lane, float Rate) { return FMath::PerlinNoise1D(Lane * 23.7f + Age * Rate); };
+	R.Rotation = FRotator(0.10f * N(1, 13.f) + 0.16f * N(2, 1.1f), 0.06f * N(3, 11.f), 0.08f * N(4, 9.f) + 0.22f * N(5, 0.7f)) * K;
+	R.Location = FVector(0.f, 0.5f * N(6, 12.f), 0.9f * N(7, 15.f)) * K;
+}
+
+UDHTremble::UDHTremble(const FObjectInitializer& O) : Super(O.SetDefaultSubobjectClass(TEXT("RootShakePattern"), UDHTremblePattern::StaticClass()))
+{
+	bSingleInstance = true;
+}
+
+// ---------------------------------------------------------------------------------------------- the saved game
+FDHShipRecord ADHAirship::GetRecord() const
+{
+	FDHShipRecord R;
+	R.Leg = uint8(Leg);
+	R.Clock = Clock;
+	R.Total = Total;
+	R.bTurned = bTurned;
+	return R;
+}
+
+void ADHAirship::Restore(const FDHShipRecord& Record)
+{
+	Leg = ELeg(FMath::Min(Record.Leg, uint8(ELeg::Gone)));
+	Clock = Record.Clock;
+	Total = Record.Total;
+	bTurned = Record.bTurned;
+	bHeld = false;
+	double Along = 0., Up = 0.;
+	Pace = 0.f;
+	const float T = Leg == ELeg::Out || Leg == ELeg::Away ? Clock : Leg == ELeg::Back ? Total - Clock : 0.f;
+	const bool bSea = (Leg == ELeg::Out || Leg == ELeg::Back) && T >= DHShipWay::Until;
+	Course(Leg == ELeg::Away ? T : FMath::Min(T, DHShipWay::Until), Along, Up, Pace);
+	const float Yaw = Heading + (bTurned ? 180.f : 0.f);
+	SetParked(bSea);
+	Place(Dock + FRotator(0., Leg == ELeg::Away ? Yaw : Heading, 0.).Vector() * Along + FVector(0, 0, Up), Yaw);
+	Open = Leg == ELeg::Dock || Leg == ELeg::Down ? 1.f : 0.f;
+	Gear(0.f);
+	Stage = Reckon();
+	if (IsFlying())
+	{
+		Dress(true);
+		Dress(true);
+	}
+	UE_LOG(LogDHShip, Display, TEXT("restored: %s"), *Report());
+}
+
+FString ADHAirship::Report() const
+{
+	const FVector A = GetActorLocation() / 100.;
+	int32 Shown = 0;
+	for (const FPiece& P : Pieces)
+	{
+		Shown += P.Body.IsValid() ? 1 : 0;
+	}
+	return FString::Printf(TEXT("ship: %s, clock %.1f of %.1f, at %.0f %.0f %.0f, yaw %.0f, pace %.0f m/s, %s, cover %.2f, to landing %.1f, pieces %d of %d, aboard %d, rumble %.2f; %s"),
+		*StaticEnum<EDHShipStage>()->GetNameStringByValue(int64(Stage)), Clock, Total, A.X, A.Y, A.Z, GetActorRotation().Yaw, Pace / 100.f, bParked ? TEXT("the sky moves") : TEXT("it moves"), GetCover(),
+		SecondsToLanding(), Shown, Pieces.Num(), Aboard.Num(), Rumble, *Sky->Report());
+}
