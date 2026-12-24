@@ -59,7 +59,7 @@ public:
 	bool IsUp() const { return bUp; }
 	UFUNCTION(BlueprintPure, Category = "DH|Ship") bool HasKey(FName Key) const { return Page.Keys.Contains(Key); }
 	/** The second line under the objective: how far, how many, what is in the way. */
-	FText Second() const;
+	UFUNCTION(BlueprintPure, Category = "DH|Ship") FText Second() const;
 	/** Where to, for the map of the desert. */
 	bool Aim(FVector2D& Out) const;
 	UFUNCTION(BlueprintPure, Category = "DH|Ship") FString Report() const;

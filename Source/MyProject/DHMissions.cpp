@@ -328,6 +328,37 @@ TArray<FDHOffer> UDHMissionSubsystem::Offers() const
 	return Out;
 }
 
+FText UDHMissionSubsystem::Lacks(const FDHMissionDef& D) const
+{
+	const UDHWorldProgress* W = UDHWorldProgress::Get(this);
+	const UDHPlayerProgress* Her = UDHPlayerProgress::Get(this);
+	const UDHMechProgress* Machines = UDHMechProgress::Get(this);
+	if (!W || !Her || !Machines)
+	{
+		return FText::GetEmpty();
+	}
+	TArray<FText> Out;
+	if (Her->GetLevel() < D.AskLevel)
+	{
+		Out.Add(FText::Format(LOCTEXT("AskLevel", "level {0} (you are {1})"), D.AskLevel, Her->GetLevel()));
+	}
+	if (W->Now().Standing.FindRef(TEXT("Guild")) < D.AskKnown)
+	{
+		int32 Next = 0;
+		Out.Add(FText::Format(LOCTEXT("AskKnown", "the rank \"{0}\""), Rank(D.AskKnown, Next)));
+	}
+	int32 Raised = 0;
+	for (const TPair<FName, int32>& P : Machines->Now().Parts)
+	{
+		Raised += P.Value;
+	}
+	if (Raised < D.AskRaised)
+	{
+		Out.Add(FText::Format(LOCTEXT("AskRaised", "{0} improvements to your machines (you have {1})"), D.AskRaised, Raised));
+	}
+	return FText::Join(INVTEXT(", "), Out);
+}
+
 FText UDHMissionSubsystem::Rank(int32 Standing, int32& Next)
 {
 	static const TPair<int32, FText> Ranks[] = {{0, LOCTEXT("R0", "A new face")}, {5, LOCTEXT("R1", "Known at the desk")}, {14, LOCTEXT("R2", "Trusted hunter")}, {30, LOCTEXT("R3", "Hunter of the first table")}, {60, LOCTEXT("R4", "Name on the wall")}};

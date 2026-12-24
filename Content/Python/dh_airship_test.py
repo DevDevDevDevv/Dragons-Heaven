@@ -94,8 +94,12 @@ def to(x, y, z, yaw=0, there=False):
     return lambda: am().test_put(V(x, y, z), yaw, there)
 
 
+def line():
+    return str(am().second()) if hasattr(am(), 'second') else '(not to be read before the fifteenth build)'
+
+
 def words():
-    say('on the screen: %s' % str(am().second()))
+    say('on the screen: %s' % line())
 
 
 def safe(on=True):
@@ -124,7 +128,7 @@ def board():
         if s:
             b = s.get_actor_location()
             check(abs(a.x - b.x) + abs(a.y - b.y) < 9000, 'the mark is at the station: %.0f %.0f, %.0f %.0f' % (a.x / 100, a.y / 100, b.x / 100, b.y / 100))
-    go([(2.4, take), (3.4, st('Travel')), (3.6, where), (3.8, has('StationReady', 'ShipDocked')), (4.2, p.shot('am_board')), (4.6, to(0, 330, 0, -90, True)), (9.0, st('Infiltrate')), (9.2, words), (9.4, p.shot('am_station')),
+    go([(2.4, take), (3.4, st('Travel')), (3.6, where), (3.8, has('StationReady', 'ShipDocked')), (4.2, p.shot('am_board')), (4.6, to(0, 268, 0, -90, True)), (9.0, st('Infiltrate')), (9.2, words), (9.4, p.shot('am_station')),
         (10.0, jobs_give_up), (13.0, lambda: check(str(tale().story()) == 'None', 'given up: ' + tale().report())), (13.4, lambda: check(jobs().take('DragonFire'), 'taken again')), (15.0, st('Travel', 'Infiltrate'))])
 
 
@@ -149,6 +153,38 @@ def stow():
     go([(2.4, at('Infiltrate')), (2.8, safe()), (5.0, st('Infiltrate')), (5.4, put('hold.start')), (7.0, st('Stowed')), (7.2, has('Aboard')), (7.4, p.shot('am_hold')), (15.0, words), (19.0, cast), (24.0, p.shot('am_casts')), (44.0, lambda: told('up')),
         (45.0, p.shot('am_up')), (60.0, st('Climb')), (60.2, has('Airborne')), (60.4, p.shot('am_climb')), (62.0, lambda: check(p.me() and ship().holds(i.feet()), 'she is aboard, not left behind'))])
 stow.long = 260
+
+
+def idle():
+    """seconds since somebody really touched a key or the mouse of this machine"""
+    import ctypes
+    class I(ctypes.Structure):
+        _fields_ = [('size', ctypes.c_uint), ('time', ctypes.c_uint)]
+    i_ = I(8, 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(i_))
+    return ((ctypes.windll.kernel32.GetTickCount() - i_.time) & 0xffffffff) / 1000.0
+
+
+def still():
+    """nobody touches a key: does the floor carry her, or does she run by herself while the ship climbs?"""
+    def where():
+        a, m = p.me(), p.me().get_component_by_class(unreal.CharacterMovementComponent)
+        q, v, k = ship().get_actor_transform().inverse_transform_location(i.feet()), a.get_velocity(), m.get_current_acceleration()
+        b = a.get_movement_base_actor() if hasattr(a, 'get_movement_base_actor') else None
+        say('in the ship %.2f %.2f %.2f m, speed %.0f %.0f %.0f, wants %.0f %.0f, stands on %s, %s, last real key %.0f s ago' % (q.x / 100, q.y / 100, q.z / 100, v.x, v.y, v.z, k.x, k.y, b.get_name() if b else '?', str(m.movement_mode), idle()))
+        N.setdefault('q', q)
+        N['now'] = q
+        def k_(n):
+            q_ = unreal.Key()
+            q_.import_text(n)
+            return q_
+        w = a.get_last_movement_input_vector()
+        say('   input %.2f %.2f, down [%s], sticks %s' % (w.x, w.y, ' '.join(n for n in ('W', 'A', 'S', 'D', 'Up', 'Down', 'Left', 'Right', 'SpaceBar', 'LeftShift', 'C') if p.pc().is_input_key_down(k_(n))),
+            ' '.join('%.2f' % p.pc().get_input_analog_key_state(k_(n)) for n in ('Gamepad_LeftX', 'Gamepad_LeftY', 'Gamepad_RightX', 'Gamepad_RightY'))))
+    def held_still():
+        d = (N['now'] - N.pop('q')).length()
+        check(d < 60, 'carried along by the floor: %.0f cm off after half a minute' % d)
+    go([(2.4, at('Stowed')), (2.8, safe())] + [(6.0 + k * 1.5, where) for k in range(24)] + [(42.2, held_still), (42.6, p.shot('am_still'))])
 
 
 # ------------------------------------------------------------------ the theft
@@ -193,7 +229,7 @@ def dawdle():
 # ------------------------------------------------------------------ the way out and the end
 def escape():
     def clock(least, most):
-        return lambda: check(least < ship().seconds_to_landing() < most, '%.1f seconds to the landing: %s' % (ship().seconds_to_landing(), str(am().second())))
+        return lambda: check(least < ship().seconds_to_landing() < most, '%.1f seconds to the landing: %s' % (ship().seconds_to_landing(), line()))
 
     def home():
         d = (ship().get_actor_location() - N['at']).length() if 'at' in N else -1

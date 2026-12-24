@@ -176,7 +176,7 @@ TSharedRef<SWidget> SDHGuild::Card(int32 Index)
 	const bool bMine = Owner->Active() == O.Def;
 	const UDHWorldProgress* W = UDHWorldProgress::Get(Owner.Get());
 	const int32 Done = W->Now().Missions.FindRef(O.Def->Id);
-	const FText Foot = bMine ? LOCTEXT("Yours", "Taken on") : Done ? FText::Format(LOCTEXT("Done", "Done {0}|plural(one=once,other={0} times)"), Done) : LOCTEXT("New", "Not done yet");
+	const FText Foot = bMine ? LOCTEXT("Yours", "Taken on") : Done ? FText::Format(LOCTEXT("Done", "Done {0}|plural(one=once,other={0} times)"), Done) : !Owner->Lacks(*O.Def).IsEmpty() ? LOCTEXT("Later", "Not for you yet") : LOCTEXT("New", "Not done yet");
 	return SNew(SButton).ButtonStyle(Bare()).ContentPadding(0).IsFocusable(false).Cursor(EMouseCursor::Hand)
 		.RenderTransformPivot(FVector2D(0.5, 0.0)).RenderTransform(FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(float((Index * 7) % 5 - 2) * 0.45f))))
 		.OnClicked_Lambda([this, Index] { Cursor == Index ? (void)0 : Choose(Index); return FReply::Handled(); })
@@ -251,6 +251,7 @@ void SDHGuild::BuildDetail()
 	const FDHOffer& O = Offers[Cursor];
 	const FDHMissionDef& D = *O.Def;
 	const bool bMine = Owner->Active() == O.Def, bBusy = Owner->Active() && !bMine;
+	const FText Lacks = bMine ? FText::GetEmpty() : Owner->Lacks(D);
 	FFormatNamedArguments Args;
 	Args.Add(TEXT("place"), FText::FromString(O.As.Place.ToString().Left(1).ToUpper() + O.As.Place.ToString().RightChop(1)));
 	TSharedRef<SVerticalBox> Steps = SNew(SVerticalBox);
@@ -291,8 +292,12 @@ void SDHGuild::BuildDetail()
 	}
 	else
 	{
-		Do->AddSlot().AutoWidth().VAlign(VAlign_Center)[Plate(LOCTEXT("Take", "Take it on"), [this] { Take(); }, !bBusy, LOCTEXT("Enter", "Enter"))];
-		if (bBusy)
+		Do->AddSlot().AutoWidth().VAlign(VAlign_Center)[Plate(LOCTEXT("Take", "Take it on"), [this] { Take(); }, !bBusy && Lacks.IsEmpty(), LOCTEXT("Enter", "Enter"))];
+		if (!Lacks.IsEmpty())
+		{
+			Do->AddSlot().FillWidth(1.f).VAlign(VAlign_Center).Padding(18, 0, 0, 0)[Words(FText::Format(LOCTEXT("Wants", "Too much for you yet. The guild wants to see: {0}."), Lacks), 14, false, FSlateColor(Red()), true)];
+		}
+		else if (bBusy)
 		{
 			Do->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(18, 0, 0, 0)[Words(LOCTEXT("Busy", "One paper at a time. Finish yours, or hand it back."), 14, false, FSlateColor(Soft()))];
 		}
@@ -338,7 +343,7 @@ void SDHGuild::Choose(int32 Index)
 
 void SDHGuild::Take()
 {
-	if (Owner.IsValid() && Offers.IsValidIndex(Cursor) && !Owner->Active() && Owner->TakeOn(FDHOffer(Offers[Cursor])))
+	if (Owner.IsValid() && Offers.IsValidIndex(Cursor) && !Owner->Active() && Owner->Lacks(*Offers[Cursor].Def).IsEmpty() && Owner->TakeOn(FDHOffer(Offers[Cursor])))
 	{
 		Close();
 	}

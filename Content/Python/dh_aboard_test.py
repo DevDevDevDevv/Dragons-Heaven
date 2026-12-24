@@ -90,8 +90,8 @@ def look():
     go(s + [(t, told), (t + .4, p.note('end'))])
 
 
-def walk(which):
-    """she runs along the points of a route; a ladder or a lift on the way is taken for granted"""
+def walk(which, crew=False, pace=1.5):
+    """she runs along the points of a route; a ladder or a lift on the way is taken for granted. Without crew nobody stops her: then only the ship itself can"""
     route = next((r for r in PLAN['routes'] if r['id'] == which), None)
     on = ship if route else station
     route = route or next(r for r in PLAN['station']['routes'] if r['id'] == which)
@@ -135,18 +135,25 @@ def walk(which):
             me.set_actor_location(world(b[0], b[1], b[2] + 1.0, on()), False, True)
             W['at'] += 1
 
+    def alone():
+        c = part(on(), unreal.DHShipCrew)
+        if c and not crew:
+            c.set_component_tick_enabled(False)
+
     def begin():
+        p.cmd('slomo %.2f' % pace)
         W['h'] = unreal.register_slate_post_tick_callback(step)
 
     def end():
         unreal.unregister_slate_post_tick_callback(W['h'])
+        p.cmd('slomo 1')
         for q in W['sticks']:
             check(False, '%s sticks in %s' % (which, q))
         check(W['done'], '%s: %d of %d points, %.0f m of %.0f in %.0f s, %d ladders or lifts' % (which, W['at'], len(P), W['far'], route['length'], W['t'], W['jumps']))
         told()
-    secs = route['length'] / 4.6 + 22
+    secs = route['length'] / (4.6 * pace) + 12
     a = (list(P[0]) + [0])[:3]
-    s = build('ship' if on == ship else 'station') + [(3.4, put(*a, on=on)), (4.6, begin)]
+    s = build('ship' if on == ship else 'station') + [(2.05, alone), (3.4, put(*a, on=on)), (4.6, begin)]
     s += [(4.6 + k * secs / 7, p.shot('ship_walk_%s_%d' % (which, k))) for k in range(1, 7)]
     go(s + [(4.6 + secs, end), (5.0 + secs, p.note('end'))])
 

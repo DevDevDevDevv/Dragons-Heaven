@@ -74,6 +74,10 @@ struct FDHMissionDef
 	UPROPERTY() FName Story;
 	/** Missions that must have been done before. */
 	UPROPERTY() TArray<FName> Needs;
+	/** What the guild wants to see before it hands the paper over; until then it hangs there, and says what is missing. Level: hers. Known: her standing with the guild. Raised: how often she has improved parts of her machines. */
+	UPROPERTY() int32 AskLevel = 0;
+	UPROPERTY() int32 AskKnown = 0;
+	UPROPERTY() int32 AskRaised = 0;
 };
 
 USTRUCT()
@@ -132,6 +136,8 @@ public:
 	FText Task(FText& Second) const;
 	FText StepText(const FDHMissionDef& Def, int32 Step, const FText& Place) const;
 	static FText Rank(int32 Standing, int32& Next);
+	/** What she still lacks before the guild gives her this one, in words; empty if nothing. Only the desk asks: Take and TakeOn do not. */
+	FText Lacks(const FDHMissionDef& D) const;
 
 	bool HasPrompt() const { return !Prompt.IsEmpty(); }
 	bool HandleUseKey();
