@@ -775,7 +775,7 @@ class Kit:
         bm = bmesh.new()
         bm.from_mesh(me)
         bm.faces.ensure_lookup_table()
-        seen = set()
+        seen, closed = set(), []
         for f0 in bm.faces:                                         # closed pieces are turned outside out; open sheets keep the side they were drawn on
             if f0.index in seen:
                 continue
@@ -791,7 +791,9 @@ class Kit:
                             seen.add(g.index)
                             st.append(g)
             if shut:
-                bmesh.ops.recalc_face_normals(bm, faces=isl)
+                closed += isl
+        if closed:                                                  # all in one go: it looks at every connected piece by itself, and a call for each would walk the whole mesh every time
+            bmesh.ops.recalc_face_normals(bm, faces=closed)
         bm.to_mesh(me)
         bm.free()
         me.update()

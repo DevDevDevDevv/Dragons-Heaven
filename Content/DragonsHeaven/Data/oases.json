@@ -1,0 +1,79 @@
+{
+ "oases": [
+  {
+   "id": "OasisA",
+   "name": "Whale Pool",
+   "mesh": "/Game/DragonsHeaven/World/Oases/SM_DH_C_oasis_a.SM_DH_C_oasis_a",
+   "at": {
+    "x": -326500,
+    "y": -62200,
+    "z": 4986.0
+   },
+   "radius": 4500,
+   "stand": {
+    "x": 4500,
+    "y": -1000
+   }
+  },
+  {
+   "id": "OasisB",
+   "name": "Five Fingers Water",
+   "mesh": "/Game/DragonsHeaven/World/Oases/SM_DH_C_oasis_b.SM_DH_C_oasis_b",
+   "at": {
+    "x": 311700,
+    "y": -25700,
+    "z": 1522.0
+   },
+   "radius": 6100,
+   "stand": {
+    "x": 6500,
+    "y": 1900
+   }
+  },
+  {
+   "id": "OasisC",
+   "name": "Gorge Spring",
+   "mesh": "/Game/DragonsHeaven/World/Oases/SM_DH_C_oasis_c.SM_DH_C_oasis_c",
+   "at": {
+    "x": 189800,
+    "y": -217600,
+    "z": 2662.0
+   },
+   "radius": 3000,
+   "stand": {
+    "x": -2000,
+    "y": -2400
+   }
+  },
+  {
+   "id": "OasisD",
+   "name": "The Low Garden",
+   "mesh": "/Game/DragonsHeaven/World/Oases/SM_DH_C_oasis_d.SM_DH_C_oasis_d",
+   "at": {
+    "x": -69000,
+    "y": 294900,
+    "z": -4150.0
+   },
+   "radius": 2500,
+   "stand": {
+    "x": 200,
+    "y": -2500
+   }
+  },
+  {
+   "id": "OasisE",
+   "name": "Traveller's Eye",
+   "mesh": "/Game/DragonsHeaven/World/Oases/SM_DH_C_oasis_e.SM_DH_C_oasis_e",
+   "at": {
+    "x": 321500,
+    "y": 364700,
+    "z": 4790.0
+   },
+   "radius": 3300,
+   "stand": {
+    "x": 1300,
+    "y": 1700
+   }
+  }
+ ]
+}

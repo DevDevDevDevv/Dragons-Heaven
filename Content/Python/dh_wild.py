@@ -13,9 +13,10 @@ F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
 F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
 # kind: [(mesh, how many on 100 square metres where it grows thickest, from here on it shrinks, here it is gone (metres), size from, to, throws a shadow)]
 KINDS = dict(
-    Grass=[('grass_a', 26, 45, 62, .8, 1.35, 0), ('grass_b', 7, 95, 125, .75, 1.3, 1), ('grass_c', 30, 24, 34, .8, 1.4, 0)],
-    Scrub=[('thorn_a', 3.4, 80, 105, .8, 1.7, 1), ('thorn_b', 1.3, 95, 125, .8, 1.9, 1), ('rosette', .8, 60, 80, .8, 1.5, 1), ('gourd', .45, 50, 65, .8, 1.2, 0)],
-    Stones=[('stones_a', 6, 40, 56, .7, 1.7, 0), ('stones_b', 1.6, 90, 120, .7, 2.3, 1), ('stones_c', 5, 36, 48, .7, 1.8, 0)])
+    Grass=[('grass_a', 44, 45, 62, .8, 1.35, 0), ('grass_b', 12, 95, 125, .75, 1.3, 1), ('grass_c', 50, 24, 34, .8, 1.4, 0)],
+    # each of these is a clump of its own: two or three bushes and the stone they grew behind
+    Scrub=[('tuft_a', 8.0, 105, 135, .8, 1.35, 1), ('tuft_b', 6.0, 115, 145, .8, 1.4, 1), ('tuft_c', 5.0, 105, 135, .8, 1.35, 1), ('tuft_d', 3.0, 90, 115, .8, 1.3, 1)],
+    Stones=[('stones_a', 14, 40, 56, .7, 1.7, 0), ('stones_b', 5.0, 90, 120, .7, 2.3, 1), ('stones_c', 11, 36, 48, .7, 1.8, 0)])
 
 COLOUR = r'''
 float3 c = pow(max(VC.rgb, 0.0), 2.2) * (VC.a < 0.5 ? 1.45 : 1.12);
@@ -113,24 +114,49 @@ def types():
     return out
 
 
-# where: in clumps that wander with broad noise; dry washes and gravel carry most, open sand a little, moving dunes, roads, bare rock and the city nothing
+# where: in small groups with open ground between them. The desert is cut into squares of 18 m; a square carries one group or none, somewhere inside it.
+# Broad noise and the ground say how likely that is: dry washes and gravel most, the foot of rocks and of dune ridges more than the open flat, moving dunes,
+# roads, bare rock and the city nothing. All three kinds ask the same squares, so that bushes, grass and stones stand together. The landscape knows
+# one value every 2 m: a group cannot be drawn smaller than about 2.5 m across.
 WHERE = r'''
 float2 p = WP.xy * 0.01;
-float4 a = Texture2DSampleLevel(StreakTex, StreakTexSampler, p / float2(%s) + %s, 0);
-float4 b = Texture2DSampleLevel(PaintTex, PaintTexSampler, p / %s, 0);
+float4 a = Texture2DSampleLevel(StreakTex, StreakTexSampler, p / float2(330.0, 260.0) + 0.57, 0);
+float4 b = Texture2DSampleLevel(PaintTex, PaintTexSampler, p / 47.0, 0);
 float moving = saturate(mSlip * 2.0 + mCrest * 1.6), hard = saturate(mGravel + mWadi);
-float ground = %s;
-float clump = smoothstep(%s, a.b * 0.62 + b.g * 0.38);
+float foot = smoothstep(0.03, 0.15, mRock) * (1 - smoothstep(0.35, 0.6, mRock)) + smoothstep(0.03, 0.12, mCrest) * (1 - smoothstep(0.25, 0.45, mCrest));
+float likely = smoothstep(0.42, 0.60, a.b * 0.62 + b.g * 0.38) * (0.55 * (1 - moving) + 0.40 * hard) + 0.80 * saturate(foot);
+float grow = 0;
+float2 home = floor(p / 18.0);
+for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+{
+	float2 c = home + float2(i, j);
+	float4 h = frac(sin(float4(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3)), dot(c, float2(419.2, 371.9)), dot(c, float2(91.7, 227.3)))) * 43758.5453);
+	float2 at = (c + 0.15 + 0.7 * h.xy) * 18.0 + (h.wz - 0.5) * %s;
+	float r = %s * lerp(0.75, 1.25, h.w);
+	grow = max(grow, step(h.z, likely * %s) * (1 - smoothstep(r * 0.5, r, length(p - at))));
+}
+float open = (1 - saturate(moving * 0.9)) * (1 - saturate(mPath * 2.5));
+// round the water of an oasis it grows in thick patches, less and less up the slope; under the water nothing
+float lush = 0, dry = 1;
+for (int k = 0; k < Pools; k++)
+{
+	float d = length(p - Pool[k].xy), h = WP.z * 0.01 - Pool[k].z;
+	if (d < Pool[k].w)
+	{
+		dry = min(dry, smoothstep(0.02, 0.12, h));
+		lush = (1 - smoothstep(Pool[k].w * 0.70, Pool[k].w, d)) * (1 - smoothstep(1.4, 3.6, h)) * smoothstep(0.40, 0.56, b.g * 0.6 + b.r * 0.4) * %s;
+	}
+}
 float town = smoothstep(545.0, 600.0, length(p - float2(1400.0, 30.0)));
-return saturate(ground * clump) * town * (1 - saturate(mPath * 2.5)) * (1 - saturate(mRock * 1.4)) * smoothstep(0.80, 0.92, N.z);
+return max(saturate(grow) * open, saturate(lush)) * dry * town * (1 - saturate(mRock * 1.4)) * smoothstep(0.80, 0.92, N.z);
 '''
-GROUND = dict(Grass=('210.0, 150.0', 0.13, 31.0, '(0.85 * (1 - moving) + 0.6 * hard) * (1 - 0.8 * moving)', '0.455, 0.545'),
-              Scrub=('330.0, 260.0', 0.57, 47.0, '(0.5 * (1 - moving) + 0.8 * hard) * (1 - moving)', '0.45, 0.56'),
-              Stones=('120.0, 170.0', 0.81, 23.0, '(0.32 * (1 - moving) + 1.0 * hard + 0.4 * saturate(mRock * 3.0)) * (1 - moving)', '0.44, 0.56'))
+# how far a kind stands beside the middle of the group (m), how wide it spreads (m), how many of the groups have it, how thick it stands round an oasis
+GROUND = dict(Grass=('1.0', 3.0, 1.0, 1.0), Scrub=('0.0', 2.1, 1.0, 0.16), Stones=('2.6', 2.4, 0.8, 0.25))
 
 
 def output(g, masks, wp, nrm):
     """the land material tells the landscape where each kind grows"""
+    import dh_oasis
     e = g.node(unreal.MaterialExpressionLandscapeGrassOutput)
     rows = []
     for k in KINDS:
@@ -141,7 +167,7 @@ def output(g, masks, wp, nrm):
     e.set_editor_property('grass_types', rows)
     for k in KINDS:
         q = GROUND[k]
-        w = g.custom(WHERE % tuple(q), [('WP', wp), ('N', nrm)] + [('m' + n, masks[n]) for n in ('Slip', 'Crest', 'Rock', 'Gravel', 'Wadi', 'Path')] +
+        w = g.custom(dh_oasis.hlsl() + WHERE % tuple(q), [('WP', wp), ('N', nrm)] + [('m' + n, masks[n]) for n in ('Slip', 'Crest', 'Rock', 'Gravel', 'Wadi', 'Path')] +
                      [('StreakTex', g.tobj('T_DH_WindStreak')), ('PaintTex', g.tobj('T_DH_PaintNoise'))], out_type=F1, desc='where grows ' + k)
         if not mel.connect_material_expressions(w, '', e, k):
             raise RuntimeError('grass output did not take ' + k)

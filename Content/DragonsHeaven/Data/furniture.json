@@ -1,0 +1,1432 @@
+{
+ "pieces": [
+  {
+   "id": "FurBedLow",
+   "name": "Low bed",
+   "text": "A plain frame, a wool blanket. Sleeps one, and asks for little.",
+   "category": "Beds",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_bed_low.SM_DH_C_fur_bed_low",
+   "size": {
+    "x": 102.0,
+    "y": 206.0,
+    "z": 73.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 36.5
+   },
+   "surface": "Floor",
+   "price": 90,
+   "front": 70,
+   "use": "Bed",
+   "seats": [
+    {
+     "at": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 49.0,
+     "kind": "Lie"
+    }
+   ]
+  },
+  {
+   "id": "FurBedWide",
+   "name": "Wide bed",
+   "text": "Room for two, a carved head and three pillows.",
+   "category": "Beds",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_bed_wide.SM_DH_C_fur_bed_wide",
+   "size": {
+    "x": 184.0,
+    "y": 210.0,
+    "z": 116.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 2.0,
+    "z": 58.0
+   },
+   "surface": "Floor",
+   "price": 210,
+   "front": 70,
+   "use": "Bed",
+   "seats": [
+    {
+     "at": {
+      "x": -38.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 49.0,
+     "kind": "Lie"
+    },
+    {
+     "at": {
+      "x": 38.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 49.0,
+     "kind": "Lie"
+    }
+   ]
+  },
+  {
+   "id": "FurBedCanopy",
+   "name": "Canopy bed",
+   "text": "Four posts and a dusty sky of cloth against the lamp light.",
+   "category": "Beds",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_bed_canopy.SM_DH_C_fur_bed_canopy",
+   "size": {
+    "x": 180.0,
+    "y": 210.0,
+    "z": 217.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 108.5
+   },
+   "surface": "Floor",
+   "price": 360,
+   "front": 70,
+   "use": "Bed",
+   "seats": [
+    {
+     "at": {
+      "x": -38.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 49.0,
+     "kind": "Lie"
+    },
+    {
+     "at": {
+      "x": 38.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 49.0,
+     "kind": "Lie"
+    }
+   ]
+  },
+  {
+   "id": "FurNightstand",
+   "name": "Night table",
+   "text": "One drawer, and a top wide enough for a book.",
+   "category": "Beds",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_nightstand.SM_DH_C_fur_nightstand",
+   "size": {
+    "x": 50.0,
+    "y": 45.0,
+    "z": 52.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -0.5,
+    "z": 26.0
+   },
+   "surface": "Floor",
+   "price": 30,
+   "front": 40,
+   "top": 52
+  },
+  {
+   "id": "FurWardrobe",
+   "name": "Wardrobe",
+   "text": "Two doors with slats, so that the desert can dry what hangs inside.",
+   "category": "Beds",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_wardrobe.SM_DH_C_fur_wardrobe",
+   "size": {
+    "x": 132.0,
+    "y": 66.0,
+    "z": 210.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -1.0,
+    "z": 105.0
+   },
+   "surface": "Floor",
+   "price": 140,
+   "front": 60,
+   "use": "Storage"
+  },
+  {
+   "id": "FurTrunk",
+   "name": "Travel trunk",
+   "text": "Iron corners and the stickers of eight harbours.",
+   "category": "Storage",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_trunk.SM_DH_C_fur_trunk",
+   "size": {
+    "x": 98.0,
+    "y": 57.0,
+    "z": 49.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -0.5,
+    "z": 24.5
+   },
+   "surface": "Floor",
+   "price": 55,
+   "front": 50,
+   "top": 50,
+   "use": "Storage"
+  },
+  {
+   "id": "FurScreen",
+   "name": "Folding screen",
+   "text": "Three panels with a painted dune. For dressing, or for hiding the washing.",
+   "category": "Beds",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_screen.SM_DH_C_fur_screen",
+   "size": {
+    "x": 170.0,
+    "y": 22.0,
+    "z": 176.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 88.0
+   },
+   "surface": "Floor",
+   "price": 75
+  },
+  {
+   "id": "FurMirror",
+   "name": "Standing mirror",
+   "text": "Old silver, a little clouded, tilted to flatter.",
+   "category": "Beds",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_mirror.SM_DH_C_fur_mirror",
+   "size": {
+    "x": 70.0,
+    "y": 44.0,
+    "z": 162.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 2.0,
+    "z": 81.0
+   },
+   "surface": "Floor",
+   "price": 65,
+   "front": 60
+  },
+  {
+   "id": "FurChair",
+   "name": "Chair",
+   "text": "Four legs, a cushion, no opinions.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_chair.SM_DH_C_fur_chair",
+   "size": {
+    "x": 46.0,
+    "y": 49.0,
+    "z": 94.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 1.5,
+    "z": 47.0
+   },
+   "surface": "Floor",
+   "price": 22,
+   "front": 45,
+   "seats": [
+    {
+     "at": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 49.0,
+     "kind": "Sit"
+    }
+   ]
+  },
+  {
+   "id": "FurArmchair",
+   "name": "Armchair",
+   "text": "Deep, worn, and hard to leave.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_armchair.SM_DH_C_fur_armchair",
+   "size": {
+    "x": 104.0,
+    "y": 91.0,
+    "z": 88.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 3.5,
+    "z": 44.0
+   },
+   "surface": "Floor",
+   "price": 70,
+   "front": 35,
+   "seats": [
+    {
+     "at": {
+      "x": 0.0,
+      "y": -13.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 45.0,
+     "kind": "Sit"
+    }
+   ]
+  },
+  {
+   "id": "FurSofa",
+   "name": "Sofa",
+   "text": "For two, or for one who has walked all day.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_sofa.SM_DH_C_fur_sofa",
+   "size": {
+    "x": 190.0,
+    "y": 91.0,
+    "z": 88.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 3.5,
+    "z": 44.0
+   },
+   "surface": "Floor",
+   "price": 120,
+   "front": 35,
+   "seats": [
+    {
+     "at": {
+      "x": -37.3,
+      "y": -13.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 45.0,
+     "kind": "Sit"
+    },
+    {
+     "at": {
+      "x": 37.3,
+      "y": -13.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 45.0,
+     "kind": "Sit"
+    }
+   ]
+  },
+  {
+   "id": "FurSofaLong",
+   "name": "Long sofa",
+   "text": "Three deep seats in sage green.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_sofa_long.SM_DH_C_fur_sofa_long",
+   "size": {
+    "x": 260.0,
+    "y": 91.0,
+    "z": 88.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 3.5,
+    "z": 44.0
+   },
+   "surface": "Floor",
+   "price": 165,
+   "front": 35,
+   "seats": [
+    {
+     "at": {
+      "x": -73.0,
+      "y": -13.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 45.0,
+     "kind": "Sit"
+    },
+    {
+     "at": {
+      "x": 0.0,
+      "y": -13.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 45.0,
+     "kind": "Sit"
+    },
+    {
+     "at": {
+      "x": 73.0,
+      "y": -13.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 45.0,
+     "kind": "Sit"
+    }
+   ]
+  },
+  {
+   "id": "FurStool",
+   "name": "Stool",
+   "text": "A turned seat with a round of cloth.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_stool.SM_DH_C_fur_stool",
+   "size": {
+    "x": 40.0,
+    "y": 41.0,
+    "z": 49.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -0.5,
+    "z": 24.5
+   },
+   "surface": "Floor",
+   "price": 12,
+   "front": 35,
+   "seats": [
+    {
+     "at": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 48.0,
+     "kind": "Stool"
+    }
+   ]
+  },
+  {
+   "id": "FurPouf",
+   "name": "Floor cushion",
+   "text": "Stuffed with something that rustles.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_pouf.SM_DH_C_fur_pouf",
+   "size": {
+    "x": 78.0,
+    "y": 76.0,
+    "z": 34.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 17.0
+   },
+   "surface": "Floor",
+   "price": 18,
+   "front": 35,
+   "seats": [
+    {
+     "at": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 30.0,
+     "kind": "Stool"
+    }
+   ]
+  },
+  {
+   "id": "FurBench",
+   "name": "Long bench",
+   "text": "Room for three, if they like each other.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_bench.SM_DH_C_fur_bench",
+   "size": {
+    "x": 170.0,
+    "y": 44.0,
+    "z": 46.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 23.0
+   },
+   "surface": "Floor",
+   "price": 35,
+   "front": 45,
+   "seats": [
+    {
+     "at": {
+      "x": -42.5,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 46.0,
+     "kind": "Sit"
+    },
+    {
+     "at": {
+      "x": 42.5,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 46.0,
+     "kind": "Sit"
+    }
+   ]
+  },
+  {
+   "id": "FurTableLow",
+   "name": "Low table",
+   "text": "For tea, maps and feet.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_table_low.SM_DH_C_fur_table_low",
+   "size": {
+    "x": 96.0,
+    "y": 96.0,
+    "z": 43.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 21.5
+   },
+   "surface": "Floor",
+   "price": 32,
+   "top": 43
+  },
+  {
+   "id": "FurTableDining",
+   "name": "Dining table",
+   "text": "Two metres of old planks. Seats six.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_table_dining.SM_DH_C_fur_table_dining",
+   "size": {
+    "x": 200.0,
+    "y": 86.0,
+    "z": 76.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 38.0
+   },
+   "surface": "Floor",
+   "price": 95,
+   "top": 76
+  },
+  {
+   "id": "FurTableRound",
+   "name": "Round table",
+   "text": "Nobody sits at the head of it.",
+   "category": "Seating",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_table_round.SM_DH_C_fur_table_round",
+   "size": {
+    "x": 124.0,
+    "y": 122.0,
+    "z": 76.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 38.0
+   },
+   "surface": "Floor",
+   "price": 60,
+   "top": 75
+  },
+  {
+   "id": "FurDesk",
+   "name": "Writing desk",
+   "text": "Six drawers, a lamp and an open ledger.",
+   "category": "Work",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_desk.SM_DH_C_fur_desk",
+   "size": {
+    "x": 160.0,
+    "y": 159.0,
+    "z": 120.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -38.5,
+    "z": 60.0
+   },
+   "surface": "Floor",
+   "price": 110,
+   "top": 78,
+   "use": "Desk",
+   "seats": [
+    {
+     "at": {
+      "x": -0.0,
+      "y": -92.0,
+      "z": 0.0
+     },
+     "yaw": 90.0,
+     "height": 49.0,
+     "kind": "Sit"
+    }
+   ],
+   "lamp": {
+    "at": {
+     "x": -60.0,
+     "y": 0.0,
+     "z": 102.0
+    },
+    "reach": 320.0,
+    "strength": 8
+   }
+  },
+  {
+   "id": "FurDrafting",
+   "name": "Drawing board",
+   "text": "A tilted board, a lamp on an arm, and half a flying machine.",
+   "category": "Work",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_drafting.SM_DH_C_fur_drafting",
+   "size": {
+    "x": 176.0,
+    "y": 92.0,
+    "z": 207.0
+   },
+   "middle": {
+    "x": 3.0,
+    "y": 0.0,
+    "z": 103.5
+   },
+   "surface": "Floor",
+   "price": 130,
+   "front": 70,
+   "use": "Desk",
+   "lamp": {
+    "at": {
+     "x": 45.0,
+     "y": 0.0,
+     "z": 185.0
+    },
+    "reach": 320.0,
+    "strength": 9
+   }
+  },
+  {
+   "id": "FurWorkbench",
+   "name": "Workbench",
+   "text": "A vice, a drawer of screws, and a board of tools.",
+   "category": "Work",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_workbench.SM_DH_C_fur_workbench",
+   "size": {
+    "x": 180.0,
+    "y": 91.0,
+    "z": 166.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -10.5,
+    "z": 83.0
+   },
+   "surface": "Floor",
+   "price": 150,
+   "front": 70,
+   "use": "Desk"
+  },
+  {
+   "id": "FurRadio",
+   "name": "Radio set",
+   "text": "Picks up the caravans, the garrison, and on good nights music.",
+   "category": "Work",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_radio.SM_DH_C_fur_radio",
+   "size": {
+    "x": 60.0,
+    "y": 33.0,
+    "z": 86.0
+   },
+   "middle": {
+    "x": 1.0,
+    "y": -1.5,
+    "z": 44.0
+   },
+   "surface": "Top",
+   "price": 85,
+   "front": 30,
+   "lamp": {
+    "at": {
+     "x": 0.0,
+     "y": -25.0,
+     "z": 20.0
+    },
+    "reach": 140.0,
+    "strength": 1.5
+   }
+  },
+  {
+   "id": "FurShelf",
+   "name": "Bookshelf",
+   "text": "Books that have been read, by the look of them.",
+   "category": "Storage",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_shelf.SM_DH_C_fur_shelf",
+   "size": {
+    "x": 114.0,
+    "y": 42.0,
+    "z": 183.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -2.0,
+    "z": 91.5
+   },
+   "surface": "Floor",
+   "price": 65,
+   "front": 45,
+   "use": "Storage"
+  },
+  {
+   "id": "FurShelfWide",
+   "name": "Wide shelves",
+   "text": "Books below, jars above, dust everywhere.",
+   "category": "Storage",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_shelf_wide.SM_DH_C_fur_shelf_wide",
+   "size": {
+    "x": 204.0,
+    "y": 44.0,
+    "z": 208.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -2.0,
+    "z": 104.0
+   },
+   "surface": "Floor",
+   "price": 105,
+   "front": 45,
+   "use": "Storage"
+  },
+  {
+   "id": "FurCabinet",
+   "name": "Chest of drawers",
+   "text": "Eight drawers. One of them sticks.",
+   "category": "Storage",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_cabinet.SM_DH_C_fur_cabinet",
+   "size": {
+    "x": 114.0,
+    "y": 56.0,
+    "z": 95.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -2.0,
+    "z": 47.5
+   },
+   "surface": "Floor",
+   "price": 80,
+   "front": 50,
+   "top": 95,
+   "use": "Storage"
+  },
+  {
+   "id": "FurCrate",
+   "name": "Crate",
+   "text": "It came with the last caravan and never left.",
+   "category": "Storage",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_crate.SM_DH_C_fur_crate",
+   "size": {
+    "x": 64.0,
+    "y": 64.0,
+    "z": 62.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 31.0
+   },
+   "surface": "Floor",
+   "price": 10,
+   "top": 62,
+   "use": "Storage"
+  },
+  {
+   "id": "FurBarrel",
+   "name": "Water barrel",
+   "text": "Sweet water, a week of it.",
+   "category": "Storage",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_barrel.SM_DH_C_fur_barrel",
+   "size": {
+    "x": 62.0,
+    "y": 74.0,
+    "z": 80.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -6.0,
+    "z": 40.0
+   },
+   "surface": "Floor",
+   "price": 20,
+   "top": 82
+  },
+  {
+   "id": "FurRack",
+   "name": "Coat rack",
+   "text": "Six hooks, a scarf and a flying helmet.",
+   "category": "Storage",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_rack.SM_DH_C_fur_rack",
+   "size": {
+    "x": 54.0,
+    "y": 48.0,
+    "z": 186.0
+   },
+   "middle": {
+    "x": -2.0,
+    "y": 0.0,
+    "z": 93.0
+   },
+   "surface": "Floor",
+   "price": 28,
+   "front": 30
+  },
+  {
+   "id": "FurStove",
+   "name": "Iron stove",
+   "text": "Two rings, a kettle, and a pipe for the smoke.",
+   "category": "Kitchen",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_stove.SM_DH_C_fur_stove",
+   "size": {
+    "x": 104.0,
+    "y": 70.0,
+    "z": 250.0
+   },
+   "middle": {
+    "x": 6.0,
+    "y": -1.0,
+    "z": 125.0
+   },
+   "surface": "Floor",
+   "price": 120,
+   "front": 65,
+   "lamp": {
+    "at": {
+     "x": 0.0,
+     "y": -50.0,
+     "z": 45.0
+    },
+    "reach": 260.0,
+    "strength": 6
+   }
+  },
+  {
+   "id": "FurCounter",
+   "name": "Kitchen counter",
+   "text": "A stone top, cupboards, and bread on a board.",
+   "category": "Kitchen",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_counter.SM_DH_C_fur_counter",
+   "size": {
+    "x": 146.0,
+    "y": 62.0,
+    "z": 124.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 62.0
+   },
+   "surface": "Floor",
+   "price": 90,
+   "front": 60,
+   "top": 92,
+   "use": "Storage"
+  },
+  {
+   "id": "FurSink",
+   "name": "Washing-up stand",
+   "text": "A stone basin with a tap that mostly works.",
+   "category": "Kitchen",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_sink.SM_DH_C_fur_sink",
+   "size": {
+    "x": 94.0,
+    "y": 60.0,
+    "z": 120.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 60.0
+   },
+   "surface": "Floor",
+   "price": 75,
+   "front": 60
+  },
+  {
+   "id": "FurTub",
+   "name": "Bathtub",
+   "text": "Riveted copper. It was a fuel tank once.",
+   "category": "Kitchen",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_tub.SM_DH_C_fur_tub",
+   "size": {
+    "x": 183.0,
+    "y": 92.0,
+    "z": 91.0
+   },
+   "middle": {
+    "x": 4.5,
+    "y": -3.0,
+    "z": 45.5
+   },
+   "surface": "Floor",
+   "price": 190,
+   "front": 60
+  },
+  {
+   "id": "FurBasin",
+   "name": "Washbasin",
+   "text": "A bowl, a jug, a mirror that tells the truth.",
+   "category": "Kitchen",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_basin.SM_DH_C_fur_basin",
+   "size": {
+    "x": 72.0,
+    "y": 48.0,
+    "z": 164.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 82.0
+   },
+   "surface": "Floor",
+   "price": 60,
+   "front": 55
+  },
+  {
+   "id": "FurPrivy",
+   "name": "Privy",
+   "text": "It flushes with sand. Better not to ask.",
+   "category": "Kitchen",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_privy.SM_DH_C_fur_privy",
+   "size": {
+    "x": 59.0,
+    "y": 62.0,
+    "z": 88.0
+   },
+   "middle": {
+    "x": 4.5,
+    "y": 7.0,
+    "z": 44.0
+   },
+   "surface": "Floor",
+   "price": 50,
+   "front": 55,
+   "seats": [
+    {
+     "at": {
+      "x": 0.0,
+      "y": -2.0,
+      "z": 0.0
+     },
+     "yaw": -90.0,
+     "height": 46.0,
+     "kind": "Stool"
+    }
+   ]
+  },
+  {
+   "id": "FurLampFloor",
+   "name": "Standing lamp",
+   "text": "A cloth shade the colour of evening.",
+   "category": "Lights",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_lamp_floor.SM_DH_C_fur_lamp_floor",
+   "size": {
+    "x": 50.0,
+    "y": 50.0,
+    "z": 166.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 83.0
+   },
+   "surface": "Floor",
+   "price": 45,
+   "lamp": {
+    "at": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 150.0
+    },
+    "reach": 600.0,
+    "strength": 26
+   }
+  },
+  {
+   "id": "FurLampTable",
+   "name": "Table lamp",
+   "text": "A clay foot and a small warm circle.",
+   "category": "Lights",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_lamp_table.SM_DH_C_fur_lamp_table",
+   "size": {
+    "x": 30.0,
+    "y": 30.0,
+    "z": 42.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 21.0
+   },
+   "surface": "Top",
+   "price": 25,
+   "lamp": {
+    "at": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 34.0
+    },
+    "reach": 400.0,
+    "strength": 11
+   }
+  },
+  {
+   "id": "FurLampHang",
+   "name": "Hanging lantern",
+   "text": "The long drop that hangs from every tower in the city, made small.",
+   "category": "Lights",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_lamp_hang.SM_DH_C_fur_lamp_hang",
+   "size": {
+    "x": 44.0,
+    "y": 44.0,
+    "z": 114.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -57.0
+   },
+   "surface": "Ceiling",
+   "price": 55,
+   "lamp": {
+    "at": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": -95.0
+    },
+    "reach": 700.0,
+    "strength": 34
+   }
+  },
+  {
+   "id": "FurLampShade",
+   "name": "Work lamp",
+   "text": "A green enamel shade on a wire.",
+   "category": "Lights",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_lamp_shade.SM_DH_C_fur_lamp_shade",
+   "size": {
+    "x": 52.0,
+    "y": 52.0,
+    "z": 103.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -51.5
+   },
+   "surface": "Ceiling",
+   "price": 30,
+   "lamp": {
+    "at": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": -115.0
+    },
+    "reach": 600.0,
+    "strength": 24
+   }
+  },
+  {
+   "id": "FurLampWall",
+   "name": "Wall lamp",
+   "text": "A brass arm with a glass drop.",
+   "category": "Lights",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_lamp_wall.SM_DH_C_fur_lamp_wall",
+   "size": {
+    "x": 18.0,
+    "y": 30.0,
+    "z": 31.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -15.0,
+    "z": 8.5
+   },
+   "surface": "Wall",
+   "price": 30,
+   "lamp": {
+    "at": {
+     "x": 0.0,
+     "y": -30.0,
+     "z": 5.0
+    },
+    "reach": 450.0,
+    "strength": 14
+   }
+  },
+  {
+   "id": "FurLantern",
+   "name": "Storm lantern",
+   "text": "Has seen more dunes than you have.",
+   "category": "Lights",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_lantern.SM_DH_C_fur_lantern",
+   "size": {
+    "x": 18.0,
+    "y": 18.0,
+    "z": 37.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 18.5
+   },
+   "surface": "Top",
+   "price": 20,
+   "lamp": {
+    "at": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 16.0
+    },
+    "reach": 320.0,
+    "strength": 8
+   }
+  },
+  {
+   "id": "FurRugLong",
+   "name": "Long rug",
+   "text": "Brick and slate, bleached by somebody else's window.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_rug_long.SM_DH_C_fur_rug_long",
+   "size": {
+    "x": 160.0,
+    "y": 316.0,
+    "z": 4.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 6.0
+   },
+   "surface": "Rug",
+   "price": 70
+  },
+  {
+   "id": "FurRugSmall",
+   "name": "Small rug",
+   "text": "To put your feet on in the morning.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_rug_small.SM_DH_C_fur_rug_small",
+   "size": {
+    "x": 80.0,
+    "y": 152.0,
+    "z": 4.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 6.0
+   },
+   "surface": "Rug",
+   "price": 28
+  },
+  {
+   "id": "FurRugRound",
+   "name": "Round rug",
+   "text": "Braided in rings.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_rug_round.SM_DH_C_fur_rug_round",
+   "size": {
+    "x": 230.0,
+    "y": 230.0,
+    "z": 3.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 1.5
+   },
+   "surface": "Rug",
+   "price": 55
+  },
+  {
+   "id": "FurRugWide",
+   "name": "Wide carpet",
+   "text": "Fills a room, and quiets it.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_rug_wide.SM_DH_C_fur_rug_wide",
+   "size": {
+    "x": 250.0,
+    "y": 378.0,
+    "z": 4.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 6.0
+   },
+   "surface": "Rug",
+   "price": 130
+  },
+  {
+   "id": "FurTapestry",
+   "name": "Wall hanging",
+   "text": "The two suns over the salt flats.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_tapestry.SM_DH_C_fur_tapestry",
+   "size": {
+    "x": 124.0,
+    "y": 4.0,
+    "z": 144.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -3.0,
+    "z": -4.0
+   },
+   "surface": "Wall",
+   "price": 60
+  },
+  {
+   "id": "FurPoster",
+   "name": "Flying-circus poster",
+   "text": "One night only, nine years ago.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_poster.SM_DH_C_fur_poster",
+   "size": {
+    "x": 138.0,
+    "y": 4.0,
+    "z": 42.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -2.0,
+    "z": 0.0
+   },
+   "surface": "Wall",
+   "price": 15
+  },
+  {
+   "id": "FurClock",
+   "name": "Wall clock",
+   "text": "Right more often than twice a day.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_clock.SM_DH_C_fur_clock",
+   "size": {
+    "x": 40.0,
+    "y": 8.0,
+    "z": 40.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -4.0,
+    "z": 0.0
+   },
+   "surface": "Wall",
+   "price": 35
+  },
+  {
+   "id": "FurPicture",
+   "name": "Framed picture",
+   "text": "A walker on a ridge at first light.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_picture.SM_DH_C_fur_picture",
+   "size": {
+    "x": 86.0,
+    "y": 6.0,
+    "z": 62.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -3.0,
+    "z": 0.0
+   },
+   "surface": "Wall",
+   "price": 40
+  },
+  {
+   "id": "FurModel",
+   "name": "Model of a speeder",
+   "text": "Every rivet. The paint is not dry in one place.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_model.SM_DH_C_fur_model",
+   "size": {
+    "x": 47.0,
+    "y": 40.0,
+    "z": 31.0
+   },
+   "middle": {
+    "x": -0.5,
+    "y": 0.0,
+    "z": 15.5
+   },
+   "surface": "Top",
+   "price": 45
+  },
+  {
+   "id": "FurVase",
+   "name": "Tall vase",
+   "text": "Dry grasses from beyond the wall.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_vase.SM_DH_C_fur_vase",
+   "size": {
+    "x": 40.0,
+    "y": 48.0,
+    "z": 144.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 1.0,
+    "z": 72.0
+   },
+   "surface": "Floor",
+   "price": 24
+  },
+  {
+   "id": "FurTeaSet",
+   "name": "Tea set",
+   "text": "Pot, cups, and one that does not match.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_tea_set.SM_DH_C_fur_tea_set",
+   "size": {
+    "x": 46.0,
+    "y": 46.0,
+    "z": 19.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 9.5
+   },
+   "surface": "Top",
+   "price": 18
+  },
+  {
+   "id": "FurBooks",
+   "name": "Pile of books",
+   "text": "Held together by gravity and good intentions.",
+   "category": "Decor",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_books.SM_DH_C_fur_books",
+   "size": {
+    "x": 35.0,
+    "y": 30.0,
+    "z": 18.0
+   },
+   "middle": {
+    "x": 0.5,
+    "y": 0.0,
+    "z": 9.0
+   },
+   "surface": "Top",
+   "price": 14
+  },
+  {
+   "id": "FurPlant",
+   "name": "Leafy plant",
+   "text": "Asks for a cup of water a week, and remembers.",
+   "category": "Plants",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_plant.SM_DH_C_fur_plant",
+   "size": {
+    "x": 129.0,
+    "y": 132.0,
+    "z": 123.0
+   },
+   "middle": {
+    "x": -0.5,
+    "y": 2.0,
+    "z": 61.5
+   },
+   "surface": "Floor",
+   "price": 22
+  },
+  {
+   "id": "FurPalm",
+   "name": "Room palm",
+   "text": "Nearly touches the ceiling and is proud of it.",
+   "category": "Plants",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_palm.SM_DH_C_fur_palm",
+   "size": {
+    "x": 166.0,
+    "y": 170.0,
+    "z": 147.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 73.5
+   },
+   "surface": "Floor",
+   "price": 60
+  },
+  {
+   "id": "FurAgave",
+   "name": "Agave in a bowl",
+   "text": "Sharp, patient, almost impossible to kill.",
+   "category": "Plants",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_agave.SM_DH_C_fur_agave",
+   "size": {
+    "x": 38.0,
+    "y": 36.0,
+    "z": 36.0
+   },
+   "middle": {
+    "x": 2.0,
+    "y": -2.0,
+    "z": 18.0
+   },
+   "surface": "Top",
+   "price": 18
+  },
+  {
+   "id": "FurHerbs",
+   "name": "Hanging herbs",
+   "text": "Dry slowly, smell loudly.",
+   "category": "Plants",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_herbs.SM_DH_C_fur_herbs",
+   "size": {
+    "x": 84.0,
+    "y": 20.0,
+    "z": 97.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": -48.5
+   },
+   "surface": "Ceiling",
+   "price": 12
+  },
+  {
+   "id": "FurPlanter",
+   "name": "Herb box",
+   "text": "Mint, sage, and something that came up by itself.",
+   "category": "Plants",
+   "mesh": "/Game/DragonsHeaven/City/Homes/SM_DH_C_fur_planter.SM_DH_C_fur_planter",
+   "size": {
+    "x": 98.0,
+    "y": 34.0,
+    "z": 70.0
+   },
+   "middle": {
+    "x": 0.0,
+    "y": -1.0,
+    "z": 35.0
+   },
+   "surface": "Floor",
+   "price": 26,
+   "front": 30
+  }
+ ]
+}
