@@ -2,10 +2,13 @@
 
 #include "DHArmsComponent.h"
 #include "DHAvocet.h"
+#include "DHCityData.h"
 #include "DHDeliverySubsystem.h"
+#include "DHFurnishings.h"
 #include "DHGunComponent.h"
 #include "DHHangar.h"
 #include "DHKeys.h"
+#include "DHMapSubsystem.h"
 #include "DHPaper.h"
 #include "DHProgress.h"
 #include "DHVitalsComponent.h"
@@ -15,6 +18,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Rendering/DrawElements.h"
+#include "SDHFurnishers.h"
 #include "SDHHangar.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
@@ -427,7 +431,7 @@ TSharedRef<SWidget> SDHWatch::Things()
 			const FSlateBrush* Icon = P ? Owner->Picture(TEXT("T_DH_Part_") + P->Id.ToString(), FVector2D(512, 512)) : bMachine ? Owner->Picture(TEXT("T_DH_Cut_") + B.Id.ToString(), FVector2D(512, 512)) : Shelf == EDHShelf::Items && !FDHCatalogue::Get().Item(B.Id) ? Owner->Icon(TEXT("Orders")) : Owner->Icon(B.Id);
 			const FText Right = Shelf == EDHShelf::Weapons ? (B.bInUse ? LOCTEXT("InHand", "in hand") : FText::GetEmpty())
 				: P ? (B.bInUse ? LOCTEXT("On", "fitted") : LOCTEXT("Have", "in store"))
-				: Shelf == EDHShelf::Items && FDHCatalogue::Get().Item(B.Id) ? FText::AsNumber(B.Count) : FText::GetEmpty();
+				: (Shelf == EDHShelf::Items && FDHCatalogue::Get().Item(B.Id)) || FDHFurnitureList::Find(B.Id) ? FText::AsNumber(B.Count) : FText::GetEmpty();
 			const FDHSlotDef* Slot = P ? FDHCatalogue::Get().Slot(P->Slot) : nullptr;
 			TSharedRef<SVerticalBox> Name = SNew(SVerticalBox);
 			if (Slot)
@@ -842,6 +846,51 @@ TSharedRef<SWidget> SDHWatch::EquipmentDetail(const FDHBelonging& Of)
 	return V;
 }
 
+TSharedRef<SWidget> SDHWatch::FurnitureDetail(const FDHBelonging& Of)
+{
+	const auto Lead = [this](const FVector& At, const FText& Name)
+	{
+		if (UDHMapSubsystem* Map = UDHMapSubsystem::Get(Owner->GetWorld()))
+		{
+			Map->SetGoal(FVector2D(At), Name);
+			Say(FText::Format(LOCTEXT("Led", "{0} is marked on your map."), Name));
+			Owner->Sound(TEXT("SW_DH_PenTick"), 0.6f);
+		}
+	};
+	const UDHMapSubsystem* Map = UDHMapSubsystem::Get(Owner->GetWorld());
+	const UDHCityData* City = Map ? Map->GetCity() : nullptr;
+	const FDHCityMark* Shop = City ? City->Marks.FindByPredicate([](const FDHCityMark& M) { return M.Name == TEXT("furniture_desk"); }) : nullptr;
+	const FVector ShopAt = Shop ? Shop->At : FVector::ZeroVector;
+	const auto ToShop = [Lead, ShopAt] { Lead(ShopAt, LOCTEXT("Joiner", "The Joiner's House")); };
+	TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
+	if (const FDHHomeDef* H = FDHHomeList::Find(Of.Id))
+	{
+		V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(H->Id), 420, 270)];
+		V->AddSlot().AutoHeight().Padding(0, 12, 0, 8)[Words(H->Name, 26, true, FSlateColor(Ink()), true)];
+		V->AddSlot().AutoHeight()[Words(H->Text, 15, false, FSlateColor(Ink()), true)];
+		V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 20, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[Do(LOCTEXT("ToHome", "Mark it on the map"), [Lead, At = H->At, Name = H->Name] { Lead(At, Name); })]
+			+ SHorizontalBox::Slot().AutoWidth()[Do(LOCTEXT("ToShop", "Mark the furniture shop"), ToShop, Shop != nullptr)]
+		];
+		return V;
+	}
+	const FDHFurnitureDef* D = FDHFurnitureList::Find(Of.Id);
+	if (!D)
+	{
+		return V;
+	}
+	const UDHFurnishings* Store = UDHFurnishings::Get(Owner.Get());
+	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(D->Id), 240, 216)];
+	V->AddSlot().AutoHeight().Padding(0, 6, 0, 8)[Words(D->Name, 26, true, FSlateColor(Ink()), true)];
+	V->AddSlot().AutoHeight()[FurnitureMarks(*D)];
+	V->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, 10, 0, 6)[FurnitureMeasure(*D, FVector2D(420, 170))];
+	V->AddSlot().AutoHeight()[Words(D->Text, 14, false, FSlateColor(Soft()), true)];
+	V->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[Words(FText::Format(LOCTEXT("PutBy", "{0} put by, {1} put up at home"), Store->Free(D->Id), Store->Standing(D->Id)), 15, true, FSlateColor(Green()))];
+	return V;
+}
+
 TSharedRef<SWidget> SDHWatch::ThingDetail(FName Id)
 {
 	UDHPlayerProgress* Me = UDHPlayerProgress::Get(Owner.Get());
@@ -853,7 +902,7 @@ TSharedRef<SWidget> SDHWatch::ThingDetail(FName Id)
 	const FDHBelonging B = Lying[Cursor];
 	if (Shelf != EDHShelf::Items)
 	{
-		return Shelf == EDHShelf::Weapons ? WeaponDetail(B) : EquipmentDetail(B);
+		return Shelf == EDHShelf::Weapons ? WeaponDetail(B) : Shelf == EDHShelf::Furniture ? FurnitureDetail(B) : EquipmentDetail(B);
 	}
 	const FDHItemDef* D = FDHCatalogue::Get().Item(Id);
 	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(D ? Id : FName(TEXT("Orders"))), 230, 230)];
@@ -1180,13 +1229,13 @@ FReply SDHWatch::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 	{
 		Turn(EDHWatchPage(int32(Page) + 1));
 	}
-	else if (Page == EDHWatchPage::Things && (K == EKeys::One || K == EKeys::Two || K == EKeys::Three || K == EKeys::Four))
+	else if (Page == EDHWatchPage::Things && (K == EKeys::One || K == EKeys::Two || K == EKeys::Three || K == EKeys::Four || K == EKeys::Five))
 	{
-		Take(K == EKeys::One ? EDHShelf::Clothing : K == EKeys::Two ? EDHShelf::Weapons : K == EKeys::Three ? EDHShelf::Items : EDHShelf::Equipment);
+		Take(K == EKeys::One ? EDHShelf::Clothing : K == EKeys::Two ? EDHShelf::Weapons : K == EKeys::Three ? EDHShelf::Items : K == EKeys::Four ? EDHShelf::Equipment : EDHShelf::Furniture);
 	}
 	else if (Page == EDHWatchPage::Things && (K == EKeys::Gamepad_LeftTrigger || K == EKeys::Gamepad_RightTrigger))
 	{
-		Take(EDHShelf((int32(Shelf) + (K == EKeys::Gamepad_LeftTrigger ? 3 : 1)) % int32(EDHShelf::Num)));
+		Take(EDHShelf((int32(Shelf) + (K == EKeys::Gamepad_LeftTrigger ? int32(EDHShelf::Num) - 1 : 1)) % int32(EDHShelf::Num)));
 	}
 	else if (AtClothes() && (K == EKeys::Z || K == EKeys::X))
 	{

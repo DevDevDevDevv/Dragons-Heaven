@@ -59,6 +59,7 @@ private:
 	TSharedRef<SWidget> SeatDetail(FName Seat);
 	TSharedRef<SWidget> WeaponDetail(const FDHBelonging& Of);
 	TSharedRef<SWidget> EquipmentDetail(const FDHBelonging& Of);
+	TSharedRef<SWidget> FurnitureDetail(const FDHBelonging& Of);
 	TSharedRef<SWidget> ThingDetail(FName Id);
 	/** Another garment for the place that is marked, and another colour of it: she has it on at once. */
 	void Pick(int32 Index);

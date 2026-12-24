@@ -1,5 +1,6 @@
 // What is hers, sorted for whoever wants to show it: clothes, weapons, things in her pockets, equipment. It keeps nothing. Clothes are read
-// from UDHWardrobe, weapons from what hangs on her (UDHArmsComponent), things from the player's record, machines from the machines' record.
+// from UDHWardrobe, weapons from what hangs on her (UDHArmsComponent), things from the player's record, machines from the machines' record,
+// homes and furniture from UDHFurnishings.
 
 #pragma once
 
@@ -8,11 +9,11 @@
 
 class ADHAvocet;
 
-enum class EDHShelf : uint8 { Clothing, Weapons, Items, Equipment, Num };
+enum class EDHShelf : uint8 { Clothing, Weapons, Items, Equipment, Furniture, Num };
 
 struct FDHBelonging
 {
-	/** Garment, weapon asset, item, part or machine; for the paper of a mission the mission. */
+	/** Garment, weapon asset, item, part, machine or piece of furniture; for the paper of a mission the mission. */
 	FName Id;
 	/** The heading it stands under. */
 	FName Group;

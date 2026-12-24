@@ -2,6 +2,7 @@
 
 #include "DHArmsComponent.h"
 #include "DHAvocet.h"
+#include "DHFurnishings.h"
 #include "DHMissions.h"
 #include "DHProgress.h"
 #include "DHWardrobe.h"
@@ -21,6 +22,7 @@ FText FDHBelongings::ShelfName(EDHShelf Shelf)
 	case EDHShelf::Clothing: return LOCTEXT("Clothing", "Clothing");
 	case EDHShelf::Weapons: return LOCTEXT("Weapons", "Weapons");
 	case EDHShelf::Items: return LOCTEXT("Items", "Items");
+	case EDHShelf::Furniture: return LOCTEXT("Furniture", "Furniture");
 	default: return LOCTEXT("Equipment", "Equipment");
 	}
 }
@@ -149,6 +151,29 @@ TArray<FDHBelonging> FDHBelongings::Read(const UObject* Context, EDHShelf Shelf)
 				if (Of == Pass && Me->Count(D.Id) > 0)
 				{
 					Add(Groups[Pass], Names[Pass], D.Id, D.Name, D.Text).Count = Me->Count(D.Id);
+				}
+			}
+		}
+	}
+	else if (Shelf == EDHShelf::Furniture)
+	{
+		const UDHFurnishings* Store = UDHFurnishings::Get(Context);
+		const FText Homes = LOCTEXT("Homes", "Your homes");
+		for (const FDHHomeDef& H : FDHHomeList::Get().Homes)
+		{
+			if (Store && Store->OwnsHome(H.Id))
+			{
+				Add(TEXT("Homes"), Homes, H.Id, H.Name, H.Text).bInUse = true;
+			}
+		}
+		// what can still be put up first, and by the shelves of the shop
+		for (int32 K = 0; Store && K < int32(EDHFurnishKind::Num); ++K)
+		{
+			for (const FDHFurnitureDef& D : FDHFurnitureList::Get().Pieces)
+			{
+				if (int32(D.Category) == K && Store->Free(D.Id) > 0)
+				{
+					Add(FName(TEXT("Furniture"), K + 1), UDHFurnishings::KindName(EDHFurnishKind(K)), D.Id, D.Name, D.Text).Count = Store->Free(D.Id);
 				}
 			}
 		}
