@@ -87,14 +87,17 @@ public:
 
 	/** A place that can be searched. Id is unique and lasting ("ship.med.1"): the saved game knows by it what has been emptied, and the same
 	    chest always holds the same things. At: where she stands, on the floor, looking at it; with a carrier in the carrier's measures, so
-	    that it goes along with a ship. Paper: something to read that lies in it for certain. */
-	void AddChest(FName Id, FName Table, const FTransform& At, USceneComponent* Carrier = nullptr, FName Paper = NAME_None);
+	    that it goes along with a ship. Paper: something to read that lies in it for certain. bBox: a strong box stands
+	    there, drawn by UDHChestSubsystem; otherwise it is a desk, a shelf or a locker that belongs to the room. */
+	void AddChest(FName Id, FName Table, const FTransform& At, USceneComponent* Carrier = nullptr, FName Paper = NAME_None, bool bBox = false);
 	/** Takes away every place whose Id begins with this. What was emptied is still known. */
 	void Forget(const FString& Prefix);
 	/** Fills them again. Only for a mission that starts from its very beginning. */
 	void Refill(const FString& Prefix);
 	UFUNCTION(BlueprintPure, Category = "DH|Loot") bool IsEmpty(FName Id) const;
-	/** Empties it as if she had. False when it was empty or there is none. */
+	/** She goes there, opens it and looks; what she finds is hers when she takes it. False when she cannot now. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Loot") bool Search(FName Id);
+	/** Empties it at once, as if she had. False when it was empty or there is none. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Loot") bool Open(FName Id);
 	/** A paper or a piece of intelligence is hers and can be read again in the watch. False when she had it. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Loot") bool GivePaper(FName Id);
@@ -106,7 +109,7 @@ public:
 	/** For tests: places, emptied ones, papers. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Loot") FString Report() const;
 	/** For tests: AddChest at a place in the world. */
-	UFUNCTION(BlueprintCallable, Category = "DH|Loot") void TestChest(FName Id, FName Table, FVector At, float Yaw, FName Paper);
+	UFUNCTION(BlueprintCallable, Category = "DH|Loot") void TestChest(FName Id, FName Table, FVector At, float Yaw, FName Paper, bool bBox = false);
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override { return WorldType == EWorldType::Game || WorldType == EWorldType::PIE; }
@@ -117,8 +120,20 @@ private:
 		FName Id, Table, Paper;
 		FTransform At;
 		TWeakObjectPtr<USceneComponent> Carrier;
-		bool bCarried = false;
+		bool bCarried = false, bBox = false;
 	};
+	enum class EIn : uint8 { Item, Money, Weapon, Wear, Paper };
+	/** One thing that lies in a chest. Fits: how many of them she can carry. */
+	struct FIn
+	{
+		EIn Kind = EIn::Item;
+		FName Id;
+		FText Name;
+		int32 Number = 1, Fits = 1;
+	};
+	/** What lies in it for her as she is now. Changes nothing. */
+	TArray<FIn> Within(const FChest& C) const;
+	bool Empty(FName Id, bool bShow);
 	bool Paper(FName Id, TArray<FDHFound>& Into);
 
 	TArray<FChest> Chests;

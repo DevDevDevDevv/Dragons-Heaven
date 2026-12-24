@@ -179,3 +179,42 @@ def pages():
         s += [(t, press(q)), (t + 1.4, p.shot('lo_tree_%d' % i))]
         t += 2.0
     go(s + [(t, press('I'))])
+
+
+def boxes():
+    return p.sub(unreal.DHChestSubsystem)
+
+
+def crate(n, table, paper='None', box=True, turn=0):
+    """a crate (or, with box=False, a drawer) before her feet"""
+    def f():
+        a = p.me()
+        loot().test_chest(n, table, a.get_actor_location() + unreal.Vector(0, 0, -88), a.get_actor_rotation().yaw + turn, paper, box)
+    return f
+
+
+def opening():
+    """the crate opened by hand from the first moment to the last, one of an officer with a paper in it; then one that is full of things she takes at
+    once by moving on; then a drawer. Afterwards what lay in them has to be hers"""
+    was = {}
+
+    def count(k):
+        def f():
+            a = books()[0]
+            was[k] = (a.get_marks(), {q['id']: a.count(q['id']) for q in data('catalogue')['items']})
+        return f
+
+    def hers():
+        bad, ok = judge()
+        ok('all three are empty', [loot().is_empty(n) for n in ('test.box.1', 'test.box.2', 'test.drawer')], [True] * 3)
+        for k, m in (('0', '1'), ('1', '2'), ('2', '3')):
+            new = {q: was[m][1][q] - was[k][1][q] for q in was[m][1] if was[m][1][q] != was[k][1][q]}
+            ok('something came of it: %s, marks %d' % (new, was[m][0] - was[k][0]), bool(new) or was[m][0] > was[k][0], True)
+        say('OPENING %s' % ('ALL GOOD' if not bad else 'WRONG: %s' % bad))
+    tell = lambda: say(boxes().report())
+    s = [(2.6, crate('test.box.1', 'Officer', 'ShipLetter')), (2.8, count('0')), (3.6, p.shot('ch_shut')), (4.0, press('F'))]
+    s += [(4.0 + q, p.shot('ch_a%02d' % round(q * 10))) for q in (.4, .8, 1.1, 1.5, 2.0, 2.6, 3.1, 3.5, 3.8, 4.4)]
+    s += [(6.3, tell), (9.4, count('1')), (9.6, p.shot('ch_open'))]
+    s += [(9.8, crate('test.box.2', 'Command', turn=120)), (10.4, press('F')), (12.6, p.shot('ch_b')), (12.7, tell), (12.9, press('F')), (14.8, count('2'))]
+    s += [(15.0, crate('test.drawer', 'Workshop', box=False, turn=-120)), (15.4, press('F')), (17.4, p.shot('ch_c')), (17.5, tell), (20.6, count('3')), (20.8, hers)]
+    go(s)

@@ -80,8 +80,8 @@ def lid(which):
     P = arc(L / 2 - T - .003, up - T - .003, -W / 2 + T) + arc(L / 2 - T - .003, up - T - .003, W / 2 - T)      # the lining under it, seen from below
     k.add(P, [(i, n + i, n + i + 1, i + 1) for i in range(n - 1)], LINING2, 'goods')
     for s in (-1, 1):
-        y0, y1 = s * W / 2, s * (W / 2 - T)
-        P = arc(L / 2 - .002, up - .002, y0) + arc(L / 2 - .002, up - .002, y1)
+        y0, y1 = s * (W / 2 + .003), s * (W / 2 - T)
+        P = arc(L / 2 + .001, up + .001, y0) + arc(L / 2 - T, up - T, y1)
         k.add(P, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, n + i, n + i + 1, i + 1) for i in range(n - 1)] + [(n - 1, 2 * n - 1, n, 0)], c2)
         k.box((L / 2, y0 - s * T / 2, .006), (L, T, .014), 'bronze')
         P = [(x, y, z) for y in (s * W * .34 - .045, s * W * .34 + .045) for r in (.016, -.002) for x, _, z in arc(L / 2 + r, up + r, 0)]
@@ -121,7 +121,7 @@ def Water(k):
     """a flat round flask in felt, its cap on a chain"""
     k.lathe([(.03, -.034), (.078, -.030), (.094, -.012), (.094, .012), (.078, .030), (.03, .034)], '#5F7386', (0, 0, .100), 20, (0, 1, 0), 'goods')
     k.ring((0, 0, .100), .095, .007, '#7C4A34', (0, 1, 0), 22, 5)
-    k.cyl((0, 0, .185), (0, 0, .222), .020, 'steel', n=12, kind='metal'), k.lathe([(.027, .218), (.027, .240), (.020, .248)], BRASS, n=12, kind='metal')
+    k.cyl((0, 0, .185), (0, 0, .222), .020, 'steel', n=12, kind='metal'), k.lathe([(.027, .218), (.027, .240), (.020, .248), (.001, .250)], BRASS, n=12, kind='metal')
     k.lathe([(.036, 0), (.030, .004)], BRASS, (0, -.034, .100), 14, (0, -1, 0), 'metal')
     sweep(k, [(.085, 0, .14), (.13, 0, .10), (.12, .02, .02), (.06, .05, .010), (-.04, .06, .010)], [.007] * 5, '#7C4A34', n=5)
 

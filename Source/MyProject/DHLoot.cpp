@@ -1,7 +1,9 @@
 #include "DHLoot.h"
 
 #include "DHAvocet.h"
+#include "DHArmsComponent.h"
 #include "DHCatalogue.h"
+#include "DHChest.h"
 #include "DHInteract.h"
 #include "DHPaper.h"
 #include "DHProgress.h"
@@ -11,6 +13,7 @@
 #include "DHWeaponData.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Misc/Crc.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/Images/SImage.h"
@@ -25,6 +28,11 @@
 namespace DHLootLocal
 {
 	const FName Money(TEXT("Marks"));
+
+	UDHWeaponData* Weapon(FName Id)
+	{
+		return LoadObject<UDHWeaponData>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Weapons/%s/DA_%s.DA_%s"), *Id.ToString(), *Id.ToString(), *Id.ToString()), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------- the row of pictures
@@ -135,6 +143,20 @@ void UDHLootSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	}
 	Keys->Ask(this, [this](const ADHAvocet&, const FVector& Feet, TArray<FDHUse>& Out)
 	{
+		if (UDHChestSubsystem* Box = UDHChestSubsystem::Get(this); Box && Box->IsBusy())
+		{
+			// she kneels before one: the key is for that and for nothing else around her
+			FDHUse U;
+			U.At = Feet;
+			U.Rank = 90;
+			if (Box->IsShowing())
+			{
+				U.What = LOCTEXT("TakeAll", "Take it");
+			}
+			U.Do = [Box] { Box->Hurry(); return true; };
+			Out.Add(U);
+			return;
+		}
 		for (int32 I = Chests.Num() - 1; I >= 0; --I)
 		{
 			const FChest& C = Chests[I];
@@ -154,7 +176,7 @@ void UDHLootSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			U.Reach = 150.f;
 			U.Height = 110.f;
 			U.What = T ? T->What : LOCTEXT("Search", "Search it");
-			U.Do = [this, Id = C.Id] { return Open(Id); };
+			U.Do = [this, Id = C.Id] { return Search(Id); };
 			Out.Add(U);
 		}
 	});
@@ -174,7 +196,7 @@ void UDHLootSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-void UDHLootSubsystem::AddChest(FName Id, FName Table, const FTransform& At, USceneComponent* Carrier, FName InPaper)
+void UDHLootSubsystem::AddChest(FName Id, FName Table, const FTransform& At, USceneComponent* Carrier, FName InPaper, bool bBox)
 {
 	if (!FDHLootBook::Get().Table(Table))
 	{
@@ -189,16 +211,25 @@ void UDHLootSubsystem::AddChest(FName Id, FName Table, const FTransform& At, USc
 	C.At = At;
 	C.Carrier = Carrier;
 	C.bCarried = Carrier != nullptr;
+	C.bBox = bBox;
+	if (UDHChestSubsystem* Boxes = UDHChestSubsystem::Get(this); Boxes && bBox)
+	{
+		Boxes->Put(Id, At, Carrier);
+	}
 }
 
-void UDHLootSubsystem::TestChest(FName Id, FName Table, FVector At, float Yaw, FName InPaper)
+void UDHLootSubsystem::TestChest(FName Id, FName Table, FVector At, float Yaw, FName InPaper, bool bBox)
 {
-	AddChest(Id, Table, FTransform(FRotator(0.f, Yaw, 0.f), At), nullptr, InPaper);
+	AddChest(Id, Table, FTransform(FRotator(0.f, Yaw, 0.f), At), nullptr, InPaper, bBox);
 }
 
 void UDHLootSubsystem::Forget(const FString& Prefix)
 {
 	Chests.RemoveAll([&Prefix](const FChest& C) { return C.Id.ToString().StartsWith(Prefix); });
+	if (UDHChestSubsystem* Boxes = UDHChestSubsystem::Get(this))
+	{
+		Boxes->Forget(Prefix);
+	}
 }
 
 void UDHLootSubsystem::Refill(const FString& Prefix)
@@ -245,72 +276,158 @@ bool UDHLootSubsystem::GivePaper(FName Id)
 	return true;
 }
 
-bool UDHLootSubsystem::Open(FName Id)
+TArray<UDHLootSubsystem::FIn> UDHLootSubsystem::Within(const FChest& C) const
 {
-	const FChest* C = Chests.FindByPredicate([Id](const FChest& X) { return X.Id == Id; });
-	const FDHLootTable* T = C ? FDHLootBook::Get().Table(C->Table) : nullptr;
-	UDHWorldProgress* World = UDHWorldProgress::Get(this);
-	UDHPlayerProgress* Me = UDHPlayerProgress::Get(this);
-	if (!T || !World || !Me || IsEmpty(Id))
+	TArray<FIn> In;
+	const FDHLootTable* T = FDHLootBook::Get().Table(C.Table);
+	const UDHWorldProgress* World = UDHWorldProgress::Get(this);
+	const UDHPlayerProgress* Me = UDHPlayerProgress::Get(this);
+	const UDHWardrobe* Hers = UDHWardrobe::Get(this);
+	if (!T || !World || !Me)
 	{
-		return false;
+		return In;
 	}
-	const FName Lying = C->Paper;
-	TArray<FDHFound> Found;
-	bool bLeft = false;
+	const auto Item = [&](FName Id, int32 N)
+	{
+		if (const FDHItemDef* D = FDHCatalogue::Get().Item(Id))
+		{
+			FIn* X = In.FindByPredicate([Id](const FIn& Y) { return Y.Kind == EIn::Item && Y.Id == Id; });
+			X = X ? X : &In.Add_GetRef({EIn::Item, Id, D->Name, 0, 0});
+			X->Number += N;
+			X->Fits = FMath::Clamp(D->Stack - Me->Count(Id), 0, X->Number);
+		}
+	};
 	// the same chest holds the same things, however often the game is loaded before it is opened
-	FRandomStream Luck(static_cast<int32>(FCrc::StrCrc32(*Id.ToString())));
+	FRandomStream Luck(static_cast<int32>(FCrc::StrCrc32(*C.Id.ToString())));
 	for (const FDHLootRow& R : T->Rows)
 	{
 		const bool bThere = Luck.FRand() < R.Chance;
-		int32 N = Luck.RandRange(R.Least, FMath::Max(R.Least, R.Most));
+		const int32 N = Luck.RandRange(R.Least, FMath::Max(R.Least, R.Most));
 		if (!bThere || N < 1)
 		{
 			continue;
 		}
-		FName Item = R.Item;
 		if (!R.Weapon.IsNone())
 		{
-			if (Me->GiveWeapon(R.Weapon))
+			const UDHWeaponData* D = DHLootLocal::Weapon(R.Weapon);
+			bool bHas = !D || Me->Now().Weapons.Contains(R.Weapon);
+			for (TActorIterator<ADHAvocet> It(GetWorld()); It && !bHas; ++It)
 			{
-				const FName Asset(*(TEXT("DA_") + R.Weapon.ToString()));
-				const UDHWeaponData* D = LoadObject<UDHWeaponData>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Weapons/%s/%s.%s"), *R.Weapon.ToString(), *Asset.ToString(), *Asset.ToString()), nullptr, LOAD_NoWarn | LOAD_Quiet);
-				Found.Insert({Asset, D ? D->DisplayName : FText::FromName(R.Weapon), 1}, 0);
-				continue;
+				bHas = It->Arms->Carried.Contains(D);
 			}
-			Item = TEXT("Rounds");		// she has one already: what is in its magazine is still good
-			N = 1;
-		}
-		if (!R.Wear.IsNone())
-		{
-			const FDHGarmentDef* G = FDHClothingBook::Get().Find(R.Wear);
-			UDHWardrobe* Hers = UDHWardrobe::Get(this);
-			if (G && Hers && Hers->Give(R.Wear))
+			if (bHas)
 			{
-				Found.Add({G->Id, G->Name, 1});
+				Item(TEXT("Rounds"), 1);		// she has one already: what is in its magazine is still good
 			}
-			continue;
+			else
+			{
+				In.Insert({EIn::Weapon, R.Weapon, D->DisplayName, 1, 1}, 0);
+			}
 		}
-		if (Item == DHLootLocal::Money)
+		else if (!R.Wear.IsNone())
 		{
-			Me->Earn(N, 0);
-			Found.Add({NAME_None, LOCTEXT("Marks", "Marks"), N});
-			continue;
+			if (const FDHGarmentDef* G = FDHClothingBook::Get().Find(R.Wear); G && Hers && !Hers->Owns(R.Wear))
+			{
+				In.Add({EIn::Wear, G->Id, G->Name, 1, 1});
+			}
 		}
-		// what no longer goes into her pockets stays where it is, and is not shown as found
-		const int32 Had = Me->Count(Item);
-		const FDHItemDef* D = FDHCatalogue::Get().Item(Item);
-		if (D && Me->Give(Item, N) && Me->Count(Item) > Had)
+		else if (R.Item == DHLootLocal::Money)
 		{
-			Found.Add({Item, D->Name, Me->Count(Item) - Had});
+			In.Add({EIn::Money, NAME_None, LOCTEXT("Marks", "Marks"), N, N});
 		}
 		else
 		{
-			bLeft = true;
+			Item(R.Item, N);
 		}
 	}
-	Paper(Lying, Found);
-	if (!Found.Num() && bLeft)
+	if (const FDHPaperDef* P = FDHLootBook::Get().Paper(C.Paper); P && !World->Now().Papers.Contains(C.Paper))
+	{
+		In.Add({EIn::Paper, C.Paper, P->Name, 1, 1});
+	}
+	return In;
+}
+
+bool UDHLootSubsystem::Search(FName Id)
+{
+	const FChest* C = Chests.FindByPredicate([Id](const FChest& X) { return X.Id == Id; });
+	UDHChestSubsystem* Boxes = UDHChestSubsystem::Get(this);
+	if (!C || !Boxes || IsEmpty(Id))
+	{
+		return false;
+	}
+	TArray<FDHShownFind> Shown;
+	for (const FIn& X : Within(*C))
+	{
+		FDHShownFind& S = Shown.AddDefaulted_GetRef();
+		S.Name = X.Name;
+		S.bStays = X.Fits < 1;
+		S.Number = S.bStays ? X.Number : X.Fits;
+		switch (X.Kind)
+		{
+		case EIn::Item: S.Model = X.Id; break;
+		case EIn::Money: S.Model = DHLootLocal::Money; break;
+		case EIn::Wear: S.Model = TEXT("Cloth"); break;
+		case EIn::Paper: S.Model = TEXT("Paper"); break;
+		case EIn::Weapon:
+			if (const UDHWeaponData* D = DHLootLocal::Weapon(X.Id))
+			{
+				S.Mesh = D->Mesh;
+			}
+			break;
+		}
+	}
+	return Boxes->Begin(Id, C->At, C->Carrier.Get(), C->bBox, Shown, [this, Id](bool bSeen) { Empty(Id, !bSeen); });
+}
+
+bool UDHLootSubsystem::Open(FName Id)
+{
+	return Empty(Id, true);
+}
+
+bool UDHLootSubsystem::Empty(FName Id, bool bShow)
+{
+	const FChest* C = Chests.FindByPredicate([Id](const FChest& X) { return X.Id == Id; });
+	UDHWorldProgress* World = UDHWorldProgress::Get(this);
+	UDHPlayerProgress* Me = UDHPlayerProgress::Get(this);
+	if (!C || !World || !Me || IsEmpty(Id))
+	{
+		return false;
+	}
+	const TArray<FIn> In = Within(*C);
+	TArray<FDHFound> Found;
+	for (const FIn& X : In)
+	{
+		switch (X.Kind)
+		{
+		case EIn::Item:
+			// what no longer goes into her pockets stays where it is, and is not shown as found
+			if (X.Fits > 0 && Me->Give(X.Id, X.Fits))
+			{
+				Found.Add({X.Id, X.Name, X.Fits});
+			}
+			break;
+		case EIn::Money:
+			Me->Earn(X.Number, 0);
+			Found.Add({NAME_None, X.Name, X.Number});
+			break;
+		case EIn::Weapon:
+			if (Me->GiveWeapon(X.Id))
+			{
+				Found.Add({FName(*(TEXT("DA_") + X.Id.ToString())), X.Name, 1});
+			}
+			break;
+		case EIn::Wear:
+			if (UDHWardrobe* Hers = UDHWardrobe::Get(this); Hers && Hers->Give(X.Id))
+			{
+				Found.Add({X.Id, X.Name, 1});
+			}
+			break;
+		case EIn::Paper:
+			Paper(X.Id, Found);
+			break;
+		}
+	}
+	if (!Found.Num() && In.Num())
 	{
 		// her pockets are full: it stays shut, and the map goes on saying that something is in it
 		UDHSaveSubsystem::Tell(this, LOCTEXT("Full", "Nothing in here you could still carry."));
@@ -322,13 +439,13 @@ bool UDHLootSubsystem::Open(FName Id)
 	{
 		Art->Sound(TEXT("SW_DH_PaperOpen"), 0.5f);
 	}
-	if (Found.Num())
-	{
-		Show(LOCTEXT("FoundHead", "FOUND"), Found);
-	}
-	else
+	if (!In.Num())
 	{
 		UDHSaveSubsystem::Tell(this, LOCTEXT("Nothing", "Empty."));
+	}
+	else if (bShow)
+	{
+		Show(LOCTEXT("FoundHead", "FOUND"), Found);
 	}
 	OnOpened.Broadcast(Id);
 	return true;
