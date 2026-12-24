@@ -113,7 +113,10 @@ namespace DHDeckInk
 
 		int32 Layer;
 		FDHDeckEye Eye;
-
+		/** What names keep away from: where a sign is drawn, and how large. */
+		TArray<TPair<FVector2D, double>> Signs;
+		/** Where the names of the rooms stood last time, so that they do not hop about while the ship is turned. */
+		TMap<int32, FIntPoint>* Kept = nullptr;
 		// ------------------------------------------------------------------ what everything is made of
 		FLinearColor Tint(FLinearColor C) const
 		{
@@ -178,7 +181,11 @@ namespace DHDeckInk
 			static const FSlateRoundedBoxBrush Way = Coin(Hex(TEXT("3C5A70"))), Warm = Coin(Red()), Brown = Coin(Soft()), Green = Coin(Hex(TEXT("5F7A45"))), Dark = Coin(Hex(TEXT("4A3A2C")));
 			const FSlateBrush* B = Sign == ESign::Lock || Sign == ESign::Goal ? &Warm : Sign == ESign::Vent ? &Brown : Sign == ESign::Open ? &Green : Sign == ESign::Check ? &Dark : &Way;
 			const FVector2D S(R * 2. + 4.);
-			FSlateDrawElement::MakeBox(Out, Layer, Geo.ToPaintGeometry(FVector2f(S), FSlateLayoutTransform(FVector2f(At - S * .5))), B, ESlateDrawEffect::None, Tint(FLinearColor(1, 1, 1, A)));
+			// a brush does not bring its own colour along, it has to be told
+			FLinearColor Face = B->TintColor.GetSpecifiedColor();
+			Face.A *= A;
+			FSlateDrawElement::MakeBox(Out, Layer, Geo.ToPaintGeometry(FVector2f(S), FSlateLayoutTransform(FVector2f(At - S * .5))), B, ESlateDrawEffect::None, Tint(Face));
+			Signs.Emplace(At, R + 2.);
 			++Layer;
 			const double K = R / 10.;
 			const FLinearColor C = Cream(A);
@@ -376,6 +383,7 @@ namespace DHDeckInk
 				Fade = Was;
 				return;
 			}
+			Signs.Reset();
 			const bool bAbove = !bPicked && L > Eye.Pick;
 			const bool bModel = Eye.Flat < .97;
 			const float Main = bPicked ? 1.f : .62f;
@@ -549,6 +557,26 @@ namespace DHDeckInk
 					}
 				}
 				++Layer;
+				// what lies between two rooms that do not touch
+				const auto Passages = [&](auto&& Do)
+				{
+					for (const FDHDeckDoor& W : P.Doors)
+					{
+						if (W.Deck == L && FVector2D::Distance(W.From, W.To) > 5. && Map.Knows(W))
+						{
+							const FVector2D S = W.bAlongX ? FVector2D(0., W.Width * .5 + .3) : FVector2D(W.Width * .5 + .3, 0.);
+							Do(FCorners{{Eye.To(W.From - S, L), Eye.To(W.To - S, L), Eye.To(W.To + S, L), Eye.To(W.From + S, L)}});
+						}
+					}
+				};
+				Passages([&](const FCorners& Q) { Room(Q, Cream(.16f * Main)); });
+				Flush();
+				Passages([&](const FCorners& Q)
+				{
+					Line({Q.P[0], Q.P[1]}, Cream(.8f * Main), 1.3f);
+					Line({Q.P[3], Q.P[2]}, Cream(.8f * Main), 1.3f);
+				});
+				++Layer;
 				// doors: thresholds, sand coloured while they are locked
 				for (int32 Turn = 0; Turn < 2; ++Turn)
 				{
@@ -652,6 +680,7 @@ namespace DHDeckInk
 						{
 							const double S = Turn == 0 ? 9. : 6.;
 							Box(Eye.To(P.Chests[I].At, L) - FVector2D(S * .5), FVector2D(S), Turn == 0 ? Ink() : Sand());
+							Signs.Emplace(Eye.To(P.Chests[I].At, L), 4.5);
 						}
 					}
 					++Layer;
@@ -662,6 +691,10 @@ namespace DHDeckInk
 				Goal(Map, L);
 				if (bPicked)
 				{
+					if (Map.MyDeck() == L)
+					{
+						Signs.Emplace(Eye.To(FVector2D(Map.Me()), L), 14.);
+					}
 					Names(Map, L, Rooms);
 				}
 				if (Map.MyDeck() == L)
@@ -956,6 +989,63 @@ namespace DHDeckInk
 			const FBox2D& B = P.Rooms[G].Box;
 			Badge(ESign::Goal, Eye.To(FVector2D(B.GetCenter().X, FMath::Lerp(B.Min.Y, B.Max.Y, .12)), L), 12.);
 		}
+		/** Where a name of this size finds room between the signs: in the middle, or as near to it as it can. */
+		FVector2D Free(const UDHDeckMap& Map, int32 R, int32 L, const FVector2D& Size) const
+		{
+			const FDHDeckRoom& Room = Map.Get().Rooms[R];
+			FDHDeckShape Walls;
+			Walls.P = Points(Room.Shape, L);
+			const FVector2D H = Size * .5;
+			const auto Place = [&](const FIntPoint& C) { return Eye.To(FVector2D(FMath::Lerp(Room.Box.Min.X, Room.Box.Max.X, C.X / 12.), FMath::Lerp(Room.Box.Min.Y, Room.Box.Max.Y, C.Y / 12.)), L); };
+			const auto InTheWay = [&](const FVector2D& M)
+			{
+				double N = 0.;
+				for (const TPair<FVector2D, double>& S : Signs)
+				{
+					const FVector2D D(FMath::Max(FMath::Abs(S.Key.X - M.X) - H.X, 0.), FMath::Max(FMath::Abs(S.Key.Y - M.Y) - H.Y, 0.));
+					N += FMath::Max(0., S.Value + 1. - D.Size());
+				}
+				return N;
+			};
+			const auto Fits = [&](const FVector2D& M)
+			{
+				const FVector2D E(FMath::Max(H.X - 4., 1.), FMath::Max(H.Y - 4., 1.));
+				return Walls.Holds(M + E) && Walls.Holds(M - E) && Walls.Holds(M + FVector2D(E.X, -E.Y)) && Walls.Holds(M + FVector2D(-E.X, E.Y));
+			};
+			const FIntPoint Mid(6, 6);
+			if (const FIntPoint* Was = Kept ? Kept->Find(R) : nullptr)
+			{
+				const FVector2D M = Place(*Was);
+				if (InTheWay(M) <= 0. && (*Was == Mid || Fits(M)))
+				{
+					return M;
+				}
+			}
+			const FVector2D C = Place(Mid);
+			FIntPoint Best = Mid;
+			double Least = InTheWay(C) * 100.;
+			for (int32 Y = 1; Y < 12 && Least > 0.; ++Y)
+			{
+				for (int32 X = 1; X < 12; ++X)
+				{
+					const FVector2D M = Place(FIntPoint(X, Y));
+					const double Far = FVector2D::Distance(M, C) + 1.;
+					if (Far < Least && Fits(M))
+					{
+						if (const double N = Far + InTheWay(M) * 100.; N < Least)
+						{
+							Least = N;
+							Best = FIntPoint(X, Y);
+						}
+					}
+				}
+			}
+			if (Kept)
+			{
+				Kept->Add(R, Best);
+			}
+			return Place(Best);
+		}
 		void Names(const UDHDeckMap& Map, int32 L, const TArray<int32>& Rooms)
 		{
 			const FDHDeckPlan& P = Map.Get();
@@ -1005,20 +1095,18 @@ namespace DHDeckInk
 					}
 					continue;
 				}
-				if (bSign && High > Rows.Num() * Step + 32.)
+				const bool bOver = bSign && High > Rows.Num() * Step + 32.;
+				double Broad = 0.;
+				for (const FString& W : Rows)
+				{
+					Broad = FMath::Max(Broad, Measure(FText::FromString(W), F).X);
+				}
+				At = Free(Map, R, L, FVector2D(Broad, Rows.Num() * Step + (bOver ? 26. : 0.)));
+				if (bOver)
 				{
 					// its sign above its name
 					Use(What, At - FVector2D(0, Rows.Num() * Step * .5 + 3.), 10., bIn ? .95f : .6f);
 					At.Y += 13.;
-				}
-				if (Rows.Num() == 1 && High < 44. && R == Map.MyRoom())
-				{
-					// a corridor: beside her, not on her
-					const double Me = Eye.To(FVector2D(Map.Me()), L).X, Half = Measure(FText::FromString(Rows[0]), F).X * .5 + 20.;
-					if (FMath::Abs(Me - At.X) < Half)
-					{
-						At.X = Me + (Me > At.X ? -Half : Half);
-					}
 				}
 				for (int32 I = 0; I < Rows.Num(); ++I)
 				{
@@ -1114,6 +1202,7 @@ public:
 	void ShowWhole(bool bNew)
 	{
 		bWhole = bNew;
+		Kept.Reset();
 		WantShift = FVector2D::ZeroVector;
 		WantIn = 1.;
 	}
@@ -1122,6 +1211,7 @@ public:
 		if (New != Deck)
 		{
 			Deck = New;
+			Kept.Reset();
 			Chosen = Over = INDEX_NONE;
 			if (!bWhole)
 			{
@@ -1227,6 +1317,7 @@ public:
 		using namespace DHDeckInk;
 		const UDHDeckMap* M = Map.Get();
 		FPen Pen(Geo, Out, Layer, Style.GetColorAndOpacityTint().A, Eye);
+		Pen.Kept = &Kept;
 		Pen.Box(FVector2D::ZeroVector, Geo.GetLocalSize(), Sea());
 		++Pen.Layer;
 		Pen.Grid(Geo.GetLocalSize());
@@ -1363,6 +1454,7 @@ private:
 
 	TWeakObjectPtr<UDHDeckMap> Map;
 	FDHDeckEye Eye;
+	mutable TMap<int32, FIntPoint> Kept;
 	double WantTurn = -28., WantTilt = 30., In = 1., WantIn = 1., BaseZoom = 4.;
 	FVector2D Shift = FVector2D::ZeroVector, WantShift = FVector2D::ZeroVector, Base = FVector2D::ZeroVector;
 	float Dragged = 0.f;

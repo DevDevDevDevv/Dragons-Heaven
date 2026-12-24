@@ -40,6 +40,10 @@ def inside(r):
     return unreal.Vector((x0 + x1) / 2, (y0 + y1) / 2, r['z'])
 
 
+def unlock(*locks):
+    return lambda: [p.sub(unreal.DHLockSubsystem).set_open(k, True) for k in locks]
+
+
 def stand(room, yaw=0.):
     return lambda: deck().test_at('airship', inside(next(r for r in ship()['rooms'] if r['id'] == room)), yaw)
 
@@ -109,7 +113,10 @@ def escape():
     """what the mission wants: the archive only once she has found it, and the way to the roof when the ship comes down"""
     go([(2.6, begin), (2.8, lambda: deck().test_story('Climb')), (3.4, expect('the archive is not marked yet', 'goal - ')), (3.5, saw('anteroom')), (4.1, expect('its door has been found: it is marked', 'goal archive')), (4.2, told()),
         (4.3, saw('research', 'gangofficers', 'archive', 'inner', 'towerfoot', 'gallery', 'gangcommand', 'chart', 'cabin', 'pantry', 'garden')), (4.4, stand('archive')), (4.6, lambda: deck().test_story('Escape')), (5.4, expect('the roof is the goal', 'goal roof')), (5.5, told()),
-        (5.6, p.shot('dm_small_escape')), (6.0, press('N')), (7.0, show(1, 6)), (9.0, p.shot('dm_escape')), (9.2, show(0, 5)), (10.8, p.shot('dm_escape_deck')), (11.0, press('N')), (12.0, over('ESCAPE'))])
+        (5.6, p.shot('dm_small_escape')), (6.0, press('N')), (7.0, show(1, 6)), (9.0, p.shot('dm_escape')), (9.2, show(0, 5)), (10.8, p.shot('dm_escape_deck')),
+        # the hatch over the archive is open now: a way that can be walked is drawn, and it goes on being drawn from the next floor
+        (11.0, unlock('ship.hatch')), (11.8, lambda: OK('there is a way to the roof', 'way 0' in deck().report(), False)), (11.9, told()), (12.0, show(1, 6)), (13.8, p.shot('dm_escape_way')),
+        (14.0, stand('towerfoot')), (14.8, lambda: OK('and from the foot of the tower too', 'way 0' in deck().report(), False)), (14.9, told()), (15.0, press('N')), (16.0, p.shot('dm_small_way')), (16.6, over('ESCAPE'))])
 
 
 def aboard():

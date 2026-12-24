@@ -98,6 +98,43 @@ namespace DHDeckRead
 		return S;
 	}
 
+	/** What of a gallery lies inside its room. Only for rooms without inward corners; in any other it stays as it is. */
+	static FDHDeckShape Within(const FDHDeckShape& B, const FDHDeckShape& Walls)
+	{
+		const int32 N = Walls.P.Num();
+		TArray<FVector2D> Q = B.P;
+		for (int32 I = 0; I < N; ++I)
+		{
+			const FVector2D A = Walls.P[I], D = Walls.P[(I + 1) % N] - A;
+			if (FVector2D::CrossProduct(D, Walls.P[(I + 2) % N] - Walls.P[(I + 1) % N]) < -1e-6)
+			{
+				return B;
+			}
+			TArray<FVector2D> In;
+			for (int32 J = 0; J < Q.Num(); ++J)
+			{
+				const FVector2D U = Q[J], V = Q[(J + 1) % Q.Num()];
+				const double S = FVector2D::CrossProduct(D, U - A), T = FVector2D::CrossProduct(D, V - A);
+				if (S >= -1e-6)
+				{
+					In.Add(U);
+				}
+				if ((S > 1e-6 && T < -1e-6) || (S < -1e-6 && T > 1e-6))
+				{
+					In.Add(FMath::Lerp(U, V, S / (S - T)));
+				}
+			}
+			Q = MoveTemp(In);
+		}
+		if (Q.Num() < 3)
+		{
+			return B;
+		}
+		FDHDeckShape S;
+		S.Set(MoveTemp(Q));
+		return S;
+	}
+
 	static EDHDeckUse Use(const FString& S)
 	{
 		static const TMap<FString, EDHDeckUse> All = {
@@ -399,7 +436,7 @@ TSharedPtr<const FDHDeckPlan> FDHDeckPlan::Read(FName Id)
 			N.Deck = Under(N.Z);
 			for (const TArray<double>& B : Rows(V, TEXT("boxes")))
 			{
-				N.Boxes.Add(ShapeOf(B));
+				N.Boxes.Add(Within(ShapeOf(B), R.Shape));
 			}
 			for (const TArray<double>& B : Rows(V, TEXT("rails")))
 			{
@@ -495,7 +532,9 @@ TSharedPtr<const FDHDeckPlan> FDHDeckPlan::Read(FName Id)
 		FDHDeckDoor& N = P->Doors.AddDefaulted_GetRef();
 		N.A = Name(D, TEXT("a"));
 		N.B = Name(D, TEXT("b"));
-		N.At = (Flat(A) + Flat(B)) * .5;
+		N.From = Flat(A);
+		N.To = Flat(B);
+		N.At = (N.From + N.To) * .5;
 		N.bAlongX = D->GetStringField(TEXT("along")) == TEXT("x");
 		N.Width = D->GetNumberField(TEXT("w"));
 		N.bHidden = Name(D, TEXT("kind")) == TEXT("panel");
@@ -517,7 +556,7 @@ TSharedPtr<const FDHDeckPlan> FDHDeckPlan::Read(FName Id)
 			const TArray<double> A = Numbers(D, TEXT("from"));
 			FDHDeckDoor& W = P->Doors.AddDefaulted_GetRef();
 			W.A = Name(D, TEXT("room"));
-			W.At = Flat(A);
+			W.At = W.From = W.To = Flat(A);
 			W.bAlongX = D->GetStringField(TEXT("along")) == TEXT("x");
 			W.Width = D->GetNumberField(TEXT("w"));
 			W.Lock = LockOf(D, Keys);
@@ -634,6 +673,22 @@ TSharedPtr<const FDHDeckPlan> FDHDeckPlan::Read(FName Id)
 			if (P->Links[K].Kind == EDHDeckWay::Stairs && !P->Links[K].bFlight && P->Links[K].Decks.Contains(I))
 			{
 				Plates.Add({P->Links[K].Box.ExpandBy(Rim), INDEX_NONE, K});
+			}
+		}
+		// a passage that is longer than the rims of its two rooms are wide
+		for (const FDHDeckDoor& W : P->Doors)
+		{
+			if (W.Deck == I && !W.bHidden && FVector2D::Distance(W.From, W.To) > Rim * 2.)
+			{
+				const FVector2D S = W.bAlongX ? FVector2D(0., W.Width * .5 + 1.6) : FVector2D(W.Width * .5 + 1.6, 0.);
+				const FBox2D B(FVector2D::Min(W.From, W.To) - S, FVector2D::Max(W.From, W.To) + S);
+				for (const FName R : {W.A, W.B})
+				{
+					if (const int32 K = P->Find(R); K != INDEX_NONE)
+					{
+						Plates.Add({B, K, INDEX_NONE});
+					}
+				}
 			}
 		}
 		Size.ValueSort([](double A, double B) { return A > B; });

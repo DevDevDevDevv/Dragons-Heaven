@@ -88,6 +88,8 @@ struct FDHDeckDoor
 	FName A, B;
 	FDHDeckLock Lock;
 	FVector2D At = FVector2D::ZeroVector;
+	/** From the wall of one room to that of the other. */
+	FVector2D From = FVector2D::ZeroVector, To = FVector2D::ZeroVector;
 	/** One goes through it along X. */
 	bool bAlongX = true;
 	/** Nothing to be seen of it until she has been on both sides. */
