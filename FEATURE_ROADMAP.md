@@ -4,16 +4,23 @@ What dev has asked for and where it stands. Kept by Agent 5; every agent moves t
 
 ## In development
 
-| Feature | Part | Agent | State on 23 December |
+| Feature | Part | Agent | State on 24 December, 01:20 |
 |---|---|---|---|
 | Player homes | Houses one can enter, hollow interiors, several layouts, door | 1 | furniture list and actor written, meshes next |
 | | Placement mode: preview, turn, snap, valid or not, take back | 1 | not begun |
-| | Owning and buying furniture and homes | 3 | written, waits for the compile check |
-| | Furniture shop in the city | 3 | house, menu and pictures made, waits for the common import and build |
-| | Sitting on chairs and sofas, desks, storage, beds | 5 | written, tests written, waiting for the build |
-| | Rest for chosen hours, through the existing clock | 5 | designed |
-| | What stands where, saved for each home | 5 | interfaces written |
-| Train | Sitting on the seats of the tram | 5 | written, tests written, waiting for the build |
+| | Owning and buying furniture and homes | 3 | in the game, rules tested (26 of 26); the play test with the homes follows the new city |
+| | Furniture shop in the city | 3 | in the build; stands in the city as soon as Agent 1 has rebuilt it, then the play test |
+| | The head engineer marked, named and on the map until the first talk | 3 | written, in the twelfth build, not yet tested |
+| | Dragon Fire plans: research path, three pieces, weapon; loot by room; papers to read | 3 | written, in the twelfth build, not yet tested |
+| | Sitting on chairs and sofas, desks, storage, beds | 5 | played and passed on test furniture (24 December, 00:50); still to be played in a home |
+| | Rest for chosen hours, through the existing clock | 5 | played and passed: hours, lying, getting up, refused with enemies near |
+| | What stands where, saved for each home | 5 | written and read back in a file of its own, passed; still to be played with a real home |
+| Train | Sitting on the seats of the tram | 5 | she sits and rides; a fault got her up during the ride, cause not found yet, the next run writes it down |
+| Airship mission | Phases, facts, checkpoints, saving (`DHStory`) | 5 | compiled, not played |
+| | Stealth: sight, hearing, light, bodies, search, zones (`DHStealth`) | 5 | compiled, not played |
+| | Keeping low, taking down from behind, carrying, hiding (`DHSneakComponent`, 14 clips) | 5 | compiled, clips drawn and looked at, not played |
+| | Picking locks (`DHLock`) | 5 | compiled, not played |
+| | Vents and ladders (`DHVents`) | 5 | compiled, not played |
 | Desert | Thickets of scrub, two or three kinds growing in clumps; green oases | 1 | in work |
 | Guild hall | Orange light in the doorway, colours of the rug, wear on the floor, stools, crates and small rugs by the left tables | 6 | in work |
 | Grass | Seed heads of the tall grass | 6 | in work |

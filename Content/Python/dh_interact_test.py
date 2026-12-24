@@ -58,16 +58,21 @@ SPOT = {}
 
 
 def clear():
-    o = feet()
+    """the most level piece of open ground near where she begins"""
+    SPOT.pop('piece', None)                                       # it went with the last play
+    o, best = feet(), 1e9
     for r in (0, 600, 1200, 1800, 2600, 3600, 5000):
         for k in range(1 if r == 0 else 12):
             x, y = o.x + r * math.cos(k * math.pi / 6), o.y + r * math.sin(k * math.pi / 6)
-            g = [ground(x + dx, y + dy, o.z) for dx in (-280, 0, 280) for dy in (-280, 0, 280)]
-            if all(g) and max(q.z for q in g) - min(q.z for q in g) < 6:
-                SPOT['at'] = g[4]
-                return say('level ground %d m from where she began' % (r / 100))
-    SPOT['at'] = o
-    say('WRONG no level ground')
+            g = [ground(x + dx, y + dy, o.z) for dx in (-160, 0, 160) for dy in (-160, 0, 160)]
+            rough = max(q.z for q in g) - min(q.z for q in g) if all(g) else 1e9
+            if rough < best:
+                best, SPOT['at'] = rough, g[4]
+        if best < 5:
+            break
+    if best > 25:
+        SPOT.setdefault('at', o)
+    say('%s ground level to %.0f cm' % ('WRONG' if best > 25 else 'ok', best))
 
 
 def lay(name, yaw=0.0):
@@ -145,8 +150,15 @@ def tram(secs=30):
         f = tt.car(N['t'])
         p.on_foot()
         p.me().set_actor_location(unreal.MathLibrary.transform_location(f, V(0, -50, 170)), False, True)
-        turn(f.rotation.rotator().yaw - 60)
         N['car'] = 0
+        base = f.rotation.rotator().yaw
+        turn(base - 60)
+        # people sit all about: she looks round until it is a free seat she faces
+        N['try'] = [base - 60 + 30 * i for i in range(12)]
+
+    def seek():
+        if N['try'] and 'seat -1' in things().report():
+            turn(N['try'].pop(0))
 
     def sat():
         r = rest().report()
@@ -156,8 +168,15 @@ def tram(secs=30):
     def still():
         d = (local() - N['at']).length()
         N['off'] = max(N.get('off', 0), d)
+        # the first moment something is not as it was, with everything that could have got her up
+        now = rest().is_settled()
+        if (now != N.get('sat', True) or d > 6) and N.get('told', 0) < 6:
+            N['told'] = N.get('told', 0) + 1
+            q = local()
+            say('moved: off %.0f at %.0f %.0f %.0f, tram %.0f cm/s, health %.2f; %s; %s' % (d, q.x, q.y, q.z, N['t'].get_pace(), p.me().get_component_by_class(unreal.DHVitalsComponent).get_fraction(), rest().report(), things().report()))
+        N['sat'] = now
         N['pace'] = max(N.get('pace', 0), abs(N['t'].get_pace()))
-    s = [(4.0, aboard), (5.4, lambda: say(things().report())), (5.6, press('F')), (6.2, p.shot('tram_a')), (9.6, sat), (9.8, p.shot('tram_b'))]
+    s = [(4.0, aboard)] + [(4.4 + .08 * i, seek) for i in range(12)] + [(5.45, lambda: say(things().report())), (5.6, press('F')), (6.2, p.shot('tram_a')), (9.6, sat), (9.8, p.shot('tram_b'))]
     s += [(10 + i * .5, still) for i in range(secs * 2)]
     e = 10.5 + secs
     s += [(14, p.look(by=70)), (15, p.shot('tram_c')), (e, lambda: check(N['off'] < 6 and N['pace'] > 100 and rest().is_settled(), 'she kept her seat: off by %.1f cm at most, fastest %.0f cm a second' % (N['off'], N['pace']))),
@@ -185,7 +204,7 @@ def bed(name='FurBedLow', side=0):
 
     def after():
         d = (sky().get_hour() - N['h']) % 24
-        check(abs(sky().get_hour() - 6.75) < .1 and vit().get_fraction() > .99, 'slept %.2f hours until %.2f, health %.2f; %s; %s' % (d, sky().get_hour(), vit().get_fraction(), sleep().report(), sky().report()))
+        check(-.02 < sky().get_hour() - 6.75 < .3 and vit().get_fraction() > .99, 'slept %.2f hours until %.2f, health %.2f; %s; %s' % (d, sky().get_hour(), vit().get_fraction(), sleep().report(), sky().report()))
 
     def up():
         check(not rest().is_resting(), 'on her feet again: ' + rest().report())

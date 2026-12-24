@@ -74,6 +74,8 @@ public:
 	/** For tests: what she is doing, on what, in which pose. */
 	UFUNCTION(BlueprintPure, Category = "Rest") FString Report() const;
 	const FDHRestPose& GetPose() const { return Pose; }
+	/** For somebody who is not the player: whoever leads him sets the pose. */
+	FDHRestPose& EditPose() { return Pose; }
 	/** 0 standing, 1 settled: the view draws in by this. */
 	float GetShare() const { return Share; }
 	EDHRest GetKind() const { return Place.Kind; }
