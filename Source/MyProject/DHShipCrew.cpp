@@ -7,6 +7,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "DHAirship.h"
 #include "DHArmsComponent.h"
+#include "DHAvocet.h"
 #include "DHCombatComponent.h"
 #include "DHCombatDraw.h"
 #include "DHFactions.h"
@@ -16,6 +17,7 @@
 #include "DHPhysiqueComponent.h"
 #include "DHRestComponent.h"
 #include "DHShipFrame.h"
+#include "DHState.h"
 #include "DHStealth.h"
 #include "DHStory.h"
 #include "DHTitleSubsystem.h"
@@ -1016,6 +1018,12 @@ void UDHShipCrew::Run(FMan& M, float Dt)
 	F->bAIEnabled = false;
 	M.Ran += Dt;
 	const FVector At = F->GetActorLocation();
+	if (M.Ran >= 1000.f)
+	{
+		// he has told it: what follows is for those who have weapons, and he keeps out of their way
+		F->Brain->Cower(FDHState::OnFoot(this), S->GetKnown() + FVector(0, 0, 25), Dt);
+		return;
+	}
 	const ADHFighter* Help = nullptr;
 	double Best = FMath::Square(7000.);
 	for (const FMan& O : Men)
@@ -1152,6 +1160,15 @@ void UDHShipCrew::Drive(FMan& M, float Dt)
 		if (F->Arms->Carried.IsEmpty() && Mood == EDHAlarm::Alerted)
 		{
 			M.Does = EDoes::Runs;
+		}
+		else if (F->Arms->Carried.IsEmpty() && M.Does != EDoes::Runs && Mood >= EDHAlarm::Searching)
+		{
+			// the others know it already, and looking for her is not his work
+			if (const UDHStealthSubsystem* All = UDHStealthSubsystem::Get(this); All && All->AlarmOf(M.Def.Zone) >= EDHAlarm::Alerted)
+			{
+				M.Does = EDoes::Runs;
+				M.Ran = 1000.f;
+			}
 		}
 		if (M.Does == EDoes::Runs)
 		{

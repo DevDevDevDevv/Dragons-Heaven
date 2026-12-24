@@ -20,6 +20,10 @@ S = {}
 ROUTE = {r['id']: r for r in t.PLAN['routes'] + t.PLAN['station']['routes']}
 
 
+def way_of(name):
+    return ROUTE[name].get('walk') or ROUTE[name]['points']
+
+
 def drive(play, saved, longest):
     """runs a generator: it yields nothing for one frame, a number for so many seconds, or (what, test, seconds) to wait for something"""
     S.clear()
@@ -154,7 +158,7 @@ def first():
         yield ('the ship casts off by herself', lambda: t.ship().is_flying(), 60)
         yield ('in the air', state('Climb'), 90)
         pic('air')
-        way = ROUTE['main']['walk']
+        way = way_of('main')
         for n in walk(t.ship, way[:len(way) // 2], 'main, first half'):
             yield n
         check(t.ship().holds(i.feet()) and t.now() == 'Climb', 'half way up: %s' % t.am().report()[:200])
@@ -176,7 +180,7 @@ def second():
         say('she stands at %.0f %.0f %.0f, written at %s' % (x + (str(t.N.get('half')),)))
         check(t.ship().holds(i.feet()), 'aboard after loading')
         t.safe()()
-        way = ROUTE['main']['walk']
+        way = way_of('main')
         k = min(range(len(way)), key=lambda n: math.dist(x, way[n]))
         check(math.dist(x, way[k]) < 40, 'the way goes on %.0f m from where she stands' % math.dist(x, way[k]))
         t.to(*way[k])()
@@ -202,7 +206,7 @@ def second():
         pic('shaft')
         i.press('F')()
         yield ('out of the shaft', lambda: not t.vents().is_inside(), 10)
-        way = ROUTE['escape']['walk']
+        way = way_of('escape')
         x = local(t.ship())
         k = min(range(len(way)), key=lambda n: math.dist(x, way[n]))
         for n in walk(t.ship, [list(x)] + way[k:], 'escape', lambda: t.tale().has('Landed'), 700):

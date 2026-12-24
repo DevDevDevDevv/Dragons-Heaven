@@ -346,6 +346,88 @@ bool UDHFighterBrain::StepTo(ADHFighter* Me, const FVector& Feet, float Speed, f
 	return false;
 }
 
+// ---------------------------------------------------------------------------------------------- without a weapon
+void UDHFighterBrain::Cower(AActor* From, const FVector& Foe, float DeltaTime)
+{
+	using namespace DHShootout;
+	ADHFighter* Me = Cast<ADHFighter>(GetOwner());
+	if (!Me || !From || !Me->Combat->CanMove())
+	{
+		return;
+	}
+	Clock += DeltaTime;
+	InTactic += DeltaTime;
+	NextSeek -= DeltaTime;
+	const auto Turn = [this](ETactic To)
+	{
+		Tactic = To;
+		InTactic = 0.f;
+	};
+	if (bSeeking && Seek(Me, From, Foe))
+	{
+		bSeeking = false;
+		NextSeek = FMath::FRandRange(3.f, 5.f);
+		if (Found.bIs)
+		{
+			Shelter = Found;
+			Travel = 0.f;
+			Turn(ETactic::Go);
+		}
+	}
+	if (Tactic == ETactic::Go)
+	{
+		const float D = FVector::Dist2D(Me->GetActorLocation(), Shelter.At);
+		Travel += DeltaTime;
+		const bool bArrived = D < 200.f ? StepTo(Me, Shelter.At, D < 90.f ? 260.f : 440.f, 24.f, DeltaTime) : (Go(Me, Toward(Me, Shelter.At + Up(Me->GetSimpleCollisionHalfHeight())), 440.f, DeltaTime), false);
+		if (bArrived || (D < 45.f && InTactic > 1.f))
+		{
+			Turn(ETactic::In);
+			Flanked = 0;
+		}
+		else if (Travel > 6.f)
+		{
+			Drop();
+			InTactic = 0.f;
+			NextSeek = 1.5f;
+		}
+	}
+	else if (Tactic != ETactic::Open)
+	{
+		StepTo(Me, Shelter.At, 130.f, 16.f, DeltaTime);
+		Along(Me, DeltaTime);
+		Show(Shelter.bLow ? TEXT("Low") : TEXT("High"), DeltaTime);
+		if ((SinceFlank += DeltaTime) > 0.5f)
+		{
+			SinceFlank = 0.f;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShelterHolds), false, Me);
+			Q.AddIgnoredActor(From);
+			Flanked = Me->GetWorld()->LineTraceTestByChannel(Shelter.At + Up(Shelter.bLow ? 62.f : 120.f), ADHMech::MiddleOf(From), ECC_Visibility, Q) ? 0 : Flanked + 1;
+			if (Flanked > 1 && NextSeek <= 0.f)
+			{
+				Drop();
+				InTactic = 0.f;
+				NextSeek = 0.f;
+			}
+		}
+	}
+	else
+	{
+		if (!bSeeking && NextSeek <= 0.f)
+		{
+			BeginSeek();
+		}
+		Go(Me, FVector::ZeroVector, 200.f, DeltaTime);
+		if (InTactic > 0.7f)
+		{
+			// nothing to get behind: he makes himself small where he is
+			Shelter.bLow = true;
+			Shelter.Top = DrawnLow;
+			Shelter.Side = 1.f;
+			Show(TEXT("Low"), DeltaTime);
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------------------------- the shootout itself
 /** A burst, shot after shot. False once it is over. */
 bool UDHFighterBrain::Burst(ADHFighter* Me, bool bFree)

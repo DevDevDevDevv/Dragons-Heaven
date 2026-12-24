@@ -20,7 +20,7 @@ def men(far=4500.0):
     me = p.me().get_actor_location()
     out = []
     for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter):
-        if m and m.vitals.is_alive() and not m.is_hidden() and str(m.unit) in ('Trooper', 'TrooperShot', 'Sergeant', 'Guard', 'Officer', 'Captain'):
+        if m and m.vitals.is_alive() and not m.get_editor_property('hidden') and str(m.unit) in ('Trooper', 'TrooperShot', 'Sergeant', 'Guard', 'Officer', 'Captain'):
             d = (m.get_actor_location() - me).length()
             if d < far:
                 out.append((d / 100.0, m))
@@ -75,6 +75,48 @@ def hit():
     say('nobody was out just then')
 
 
+def workers():
+    """who has no weapon keeps down"""
+    me, out = p.me().get_actor_location(), []
+    for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter):
+        if m and m.vitals.is_alive() and not m.get_editor_property('hidden') and str(m.unit) in ('Technician', 'Steward', 'Medic') and (m.get_actor_location() - me).length() < 4000:
+            q = m.get_component_by_class(unreal.DHSensesComponent)
+            out.append('%s %.0f m %s %s' % (m.unit, (m.get_actor_location() - me).length() / 100, str(q.report()).split(':')[1][:14] if q else '-', m.brain.report()))
+    say('without weapons: ' + '; '.join(out[:9]))
+
+
+def before():
+    """she steps out in plain sight, nine metres before the nearest guard who looks into the open: he has to notice her"""
+    me = p.me()
+    for d, m in men(6000):
+        eye, on = m.get_actor_location() + V(0, 0, 60), m.get_actor_forward_vector()
+        for far in (900, 700, 500):
+            at = eye + on * far
+            free = not unreal.SystemLibrary.line_trace_single(p.world(), eye, at, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [m, me], unreal.DrawDebugTrace.NONE, True)
+            down = unreal.SystemLibrary.line_trace_single(p.world(), at, at - V(0, 0, 230), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [m, me], unreal.DrawDebugTrace.NONE, True)
+            if free and down:
+                me.set_actor_location(at + V(0, 0, 0), False, True)
+                G['was'] = {}
+                G['he'] = m
+                say('%d cm before %s %s, light %.2f' % (far, m.unit, m.get_name(), a.hush().light_at(at)))
+                return
+    say('no guard looks into the open')
+
+
+def noticed():
+    m = G.get('he')
+    q = m and m.get_component_by_class(unreal.DHSensesComponent)
+    if q:
+        check(str(m.brain.report()).split('|')[0] == 'shooting' or q.get_mood() == unreal.DHAlarm.ALERTED, 'he noticed her within three seconds: %s | light %.2f' % (q.report(), a.hush().light_at(p.me().get_actor_location())))
+
+
+def moved(*to):
+    def f():
+        a.to(*to)()
+        G['was'] = {}
+    return f
+
+
 def ducks():
     m = G.get('hit')
     if m:
@@ -97,14 +139,16 @@ def tell(room):
 
 
 def bout(room, open_, hidden):
-    s = [(2.4, a.at('Climb')), (2.8, a.safe()), (3.6, a.to(*open_)), (4.0, fresh)]
+    s = [(2.4, a.at('Climb')), (2.8, a.safe()), (3.6, a.to(*open_)), (4.0, fresh), (4.4, lambda: check(a.ship().holds(a.i.feet()), '%s: %s, %d people with guns near' % (room, a.ship().to_ship(a.i.feet()) if hasattr(a.ship(), 'to_ship') else '', len(men()))))]
     t = 5.0
     while t < 50:
         s.append((t, look('seen' if t < 28 else 'hidden')))
         t += .5
     s += [(6.0 + 2 * k, turn) for k in range(11)] + [(q, lines('she stands there')) for q in (8.0, 14.0, 20.0, 26.0)]
     s += [(q, p.shot('so_%s_%d' % (room, q))) for q in (12.3, 16.3, 20.3, 24.3)]
-    s += [(22.1, hit), (22.8, ducks), (28.0, a.to(*hidden)), (32.0, lines('she hides')), (36.0, lines('she hides')), (44.0, lines('she hides')), (44.4, p.shot('so_%s_hides' % room)), (50.5, tell(room))]
+    s += [(22.1, hit), (22.8, ducks), (28.0, moved(*hidden)), (32.0, lines('she hides')), (36.0, lines('she hides')), (44.0, lines('she hides')), (44.4, p.shot('so_%s_hides' % room)), (19.0, workers), (27.0, workers), (43.0, workers), (50.5, tell(room))]
+    if room == 'cargo':
+        s += [(5.2, before), (8.2, noticed)]
     go(sorted(s, key=lambda q: q[0]))
 
 
@@ -116,7 +160,7 @@ def research():
     bout('research', OPEN['research'], HIDDEN['research'])
 
 
-OPEN = {'cargo': (36, -8, 5, 0, True), 'research': (8, -6, 38, 90, True)}
+OPEN = {'cargo': (36, -8, 5, 0), 'research': (8, -6, 38, 90)}
 HIDDEN = {'cargo': (48.5, 24, 5, 180), 'research': (0, 25, 38, 270)}
-cargo.long = research.long = 75
+cargo.long = research.long = 100
 TESTS = [cargo, research]

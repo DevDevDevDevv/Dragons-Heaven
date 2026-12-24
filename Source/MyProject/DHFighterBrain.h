@@ -128,6 +128,8 @@ public:
 	/** What he stands on has moved: everything he remembers a place of goes with it. */
 	void Carry(const FTransform& Step);
 
+	/** For one without a weapon, asked for once a frame while the brain itself is off: he gets behind something, or ducks where he is, and stays there. */
+	void Cower(AActor* From, const FVector& Foe, float DeltaTime);
 	/** Somebody has said where the enemy is. */
 	void Rouse(AActor* Who);
 	/** Knows of an enemy, or has just lost one. */
