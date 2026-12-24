@@ -1216,7 +1216,7 @@ FString UDHDeckMap::Report() const
 	{
 		Names += (Names.IsEmpty() ? TEXT("") : TEXT(", ")) + D.Name.ToString();
 	}
-	const FString Aimed = FString::Printf(TEXT("goal %s \"%s\", way %d; "), Goal == INDEX_NONE ? TEXT("-") : *Plan->Rooms[Goal].Id.ToString(), *GoalLine.ToString(), Way.Num());
+	const FString Aimed = FString::Printf(TEXT("goal %s \"%s\", way %d, small map %.2f ms; "), Goal == INDEX_NONE ? TEXT("-") : *Plan->Rooms[Goal].Id.ToString(), *GoalLine.ToString(), Way.Num(), Cost);
 	return Aimed + FString::Printf(TEXT("on %d, deck %d, room %s, rooms %d: unknown %d seen %d entered %d done %d, doors %d (shut %d), links %d, vents %d, chests %d; decks: %s"), IsOn() ? 1 : 0, Deck + 1, Room == INDEX_NONE ? TEXT("-") : *Plan->Rooms[Room].Id.ToString(),
 		Plan->Rooms.Num(), Num[0], Num[1], Num[2], Num[3], Plan->Doors.Num(), Shut, Plan->Links.Num(), Plan->Vents.Num(), Plan->Chests.Num(), *Names);
 }

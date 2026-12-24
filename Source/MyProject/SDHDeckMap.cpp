@@ -1129,6 +1129,7 @@ namespace DHDeckInk
 int32 DHPaintSmallDeck(const UDHDeckMap& Map, const FGeometry& Geo, FSlateWindowElementList& Out, int32 Layer, float Fade, float Side, float Foot, bool bLit)
 {
 	using namespace DHDeckInk;
+	const double Began = FPlatformTime::Seconds();
 	const FDHDeckPlan& P = Map.Get();
 	FDHDeckEye Eye;
 	Eye.Num = P.Decks.Num();
@@ -1171,6 +1172,7 @@ int32 DHPaintSmallDeck(const UDHDeckMap& Map, const FGeometry& Geo, FSlateWindow
 	Out.PopClip();
 	Pen.Text(FText::AsNumber(Map.MyDeck() + 1), FVector2D(13, Side + Foot * .5 - 2.), Font("Black", 12), Sand(), 0.);
 	Pen.Text(Map.Where(), FVector2D(Side * .5 + 6., Side + Foot * .5 - 2.), Font("Bold", 11), Paper());
+	Map.Cost = FMath::Lerp(Map.Cost, float((FPlatformTime::Seconds() - Began) * 1000.), .1f);
 	return Pen.Layer + 1;
 }
 

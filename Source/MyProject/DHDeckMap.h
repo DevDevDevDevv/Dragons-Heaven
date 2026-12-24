@@ -264,6 +264,8 @@ public:
 	/** For tests: as if the story were in this state. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Map") void TestStory(FName State) { TestState = State; NextRenew = 0.f; }
 	UFUNCTION(BlueprintPure, Category = "DH|Map") FString Report() const;
+	/** What painting the small map takes, milliseconds, smoothed. */
+	mutable float Cost = 0.f;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override { return WorldType == EWorldType::Game || WorldType == EWorldType::PIE; }
