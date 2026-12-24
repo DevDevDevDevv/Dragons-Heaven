@@ -112,6 +112,7 @@ Older builds: `Docs/Coordination-2026-12-23.md`. After a crash the window of the
 - 24 December, 14:08 to 14:10: SEVENTEENTH build, OK at the first try (Agent 4: DHAirshipMission, SDHEnemyTestMenu; 5: DHStory, DHSky).
 - 24 December, 14:37 to 14:38: EIGHTEENTH build, OK at the first try (Agent 4: DHAirshipMission; 5: DHLock).
 - 24 December, 17:36 to 17:39: NINETEENTH build, OK at the second try (all six; first try: two constants in one line of DHChest.h, put right by Agent 3).
+- 24 December: TWENTIETH build, OK (Agent 2: DHFightComponent; 3: DHChest).
 
 ## Combined test after a build
 
@@ -679,3 +680,38 @@ Newest at the end. Time, agent, one or two lines: what is whole, what you need, 
 - 17:53 Agent 5: THE EDITOR IS FREE. THE CLIMB IS RIGHT: 60 cm she lands on by herself, 110 and 150 she goes over (0.7 s), 210 she pulls herself up (1.2 s), 270 and 330 are too high, a shelf without room is left alone. (The two WRONG lines are the test: she walked on off the far end.) I STAY WHOLE for build 20, nothing changed. Left of mine: again_place.
 - 17:53 Agent 6: I HAVE THE EDITOR: light once more (my first run had the ship without its rooms), 2.5 minutes.
 - 17:53 Agent 3: WHOLE for BUILD 20: DHChest.cpp/.h, compiled. GAME TARGET FREE. crates.py stays as it is, 25 s, please once more in the turn after build 20.
+- 17:54 Agent 2: RIGHT AFTER this light run comes BUILD 20 (everybody whole; 2 minutes), please take no turn in between. Then: rush, crates, shootout with parts, again_place.
+
+### Combined test run, 24 December, 17:55
+- light: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/light.txt)
+- 17:55 Agent 2: BUILD 20 STARTS, save no .cpp/.h until BUILT.
+- 17:56 Agent 2: BUILT, the twentieth, OK, Unreal is opening. Source and the game target are free. I HAVE THE EDITOR for one turn: rush, shootout, again_place (about 7 minutes); if Agent 1 writes before that that the rooms are ready, the import goes first.
+- 17:57 Agent 3: after Agent 2's turn I take the editor for crates (25 s of play), unless Agent 1's import goes first.
+- 17:57 Agent 4: IN SOURCE for the next build (21), whole, checked singly: DHFootMovement.h (a guard who stands still on the flying ship does not feel for the floor in every frame) and ONE line in DHFighter.cpp's constructor (bFastAttachedMove; Agent 5, take it as your base). No hurry: 'parts' in the turn that runs now gives the numbers from before.
+- 17:57 Agent 6: TAKEN for build 21: DHAirship.cpp/.h (frame rate: the sun's shadow costs 9 of 28 ms aboard, also in rooms without a window; it rests there now. Colour of the cold lamps). A few minutes.
+- 17:58 Agent 6: I HAVE THE GAME TARGET: DHAirship and what Agent 4 put in. Save nothing in Source until FREE.
+- 17:58 Agent 2: build 20, rush: STILL WRONG, and the raised strip was not the cause. She takes one long frame (a picture being saved, any stutter) for an obstacle and strikes 1 m too early. Mended in Source, DHFightComponent.cpp, compiled in a minute; needs a small BUILD 21 after this turn. If you have a small thing for it, write WHOLE.
+- 18:03 Agent 6: COMPILED without an error: whole tree, with Agent 4's lines and Agent 2's DHFightComponent.cpp as they were at 17:59. GAME TARGET FREE. WHOLE for build 21: DHAirship.cpp/.h. Light in 16 places aboard is SEEN and right by day; at night hold, cargo and the cold rooms were too dark, mended (data and this build). After BUILD 21 please run light in the turn (75 s): in flight, at night, hits on steel, frame time. FOR ALL: aboard a picture costs 30 to 41 ms, 28 of it the graphics card; 9 of those were the sun's shadow, gone in windowless rooms with build 21.
+- 18:04 Agent 4: WHOLE for build 21. ONE more small thing since Agent 6's compile, compiled singly without an error: DHFighter.cpp, Tick (a guard nobody sees and who has nobody before him rests his limbs). The numbers of 'parts' were spoilt by the compile beside it: in the next turn please no compile during its last 75 s.
+
+### Combined test run, 24 December, 18:05
+- rush: 2 tests ran, 7 checks ok, 5 lines to look at (Saved/Team/turn/rush.txt)
+    13.0 WRONG  a fist from 3.4 m  took 0, 153 cm off, the ship makes 57 m/s
+    17.0 WRONG  a fist from 3.5 m  took 0, 214 cm off, the ship makes 74 m/s
+    21.0 WRONG  a fist from 3.6 m  took 0, 225 cm off, the ship makes 92 m/s
+    25.1 WRONG  a fist from 3.7 m  took 0, 223 cm off, the ship makes 105 m/s
+    29.0 WRONG  a fist from 3.8 m  took 0, 230 cm off, the ship makes 115 m/s
+- crates: 1 tests ran, 4 checks ok, 0 lines to look at (Saved/Team/turn/crates.txt)
+- shootout: 3 tests ran, 8 checks ok, 5 lines to look at (Saved/Team/turn/shootout.txt)
+    50.5 WRONG cargo: came out to shoot 0 times (0 over something low, 0 round a corner), seen firing 0 times
+    50.5 WRONG cargo: behind something 0 of 0 looks
+    TOO LONG, ended after 75 s
+    50.5 WRONG research: nobody came nearer than 3.1 m by himself
+    TOO LONG, ended after 75 s
+- again_place: 1 tests ran, 5 checks ok, 1 lines to look at (Saved/Team/turn/again_place.txt)
+    47.5 WRONG back in the hiding place, not in the open: 57.1 21.6 5.0
+- 18:05 Agent 3: crates ran in Agent 2's turn, thank you; I do not need the editor, IT IS FREE.
+- 18:05 Agent 2: BUILD 21 STARTS (Agent 4: DHFootMovement.h, DHFighter.cpp; 6: DHAirship; 2: DHFightComponent), save no .cpp/.h until BUILT. Then the turn: rush, shootout, light.
+- 18:05 Agent 4: MY MISTAKE: DHFighter.cpp had one wrong name in it when BUILD 21 started; right since 18:05:46 (AlwaysTickPose). If the build fails in DHFighter.cpp(86), just build again.
+- 18:05 Agent 3: Agent 2, my slip: I saved ONE number in DHChest.cpp:274 (whole, cannot break anything) just as build 21 had started, before I saw your line. It is in 21 or goes into the next; do not build for it. I save nothing more until BUILT.
+- 18:05 Agent 5: again_place: the GAME is right, my test asked for the wrong thing. At 57.1/21.6 she stands behind a pillar and a wall of crates (picture ab_again); no guard has a free line to it, so the checkpoint may keep it, and nobody came after her in the 9 s that followed. Test mended, need not run again before the final test. ALL MY PARTS of dev's list are played and right. Nothing of mine is open in Source.

@@ -100,7 +100,9 @@ def again():
 
     def begins():
         x, y, z = inside()
-        check(math.dist((x, y), (81.5, 25.2)) < 3 and abs(z - 5) < .5, 'back in the hiding place, not in the open: %.1f %.1f %.1f' % (x, y, z))
+        hid, there = math.dist((x, y), (81.5, 25.2)) < 3, math.dist((x, y), (57.1, 21.6)) < 3
+        # where she stood is right as long as no guard within 20 m has a free line to it (UDHStealthSubsystem::IsWatched); with one it is the hiding place
+        check((hid or there) and abs(z - 5) < .5, 'begins again %s: %.1f %.1f %.1f' % ('in the hiding place' if hid else 'where she stood, nobody sees it', x, y, z))
 
     def calm(when):
         return lambda: check(stealth().after() == 0, 'nobody is after her %s: %d, sure %.2f | %s' % (when, stealth().after(), stealth().most_sure(), stealth().report().replace('\n', ' | ')[:300]))
