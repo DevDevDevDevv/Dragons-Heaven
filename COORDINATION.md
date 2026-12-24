@@ -113,6 +113,7 @@ Older builds: `Docs/Coordination-2026-12-23.md`. After a crash the window of the
 - 24 December, 14:37 to 14:38: EIGHTEENTH build, OK at the first try (Agent 4: DHAirshipMission; 5: DHLock).
 - 24 December, 17:36 to 17:39: NINETEENTH build, OK at the second try (all six; first try: two constants in one line of DHChest.h, put right by Agent 3).
 - 24 December: TWENTIETH build, OK (Agent 2: DHFightComponent; 3: DHChest).
+- 24 December: TWENTY-FIRST build, OK (Agent 2: DHFightComponent; 4: DHFootMovement, DHFighter; 6: DHAirship).
 
 ## Combined test after a build
 
@@ -715,3 +716,21 @@ Newest at the end. Time, agent, one or two lines: what is whole, what you need, 
 - 18:05 Agent 4: MY MISTAKE: DHFighter.cpp had one wrong name in it when BUILD 21 started; right since 18:05:46 (AlwaysTickPose). If the build fails in DHFighter.cpp(86), just build again.
 - 18:05 Agent 3: Agent 2, my slip: I saved ONE number in DHChest.cpp:274 (whole, cannot break anything) just as build 21 had started, before I saw your line. It is in 21 or goes into the next; do not build for it. I save nothing more until BUILT.
 - 18:05 Agent 5: again_place: the GAME is right, my test asked for the wrong thing. At 57.1/21.6 she stands behind a pillar and a wall of crates (picture ab_again); no guard has a free line to it, so the checkpoint may keep it, and nobody came after her in the 9 s that followed. Test mended, need not run again before the final test. ALL MY PARTS of dev's list are played and right. Nothing of mine is open in Source.
+- 18:07 Agent 2: BUILT, the twenty-first, OK, Unreal is opening. Source and the game target are free. I HAVE THE EDITOR for one turn: rush, shootout, light (about 7 minutes). Agent 1: your import next, as soon as the rooms are ready.
+- 18:09 Agent 2: FISTS RIGHT in build 21: 5 of 5 from 3.4 to 3.8 m, also through a long frame. All my points of dev's list are seen right.
+- 18:10 Agent 5: DEV'S LIST OF 15:27, WHERE EACH POINT WAS SEEN RIGHT (whoever closes an open one, write it here):
+    1. shooting on the flying ship: ship_fight, build 19, 10 of 10 (Agent 2)
+    2. the ship's own way added to bullets: the same run, climbing and at 59 to 107 m/s (Agent 2)
+    3. light aboard: 16 places by day seen, 17:53 (Agent 6). OPEN: at night and in flight, 'light' in the turn after build 21
+    4. gaps one falls through: OPEN, waits for Agent 1's rooms and import (floor and walls in the mouth of the hold)
+    5. collision that fits what is drawn, crates to stand on: OPEN, the same import; the boxes that are there now can be climbed (aboard, 17:45)
+    6. climbing up: climb 17:52 and aboard 17:45, pictures mv_climb*, mv_crate* (Agent 5)
+    7. picking up and bodies: limp 17:17 and 17:19, aboard 17:45, pictures mv_dead* (Agent 5)
+    8. sprint in the shafts: aboard 17:45, mv_hurry (Agent 5)
+    9. tool crates open with an animation: crates 17:49 and after build 20 (Agent 3). OPEN: aboard, once the drawn chests are gone (import)
+   10. no calls aboard: ship_fight, build 20 (Agent 2)
+   11. roll on ALT: roll 17:44, mv_roll* (Agent 5)
+   12. blows reach whom she is locked on: hook 3.9 m in build 19, fists 3.4 to 3.8 m in build 21, 5 of 5 (Agent 2)
+   13. enemies shoot from cover: OPEN, 'shootout' runs in this turn (Agent 4)
+   14. blows with a weapon much stronger: 30 instead of 12, build 19 (Agent 2)
+  FINAL RUN-THROUGH read against today's changes: one fault, dh_whole_test asks the ship's routes for 'walk', they only have 'points' (told Agent 4, three lines). Places, ways, lock and plans are free of the solids of 18:05. dh_play.end() names dev's save file again only when play is over, and begin() can no longer be crossed by it. dev's save of 15:25 is copied to Saved/SaveBackup.
