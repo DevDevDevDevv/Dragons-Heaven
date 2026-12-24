@@ -26,6 +26,8 @@ ADHFighter::ADHFighter(const FObjectInitializer& Initializer)
 	AutoPossessAI = EAutoPossessAI::Disabled;
 	GetCapsuleComponent()->InitCapsuleSize(32.f, 87.f);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	// nobody asks whom he touches, and on a flying ship finding it out in every frame costs more than walking
+	GetCapsuleComponent()->SetGenerateOverlapEvents(false);
 
 	USkeletalMeshComponent* M = GetMesh();
 	M->SetRelativeLocation(FVector(0, 0, -87.f));

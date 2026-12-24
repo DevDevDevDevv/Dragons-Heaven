@@ -218,7 +218,7 @@ for r in R:
             for e in E:
                 lo, hi, u0, u1 = (B[1], B[3], B[0], B[2]) if e['al'] == 'x' else (B[0], B[2], B[1], B[3])
                 if lo < e['at'] < hi:
-                    e['holes'].append((u0, z, u1, top))
+                    e['holes'].append((u0, z, u1, min(top, s['top'] + T)))      # over its roof the wall goes on
     for e in E:
         m = [T if (c and e['al'] == 'y') else 0 for c in e['cv']]
         wall(g, e['al'], e['at'], e['out'], e['u0'] - m[0], e['u1'] + m[1], z, top, e['holes'])
@@ -322,9 +322,39 @@ for s in stairs:
         up_ = o if out_ else -o                     # the way it climbs along x
         n = .12 / math.cos(math.radians(tilt))
         solid[g].append([round((x0 + x1) / 2, 3), round((ya + yb) / 2, 3), round((lo + hi) / 2 - n, 3), round(ln + .1, 3), round(yb - ya, 3), .24, round(tilt * up_, 2), 0, KIND.index('stair')])
+        # its hand rail towards the other flight, as it is drawn
+        solid[g].append([round((x0 + x1) / 2, 3), round(m + (-.09 if out_ else .09), 3), round((lo + hi) / 2 + .5, 3), round(ln, 3), .06, 1.0, round(tilt * up_, 2), 0, KIND.index('rail')])
     box(g, a, y0, s['floors'][-1] - .25, b, y1, s['floors'][-1], 'stair')
+    if len(s['flights']) % 2 == 0:                  # and the last landing is railed towards the shaft
+        q_ = e + o * land
+        box(g, q_ - .03, y0 + T, s['floors'][-1], q_ + .03, m - .06, s['floors'][-1] + 1.05, 'rail')
     # the wall between the two flights is a rail only, up to the knee, so that one can see and shoot across
     box(g, min(b, c), m - .04, z0, max(b, c), m + .04, z0 + .6, 'stair')
+
+# ---- between two decks: whoever climbs a ladder or rides a lift past the ceiling below must not step into the hollow over it
+for l in ladders:
+    if l['a'] != l['b']:
+        Boxes.of = 'ladder.' + l['id']
+        a_ = rooms[l['a']]
+        t = max([a_['z'] + a_['h']] + [u[4] for u in a_.get('up', ()) if u[0] < l['at'][0] < u[2] and u[1] < l['at'][1] < u[3]])
+        if l['z'][1] - t > .3:
+            (x, y), q = l['at'], .55
+            for al, at, o, u in (('y', x - q, -1, y), ('y', x + q, 1, y), ('x', y - q, -1, x), ('x', y + q, 1, x)):
+                wall('Stairs', al, at, o, u - q - T, u + q + T, t, l['z'][1] - .02, [])
+for l in lifts:
+    Boxes.of = 'lift.' + l['id']
+    (x, y), a, b = l['at'], l['l'] / 2, l['w'] / 2
+    for lo, hi in zip(l['rooms'], l['rooms'][1:]):
+        t, z = rooms[lo]['z'] + rooms[lo]['h'], rooms[hi]['z']
+        if z - t > .3:
+            for al, at, o, u, q in (('y', x - a, -1, y, b), ('y', x + a, 1, y, b), ('x', y - b, -1, x, a), ('x', y + b, 1, x, a)):
+                wall('Stairs', al, at, o, u - q - T, u + q + T, t, z - .02, [])
+# the mouth of the ship: the deck goes on under the great door to the hinge of the ramp, between the linings of the hull
+Boxes.of = 'hold'
+box('Deck1', 108 + T, -6.75, D1 - .3, 112.3, 6.75, D1, 'floor')
+for s in (-1, 1):
+    wall('Deck1', 'x', s * 6.6, s, 108 + T, 112.3, D1, D1 + 7.6, [])
+box('Deck1', 108 + T, -6.85, D1 + 7.6, 109.7, 6.85, D1 + 7.85, 'ceiling')
 
 # ---- shafts
 for v in vents:
@@ -374,14 +404,32 @@ MACHINE = {'tank_cradle', 'speeder_cradle', 'truck', 'engine_block', 'pump_block
 THIN = {'curtain', 'clothes_line', 'mat', 'chair'}     # one walks through these
 
 
-def thing(g, k, x, y, z, yaw, l, w, h):
+# the shape each piece is drawn in, as a few boxes: written by solids.py (run it after pieces were added or moved in the list; without an entry it is one box)
+SHAPES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solids.json')
+SHAPES = json.load(open(SHAPES, encoding='utf-8')) if os.path.exists(SHAPES) else {}
+shaped = [0, 0]
+
+
+def thing(g, k, x, y, z, yaw, l, w, h, key=None):
     kind = 'machine' if k in MACHINE else 'soft' if k in SOFT else 'thing'
+    q = SHAPES.get(key)
+    shaped[0 if q else 1] += 1
+    if q and k not in THIN:
+        c, s_ = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        for a, b, m, e, f, t in q:
+            solid[g].append([round(x + c * a - s_ * b, 3), round(y + s_ * a + c * b, 3), round(z + m, 3), e, f, t, 0, yaw, KIND.index(kind)])
+        return
     solid.setdefault(g, []).append([round(x, 3), round(y, 3), round(z + h / 2, 3), l, w, h, 0, yaw, KIND.index(kind)] + ([1] if k in THIN else []))
 
 
-for k, r, x, y, z, yaw, l, w, h in props:
+for i_, (k, r, x, y, z, yaw, l, w, h) in enumerate(props):
     Boxes.of = r
-    thing(group(rooms[r]['z']), k, x, y, z, yaw, l, w, h)
+    thing(group(rooms[r]['z']), k, x, y, z, yaw, l, w, h, '%s|%s|%s|%s|%d' % (k, l, w, h, i_))
+print('furniture: %d pieces in the shape they are drawn in, %d as one box' % tuple(shaped))
+
+for r, x, y, yaw, l, w, h in POSTS:
+    Boxes.of = r
+    solid[group(rooms[r]['z'])].append([x, y, round(rooms[r]['z'] + h / 2, 3), l, w, h, 0, yaw, KIND.index('wall')])
 
 # ---- the station. A plate of concrete, level, for the desert there falls and rises by nearly three metres; sloping edges
 g = Boxes.of = 'Station'
@@ -427,7 +475,10 @@ for b in S['buildings']:
     wall(g, 'x', y0 + T, -1, x0, x1, 0, b['h'], hs[2])
     wall(g, 'x', y1 - T, 1, x0, x1, 0, b['h'], hs[3])
     box(g, x0 - .4, y0 - .4, b['h'], x1 + .4, y1 + .4, b['h'] + .4, 'ceiling')
+nth = {}
 for k, r, x, y, z, yaw, l, w, h in S['props']:
+    n_ = nth[k, l, w, h] = nth.get((k, l, w, h), -1) + 1
+    n_ %= dict(container=4, crates=3, crate=3, crate_big=3).get(k, 2 if k in ('shelf', 'bookcase', 'bunk', 'table') else 1)     # as in station.py
     if k == 'gantry':
         continue
     if k == 'watch_tower':
@@ -437,7 +488,7 @@ for k, r, x, y, z, yaw, l, w, h in S['props']:
             box(g, x + a, y + c, h, x + d, y + e, h + 1, 'wall')
         box(g, x - 2.7, y - 2.7, h + 2.7, x + 2.7, y + 2.7, h + 2.9, 'ceiling')
         continue
-    thing(g, k, x, y, z, yaw, l, w, h)
+    thing(g, k, x, y, z, yaw, l, w, h, 'S|%s|%s|%s|%s|%d' % (k, l, w, h, n_))
 # the gangways, taken away before she flies
 Boxes.of = 'Gangways'
 for w in WAYS:
