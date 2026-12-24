@@ -308,6 +308,11 @@ void SDHFurnishers::Build()
 	Board->SetContent(Scroll.ToSharedRef());
 	Scroll->SetScrollOffset(Offset);
 	BuildDetail();
+	if (Owner.IsValid())
+	{
+		// the last of a kind sold from her own shelf: the step shows what the page now shows
+		Owner->Show(Goods.IsValidIndex(Cursor) ? Goods[Cursor] : NAME_None);
+	}
 }
 
 TSharedRef<SWidget> SDHFurnishers::Tile(int32 Index)

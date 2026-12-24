@@ -250,6 +250,7 @@ bool UDHLootSubsystem::Open(FName Id)
 	}
 	const FName Lying = C->Paper;
 	TArray<FDHFound> Found;
+	bool bLeft = false;
 	// the same chest holds the same things, however often the game is loaded before it is opened
 	FRandomStream Luck(static_cast<int32>(FCrc::StrCrc32(*Id.ToString())));
 	for (const FDHLootRow& R : T->Rows)
@@ -296,8 +297,18 @@ bool UDHLootSubsystem::Open(FName Id)
 		{
 			Found.Add({Item, D->Name, Me->Count(Item) - Had});
 		}
+		else
+		{
+			bLeft = true;
+		}
 	}
 	Paper(Lying, Found);
+	if (!Found.Num() && bLeft)
+	{
+		// her pockets are full: it stays shut, and the map goes on saying that something is in it
+		UDHSaveSubsystem::Tell(this, LOCTEXT("Full", "Nothing in here you could still carry."));
+		return true;
+	}
 	World->Edit().Emptied.AddUnique(Id);
 	World->Changed();
 	if (UDHWatchSubsystem* Art = UDHWatchSubsystem::Get(this))
@@ -310,7 +321,7 @@ bool UDHLootSubsystem::Open(FName Id)
 	}
 	else
 	{
-		UDHSaveSubsystem::Tell(this, LOCTEXT("Nothing", "Nothing you could still carry."));
+		UDHSaveSubsystem::Tell(this, LOCTEXT("Nothing", "Empty."));
 	}
 	OnOpened.Broadcast(Id);
 	return true;

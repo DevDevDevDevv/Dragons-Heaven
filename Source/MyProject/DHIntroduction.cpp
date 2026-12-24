@@ -3,6 +3,7 @@
 #include "DHCityData.h"
 #include "DHCombatDraw.h"
 #include "DHCrowdSubsystem.h"
+#include "DHDeckMap.h"
 #include "DHMapSubsystem.h"
 #include "DHProgress.h"
 #include "DHSky.h"
@@ -10,6 +11,8 @@
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 
 #define LOCTEXT_NAMESPACE "DHIntroduction"
 
@@ -114,8 +117,16 @@ void UDHIntroductionSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		return;
 	}
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Me = PC ? PC->GetPawn() : nullptr;
+	const UDHDeckMap* Ship = UDHDeckMap::Get(this);
+	if (!Me || (Ship && Ship->IsOn()))
+	{
+		return;
+	}
+	// with the height: from the airship over the roofs nobody is to be pointed out below
 	const FVector At = Where();
-	const double Far = FVector2D::Distance(FVector2D(At), UDHMapSubsystem::Get(GetWorld())->GetPlayer());
+	const double Far = FVector::Distance(At, Me->GetActorLocation());
 	const float A = FMath::Clamp(float(12000. - Far) / 2500.f, 0.f, 1.f);
 	const FVector P = A > 0.f ? Canvas->Project(At) : FVector::ZeroVector;
 	if (P.Z <= 0.)
