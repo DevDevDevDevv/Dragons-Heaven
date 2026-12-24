@@ -120,30 +120,24 @@ def escape():
 
 
 def aboard():
-    """on the ship itself, as far as it stands: the map must say the room the plan has there, and turn with the ship. Needs a ship in the world"""
+    """on the flying ship itself, 28 s: put into nine rooms on six decks, the map must say the room of the plan each time; then the sheet as she sees it"""
+    import dh_airship_test as s_
     global BAD, OK
     BAD, OK = judge()
-    H = {}
-
-    def find():
-        a = unreal.GameplayStatics.get_actor_of_class(p.world(), unreal.DHAirship)
-        H['ship'] = a
-        OK('there is a ship', bool(a), True)
-        if a:
-            deck().begin('airship', a.get_editor_property('root_component'))
-            deck().forget()
 
     def put(r):
         def f():
-            if H.get('ship'):
-                q = inside(r)
-                p.me().set_actor_location(H['ship'].get_actor_transform().transform_position(unreal.Vector(q.x * 100, q.y * 100, q.z * 100 + 120)), False, True)
+            q, a = inside(r), s_.ship()
+            p.me().set_actor_location(unreal.MathLibrary.transform_location(a.get_actor_transform(), unreal.Vector(q.x * 100, q.y * 100, q.z * 100 + 120)), False, True)
         return f
-    s, t = [(2.6, find)], 4.0
-    for r in [q for q in ship()['rooms'] if q['id'] in ('hold', 'engine', 'mess', 'crewhall', 'trophy', 'archive', 'garden', 'command', 'roof')]:
-        s += [(t, put(r)), (t + 1.2, lambda r=r: OK(r['id'], 'room %s,' % r['id'] in deck().report() and 'on 1' in deck().report(), True)), (t + 1.3, p.shot('dm_on_' + r['id']))]
-        t += 2.0
-    go(s + [(t, press('N')), (t + 2.5, p.shot('dm_on_map')), (t + 3, press('N')), (t + 4, over('ABOARD'))])
+    rooms = {r['id']: r for r in ship()['rooms']}
+    s, t = [(2.4, s_.at('Climb')), (5.0, s_.safe()), (6.0, lambda: OK('a ship under way, and she on it', bool(s_.ship()) and 'on 1' in deck().report(), True))], 6.6
+    for n in ('engine', 'mess', 'crewhall', 'trophy', 'garden', 'command', 'roof', 'hold', 'archive'):
+        r = rooms[n]
+        s += [(t, put(r)), (t + 1.2, lambda n=n: OK(n, 'room %s,' % n in deck().report() and 'on 1' in deck().report(), True))]
+        t += 1.5
+    s += [(t, p.shot('dm_on_small')), (t + .4, press('N')), (t + 2.4, p.shot('dm_on_map')), (t + 2.6, show(1)), (t + 4.4, p.shot('dm_on_whole')), (t + 4.8, told()), (t + 5., press('N')), (t + 6., over('ABOARD'))]
+    go(s)
 
 
 def ride(on=True):
@@ -191,7 +185,7 @@ def ride(on=True):
             if not a:
                 H['room'] = None
                 return
-            q = a.get_actor_transform().inverse_transform_position(me.get_actor_location())
+            q = unreal.MathLibrary.inverse_transform_location(a.get_actor_transform(), me.get_actor_location())
             x, y, z = q.x / 100, q.y / 100, q.z / 100 - .9
             there = [i for i, f, o in R if -.5 < z - f < .8 and well_in(o, x, y)]
             if len(there) != 1:
