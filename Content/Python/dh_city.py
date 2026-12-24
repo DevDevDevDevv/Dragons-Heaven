@@ -493,12 +493,14 @@ def place():
     return len(cells), n
 
 
-def lamps(P, act, cat):
+def lamps(P, act, cat, only=None):
     """the warm lamps inside open shops, halls and workshops; they throw no shadows and go out a street away"""
     n = 0
     for o in P["buildings"]:
         f = unreal.Transform(unreal.Vector((CX + o["x"]) * 100, (CY + o["y"]) * 100, o["z"] * 100), unreal.Rotator(roll=0, pitch=0, yaw=o["yaw"]))
         for x, y, z, reach, force in cat[o["m"]].get("lights", []):
+            if only and (o["m"] != only or [x, y, z] != cat[only]["lights"][-1][:3]):
+                continue
             a = act.spawn_actor_from_class(unreal.PointLight, f.transform_location(unreal.Vector(x * 100, y * 100, z * 100)))
             a.set_actor_label("City_Lamp_%d" % n)
             a.set_folder_path(FOLDER)
@@ -509,7 +511,16 @@ def lamps(P, act, cat):
                              max_draw_distance=6500. if reach < 12 else 12000., max_distance_fade_range=1500., affects_world=True).items():
                 c.set_editor_property(k, v)
             n += 1
+    if not only:
+        import dh_night
+        dh_night.calm()                                                     # and the softer paint inside the guild's hall
     return n
+
+
+def lamp_new(m):
+    """sets down only the last lamp of a house, when one was added to it"""
+    return lamps(plan(), unreal.get_editor_subsystem(unreal.EditorActorSubsystem), {m: json.load(open(os.path.join(SRC, 'Exports', m + '.json'))), **{b['m']: {} for b in plan()['buildings'] if b['m'] != m}}, m)
+
 
 def trams(P, act):
     """four trains on the ring, and the names on the boards of the stations"""

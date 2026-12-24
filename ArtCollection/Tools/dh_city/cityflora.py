@@ -5,6 +5,7 @@ from citykit import *
 FLORA = {}
 STRAW = ('#D9BC74', '#CDAA5C', '#E3CC8C', '#B8924C', '#D3B469')
 SAGE = ('#8C9468', '#9DA277', '#7B835C', '#A9A982')
+GRAIN = ('#DCC48C', '#CDAE70')
 TWIG = ('#8A6A48', '#6E5238', '#A08058')
 STONE = ('#C08E58', '#A97646', '#D2A56C', '#94663E')
 
@@ -66,9 +67,11 @@ def grass(k, v):
             b = (math.cos(a) * .05, math.sin(a) * .05)
             blade(k, b, a, h, h * .22, .016, '#A8854A', '#E3CC8C', 3, .2)
             t = V(*b, 0) + V(math.cos(a), math.sin(a), 0) * h * .25 + V(0, 0, h * .95)
-            for j in range(3):
-                g = t - V(math.cos(a), math.sin(a), 0) * h * .05 * j - V(0, 0, .07 * j)
-                k.add([g + (0, 0, .07), g + (-.022, .01, 0), g + (0, 0, -.05), g + (.022, -.01, 0)], [(0, 1, 2, 3)], '#C99A52', 'leaf', [[(.5, h)] * 4])
+            for j in range(5):                                                 # small round grains to both sides of the stalk; near the eye big pointed ones looked like paper
+                e, q, z = a + PI / 2 + j * 2.4, 1 - .09 * j, h * .97 - .046 * j
+                g = V(*b, 0) + V(math.cos(a), math.sin(a), 0) * h * (.25 - .010 * j) + V(0, 0, z)
+                s_, o_ = V(math.cos(e), math.sin(e), 0) * .0125 * q, V(math.cos(e), math.sin(e), 0) * .010
+                k.add([g + o_ + s_ * u + V(0, 0, w * q) for u, w in ((0, -.026), (1, -.011), (1, .012), (0, .030), (-1, .012), (-1, -.011))], [(0, 1, 2, 3, 4, 5)], GRAIN[j % 2], 'leaf', [[(.5, z)] * 6])
 
 
 def twig(k, p, d, L, r0, c, depth, leaves):

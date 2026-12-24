@@ -3,7 +3,7 @@ The same kit, paints and habits as cityhouses.py. New here: rooms one walks into
 work (k.post), places the game knows by name (k.mark) and the way in (k.way)."""
 from citykit import *
 import cityrooms as rooms
-from cityrooms import shelves, FILL, row, cabinet, counter, carpet, poster, clock, lamp, plant, case, tools, gauge, gear, bench, bottles, tires, arm, barrel, stool, ledger, helmet, teapot, pick, CLOTH, METAL, CLAY, ladder, spring, oilcan, broom, pot
+from cityrooms import shelves, FILL, row, cabinet, counter, carpet, poster, clock, lamp, plant, case, tools, gauge, gear, bench, bottles, tires, arm, barrel, stool, ledger, helmet, teapot, pick, CLOTH, METAL, CLAY, ladder, spring, oilcan, broom, pot, basket
 from cityhouses import foot, roof_kit, bay, sides, palm, agave, table, crates
 
 CATALOG = {}
@@ -65,6 +65,78 @@ def boards(k, x0, x1, y0, y1, z, paints=('wood', '#7E5838', '#94693F'), w=.34):
     for i in range(n):
         a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
         k.box(((a + b) / 2, (y0 + y1) / 2, z + .002), (b - a - .014, y1 - y0, .016), paints[(i * 5 + i // 3) % len(paints)], 'paint')
+
+
+# cloth that has lain in the sun of this desert for years: brick, slate, cream, sage, straw
+BRICK, SLATE, CREAM, SAGE, STRAW = '#A4664F', '#72808F', '#DDCDAA', '#8C9178', '#BFA071'
+
+
+def old_boards(k, x0, x1, y0, y1, z, ways, w=.34, seed=5):
+    """a floor that people have walked on for sixty years: planks of uneven length, some of them new, with nails at their ends; pale and bare where the ways run
+    (ways: lines of (x, y)), dark along the walls. Its own dice, so that nothing else in the house changes"""
+    r, tones = np.random.default_rng(seed), ('wood', '#7E5838', '#94693F', '#84603F', '#775236')
+    n = max(1, int(round((x1 - x0) / w)))
+    S = [(V(*a, 0), V(*b, 0)) for q in ways for a, b in zip(q, q[1:])]
+
+    def trod(x, y):
+        p = V(x, y, 0)
+        return min(np.linalg.norm(a + (b - a) * np.clip(np.dot(p - a, b - a) / np.dot(b - a, b - a), 0, 1) - p) for a, b in S)
+    for i in range(n):
+        a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
+        m, y = (a + b) / 2, y0 - r.uniform(0, 2.5)
+        while y < y1 - .05:
+            e = y + r.uniform(2.3, 5.2)
+            e = y1 if y1 - e < .8 else e
+            s, t = max(y, y0), min(e, y1)
+            y = e
+            if t - s < .05:
+                continue
+            c = '#A07549' if r.random() < .05 else '#694731' if r.random() < .07 else tones[r.integers(5)]
+            k.box((m, (s + t) / 2, z + .002), (b - a - .014, t - s - .012, .016), c, 'paint')
+            top = z + .0125
+            for q in (s + .07, t - .07):
+                for x in (a + .07, b - .07):
+                    k.add([(x - .009, q - .009, top), (x + .009, q - .009, top), (x + .009, q + .009, top), (x - .009, q + .009, top)], [(0, 1, 2, 3)], 'soot', 'paint')
+            for _ in range(int((t - s) / 1.1) + 1):                          # worn places follow the grain and stay within their plank
+                l, h, u = min(r.uniform(.25, .95), (t - s) * .4), (b - a) * r.uniform(.14, .33), m + (b - a) * r.uniform(-.08, .08)
+                q = r.uniform(s + l * 1.12, t - l * 1.12)
+                far, edge = trod(m, q), min(q - y0, y1 - q, m - x0, x1 - m)
+                pale = r.random() < .85 * math.exp(-(far / .95) ** 2) + .05
+                if not pale and r.random() > .10 + .4 * (edge < .8):
+                    continue
+                P = [(u, q, top + .0015)] + [(u + h * math.sin(v) * r.uniform(.75, 1.05), q + l * math.cos(v) * r.uniform(.8, 1.1), top + .0015) for v in np.linspace(TAU, 0, 11)[:-1]]
+                k.add(P, [(0, i_ + 1, (i_ + 1) % 10 + 1) for i_ in range(10)], ('#9A7248', '#A67F54')[r.integers(2)] if pale else '#5F4230', 'paint')
+
+
+def round_rug(k, o, r, P):
+    x, y, z = o
+    for i, (e, p) in enumerate(((1, P[0]), (.90, P[1]), (.84, P[2]), (.55, P[1]), (.51, P[0]))):
+        k.lathe([(r * e, 0), (r * e, .012 + .003 * i), (.003, .012 + .003 * i)], p, (x, y, z), 40, kind='goods')
+
+
+def crate(k, o, s, paint='wood2', yaw=0.):
+    """a box of slats with a strap round it, s metres each way"""
+    with k.push(o, yaw):
+        k.box((0, 0, s / 2), (s * .96, s * .96, s * .98), 'soot')
+        for a in (0, 90, 180, 270):
+            with k.push((0, 0, 0), a):
+                for i in range(4):
+                    k.box((0, -s * .49, s * (.13 + .247 * i)), (s, .02, s * .21), paint)
+                for q in (-1, 1):
+                    k.box((q * s * .44, -s * .505, s / 2), (s * .11, .022, s), 'wood')
+        for i in range(4):
+            k.box((s * (-.372 + .248 * i), 0, s - .006), (s * .225, s, .02), paint)
+        k.block((0, 0, s / 2), (s, s, s))
+
+
+def low_stool(k, o, paint, yaw=0.):
+    """faces -y"""
+    with k.push(o, yaw):
+        for i in range(3):
+            a = TAU * i / 3 + .5
+            k.cyl((math.cos(a) * .19, math.sin(a) * .19, 0), (math.cos(a) * .11, math.sin(a) * .11, .42), .022, 'wood', n=6)
+        k.lathe([(.18, 0), (.205, .02), (.205, .04), (.02, .045)], 'wood2', (0, 0, .40), 14), k.lathe([(.185, 0), (.18, .045), (.02, .06)], paint, (0, 0, .43), 14, kind='goods')
+        k.block((0, 0, .24), (.36, .36, .48)), k.seat((0, 0, 0), 0, .48, True)
 
 
 def tiles(k, x0, x1, y0, y1, z, s=1.6, paints=('gray', '#A89E90', '#968C80')):
@@ -372,10 +444,10 @@ def guild_inside(k, f, X, Y0, Y1):
     G = 4.2
     k.floor(-X, X, Y0 - 5.2, Y1, f)
     with inside(k):
-        boards(k, -X, X, Y0, Y1, f)
+        old_boards(k, -X, X, Y0, Y1, f, [((1.9, Y0), (1.9, 4.4)), ((-1.9, Y0), (-1.9, 4.4)), ((0, Y0), (0, 4.6)), ((-4, 5.0), (4, 5.0)), ((1.6, 0), (4.0, -1.2), (8.2, -.9), (10.4, -.9)), ((-1.6, -7.4), (-5, -7.9), (-10.9, -8.0)), ((-1.6, -2.8), (-3, 2), (-6, 4.4))])
         for a in (-1, 1):
-            k.box((a * 1.62, (Y0 + 4.6) / 2, f + .012), (.12, 4.6 - Y0, .012), 'ochre', 'goods')
-        carpet(k, (0, -1.6, f + .035), 2.9, 11.4, ('red', 'cream', 'indigo'), flat=True)
+            k.box((a * 1.62, (Y0 + 4.6) / 2, f + .012), (.12, 4.6 - Y0, .012), STRAW, 'goods')
+        carpet(k, (0, -1.6, f + .035), 2.9, 11.4, (BRICK, CREAM, SLATE), flat=True)
         for z0, z1 in ((f, 1.35),):
             with k.push((0, Y1, 0)):
                 panel(k, 2 * X, z0, z1, 'green')
@@ -463,7 +535,7 @@ def guild_inside(k, f, X, Y0, Y1):
                 k.cyl((-.35 + .12 * i, -.62, .28 + .06 * i), (.35 - .08 * i, -.55, .30 + .05 * i), .06, 'wood', n=7)
             k.lathe([(.22, 0), (.17, .14), (.05, .34), (.004, .46)], 'lamp', (0, -.6, .34), 9, kind='lamp'), k.block((0, -.4, 1.1), (2.5, .9, 2.2)), helmet(k, (-.8, -.45, 1.27), .15, 'ochre'), pot(k, (.8, -.45, 1.27), .13, 'teal', 0, 'cream'), rooms.plate(k, (0, -.56, 2.4), .42, 'indigo', 'cream')
             k.light((0, -1.3, .9), 5, 55)
-        carpet(k, (-8.1, 4.4, f + .035), 3.4, 3.6, ('indigo', 'ochre', 'red'), flat=True), lowtable(k, (-8.0, 4.4, f), .55)
+        carpet(k, (-8.1, 4.4, f + .035), 3.4, 3.6, (SLATE, STRAW, BRICK), flat=True), lowtable(k, (-8.0, 4.4, f), .55)
         teapot(k, (-8.05, 4.5, f + .43), .11, 'bronze'), rooms.plate(k, (-7.75, 4.15, f + .43), .12, 'cream', 'teal', (0, 0, 1))
         sofa(k, (-8.1, 6.25, f), 0, 2.5, 'red', 'ochre'), sofa(k, (-8.1, 2.5, f), 180, 2.5, 'teal', 'rose'), sofa(k, (-6.0, 4.4, f), -90, 1.05, 'indigo', 'ochre') if False else None
         # ---- tables where parties meet, and the map
@@ -507,6 +579,29 @@ def guild_inside(k, f, X, Y0, Y1):
             k.light((x, y, z), r, c)
         for x, y in ((X - 1.2, -.9), (-9.9, 1.1), (0, 8.9), (-6.4, 9), (6.4, 9)):
             lamp(k, x, y, G - .26, .7, .14)
+        # ---- the side to the left of the door is lived in too: rugs under the tables, stools drawn up, crates somebody has not carried upstairs yet
+        carpet(k, (5.4, -5.4, f + .035), 3.7, 2.9, (SAGE, CREAM, BRICK), flat=True), round_rug(k, (4.6, 2.2, f + .012), 2.35, (SLATE, CREAM, BRICK))
+        carpet(k, (8.0, 4.75, f + .035), 2.3, 1.7, (BRICK, STRAW, SAGE), flat=True)
+        for a, r_, p in ((103, 1.85, 'teal'), (150, 1.9, 'clay'), (15, 2.0, 'ochre')):
+            q = math.radians(a)
+            low_stool(k, (4.6 + r_ * math.cos(q), 2.2 + r_ * math.sin(q), f), p, a - 90)
+        crate(k, (3.85, -7.72, f), .78, 'wood2', 4), crate(k, (4.72, -7.80, f), .62, SAGE, -7), crate(k, (3.92, -7.75, f + .78), .50, 'wood', 17), basket(k, (5.45, -7.85, f), .27, .46, 'ochre')
+        for i, (x, y, e) in enumerate(((5.38, -7.9, 5), (5.52, -7.8, -7), (5.45, -7.95, 11), (5.4, -7.76, -3))):
+            k.cyl((x, y, f + .1), (x + math.sin(math.radians(e)) * .8, y - .03, f + .88 - .05 * i), .035, ('paper', CREAM, 'rose', 'paper')[i], n=8, kind='goods')
+        k.block((5.45, -7.85, f + .3), (.5, .5, .6)), broom(k, (6.25, -8.0, f), 6, 0)
+        barrel(k, (8.15, -6.55, f), .36, .78), k.lathe([(.47, 0), (.47, .035), (.01, .035)], 'wood2', (8.15, -6.55, f + .78), 20), k.drum((8.15, -6.55), .40, f, f + .8, 8)
+        for a, p in ((95, BRICK), (205, 'teal'), (322, STRAW)):
+            q = math.radians(a)
+            low_stool(k, (8.15 + .86 * math.cos(q), -6.55 + .86 * math.sin(q), f), p, a - 90)
+        for i in range(7):                                                   # a game of cards, not finished
+            a = i * 2.4
+            k.box((8.15 + .23 * math.cos(a), -6.55 + .23 * math.sin(a), f + .818 + .002 * i), (.062, .092, .003), (CREAM, 'paper', BRICK)[i % 3], 'goods', R=rot(47 * i))
+        k.lathe([(.035, 0), (.045, .10), (.038, .10), (.002, .03)], 'teal', (8.40, -6.42, f + .815), 10), k.lathe([(.035, 0), (.045, .10), (.038, .10), (.002, .03)], 'clay', (7.93, -6.80, f + .815), 10)
+        k.lathe([(.075, 0), (.075, .02), (.03, .03)], 'bronze', (8.17, -6.72, f + .815), 10), k.pod((8.17, -6.72, f + .97), .085), k.light((7.7, -6.6, 2.0), 5, 45)      # they play by a lantern
+        crate(k, (8.0, 4.85, f + .05), .56, 'wood2', 8), low_stool(k, (7.15, 4.7, f + .05), 'red', 95), low_stool(k, (8.75, 4.55, f + .05), SLATE, -80), teapot(k, (8.0, 4.9, f + .62), .10, 'bronze')
+        basket(k, (-11.35, 2.75, f), .32, .42, 'ochre'), k.block((-11.35, 2.75, f + .25), (.6, .6, .5))
+        for i in range(5):                                                   # wood for the hearth
+            k.cyl((-11.55 + .09 * i, 2.55 + .05 * (i % 2), f + .30 + .05 * (i % 3)), (-11.45 + .06 * i, 2.98 - .04 * (i % 2), f + .46 + .04 * (i % 3)), .05, ('wood', 'trunk')[i % 2], n=7)
     k.way((0, -17.2), (0, -13.0), (0, -7.6), (0, -3.0), (0, 1.2), (0, 4.4)), k.way((0, 1.2), (4.0, -1.2), (8.2, -.9), wide=.4), k.way((0, -3.0), (-3.0, 2.0), wide=.4)
 
 
