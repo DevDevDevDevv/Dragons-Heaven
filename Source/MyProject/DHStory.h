@@ -35,6 +35,8 @@ struct FDHStoryState
 	UPROPERTY() FText Clock;
 	/** A clock of the state's own, in seconds of play; 0 for one that somebody lends (SetClock). At its end the fact TimeUp is said. */
 	UPROPERTY() float Seconds = 0.f;
+	/** The name of the part that begins here, for whoever offers to begin in the middle (the missions page of the test bench); empty: it is not offered. */
+	UPROPERTY() FText Part;
 };
 
 USTRUCT()
@@ -132,6 +134,10 @@ public:
 	/** Writes down the moment now, when it can be. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Story") bool Note();
 
+	/** Whoever plays a story can put her into the middle of it: everything as it is at the beginning of this state, and her in the right place. */
+	void LendParts(FName Story, TFunction<bool(FName)> Start) { Parts.Add(Story, MoveTemp(Start)); }
+	/** The story that has just begun goes on from this state; without somebody who knows how, only what has been said is said. */
+	bool StartAt(FName State);
 	/** For tests: everything up to this state has happened. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Story") bool Jump(FName State);
 	UFUNCTION(BlueprintPure, Category = "DH|Story") FString Report() const;
@@ -162,6 +168,7 @@ private:
 
 	TMap<FName, FPage> Pages;
 	TMap<FName, FSpace> Spaces;
+	TMap<FName, TFunction<bool(FName)>> Parts;
 	TFunction<float()> Lent;
 	/** Pages nobody has asked for yet, and the place somebody has named for the state now beginning. */
 	TSet<FName> Owed;

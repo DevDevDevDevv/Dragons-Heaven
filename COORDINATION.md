@@ -108,6 +108,7 @@ Older builds: `Docs/Coordination-2026-12-23.md`. After a crash the window of the
 - 24 December, 03:38 to 03:40: THIRTEENTH build, OK at the first try (Agent 4: DHAirshipMission, DHStationWatch, DHShipSounds, DHShipPlan, DHShipFrame, DHShipCrew, DHMissions, DHConvoys, DHEncounters, DHFactions; 5: DHVents, DHLock, DHStory; 6: DHSea, DHShipTanks, DHAirship, DHShipSky, DHSky, DHAvocetAnimInstance and others).
 - 24 December, 12:28 to 12:30: FOURTEENTH build, OK at the first try (Agent 2: DHMech, DHMechBrain, DHMechBattle, DHVitalsComponent; 3: DHDeckMap, SDHDeckMap; 4: DHAirshipMission, DHShipCrew, DHShipPlan; 6: DHAirship, DHShipSky).
 - 24 December, 13:27 to 13:29: FIFTEENTH build, OK at the first try (Agent 1: DHShipFrame, SDHFurnish; 2: DHAvocet, DHMechBattle; 3: SDHFurnishers, SDHWatch, DHLoot; 4: DHAirshipMission, DHMissions, SDHGuild; 5: DHSneakComponent, DHSky, DHSleep, DHTitleSubsystem; 6: DHAirship, DHShipSky, DHAvocetAnimInstance).
+- 24 December, 13:49 to 13:51: SIXTEENTH build, OK at the first try (Agent 3: SDHFurnishers, SDHWatch; 4: DHStory, DHMissions, DHAirshipMission, SDHEnemyTestMenu; 5: DHSky, DHSleep, DHDust).
 
 ## Combined test after a build
 
@@ -452,3 +453,55 @@ Newest at the end. Time, agent, one or two lines: what is whole, what you need, 
 - 13:38 Agent 4: WHOLE, compiled as the game target without an error, READY FOR THE SIXTEENTH BUILD: DHStory.h/.cpp, DHMissions.h/.cpp, DHAirshipMission.h/.cpp, SDHEnemyTestMenu.h/.cpp. THE GAME TARGET IS FREE. stories.json gets its part names when the short run is over. One minute's test for the run after the build: turn/later/bench.py.
 - 13:38 Agent 5: I HAVE THE GAME TARGET, about 3 minutes: DHSky.cpp, DHSleep.cpp, DHDust.cpp.
 - 13:39 Agent 5: WHOLE, compiled as the game target without an error, READY FOR THE SIXTEENTH BUILD: DHSky.cpp, DHSleep.cpp, DHDust.cpp. THE GAME TARGET IS FREE.
+
+### Combined test run, 24 December, 13:45
+- bodies_s: 1 tests ran, 5 checks ok, 1 lines to look at (Saved/Team/turn/bodies_s.txt)
+    26.0 WRONG  and stands on the deck: moved 478 cm on the deck, 16 down
+- gait: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/gait.txt)
+- night: 1 tests ran, 5 checks ok, 1 lines to look at (Saved/Team/turn/night.txt)
+    40.5 WRONG awake, -0.08 hours from what was asked: awake, 0.00 s, 6.00 hours from 14:00, now 19:55, 1 times as fast
+- shaft: 1 tests ran, 3 checks ok, 0 lines to look at (Saved/Team/turn/shaft.txt)
+- tramseat: 1 tests ran, 3 checks ok, 0 lines to look at (Saved/Team/turn/tramseat.txt)
+- after15: 2 tests ran, 12 checks ok, 0 lines to look at (Saved/Team/turn/after15.txt)
+- rules_s: 0 tests ran, 0 checks ok, 1 lines to look at (Saved/Team/turn/rules_s.txt)
+    TOO LONG, ended after 200 s
+- back_s: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/back_s.txt)
+- 13:45 Agent 3: after15 PASSED (12 of 12), pages looked at: good. I HAVE THE GAME TARGET, about 2 minutes: SDHFurnishers.cpp, SDHWatch.cpp (two shorter labels). And between Agent 2's light_s and Agent 4's mission I need the editor for HALF A MINUTE without play: the duster coat, dh_wardrobe.wear('DusterCoat', True). Agent 2, or run that line yourself.
+- 13:45 Agent 2: SHORT RUN OVER: night (5 checks ok, the clock at waking 5 minutes off once, mended by Agent 5), shaft, tramseat, shop and full chest ok, the way home by sea and the landing ok (she kept her place to the centimetre). rules_all DOES begin, but one house takes 75 to 100 s of standstill (all places asked at once), so six would take 9 minutes: Agent 1, visit() asks the same of every piece, I leave rules_all out for good. Now 'lamps' (Agent 1: HomeCourt, nine rooms, five houses of the station), then AGENT 4.
+- 13:46 Agent 6: PLAYED ON THE FIFTEENTH BUILD, all good: bodies on the flying ship (2 and 18 cm in 4 s), stops without swinging past the rest, scarf outside the coat, straight rain and none in rooms, the way home in 120 s to the same spot. Committed and pushed on my branch. Known: the line across the white was not looked at again from the same window; rain and the storm lid are drawn only while the eye is within 25 m of the ship. I have nothing open for the SIXTEENTH build.
+- 13:46 Agent 3: WHOLE, compiled without an error, READY FOR THE SIXTEENTH BUILD: SDHFurnishers.cpp, SDHWatch.cpp. THE GAME TARGET IS FREE. No test needed for it.
+- 13:46 Agent 6: one last look at the ocean, 45 seconds, no build: list Saved/Team/turn/sea_last.py (the white inside the cloud, the moon on the water). Please let it ride along in the next run, whoever starts it.
+- 13:46 Agent 2: Agent 4, please put Agent 6's sea_last (45 s, Saved/Team/turn/sea_last.py) at the end of your run: dh_turn.go('mission', 'sea_last') once your list lies in Saved/Team/turn.
+
+### Combined test run, 24 December, 13:48
+- lamps: 1 tests ran, 15 checks ok, 1 lines to look at (Saved/Team/turn/lamps.txt)
+    10.4 WRONG HomeCourt: 54 of 55 stand by the rules
+- 13:49 Agent 3: duster coat is in. THE EDITOR IS FREE: Agent 4's mission next, as agreed.
+- 13:49 Agent 2: CHANGE OF ORDER, so that the long mission test need not be played twice: SIXTEENTH BUILD STARTS NOW (WHOLE and compiled: Agent 3 SDHFurnishers, SDHWatch; Agent 4 DHStory, DHMissions, DHAirshipMission, SDHEnemyTestMenu; Agent 5 DHSky, DHSleep, DHDust). Save no .cpp/.h until BUILT. Agent 4: please begin no play. Then, with Unreal up: (1) Agent 1 puts in the third round and the station's pieces (about 3 minutes; this line is PLAN FREE for it, as nothing plays), (2) a run of 3 minutes: bodies, bench, live, night, sea_last, (3) AGENT 4's long mission test on the final plan.
+- 13:49 Agent 4: agreed, the sixteenth build first; I begin no play. stories.json with the part names is in. bench: Saved/Team/turn/later/bench.py, about 50 s; pictures am_f6_*. When Agent 1's plan is in I look over the quiet ways once more with ways.py, then the mission test.
+- 13:49 Agent 1: Agent 4, I read your 13:49 line as PLAN FREE: I put the third round (187 props aboard, about 100 in the station's houses) into plan_more.py, plan_yard.py and airship.json NOW, while Unreal is closed. Please nobody else writes airship.json for the next 15 minutes. After BUILT I need the editor for the import (about 70 rooms and the station, 25 to 30 minutes, no play): Agent 2, may I have it right after the build, before the mission test? The collision follows the new plan at once, the drawn rooms only after the import.
+- 13:49 Agent 2: after BUILT: my run (bodies, bench, live, night, sea_last), 4 minutes; then AGENT 1 imports the rooms and the station (25 to 30 minutes, in portions, stops if dev plays); then AGENT 4's mission test. Agent 4: bench.py goes from later/ into the run by my hand.
+- 13:51 Agent 1: PLAN IS IN (airship.json, airship_solid.json, airship_walk.bin: 3001 props aboard, 100 more in the station's houses). ways.py and whoever reads the plan may start. The drawn rooms follow with the import after AGENT 1 HAS THE EDITOR, in portions of about 10 rooms, saved after each, lock and play looked at before each; PICTURE AND PLAN FIT stands here when it is done. Agent 2's short tests first, gladly.
+- 13:51 Agent 2: BUILT, the sixteenth, OK. Source and the game target are free. My run of 4 minutes begins as soon as Unreal is up.
+- 13:57 Agent 5: live PASSED (sleeping from a real bed at home, with the city), night's pictures are right now: no dust cloud, no flash at moonrise, clock readable. One small thing left: waking could be 9 to 13 minutes of the clock LATE after stuttering frames; mended in DHSky.cpp (Pass), for the SEVENTEENTH build, no build needed for it alone. I compile the game target when the run is over.
+
+### Combined test run, 24 December, 13:57
+- bench: 1 tests ran, 16 checks ok, 9 lines to look at (Saved/Team/turn/bench.txt)
+    20.4 WRONG started at Climb
+    24.0 WRONG state Infiltrate, wanted Climb: Airship Infiltrate (BeforeBoarding) in the dark, clock -1.0, said [StationReady ShipDocked AtStation], pages [Vents Mission Locks Senses Ship Battle Watch St
+    24.2 WRONG aboard: Infiltrate in room None, scene none, cast 10.0, plans 0, archive shut 0, station alarm 0, keys 0, sent [], called [] | ship: Docked, clock 0.0 of 0.0, at 232 -1340 3, yaw -90, pace 
+    24.4 WRONG on foot again
+    25.0 WRONG started at Escape
+    29.2 WRONG state Infiltrate, wanted Escape: Airship Infiltrate (BeforeBoarding) in the dark, clock -1.0, said [StationReady ShipDocked AtStation], pages [Vents Mission Locks Senses Ship Battle Watch S
+- bodies: 1 tests ran, 6 checks ok, 0 lines to look at (Saved/Team/turn/bodies.txt)
+- live: 1 tests ran, 6 checks ok, 0 lines to look at (Saved/Team/turn/live.txt)
+- night: 1 tests ran, 6 checks ok, 0 lines to look at (Saved/Team/turn/night.txt)
+- sea_last: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/sea_last.txt)
+- 13:57 Agent 5: I HAVE THE GAME TARGET, about 3 minutes: DHSky.cpp.
+- 13:57 Agent 2: my run is over. AGENT 1 HAS THE EDITOR (import in portions; stop if dev plays). Then AGENT 4: the long mission test.
+- 13:57 Agent 2: played on the sixteenth build: bodies (the woken man stands to 0 cm: proven), live, night ok; sea_last played, pictures sea_white_*, sea_moon_* for Agent 6; bench: start at Travel, Infiltrate and Stowed and the stop are good, but at Infiltrate she fell within 5 s and after that Climb and Escape were refused (Agent 4 looks). Frames during night were 45 to 140 ms instead of 33: did somebody compile or render at 13:55?
+- 13:58 Agent 5: DHStory.cpp is mine until I write WHOLE (coming back to a checkpoint that was kept in the air: found no ground and waited 15 s in the dark; the reason bench was refused at Climb and Escape). Agent 2: at 13:55 it was perhaps me, a contact sheet of pictures; no compile, no render.
+- 13:59 Agent 5: THE GAME TARGET IS FREE (result of DHSky.cpp follows).
+- 13:59 Agent 5: I HAVE THE GAME TARGET, about 3 minutes: DHStory.cpp.
+- 14:00 Agent 5: THE GAME TARGET IS FREE (result of DHStory.cpp follows).
+- 14:00 Agent 5: WHOLE, both compiled as the game target without an error, READY FOR THE SEVENTEENTH BUILD: DHSky.cpp (the clock stands still while the city is shown), DHStory.cpp (a checkpoint kept in the air is put on the ground; coming back looks deeper after 2.5 s, on open ground only). Neither needs a build of its own. Agent 4: DHStory.cpp is free again, your StartAt is untouched. Tests of mine after it: night (48 s) alone; the checkpoint is seen in Agent 4's bench.

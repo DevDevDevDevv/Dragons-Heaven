@@ -26,7 +26,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogDHStory, Log, All);
 namespace DHStoryLocal
 {
 	/** Seconds between two notes of one and the same state, and the longest a scene may keep them back or the ground may keep her waiting. */
-	constexpr float NoteEvery = 12.f, LongScene = 180.f, LongWait = 15.f;
+	constexpr float NoteEvery = 12.f, LongScene = 180.f, LongWait = 15.f, LookDeep = 2.5f, Deep = 1200.f;
 	static const FName TimeUp(TEXT("TimeUp"));
 	static const FLinearColor Black(0.012f, 0.008f, 0.012f);
 }
@@ -377,7 +377,17 @@ void UDHStorySubsystem::Fill(FDHStoryNotes& N) const
 	const APlayerController* PC = Player();
 	if (const APawn* P = PC ? PC->GetPawn() : nullptr)
 	{
-		const FVector At = P->GetActorLocation() - FVector(0, 0, P->GetSimpleCollisionHalfHeight());
+		FVector At = P->GetActorLocation() - FVector(0, 0, P->GetSimpleCollisionHalfHeight());
+		if (const ADHAvocet* A = Her(); A && A->GetCharacterMovement()->IsFalling())
+		{
+			// in the middle of a jump or a drop: what is kept is the ground she comes down on
+			FHitResult H;
+			const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHStoryLand), false, A);
+			if (GetWorld()->LineTraceSingleByObjectType(H, At + FVector(0, 0, 40.f), At - FVector(0, 0, DHStoryLocal::Deep), FCollisionObjectQueryParams(ECC_WorldStatic), Q))
+			{
+				At = H.ImpactPoint;
+			}
+		}
 		N.bPlace = true;
 		N.Space = NAME_None;
 		N.At = At;
@@ -509,7 +519,7 @@ void UDHStorySubsystem::Settle(float DeltaSeconds)
 			PC->SetControlRotation(FRotator(-8.f, Yaw, 0));
 			FHitResult H;
 			const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHStoryStand), false, A);
-			const bool bFloor = GetWorld()->LineTraceSingleByObjectType(H, Feet + FVector(0, 0, 70.f), Feet - FVector(0, 0, 160.f), FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+			const bool bFloor = GetWorld()->LineTraceSingleByObjectType(H, Feet + FVector(0, 0, 70.f), Feet - FVector(0, 0, N.Space.IsNone() && InDark > DHStoryLocal::LookDeep ? DHStoryLocal::Deep : 160.f), FCollisionObjectQueryParams(ECC_WorldStatic), Q);
 			bReady &= bFloor;
 			if (bReady || InDark > DHStoryLocal::LongWait)
 			{
@@ -638,6 +648,18 @@ void UDHStorySubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 }
 
 // ---------------------------------------------------------------------------------------------- for tests
+bool UDHStorySubsystem::StartAt(FName To)
+{
+	const FDHStoryDef* D = Def();
+	const int32 I = D ? D->Find(To) : INDEX_NONE;
+	if (I == INDEX_NONE || !IsLive())
+	{
+		return false;
+	}
+	const TFunction<bool(FName)>* How = Parts.Find(D->Id);
+	return I == 0 || (How ? (*How)(To) : Jump(To));
+}
+
 bool UDHStorySubsystem::Jump(FName To)
 {
 	const FDHStoryDef* D = Def();

@@ -9,7 +9,7 @@ What dev has asked for and where it stands. Kept by Agent 5; every agent moves t
 | Player homes | Houses one can enter, hollow interiors, several layouts, door | 1 | furniture list and actor written, meshes next |
 | | Placement mode: preview, turn, snap, valid or not, take back | 1 | not begun |
 | | Owning and buying furniture and homes | 3 | in the game, tested by its rules (26 of 26); bought, put up at home, saved and loaded again (Agent 1, 24 December, 01:20) |
-| | Furniture shop in the city | 3 | in the game, played (24 December, 13:21); its layout mended for the fifteenth build |
+| | Furniture shop in the city | 3 | in the game, played twice, layout good (24 December, 13:42) |
 | | The head engineer marked, named and on the map until the first talk | 3 | in the game, played (24 December, 13:17) |
 | | Dragon Fire plans: research path, three pieces, weapon; loot by room; papers to read | 3 | in the game, played by its rules (24 December, 13:18); open: the chests in the real mission |
 | | Map of the airship: decks in 3D, what she has seen and emptied, locks, shafts, way out | 3 | in the game, signs and names good (24 December, 13:21); open: on the real ship through all three parts of the mission |

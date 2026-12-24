@@ -284,7 +284,7 @@ def night():
     def awake(ends=True):
         def f():
             d = (sky().get_hour() - N['to'] + 12) % 24 - 12
-            check(not sleep().is_asleep() and abs(fast() - 1) < .01 and p.pc().get_view_target() == p.me() and -.02 < d < .5, 'awake, %.2f hours from what was asked: %s, %.0f times as fast' % (d, sleep().report(), fast()))
+            check(not sleep().is_asleep() and abs(fast() - 1) < .01 and p.pc().get_view_target() == p.me() and -.02 < d < .13, 'awake, %.2f hours from what was asked: %s, %.0f times as fast' % (d, sleep().report(), fast()))
         return f
 
     def shown(tag, at, secs):
