@@ -136,7 +136,7 @@ def rain():
     # thin washes over the picture, not things in it: the paint pass would draw ink round every drop
     m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property('two_sided', True)
-    e = g.custom('float3 Q = (WP - ObjPos) * 0.01;\nfloat2 Aft = AftAt.xy;\n' + P['RAIN'] + 'Drawn = drawn;\nreturn c;', [('WP', g.wp()), ('ObjPos', g.objpos()), ('AftAt', g.vp('Aft', (0, 1, 0, 0))), ('Falls', g.sp('Falls', 0)), ('Wet', g.sp('Wet', 1)), ('Near', g.sp('Near', 0)), ('Haze', g.mpc('HazeColor')), ('Day', dh_night.ask(g, 'CloudTint'))], desc='DH Sea Rain')
+    e = g.custom('float3 V = normalize(WP - CamPos), Rt = ResolvedView.ViewRight, Up = ResolvedView.ViewUp, Fw = ResolvedView.ViewForward;\nfloat2 Aft = AftAt.xy;\n' + P['RAIN'] + 'Drawn = drawn;\nreturn c;', [('WP', g.wp()), ('CamPos', g.cam()), ('AftAt', g.vp('Aft', (0, 1, 0, 0))), ('Falls', g.sp('Falls', 0)), ('Wet', g.sp('Wet', 1)), ('Near', g.sp('Near', 0)), ('Haze', g.mpc('HazeColor')), ('Day', dh_night.ask(g, 'CloudTint'))], desc='DH Sea Rain')
     _more(e, [('Drawn', F1)])
     g.out((e, 'return'), MP.MP_EMISSIVE_COLOR)
     g.out((e, 'Drawn'), MP.MP_OPACITY)

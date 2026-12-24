@@ -155,20 +155,20 @@ float sunA = pow(saturate(dot(V, Sun)), 5.0);
 c = lerp(c, lerp(Haze, HazeSun, sunA * 0.8 * Shine), f1);
 
 //# RAIN
-// Strokes of rain on the inside of a hull that hangs round the ship, and of a small one round whoever stands in it. Q is the place from its middle in metres, Aft the way
-// the air passes the ship: to the sides the strokes lean with it. They are laid thinly over the picture, no more than a wash each.
-float turn = atan2(Q.y, Q.x) / 6.2831853;
-float2 round0 = Q.xy / max(length(Q.xy), 0.001);
-float side = dot(float2(-round0.y, round0.x), Aft);
+// Strokes of rain drawn on the picture as a hand draws them: straight, and all of them parallel. V is the line of sight, Rt, Up and Fw the axes of the eye, Aft the way the
+// air passes the ship: the strokes lean with it when one looks across it, and a little always. When the eye turns they stay behind as far things do.
+float2 p = float2(dot(V, Rt), dot(V, Up)) / max(dot(V, Fw), 0.05);
+float2 seen = float2(atan2(Fw.y, Fw.x), asin(clamp(Fw.z, -0.999, 0.999)));
+float across = dot(Rt.xy, Aft);
+float lean = 0.42 + 0.16 * across;
 float drawn = 0.0;
 float bright = 0.0;
 for (int i = 0; i < 4; i++) {
   float n = float(i);
   float count = Near > 0.5 ? 90.0 + 55.0 * n : 380.0 + 210.0 * n;
-  float tall = Near > 0.5 ? 1.5 + 0.4 * n : 40.0 + 9.0 * n;
-  float fall = Near > 0.5 ? 10.0 + 1.5 * n : 82.0 + 17.0 * n;
-  float lean = side * (Near > 0.5 ? 0.55 : 1.05 + 0.12 * n) * count / (Near > 0.5 ? 31.0 : 1450.0);
-  float2 g = float2(turn * count - Q.z * lean, (Q.z + Falls * fall) / tall);
+  float tall = Near > 0.5 ? 0.62 - 0.07 * n : 0.34 - 0.04 * n;
+  float fall = Near > 0.5 ? 2.5 - 0.25 * n : 1.15 - 0.12 * n;
+  float2 g = float2((p.x + seen.x - p.y * lean) * count / 6.2831853, (p.y + seen.y + Falls * fall) / tall);
   float col = floor(g.x);
   float whole = col - count * floor(col / count);
   float r1 = frac(sin(whole * 12.9898 + n * 37.7) * 43758.5453);
@@ -181,7 +181,7 @@ for (int i = 0; i < 4; i++) {
   float wide = (Near > 0.5 ? 0.026 : 0.105) * (0.7 + 0.6 * r2 / 0.6);
   float long1 = 0.13 + 0.22 * r3;
   float stroke = (1.0 - smoothstep(wide * 0.5, wide * 1.5, abs(f.x))) * (1.0 - smoothstep(long1 * 0.55, long1, f.y));
-  stroke *= step(r2, Wet * (Near > 0.5 ? 0.50 : 0.46));
+  stroke *= step(r2, Wet * (Near > 0.5 ? 0.38 : 0.36));
   drawn = max(drawn, stroke * (0.34 + 0.36 * r3) * (1.0 - 0.13 * n));
   bright = max(bright, stroke * r3);
 }

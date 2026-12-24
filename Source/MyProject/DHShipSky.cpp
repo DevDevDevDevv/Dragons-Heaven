@@ -7,8 +7,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "DHAirship.h"
 #include "DHBlast.h"
 #include "DHSea.h"
+#include "DHShipPlan.h"
 #include "DHSky.h"
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
@@ -117,6 +119,9 @@ void UDHShipSky::Raise(const FVector& Stop)
 	Shell->SetCastShadow(true);
 	Shell->bCastShadowAsTwoSided = true;
 	Shell->SetVisibleInRayTracing(true);
+	// the marks for the pen are drawn through everything that has none itself: without this the edge of the far land shows as a thin line across the white
+	Shell->SetRenderCustomDepth(true);
+	Shell->SetCustomDepthStencilValue(0);
 	if (UMaterialInterface* Wetness = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/DragonsHeaven/Sea/M_DH_SeaRain.M_DH_SeaRain")))
 	{
 		Veil = One(Mesh(TEXT("SM_DH_S_white")));
@@ -400,7 +405,9 @@ void UDHShipSky::Rain(float D, const FVector& At, bool bSeen)
 	{
 		SinceRoof = 0.f;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(DHRain), false, PC ? PC->GetPawn() : nullptr);
-		bOpen = !GetWorld()->LineTraceTestByChannel(Eye, Eye + FVector(0, 0, 8000.), ECC_Visibility, Q);
+		// a room is closed even where nothing of it can be hit: they are only solid round whoever walks there
+		const ADHAirship* Ship = Cast<ADHAirship>(GetOwner());
+		bOpen = !(Ship && FDHShipPlan::Get().RoomAt(Ship->ToShip(Eye))) && !GetWorld()->LineTraceTestByChannel(Eye, Eye + FVector(0, 0, 8000.), ECC_Visibility, Q);
 	}
 	if (Veil->IsVisible() != bWet)
 	{

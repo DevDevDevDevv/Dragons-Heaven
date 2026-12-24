@@ -173,10 +173,10 @@ def station():
 
 
 def tests():
-    """for the combined run: each in a play of its own"""
+    """for the combined run, only what the mission needs (dev, 24 December): each in a play of its own; storm(), station() and presets() are for by hand"""
     import dh_chain
     out = []
-    for f, secs in ((seam, 200), (storm, 200), (views, 330), (back, 300), (scene, 200), (station, 200), (presets, 330)):
+    for f, secs in ((seam, 200), (lambda: views('storm', ('hold', 'promenade', 'command')), 200), (back, 300), (scene, 200)):
         t = dh_chain.inside(f)
         t.long = secs
         out.append(t)

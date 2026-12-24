@@ -629,7 +629,12 @@ void ADHAirship::Place(const FVector& At, float Yaw)
 	SetActorLocationAndRotation(At, To.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
 	for (const TPair<ACharacter*, FTransform>& P : All)
 	{
-		P.Key->SetActorLocationAndRotation(P.Value.GetLocation(), P.Value.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+		// Whoever hangs loose altogether is not teleported: with that the engine would lay all his limbs anew, by the pose of the last picture and round the
+		// place his walker has when physics begins, and the walker goes after the hips in between. The two chase each other off the ship. His limbs follow below.
+		const USkeletalMeshComponent* M = P.Key->GetMesh();
+		const FBodyInstance* Hips = M ? M->GetBodyInstance() : nullptr;
+		const bool bLoose = Hips && Hips->IsInstanceSimulatingPhysics();
+		P.Key->SetActorLocationAndRotation(P.Value.GetLocation(), P.Value.GetRotation(), false, nullptr, bLoose ? ETeleportType::None : ETeleportType::TeleportPhysics);
 		P.Key->GetCharacterMovement()->SaveBaseLocation();
 		if (APlayerController* PC = bJump ? Cast<APlayerController>(P.Key->GetController()) : nullptr)
 		{
