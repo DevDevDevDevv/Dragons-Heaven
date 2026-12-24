@@ -43,7 +43,8 @@ public:
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHChestSubsystem, STATGROUP_Tickables); }
 
 	/** From where she looks at a box to its middle, and from the middle to where she kneels, cm. */
-	static constexpr float Ahead = 95.f, Kneels = 82.f;
+	static constexpr float Ahead = 95.f;
+	static constexpr float Kneels = 82.f;
 
 	/** A box for the place At, where somebody looks at it from; in the carrier's measures when there is one. */
 	void Put(FName Id, const FTransform& At, USceneComponent* Carrier);
