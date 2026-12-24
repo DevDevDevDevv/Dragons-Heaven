@@ -1017,13 +1017,13 @@ def surgery_table(k, l, w, h):
     z = 3.2                                                                   # the lamp with many arms
     k.cyl((0, 0, z), (0, 0, z + 1.5), .07, STEEL, n=8)
     k.lathe([(.5, 0), (.42, .16), (.1, .22)], '#CFD8D2', (0, 0, z - .2), 22)
-    k.lathe([(.44, -.005), (.02, -.002)], '#F4F7E8', (0, 0, z - .2), 22, cap=False, kind='lamp')
+    k.lathe([(.02, -.002), (.44, -.005)], '#F4F7E8', (0, 0, z - .2), 22, cap=False, kind='lamp')
     for i in range(6):
         a = TAU * i / 6
         c, s = math.cos(a), math.sin(a)
         sweep(k, [(c * .3, s * .3, z), (c * .9, s * .9, z + .25), (c * 1.1, s * 1.1, z - .3)], .03, STEEL, n=6)
         k.lathe([(.16, 0), (.10, .12), (.03, .15)], '#CFD8D2', (c * 1.1, s * 1.1, z - .42), 12)
-        k.lathe([(.13, -.004), (.02, 0)], '#F4F7E8', (c * 1.1, s * 1.1, z - .42), 12, cap=False, kind='lamp')
+        k.lathe([(.02, 0), (.13, -.004)], '#F4F7E8', (c * 1.1, s * 1.1, z - .42), 12, cap=False, kind='lamp')
     k.box((l * .3, w * .8, h * .8), (.6, .4, .04), STEEL, 'metal'), k.cyl((l * .3, w * .8, 0), (l * .3, w * .8, h * .8), .03, STEEL, n=6)
     for i in range(5):
         k.box((l * .3 - .2 + i * .1, w * .8, h * .8 + .03), (.02, .24, .02), TIN, 'metal')
@@ -1052,6 +1052,9 @@ def barrel(k, l, w, h):
             P = np.stack([u, np.cos(t) * rr, zc + np.sin(t) * rr], 1)
             return P, np.stack([np.zeros(len(u)), np.cos(t), np.sin(t)], 1)
         plating(k, at, lines(a, b, .7), np.linspace(0, 1, 17), T, 60 + i, gap=.03, rise=(0, .02, .05), snakes=.4, kind='metal')
+        e = np.linspace(0, 1, 17)                                              # the inner skin, seen where it is cut open
+        I0, I1 = at(np.full(17, a), e, rr - .10)[0], at(np.full(17, b), e, rr - .10)[0]
+        quads(k, np.stack([I0[:-1], I1[:-1], I1[1:], I0[1:]], 1), '#5A5048', 'metal')
         k.ring((a, 0, zc), rr * 1.03, .09, 'bronze', (1, 0, 0), 28, 6)
         if cut:                                                               # inside: coils that glow a little
             for x in np.linspace(a + .2, b - .2, 4):
@@ -1367,11 +1370,11 @@ def chest(k, l, w, h):
     n = 7
     a = np.linspace(0, PI, n)
     P = [(-math.cos(q) * l / 2, y, h * .64 + math.sin(q) * h * .34) for y in (-w / 2, w / 2) for q in a]
-    k.add(P, [(i, i + 1, n + i + 1, n + i)[::-1] for i in range(n - 1)] + [tuple(range(n))[::-1], tuple(range(n, 2 * n))], c)
+    k.add(P, [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)] + [tuple(range(n)), tuple(range(n, 2 * n))[::-1]], c)
     for y in (-w * .34, w * .34):
         k.box((l / 2 + .005, y, h * .33), (.03, .09, h * .6), 'bronze')
         Q = [(-math.cos(q) * (l / 2 + .012), y + e, h * .64 + math.sin(q) * (h * .34 + .012)) for e in (-.045, .045) for q in a]
-        k.add(Q, [(i, i + 1, n + i + 1, n + i)[::-1] for i in range(n - 1)], 'bronze')
+        k.add(Q, [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], 'bronze')
     k.box((l / 2 + .02, 0, h * .60), (.05, .16, .16), BRASS, 'metal')
     k.lathe([(.022, 0), (.022, .01)], SOOT, (l / 2 + .045, 0, h * .59), 8, (1, 0, 0), 'dark')
     k.box((l / 2 + .03, 0, h * .60 + .1), (.02, .05, .03), WARM)

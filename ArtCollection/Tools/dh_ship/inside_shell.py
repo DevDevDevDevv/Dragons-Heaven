@@ -687,11 +687,11 @@ def window(k, w, h, z0, look, D=1.6, round_=False, bars=True, flare=.25):
     P0, P1 = np.column_stack([A[:, 0], np.full(29, -.02), A[:, 1]]), np.column_stack([B[:, 0], np.full(29, D), B[:, 1]])
     G = [P0 + (P1 - P0) * t for t in np.linspace(0, 1, 4)]
     for a, b, c in zip(G, G[1:], (look['lo'][0], look['lo'][1], '#4B5A66')):
-        quads(k, np.stack([a[:-1], b[:-1], b[1:], a[1:]], 1), c)
+        quads(k, np.stack([a[:-1], a[1:], b[1:], b[:-1]], 1), c)          # seen from inside the socket
     # between the round eye and the square hole of the wall
     sq = np.array([(np.clip((w / 2 + .001) * 1.6 * math.cos(t), -w / 2, w / 2), z0 + h / 2 + np.clip((h / 2) * 1.6 * math.sin(t), -h / 2, h / 2)) for t in e])
     S = np.column_stack([sq[:, 0], np.full(29, -.03), sq[:, 1]])
-    quads(k, np.stack([P0[:-1], P0[1:], S[1:], S[:-1]], 1), look['rib'])
+    quads(k, np.stack([P0[:-1], S[:-1], S[1:], P0[1:]], 1), look['rib'])
     C = line(.05, .05)
     sweep(k, np.column_stack([C[:, 0], np.full(29, -.08), C[:, 1]]), .11, look['rib'], up=(0, 1, 0), n=8, kind='paint', cap=False)
     k.quiet += 1

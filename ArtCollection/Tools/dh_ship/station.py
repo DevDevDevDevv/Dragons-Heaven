@@ -58,7 +58,7 @@ def jamb(k, w, h, y0, y1, paint, t=.12):
 def lamp_iron(k, x, z, y=-.1):
     """a lamp with a hat on an iron arm, on a wall"""
     sweep(k, [(x, y, z), (x, y - .5, z + .35), (x, y - .95, z + .15)], .045, IRON, n=7)
-    k.lathe([(.05, .22), (.14, .16), (.42, -.06), (.40, -.08), (.12, .10)], '#5F8A78', (x, y - .95, z - .05), 16, cap=False), k.ball((x, y - .95, z - .06), .13, WARM, 11, 8, 'lamp')
+    k.lathe([(.12, .10), (.40, -.08), (.42, -.06), (.14, .16), (.05, .22)], '#5F8A78', (x, y - .95, z - .05), 16, cap=False), k.ball((x, y - .95, z - .06), .13, WARM, 11, 8, 'lamp')
 
 
 def eye(k, x, z, r, y=-.08):
@@ -277,8 +277,8 @@ def pipe_piece(q):
     for i in range(len(X) - 1):
         e = .10 if i % 3 == 0 else 0
         C = A + (A - [0, h / 2]) * e
-        quads(k, np.array([[(X[i], y + C[j, 0], C[j, 1]), (X[i], y + C[j + 1, 0], C[j + 1, 1]), (X[i + 1], y + C[j + 1, 0], C[j + 1, 1]), (X[i + 1], y + C[j, 0], C[j, 1])] for j in range(n)])[:, ::-1], ('#8E4E2C', '#7E4634', '#A5603A')[i % 3], 'metal')
-        quads(k, np.array([[(X[i], y + B[j, 0], B[j, 1]), (X[i], y + B[j + 1, 0], B[j + 1, 1]), (X[i + 1], y + B[j + 1, 0], B[j + 1, 1]), (X[i + 1], y + B[j, 0], B[j, 1])] for j in range(n)]), '#4F6B66' if B[0, 1] < 2 else SOOT, 'paint')
+        quads(k, np.array([[(X[i], y + C[j, 0], C[j, 1]), (X[i], y + C[j + 1, 0], C[j + 1, 1]), (X[i + 1], y + C[j + 1, 0], C[j + 1, 1]), (X[i + 1], y + C[j, 0], C[j, 1])] for j in range(n)]), ('#8E4E2C', '#7E4634', '#A5603A')[i % 3], 'metal')
+        quads(k, np.array([[(X[i], y + B[j, 0], B[j, 1]), (X[i], y + B[j + 1, 0], B[j + 1, 1]), (X[i + 1], y + B[j + 1, 0], B[j + 1, 1]), (X[i + 1], y + B[j, 0], B[j, 1])] for j in range(n)])[:, ::-1], '#4F6B66' if B[0, 1] < 2 else SOOT, 'paint')
     for x, s in ((a, -1), (b, 1)):
         Q = np.array([[(x, y + A[j, 0], A[j, 1]), (x, y + A[j + 1, 0], A[j + 1, 1]), (x, y + B[j + 1, 0], B[j + 1, 1]), (x, y + B[j, 0], B[j, 1])] for j in range(n)])
         quads(k, Q if s > 0 else Q[:, ::-1], '#6E3A2C', 'metal')
@@ -428,10 +428,10 @@ def house(b):
         if Lb > 24:
             for s in (1 / 3, 2 / 3):
                 x, y = (x0 + t, y0 + Lb * s) if along else (x0 + Lb * s, y0 + t)
-                k.cyl((x, y, h - .1), (x, y, h - 1.4), .02, IRON, n=5), k.lathe([(.08, .3), (.5, 0), (.46, -.02), (.1, .2)], '#5F8A78', (x, y, h - 1.7), 18, cap=False), k.ball((x, y, h - 1.66), .15, WARM, 11, 8, 'lamp')
+                k.cyl((x, y, h - .1), (x, y, h - 1.4), .02, IRON, n=5), k.lathe([(.1, .2), (.46, -.02), (.5, 0), (.08, .3)], '#5F8A78', (x, y, h - 1.7), 18, cap=False), k.ball((x, y, h - 1.66), .15, WARM, 11, 8, 'lamp')
         else:
             x, y = (x0 + t, (y0 + y1) / 2) if along else ((x0 + x1) / 2, y0 + t)
-            k.cyl((x, y, h - .1), (x, y, h - 1.2), .02, IRON, n=5), k.lathe([(.08, .3), (.5, 0), (.46, -.02), (.1, .2)], '#5F8A78', (x, y, h - 1.5), 18, cap=False), k.ball((x, y, h - 1.46), .15, WARM, 11, 8, 'lamp')
+            k.cyl((x, y, h - .1), (x, y, h - 1.2), .02, IRON, n=5), k.lathe([(.1, .2), (.46, -.02), (.5, 0), (.08, .3)], '#5F8A78', (x, y, h - 1.5), 18, cap=False), k.ball((x, y, h - 1.46), .15, WARM, 11, 8, 'lamp')
     roof(k, b, seed)
     return k
 

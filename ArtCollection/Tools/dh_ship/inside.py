@@ -438,7 +438,7 @@ def flight(k, r, f, look):
                 k.box((0, y0 + run / n / 2, z1 + .008), (w * .55, run / n + .02, .016), '#8A322C', 'cloth')
                 k.box((0, y0 - .008, z1 - rise / n / 2), (w * .55, .016, rise / n + .02), '#7E2B27', 'cloth')
                 k.cyl((-w * .29, y0 + .01, z1 + .02), (w * .29, y0 + .01, z1 + .02), .014, BRASS, n=5)
-            k.add([(x, y, zz) for x in (-w / 2, w / 2) for y, zz in ((0, 0), (run, 0), (run, rise - .1), (0, .02))], [(0, 1, 2, 3), (7, 6, 5, 4), (1, 5, 6, 2)], '#8F8672')
+            k.add([(x, y, zz) for x in (-w / 2, w / 2) for y, zz in ((0, 0), (run, 0), (run, rise - .1), (0, .02))], [(3, 2, 1, 0), (4, 5, 6, 7), (2, 6, 5, 1)], '#8F8672')
             for s in (-1, 1):
                 side(s, 0, .34, -.1, .42, '#D8CDB8')
                 sweep(k, [(s * (w / 2 + .17), y, rise * y / run + .98) for y in np.linspace(-.1, run, 5)], .11, '#7C4A34', up=(1, 0, 0), n=10)
@@ -534,7 +534,7 @@ def vent_mouth(k, look):
     k.quiet -= 1
     A = [(-.5, .2), (.5, .2), (.5, 1.1), (-.5, 1.1)]
     for (a, b), (c, d) in zip(A, A[1:] + A[:1]):                             # through the wall to the shaft
-        quads(k, [[(a, -.1, b), (a, .32, b), (c, .32, d), (c, -.1, d)]], '#4E6068', 'metal')
+        quads(k, [[(a, -.1, b), (c, -.1, d), (c, .32, d), (a, .32, b)]], '#4E6068', 'metal')
 
 
 def floor_eye(k, q, z, look):
@@ -939,7 +939,7 @@ def dress(k, r):
     if i == 'archive':                                                        # a well of light over the plans
         c = (-32, 0)
         k.ring((c[0], c[1], z + h - .9), 3.4, .16, BRASS, n=44, m=7, kind='metal')
-        k.lathe([(3.2, 0), (2.6, .5), (1.4, .8)], '#F3D9A0', (c[0], c[1], z + h - .85), 40, kind='lamp', cap=False)
+        k.lathe([(1.4, .8), (2.6, .5), (3.2, 0)], '#F3D9A0', (c[0], c[1], z + h - .85), 40, kind='lamp', cap=False)
         for j in range(12):
             a = TAU * j / 12
             sweep(k, [(c[0] + math.cos(a) * 3.4, c[1] + math.sin(a) * 3.4, z + h - .9), (c[0] + math.cos(a) * 5.6, c[1] + math.sin(a) * 5.6, z + h - .25)], [.10, .16], BONE, n=7)

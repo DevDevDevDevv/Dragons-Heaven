@@ -78,7 +78,7 @@ def wheel(k, R_, l):
     """the great wheel alone, its axis along x through its middle: it is a piece of its own so that it can turn"""
     k.ring((0, 0, 0), R_ - .35, .34, '#6A4E40', (1, 0, 0), 56, 9)
     for s in (-1, 1):
-        k.lathe([(R_ - .75, s * .30), (R_ - .02, s * .30), (R_ - .02, s * .52), (R_ - .75, s * .52), (R_ - .75, s * .30)], '#8A6A4C', (0, 0, 0), 56, (1, 0, 0), cap=False)
+        k.lathe([(R_ - .75, s * .30), (R_ - .02, s * .30), (R_ - .02, s * .52), (R_ - .75, s * .52), (R_ - .75, s * .30)][::s], '#8A6A4C', (0, 0, 0), 56, (1, 0, 0), cap=False)
     for i in range(48):                                                       # teeth
         a = TAU * i / 48
         k.box((0, math.cos(a) * R_, math.sin(a) * R_), (.9, .26, .30), '#55433A', 'metal', R=rot(0, 0, math.degrees(a)))
@@ -365,8 +365,8 @@ def horn(k, l, w, h):
     """an ear as tall as a person, its mouth towards -x; from its thin end two tubes come down to a stool"""
     zc = h * .60
     t = np.linspace(0, 1, 12)
-    k.lathe([(.06 + (min(w, h) * .40 - .06) * (q ** 2.4), -l * .10 - l * .38 * q + l * .30 * (1 - q)) for q in t], BRASS, (0, 0, zc), 30, (1, 0, 0), 'metal', cap=False)
-    k.lathe([(.05 + (min(w, h) * .40 - .07) * (q ** 2.4), -l * .10 - l * .38 * q + l * .30 * (1 - q)) for q in t[::-1]], '#7E2B27', (0, 0, zc), 30, (1, 0, 0), cap=False)
+    k.lathe([(.06 + (min(w, h) * .40 - .06) * (q ** 2.4), -l * .10 - l * .38 * q + l * .30 * (1 - q)) for q in t[::-1]], BRASS, (0, 0, zc), 30, (1, 0, 0), 'metal', cap=False)
+    k.lathe([(.05 + (min(w, h) * .40 - .07) * (q ** 2.4), -l * .10 - l * .38 * q + l * .30 * (1 - q)) for q in t], '#7E2B27', (0, 0, zc), 30, (1, 0, 0), cap=False)
     k.ring((-l * .48, 0, zc), min(w, h) * .40, .05, BRASS, (1, 0, 0), 36, 7, 'metal')
     sweep(k, [(l * .20, 0, zc), (l * .32, 0, zc - .05), (l * .36, 0, zc - .5), (l * .34, 0, 1.35)], [.065, .06, .05, .04], BRASS, n=9, kind='metal')
     for s in (-1, 1):
