@@ -759,6 +759,18 @@ def DesertPoncho():
     return rg('Cape', [q]) + rg('Collar', dye([r], trim='trim'))
 
 
+def heels(p, most=.62):
+    """the hem behind goes with the heel under it: when she kneels the foot lifts it instead of coming through"""
+    x, y, z = p.V.T
+    k = sm(.62, .46, z) * sm(-.02, .05, y) * most
+    for q in p.W:
+        p.W[q] = p.W[q] * (1 - k)
+    s = sm(-.06, .06, x)
+    for S, m in (('l', s), ('r', 1 - s)):
+        p.W['calf_' + S] = p.W.get('calf_' + S, 0. * z) + k * m
+    return p
+
+
 def coat_tail(z1, flare, mat='main', deep=.010, flutes=6, k=1.03, swing=.45):
     """the skirts of a coat; behind, the chains that swing her own coat tails move them"""
     p = CW.peplum(z1, flare, mat, deep, flutes)[0]
@@ -773,7 +785,7 @@ def coat_tail(z1, flare, mat='main', deep=.010, flutes=6, k=1.03, swing=.45):
         c2, c3 = sm(.78, .64, z), sm(.62, .48, z)
         for n, w in (('01', 1 - c2), ('02', c2 * (1 - c3)), ('03', c2 * c3)):
             p.W[f'tail_{S}_{n}'] = b * m * w
-    return p
+    return heels(p) if z1 < .6 else p
 
 
 def seat(p, gap=.017, low=.026):
