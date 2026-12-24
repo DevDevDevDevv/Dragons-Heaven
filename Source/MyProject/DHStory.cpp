@@ -1,6 +1,7 @@
 #include "DHStory.h"
 
 #include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "DHAvocet.h"
@@ -15,7 +16,6 @@
 #include "DHVents.h"
 #include "DHVitalsComponent.h"
 #include "Engine/Canvas.h"
-#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
@@ -332,13 +332,15 @@ void UDHStorySubsystem::SetPlace(FName Space, const FVector& At, float Yaw)
 
 void UDHStorySubsystem::Register(FName Key, TFunction<void(FInstancedStruct&)> Write, TFunction<void(const FInstancedStruct&)> Read)
 {
-	const FPage& P = Pages.Add(Key, {MoveTemp(Write), MoveTemp(Read)});
+	// a copy: whoever reads may put something up that registers pages of its own, and the list moves
+	const FPage P = Pages.Add(Key, {MoveTemp(Write), MoveTemp(Read)});
 	if (bLive && Owed.Remove(Key) > 0)
 	{
 		if (const FInstancedStruct* Page = Record()->Now.Kept.Find(Key))
 		{
 			TGuardValue<bool> Guard(bRestoring, true);
-			P.Read(*Page);
+			const FInstancedStruct Copy = *Page;
+			P.Read(Copy);
 		}
 	}
 }
@@ -449,13 +451,14 @@ void UDHStorySubsystem::GiveBack()
 	Owed.Reset();
 	for (const FName Key : Order)
 	{
-		// a copy: whoever reads may write at once
+		// copies: whoever reads may write at once, or put something up that registers pages of its own
 		const FInstancedStruct* Page = R->Now.Kept.Find(Key);
 		const FPage* P = Pages.Find(Key);
 		if (Page && P)
 		{
 			const FInstancedStruct Copy = *Page;
-			P->Read(Copy);
+			const FPage Mine = *P;
+			Mine.Read(Copy);
 		}
 		else if (Page)
 		{

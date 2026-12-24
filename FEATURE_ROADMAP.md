@@ -12,6 +12,7 @@ What dev has asked for and where it stands. Kept by Agent 5; every agent moves t
 | | Furniture shop in the city | 3 | in the build; stands in the city as soon as Agent 1 has rebuilt it, then the play test |
 | | The head engineer marked, named and on the map until the first talk | 3 | written, in the twelfth build, not yet tested |
 | | Dragon Fire plans: research path, three pieces, weapon; loot by room; papers to read | 3 | written, in the twelfth build, not yet tested |
+| | Map of the airship: decks in 3D, what she has seen and emptied, locks, shafts, way out | 3 | in the game, seen in play (24 December, 04:00); signs and names mended for the fourteenth build; open: on the real ship through all three parts of the mission |
 | | Sitting on chairs and sofas, desks, storage, beds | 5 | played and passed on test furniture (24 December, 00:50); still to be played in a home |
 | | Rest for chosen hours, through the existing clock | 5 | played and passed: hours, lying, getting up, refused with enemies near |
 | | What stands where, saved for each home | 5 | written and read back in a file of its own, passed; still to be played with a real home |
@@ -21,6 +22,11 @@ What dev has asked for and where it stands. Kept by Agent 5; every agent moves t
 | | Keeping low, taking down from behind, carrying, hiding (`DHSneakComponent`, 14 clips) | 5 | compiled, clips drawn and looked at, not played |
 | | Picking locks (`DHLock`) | 5 | compiled, not played |
 | | Vents and ladders (`DHVents`) | 5 | compiled, not played |
+| | Plan of the ship (eight decks, 70 rooms, 12 shafts) and of the station, checked by `plan.py` | 4 | done and shown to dev, no word from dev on it yet |
+| | Ship and station one can walk in, doors, lifts, vent covers (`DHShipFrame`) | 4 | in the build with plain boxes; with the finished meshes compiled, not played |
+| | People aboard and at the station, rounds and duties (`DHShipCrew`, 160 and 43) | 4 | compiled, not played; twelve figures and fifteen movements drawn, not yet in the game |
+| | Searchlights, cameras and their switches (`DHStationWatch`) | 4 | compiled, not played |
+| | The mission from the job board to the last fight (`DHAirshipMission`) | 4 | compiled, not played; test script written |
 | Desert | Thickets of scrub, two or three kinds growing in clumps; green oases | 1 | in work |
 | Guild hall | Orange light in the doorway, colours of the rug, wear on the floor, stools, crates and small rugs by the left tables | 6 | in work |
 | Grass | Seed heads of the tall grass | 6 | in work |

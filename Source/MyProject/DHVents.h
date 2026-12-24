@@ -42,6 +42,12 @@ struct FDHLadder
 	/** Where her feet are when she begins to climb, how high the upper floor is above that, and which way she faces on it. */
 	FVector Foot = FVector::ZeroVector;
 	float High = 300.f, Yaw = 0.f;
+	/** Floors on the way at which she can get on and off, above Foot in cm. */
+	TArray<float> Stops;
+	/** A hatch across it that is shut as long as this lock is: nobody gets past it, from below or from above. HatchAt: how high above Foot it
+	 *  lies; 0 for a ladder that cannot be used at all before. */
+	FName Lock;
+	float HatchAt = 0.f;
 };
 
 USTRUCT()
@@ -113,7 +119,12 @@ private:
 	/** The view comes round behind her while she crawls, unless somebody holds it. */
 	void Follow(ADHAvocet& A, float Dt);
 	bool ClimbOut();
-	bool StartClimb(int32 I, bool bTop);
+	/** At: the floor she gets on from, above the foot of the ladder. */
+	bool StartClimb(int32 I, float At);
+	/** How high she can get now: less than the whole while a hatch is shut. */
+	float Most(const FDHLadder& L) const;
+	/** Off it onto the floor at this height, if there is one to stand on. */
+	bool GetOff(ADHAvocet& A, float At);
 	/** Ground beside the end of a ladder. */
 	bool StepOff(const FDHLadder& L, float At, FVector& Out) const;
 	void Put(ADHAvocet& A, const FVector& Feet, float Yaw) const;

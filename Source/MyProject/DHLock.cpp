@@ -94,6 +94,18 @@ void UDHLockSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 				U.At = L.At.World();
 				U.Reach = 130.f;
 				U.Rank = 40;
+				if (L.Def.HasKey && L.Def.HasKey())
+				{
+					U.What = LOCTEXT("Unlock", "Unlock");
+					U.About = L.Def.Key;
+					U.Do = [this, Id = L.Id, At = L.At]
+					{
+						FDHStock::Play(this, TEXT("SW_DH_Breech"), At.World() + FVector(0, 0, 100.f), 0.5f, 1.2f, 1500.f);
+						SetOpen(Id, true);
+						return true;
+					};
+					continue;
+				}
 				U.What = LOCTEXT("Pick", "Pick the lock");
 				U.About = L.Def.Name.IsEmpty() ? FText::Format(LOCTEXT("Pins", "{0} pins"), FText::AsNumber(L.Def.Pins)) : L.Def.Name;
 				U.Do = [this, Id = L.Id, At = L.At.At]

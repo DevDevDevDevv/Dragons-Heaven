@@ -13,7 +13,7 @@ import unreal
 import dh_play as p
 import dh_interact_test as i
 from dh_watch_test import say, press, go
-from dh_interact_test import check, feet, turn, ground, SPOT
+from dh_interact_test import check, feet, turn, ground          # the spot is asked for as i.SPOT each time: a reload gives it a new one
 
 V = unreal.Vector
 H = {}
@@ -43,14 +43,14 @@ def stand(x=0.0, y=0.0, yaw=0.0):
     """on the level spot, so many cm from its middle"""
     def f():
         sneak().set_low(False)
-        p.me().set_actor_location(SPOT['at'] + V(x, y, 96), False, True)
+        p.me().set_actor_location(i.SPOT['at'] + V(x, y, 96), False, True)
         turn(yaw)
     return f
 
 
 def guard(name, x, y, yaw, unit='Trooper'):
     def f():
-        at = SPOT['at'] + V(x, y, 0)
+        at = i.SPOT['at'] + V(x, y, 0)
         H[name] = stealth().test_guard(ground(at.x, at.y, at.z) or at, yaw, unit)
         check(H[name] is not None, 'a %s stands there' % unit)
     return f
@@ -101,7 +101,7 @@ def eyes():
         # his back to her, nine metres away, and she keeps low
         (3.0, guard('back', 900, 0, 0)), (3.1, press('C')), (6.0, is_('back', A.UNAWARE)),
         # a noise ten metres to the side of him
-        (6.2, lambda: stealth().test_noise(SPOT['at'] + V(900, 900, 0), 16.0)), (7.6, is_('back', A.SUSPICIOUS, A.INVESTIGATING)), (7.7, p.shot('eyes_noise')), (10.5, said(stealth, 'later')),
+        (6.2, lambda: stealth().test_noise(i.SPOT['at'] + V(900, 900, 0), 16.0)), (7.6, is_('back', A.SUSPICIOUS, A.INVESTIGATING)), (7.7, p.shot('eyes_noise')), (10.5, said(stealth, 'later')),
         (10.6, lambda: H['back'].destroy_actor()),
         # one who looks at her from six metres, and she stands
         (11.0, stand(0, 0, 0)), (11.2, guard('face', 620, 0, 180)), (11.5, said(stealth, 'at first')), (11.9, p.shot('eyes_a')), (12.4, said(stealth, 'half a second on')), (15.0, is_('face', A.ALERTED)), (15.1, p.shot('eyes_b'))])
@@ -126,13 +126,13 @@ def lock():
 
 def shaft():
     def put():
-        vents().test_net('test', SPOT['at'], V(-1, 0, 0))
+        vents().test_net('test', i.SPOT['at'], V(-1, 0, 0))
 
     def inside(want):
         return lambda: check(vents().is_inside() == want, ('inside: ' if want else 'outside: ') + vents().report())
 
     def height():
-        say('feet %.0f cm above the spot, %s' % (feet().z - SPOT['at'].z, sneak().report()))
+        say('feet %.0f cm above the spot, %s' % (feet().z - i.SPOT['at'].z, sneak().report()))
     go([(2.4, i.clear), (2.6, put), (2.8, stand(-20, 0, 0)), (3.4, press('F')), (4.0, p.shot('shaft_a')), (4.6, p.shot('shaft_b')), (5.2, p.shot('shaft_c')), (6.2, inside(True)), (6.3, height), (6.4, p.shot('shaft_d')),
         # round to the bars: the eye goes to them
         (6.6, turn_view(180)), (8.0, p.shot('shaft_eye')), (8.1, said(vents, 'at the bars')),
@@ -149,11 +149,11 @@ def turn_view(yaw):
 
 def ladder():
     def put():
-        vents().test_ladder('test', SPOT['at'], 0.0, 420.0)
+        vents().test_ladder('test', i.SPOT['at'], 0.0, 420.0)
 
     def up(least, most):
         def f():
-            z = feet().z - SPOT['at'].z
+            z = feet().z - i.SPOT['at'].z
             check(least < z < most, 'feet at %.0f cm: %s' % (z, vents().report()))
         return f
     go([(2.4, i.clear), (2.6, put), (2.8, stand(-30, 0, 0)), (3.4, press('F')), (4.2, up(5, 40)), (4.4, p.key('W', 2.2)), (5.4, p.shot('ladder_a')), (5.7, p.look(by=70)), (5.9, p.shot('ladder_b')), (6.8, up(190, 270)),

@@ -58,11 +58,15 @@ def fall():
 
 
 def write():
+    def off():
+        # not where every play begins, so that the place tells something
+        p.me().set_actor_location(p.me().get_actor_location() + V(600, 0, 30), False, True)
+
     def half():
         story().note()
         TOLD['at'] = p.me().get_actor_location()
         say(story().report())
-    i._saved([(3.0, begin), (3.2, tell('Alpha')), (3.3, tell('Beta')), (3.8, st('Two')), (4.0, tell('TimeUp')), (4.4, st('Three')), (4.6, tell('Extra')), (5.4, half), (10.0, st('Three'))])
+    i._saved([(3.0, begin), (3.2, tell('Alpha')), (3.3, tell('Beta')), (3.8, st('Two')), (4.0, tell('TimeUp')), (4.4, st('Three')), (4.6, tell('Extra')), (4.7, off), (6.4, half), (11.0, st('Three'))])
 
 
 def read():

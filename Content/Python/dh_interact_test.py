@@ -180,7 +180,7 @@ def tram(secs=30):
     s += [(10 + i * .5, still) for i in range(secs * 2)]
     e = 10.5 + secs
     s += [(14, p.look(by=70)), (15, p.shot('tram_c')), (e, lambda: check(N['off'] < 6 and N['pace'] > 100 and rest().is_settled(), 'she kept her seat: off by %.1f cm at most, fastest %.0f cm a second' % (N['off'], N['pace']))),
-          (e + .2, press('F')), (e + 2.6, lambda: check(not rest().is_resting() and local().z > 100, 'she stands in the carriage at %s' % local())), (e + 2.8, p.shot('tram_d'))]
+          (e + .2, press('SpaceBar')), (e + 2.6, lambda: check(not rest().is_resting() and local().z > 100, 'she stands in the carriage at %s' % local())), (e + 2.8, p.shot('tram_d'))]
     go(s)
 
 

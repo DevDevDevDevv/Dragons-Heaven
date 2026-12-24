@@ -186,6 +186,7 @@ bool UDHSneakComponent::Take(ADHFighter* Who)
 	A->MoveIgnoreActorAdd(Who);
 	if (!Who->Subdue(A, false, Clip(TEXT("Taken"))))
 	{
+		A->MoveIgnoreActorRemove(Who);
 		return false;
 	}
 	Begin(EDHSneak::Take);

@@ -5,6 +5,7 @@
 #include "DHBlast.h"
 #include "DHInteract.h"
 #include "DHKeys.h"
+#include "DHLock.h"
 #include "DHSneakComponent.h"
 #include "DHState.h"
 #include "DHStory.h"
@@ -170,6 +171,16 @@ void UDHVentSubsystem::Offers(const ADHAvocet& A, const FVector& Feet, TArray<FD
 	}
 	if (Phase == EPhase::Climb)
 	{
+		const FDHLadder& On = Ladders[Now];
+		if (const float* Stop = On.Stops.FindByPredicate([this](float S) { return FMath::Abs(S - Along) < 60.f; }))
+		{
+			Give(Feet, 90, LOCTEXT("StepOff", "Step off"), FText(), [this, At = *Stop]
+			{
+				ADHAvocet* H = FDHState::OnFoot(this);
+				return H && GetOff(*H, At);
+			}, 500.f);
+			return;
+		}
 		Give(Feet, 90, LOCTEXT("LetGo", "Let go"), FText(), [this]
 		{
 			if (ADHAvocet* H = FDHState::OnFoot(this))
@@ -204,14 +215,20 @@ void UDHVentSubsystem::Offers(const ADHAvocet& A, const FVector& Feet, TArray<FD
 	for (int32 K = 0; K < Ladders.Num(); ++K)
 	{
 		const FDHLadder& L = Ladders[K];
-		for (const bool bTop : {false, true})
+		const float Upto = Most(L);
+		TArray<float, TInlineAllocator<6>> Floors;
+		Floors.Add(0.f);
+		Floors.Append(L.Stops);
+		Floors.Add(L.High);
+		for (const float H : Floors)
 		{
-			const FVector At = World(L.Foot + FVector(0, 0, bTop ? L.High : 0.f), L.Carrier.Get());
-			if (FVector::DistSquared2D(At, Feet) < FMath::Square(bTop ? 150. : 115.) && FMath::Abs(At.Z - Feet.Z) < 90.)
+			const bool bTop = H >= L.High, bFoot = H <= 0.f;
+			const FVector At = World(L.Foot + FVector(0, 0, H), L.Carrier.Get());
+			if (Upto > 60.f && H <= Upto && FVector::DistSquared2D(At, Feet) < FMath::Square(bFoot ? 115. : 150.) && FMath::Abs(At.Z - Feet.Z) < 90.)
 			{
-				Give(At, 30, bTop ? LOCTEXT("Down", "Climb down") : LOCTEXT("Up", "Climb up"), FText(), [this, Id = L.Id, bTop]
+				Give(At, 30, bTop ? LOCTEXT("Down", "Climb down") : bFoot ? LOCTEXT("Up", "Climb up") : LOCTEXT("On", "Onto the ladder"), FText(), [this, Id = L.Id, H]
 				{
-					return StartClimb(Ladders.IndexOfByPredicate([Id](const FDHLadder& X) { return X.Id == Id; }), bTop);
+					return StartClimb(Ladders.IndexOfByPredicate([Id](const FDHLadder& X) { return X.Id == Id; }), H);
 				}, 155.f);
 			}
 		}
@@ -575,7 +592,27 @@ void UDHVentSubsystem::Crawl(ADHAvocet& A, float Dt)
 }
 
 // ---------------------------------------------------------------------------------------------- ladders
-bool UDHVentSubsystem::StartClimb(int32 I, bool bTop)
+float UDHVentSubsystem::Most(const FDHLadder& L) const
+{
+	const UDHLockSubsystem* Locks = L.Lock.IsNone() ? nullptr : UDHLockSubsystem::Get(this);
+	// her head stays below it
+	return Locks && !Locks->IsOpen(L.Lock) ? FMath::Max(L.HatchAt - 190.f, 0.f) : L.High;
+}
+
+bool UDHVentSubsystem::GetOff(ADHAvocet& A, float At)
+{
+	FVector Off;
+	if (!StepOff(Ladders[Now], At, Off))
+	{
+		return false;
+	}
+	Done(A);
+	A.SetActorLocation(Off + FVector(0, 0, A.GetSimpleCollisionHalfHeight() + 3.f), false, nullptr, ETeleportType::TeleportPhysics);
+	A.Sneak->SetLow(false);
+	return true;
+}
+
+bool UDHVentSubsystem::StartClimb(int32 I, float At)
 {
 	ADHAvocet* A = FDHState::OnFoot(this);
 	if (!A || Phase != EPhase::None || !Ladders.IsValidIndex(I) || !A->Sneak->EnterClimb())
@@ -587,7 +624,7 @@ bool UDHVentSubsystem::StartClimb(int32 I, bool bTop)
 	Now = I;
 	Phase = EPhase::Climb;
 	Clock = Pace = 0.f;
-	Along = bTop ? L.High - 100.f : 18.f;
+	Along = At >= L.High ? L.High - 100.f : FMath::Max(At, 18.f);
 	From = DHVentsLocal::Local(A->GetActorLocation() - FVector(0, 0, A->GetSimpleCollisionHalfHeight()), C);
 	FromYaw = A->GetActorRotation().Yaw - DHVentsLocal::YawOf(C);
 	if (C && C->GetOwner())
@@ -603,19 +640,24 @@ bool UDHVentSubsystem::StepOff(const FDHLadder& L, float At, FVector& Out) const
 	const USceneComponent* C = L.Carrier.Get();
 	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
 	const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHLadder), false);
-	const FVector Middle = World(L.Foot + FVector(0, 0, At + 95.f), C);
-	for (const float Turn : {0.f, 180.f, 90.f, -90.f})
+	// where there is a way out between the rails, through there; where they stand on every side, over them
+	for (const float Up : {95.f, 150.f})
 	{
-		const FVector Way1 = Way(FRotator(0, L.Yaw + Turn, 0).Vector(), C), To = Middle + Way1 * 82.f;
-		FHitResult H;
-		if (GetWorld()->SweepSingleByObjectType(H, Middle, To, FQuat::Identity, Solid, FCollisionShape::MakeSphere(26.f), Q))
+		const float Wide = Up > 100.f ? 114.f : 82.f;
+		const FVector Middle = World(L.Foot + FVector(0, 0, At + Up), C);
+		for (const float Turn : {0.f, 180.f, 90.f, -90.f})
 		{
-			continue;
-		}
-		if (GetWorld()->LineTraceSingleByObjectType(H, To, To - FVector(0, 0, 150.f), Solid, Q) && FMath::Abs(H.ImpactPoint.Z - (Middle.Z - 95.f)) < 45.f)
-		{
-			Out = H.ImpactPoint;
-			return true;
+			const FVector Way1 = Way(FRotator(0, L.Yaw + Turn, 0).Vector(), C), To = Middle + Way1 * Wide;
+			FHitResult H;
+			if (GetWorld()->SweepSingleByObjectType(H, Middle, To, FQuat::Identity, Solid, FCollisionShape::MakeSphere(26.f), Q))
+			{
+				continue;
+			}
+			if (GetWorld()->LineTraceSingleByObjectType(H, To, To - FVector(0, 0, Up + 55.f), Solid, Q) && FMath::Abs(H.ImpactPoint.Z - (Middle.Z - Up)) < 45.f)
+			{
+				Out = H.ImpactPoint;
+				return true;
+			}
 		}
 	}
 	return false;
@@ -629,7 +671,8 @@ void UDHVentSubsystem::Climb(ADHAvocet& A, float Dt)
 	const float Ahead = FDHState::HasKeysElsewhere(this) ? 0.f : float(A.Sneak->GetWish().X);
 	Pace = Clock < 0.4f ? 0.f : FMath::FInterpConstantTo(Pace, FMath::Clamp(Ahead, -1.f, 1.f) * DHVentsLocal::Climbs, Dt, 500.f);
 	const float Was = Along;
-	Along = FMath::Clamp(Along + Pace * Dt, 0.f, L.High);
+	Along = FMath::Clamp(Along + Pace * Dt, 0.f, FMath::Max(Most(L), Was));
+	Pace = Along == Was ? 0.f : Pace;
 	Put(A, FMath::Lerp(From, L.Foot + FVector(0, 0, Along), K), FromYaw + FMath::FindDeltaAngleDegrees(FromYaw, L.Yaw) * K);
 	A.Sneak->Climbing(Pace);
 	if ((SinceStep += FMath::Abs(Pace) * Dt) > 34.f)
@@ -641,13 +684,7 @@ void UDHVentSubsystem::Climb(ADHAvocet& A, float Dt)
 	const bool bTop = Along >= L.High && Ahead > 0.1f, bFoot = Along <= 0.f && Ahead < -0.1f && Was <= 0.f;
 	if (bTop)
 	{
-		FVector Off;
-		if (StepOff(L, L.High, Off))
-		{
-			Done(A);
-			A.SetActorLocation(Off + FVector(0, 0, A.GetSimpleCollisionHalfHeight() + 3.f), false, nullptr, ETeleportType::TeleportPhysics);
-			A.Sneak->SetLow(false);
-		}
+		GetOff(A, L.High);
 	}
 	else if (bFoot || FDHKeys::Hit(Cast<APlayerController>(A.GetController()), EDHAct::Jump))
 	{

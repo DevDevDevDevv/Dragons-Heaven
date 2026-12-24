@@ -23,6 +23,9 @@ struct FDHLockDef
 	/** What is written beside the key, and what the story is told once it is open. */
 	FText Name;
 	FName Fact;
+	/** Whether she has the key to it, and what the key is called: then the lock is opened with it at once. */
+	TFunction<bool()> HasKey;
+	FText Key;
 };
 
 USTRUCT()

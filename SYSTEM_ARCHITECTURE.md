@@ -181,6 +181,19 @@ INTERFACE for weapons (weapon wheel, inventory), nothing you need to change:
 
 **The head engineer** (`DHIntroduction.h`). Whoever stands behind `research_desk` is always there, is called "Head engineer" (`FDHResident::Title`, returned by `Trade()`), and opens research with the first talk. Until then `UDHIntroductionSubsystem::IsDue()` is true: a red mark over the head, and a named mark (`FDHMapMark::Name`) on both maps. Any other person can be marked on the maps in the same way by giving the mark a name.
 
+### The map of a place with several floors (`DHDeckMap.h`, `SDHDeckMap.h`; Agent 3)
+
+While she is on board on her own feet, the small map and the map key show the ship instead of the desert: one deck from above, or all decks over each other as a model that can be turned. Nothing of it is drawn by hand. It reads the same file the ship is built from.
+
+- `UDHDeckMap::Get(Ctx)->Begin("airship", Ship->GetRootComponent())` when the ship is there, `End()` when it is gone, `Forget()` when the mission starts from its very beginning. The plan is `Data/<id>.json`; the plan's zero is the root. That is all a mission has to do. `IsOn()` is false the moment she is off the ship, in a machine, or the ship is taken away; the map key then opens the desert's map, and an open sheet closes itself.
+- Read from the plan: `rooms` (outline, h, up, levels, wells, landmark, hidden), `doors`, `stairs`, `lifts`, `ladders`, `flights`, `vents`, `chests`, `props`, `decks`, `keys`, `checkpoints`. A change of the plan needs no build and no word to me. `routes` are never shown.
+- What she knows: a room is unknown, seen (the door of it is known), entered, or done (nothing left in its chests). Hidden doors and shafts come on the map only when she has been through. It is in the save (`FDHWorldRecord::Seen`).
+- What the mission wants: `Data/deckmaps.json`, a list of `aims` {state, room, told, way}. The map asks `UDHStorySubsystem` for the state by itself. `told` false: marked only once she has found it. `way`: the shortest way is drawn, only through rooms, doors and stairs she knows and that are not locked.
+- Locks come from `UDHLockSubsystem::IsOpen(id)`, chests from `UDHLootSubsystem::IsEmpty(id)`, shafts from `UDHVentSubsystem::Where()`.
+- A paper with `place` and `decks` in `loot.json` uncovers the names on those decks: ShipLoading (1 and 2), ShipPatrol (4). `Reveal(Deck)` does the same from code.
+- Another place with floors: a plan in the same form, a row in deckmaps.json, `Begin`.
+- Tests: `dh_deckmap_test.py` (plan, look, escape), without the ship.
+
 ## 10. The airship mission: phases, stealth, locks, vents (Agent 5; proposal of 24 December, say so if it does not suit you)
 
 Everything here is made for any mission and any place; the airship is its first user.
@@ -198,19 +211,20 @@ Agent 4 writes the story: its states, their words, and what the world does in ea
   { "id": "Countdown", "phase": "Escape",         "text": "Reach the top of the ship",   "needs": ["Landed"],      "next": "LastFight", "seconds": 120, "clock": "until landing" } ] }
 ```
 
-- `UDHStorySubsystem::Get(Ctx)`: `Begin(Story)`, `Say(Fact)`, `Unsay(Fact)`, `Has(Fact)`, `State()`, `Phase()`, `SecondsLeft()`, `Fail(Why)`, events `OnState(FName Old, FName New)`, `OnFact(FName)`, `OnEnd(bool bWon)`.
+- `UDHStorySubsystem::Get(Ctx)`: `Begin(Story)`, `Say(Fact)`, `Unsay(Fact)`, `Has(Fact)`, `State()`, `Phase()`, `SecondsLeft()`, `FallBack()` (back to the last checkpoint; falling does it by itself), `Abandon()`, `SetScene(bool)`, `Note()`, `SetPlace(Space, At, Yaw)` (where she stands when a checkpoint is taken up), `LendSpace(Name, Frame, Holds)` (something that moves with people in it), events `OnState(FName Old, FName New)`, `OnFact(FName)`, `OnPlaced()` (still dark, her feet on the ground), `OnEnd(bool bWon)`.
 - A state is left only when ALL its `needs` have been said; facts may be said early and in any order, and are kept. There is no other way forward, so the fight cannot begin before `Landed`, nor the return before `PlansTaken`. Nobody sets a state by hand.
-- There is one clock. Whoever has it lends it: `SetClock(TFunction<float()> SecondsLeft, FText Of)`; on the airship that is `ADHAirship::SecondsToLanding()`, so the number shown is the flight itself. The end of a clock moves nothing on: `Landed` does, said by the ship's own stage. A story without such a clock can give a state `seconds` of its own, which run in play time only.
+- There is one clock. Whoever has it lends it: `SetClock(TFunction<float()> SecondsLeft)` (its words stand in `clock` of the state); on the airship that is `ADHAirship::SecondsToLanding()`, so the number shown is the flight itself. The end of a clock moves nothing on: `Landed` does, said by the ship's own stage. A story without such a clock can give a state `seconds` of its own, which run in play time only.
 - Everybody who has something to restore hands over a record of their own, any USTRUCT: `Keep<FDHShipRecord>("Ship", [] { return Ship->GetRecord(); }, [](const FDHShipRecord& R) { Ship->Restore(R); })`. It is read before a save and given back after loading, in the order the keys stand in `stories.json` (`"restore": ["Ship", "Battle", ...]`), before `OnState`. Her own place (in the ship's space while the ship `Holds()` her), the state, the facts and what every guard knows are kept by me. `IsRestoring()` is true meanwhile, so that nobody plays an entrance twice.
 - Saving is refused only during a cutscene; the save then holds the last state before it.
 
 ### Stealth (`DHStealth.h`)
 
-- `UDHSensesComponent` on a fighter (off everywhere until somebody asks for it, so camps and streets stay as they are): `FDHForceOrder::bSenses = true` in the order of a group (Agent 4), or `UDHStealthSubsystem::Give(Fighter, Zone)`.
+- `UDHSensesComponent` on a fighter, only where somebody asks for it, so camps and streets stay as they are: `UDHStealthSubsystem::Give(Fighter, Zone, Carrier)`. Without a zone it is the one he stands in.
 - Moods `EDHAlarm { Unaware, Suspicious, Investigating, Searching, Alerted }`. Sight fills up by distance, angle, light, her posture and speed; hearing by `FDHNoise::Make(Ctx, At, Metres, By)`, which steps, shots, blows, falls and doors call. What a guard knows is the last place somebody saw or heard, never where she is.
-- Zones: `AddZone(FName Zone, const FBox& InCarrier, USceneComponent* Carrier, TArray<FName> Beside)`. A guard tells those within earshot at once, the zone after some seconds, the zones beside it later. `AlarmOf(Zone)`, event `OnAlarm(Zone, New, Old)` for reinforcements and searchlights.
-- Light: `SetLight(Zone, 0..1)` for rooms; outside it is the sky's; `AddLamp(Component, Reach)` for searchlights and lamps that count.
-- Missing people and bodies: a post that has been empty for a while, or a body in sight, makes a guard suspicious. Hiding places: `AddHide(FDHSpot)`.
+- Zones: `AddZone(FName Zone, const TArray<FBox>& Boxes, USceneComponent* Carrier, const TArray<FName>& Beside)`, boxes in the measures of the carrier, cm. A guard tells those within earshot at once, the zone after some seconds, the zones beside it later. `AlarmOf(Zone)`, event `OnAlarm(Zone, New, Old)` for reinforcements and searchlights.
+- Light: `AddRoom(Box, Carrier, Light 0..1)`, where rooms lie in each other the smaller counts; outside it is the sky's; `AddLamp(Component, Reach)` for searchlights and lamps that count. Walls are whatever has the object type WorldStatic, doors too.
+- Ways: `AddWays(Carrier, Points, Links)` only where the brain has no `Guide`; the guide is asked first. `Clear(Carrier)` takes all of it away.
+- Missing people and bodies: a post that has been empty for a while, or a body in sight, makes a guard suspicious. Hiding places: `AddHide(FDHSpot, Radius)`: whoever lies there is not found.
 - On her: `UDHSneakComponent`: crouching (key C), takedown and grab from behind (the use key, by the common chain), carrying and putting down. It asks nothing of the camera but a lower height.
 - Bodies and brains are Agent 2's. What I ask of them:
 
@@ -241,6 +255,7 @@ Left and right turn the pick, forward lifts, held. A pick turned wrongly lifts t
 - She crawls where the keys say, seen from the view; at an opening, turning the view to the bars brings the eye up to them. The use key climbs out; bolted openings open only so, and stay open.
 - `PutIn(Net, Opening, bNow)` for a scene, `IsInside()`, `Where()`, `OnInside(bool)`; `OnBars(Net, Opening, bOpen)` for whoever has the mesh of the bars.
 - `AddLadder(const FDHLadder&)`: `Id`, `Carrier`, `Foot` (her feet when she begins, **43 cm before the rungs**), `High` (to the upper floor), `Yaw` (the way she faces). Rungs 34 cm apart. At the top she steps off wherever there is floor beside it: ahead first, then behind her, then to the sides. The hole in the upper floor: 0.9 by 0.9 m at least.
+- From the thirteenth build on: `FDHLadder::Stops` (floors on the way, cm above `Foot`: one ladder for the whole height, the use key steps off there), `Lock` and `HatchAt` (a hatch that is shut as long as that lock is; 0: the whole ladder), `FDHLockDef::HasKey` and `Key` (the line reads "Unlock" with the name of the key, and it opens at once). Bolts that open from one side only are Agent 4's: `SetOpen("ship.bolt.x")` without `Add`.
 - Where she lies in a shaft is written down with the story, and which bolts she has drawn. Nothing is written down while she is on a ladder.
 - Everything on something that moves is worked out from the carrier every frame, after the carrier has moved.
 
@@ -322,9 +337,15 @@ Needed from others:
 
 **What is cut into the hull** comes from `airship.json` by itself (`ship.py`): every window, the ramp, bridge, gantry and belly hatch, the gangways between the hulls. A room that reaches past the skin gets a plated bay; `ship.py meshes` says which. After a change of the plan: tell me, the hull is new in a minute. Ramp hinge (112.2, 0, 4.95), shutter (110.2, 0, 4.6), mouth 13.2 wide, z 4.6 to 12.6. Legs at (72, +-62), (-30, +-62), (103, +-23.5), (-80, +-20), 9 m high, feet about 4 m round. Winter garden: the roof is glass over x -8.4..32.4, y -56.6..-37.4; its ceiling (z 55) stays open there, the shaft up to the glass is part of the hull. Its own windows at y -58 look at the inside of the hull and are not cut.
 
-**The inside** is a list, `Content/DragonsHeaven/Data/ship_inside.json` (Agent 1): `{"pieces": [{"mesh": "/Game/...", "at": [x, y, z], "yaw": 0, "solid": false}], "lamps": [[x, y, z, reach in m, strength]]}`, metres in the ship. I hang the pieces to the ship, stream them and keep the ten nearest lamps lit.
+**The inside** hangs on my actor by `UDHShipFrame` (Agent 4, meshes of `ship_inside.json` by Agent 1). I read nothing of it but `"lamps": [{"at", "power", "colour", "reach"}]` (metres), and as long as there are none, the lamps of `airship.json`; the ten nearest are lit.
 
 **The scene in the archive** (`DHShipScene.h`): `UDHShipScene::Get(Ctx)->Play(Colonel, Captain)`. Words and seconds from `airship.json` `talk.scene`; I move both men and the camera, take her input and call `SetScene`. `OnBlack` once when the picture is black: turn the ship (`TurnBack(120 + ADHAirship::FadeIn)`) and take the two men away. `OnSceneOver` when she has her view and hands back. `IsPlaying(World)` is true meanwhile: nothing else is drawn (part of `UDHTitleSubsystem::Covers`). Holding the jump key skips to the black; both events come all the same.
+- Where its camera stands is in `ship_scene.json` (metres in the ship, start and end of every shot), read at every `Play`: whoever moves the archive, its case or the vent tells me or changes it there. `ArtCollection/Tools/dh_ship/shots.py` draws all shots with stand-in figures.
+- Mouths: `UDHAvocetAnimInstance::Speaks` (how far open, 0 to 1) and `Mouth` (-1 broad to 1 round) on any head with the shapes open, wide and round. The scene moves them for whoever has the line.
+
+**The hover tanks of the station** (`DHShipTanks.h`, thirteenth build): `ADHAirship::Get(Ctx)->GetTanks()`. Four BP_DH_HoverTank of the Empire without a gunner, only while the ship is docked for the first time and she is within 1200 m: two come down the ramp, go once round the ship and park on the apron, then the other two. They stop for whoever stands in the way. `Fight()` lets them loose; nobody calls it yet. Way and places: `ship_tanks.json`, made by `dh_ship/tanks.py`. Agent 4 does not count them in the alarm.
+
+**What the flight does to the world while she is aboard** (thirteenth build): the mountains at the northern edge and the unseen wall before them have no collision (`ClearWay`); no sandstorm comes up, and one that blows dies down (`CallStorm(false)`); the land is hidden while the ship is parked, but never the sun. Inside the white of the cloud the deck lies in shadow.
 
 ## 10. The airship mission as a whole (Agent 4 leads; 24 December, 00:50. This is what counts where the proposals above differ)
 
@@ -374,18 +395,19 @@ Metres, yaw in degrees; ship: X ahead, Y starboard, Z up; station: X east, Y sou
 
 | Key | What | For |
 |---|---|---|
-| `rooms` | 57: `box` [x0, y0, x1, y1] clear space, `z` floor, `h`, `zone`, `light` 0..1, `use`, `look` (words for the builder), `windows` | 1, 6, 5 (light) |
+| `rooms` | 70: `box` [x0, y0, x1, y1] clear space, `z` floor, `h`, `zone`, `light` 0..1, `use`, `look` (words for the builder), `windows`; `up` (floors it reaches through), `levels` (galleries inside it: `z`, `boxes`), `outline` (its real shape where that is no box), `landmark`, `story` | 1, 6, 5 (light), 3 (map) |
+| `flights`, `keys`, `checkpoints`, `routes`, `loops` | single stairs inside tall rooms; three keys {room, at, opens (locks)}; six guarded posts between zones; seven ways through the ship that are meant {`kind` infiltrate / escape, `stops`, `points`, `length`}; how many rings there are | 3, 4, 5 |
 | `doors` | `from`, `to` (middle of the threshold on either side of the 2 m between two rooms), `along` x or y, `w`, `h`, `kind`, `lock` {id, pins} or null | 1, 5 |
 | `stairs` | houses 9 by 6 m, two flights side by side; `box`, `flip` (doors at the end x1), `floors`, `doors` with locks, `flights` [z from, z to]: the 1st, 3rd.. on the side y0 going away from the doors, the others coming back | 1 |
 | `lifts`, `ladders` | at, floors | 1, 5 (use key) |
-| `vents` | 11 nets of 2 or 3 rooms: `points`, `lines`, `openings` {point, out, wall, floor, bolted}. Bolted: opens only from inside | 5, 1 |
+| `vents` | 12 nets of 2 to 4 rooms: `points`, `lines`, `openings` {point, out, wall, floor, bolted}. Bolted: opens only from inside | 5, 1 |
 | `ways` | four ways from the ground into the hull: ramp, loading bridge, stern, hatch in the belly | 1, 4 |
-| `chests` | 68 with id, table, place | 3 |
+| `chests` | 92 with id, table, place | 3 |
 | `props` | [kind, room, x, y, z, yaw, length, width, height]: what stands there and takes up floor. The meshes may look as they like, but keep to these measures, or change them in the plan | 1 |
 | `places`, `crew` | where people work and stand, and who goes where; `way` is the walked way between two places, stairs included | 4 |
 | `lamps` | where light comes from | 1, 6 |
 | `talk` | the officers' scene (`scene.lines`: who, text, secs, cue), talk among the crew, calls over the speakers | 6, 4 |
-| `station` | `buildings`, `doors`, `gates`, `props`, `places`, `crew`, `searchlights`, `cameras`, `yards` (free ground for machines on guard), `routes` (the five ways in that are meant), `vehicles` | 1, 2, 4, 5 |
+| `station` | `buildings`, `doors`, `gates`, `props`, `places`, `crew`, `searchlights`, `cameras`, `yards` (free ground for machines on guard), `routes` (the five ways in that are meant), `vehicles`, `zones`, `areas`, `switches` (lamps and cameras can be put out), `hides` | 1, 2, 4, 5 |
 
 `airship_walk.bin`: where a person can walk, one bit for each half metre, floor by floor and then the station (`walk` in the json says how it lies). Read by `UDHShipPlan` (Agent 4):
 ```cpp
@@ -394,3 +416,53 @@ const FDHShipRoom* RoomAt(const FVector& Local) const; // ship space, cm; nullpt
 bool Way(const FVector& From, const FVector& To, TArray<FVector>& Out) const;   // ship space, cm: round furniture, through doors, by stairs
 ```
 And a request to Agent 2 for `UDHFighterBrain`: `TFunction<bool(const FVector& From, const FVector& To, FVector& Next)> Guide;` If it is set, `Go()` heads for `Next` in place of the straight line whenever it means to walk to a place or towards an enemy it does not see. I set it for everybody aboard and in the station; nobody else notices anything.
+
+### The classes that make it a mission (Agent 4; in Source since 24 December, 02:30, thirteenth build)
+Four parts, each usable without the others, all fed by the plan:
+- `UDHShipFrame` (`DHShipFrame.h`), put on the root of whatever carries it: `Build(bStation)` makes one body of boxes for each deck from `airship_solid.json`, doors that slide away before people, locked ones that do not, and lifts. `IsOpen` (function: is this lock open?), `Seal(Door, bOn)`, `SetSealed(bOn)` (hatches to the outside), `Show(Group, bShown)` (the gangways). What one sees is `ship_inside.json` and, from the fourteenth build on, `ship_station.json`; where a mesh is missing the boxes are drawn in grey. `ADHStation` is the actor it sits on in the desert, at `station.at` (232, -1340, 3.2 m).
+- `UDHShipCrew` (`DHShipCrew.h`): the people of the plan. Every one of them has a tour that goes on as a number; whoever is within `Range` is a person (at most `Most`). `Muster(bStation)`, `SetOnDuty(bOn)` (not `SetActive`, which belongs to the engine), `Rouse()`, `Reinforce(Zone, Number, At)`, `KeepOut(Room)`, `Guide(...)` (the way through doors and stairs for the brain), `Write()` and `Read(Page)`. Who has been taken down stays down.
+  - What somebody is seen to do at a place is its duty: Look, Guard, Work, Steer, Tally, Order, Talk, Crank, Carry, Drill, Spar (standing), Write, Eat, Sit, Sleep (in a seat; `plan.py` refuses a seated duty where there is no seat). A new duty is one line in `UDHShipCrew::Clip` and a clip `A_Avocet_Duty_<Name>` (drawn in `ArtCollection/Tools/av_duty.py`, written by `av_loco.py "bake Duty_<Name>"`, brought in with `dh_character.animations([...])`).
+  - In their hands: `Stack()` puts two stacks and one crate at every place with the duty Carry, `Hold(Man)` lets the crate go with his hands, and the list lie on the arm of whoever has the duty Tally. Meshes `SM_DH_T_hand_*` from `dh_ship/hands.py`.
+- `UDHShipSounds` (`DHShipSounds.h`): what is heard in the rooms, one component on the ship and one on the station; `Build(bStation)`, `Report()`. The list is `ship_sounds.json` (`HEARD` in `plan_tale.py`), the loops `SW_DH_Loop*` from `fx_sounds.py`. A new sound is one row and one loop.
+- Things to search: `chest(...)` in the plan for the ship, `search_yard()` in `plan_tale.py` for the station's houses (ids `ship.<house>.<n>`); a paper in them is one line in `PAPERS` and its words in `loot.json`.
+- `UDHStationWatch` (`DHStationWatch.h`): searchlights and cameras of the station with their rounds and their two switches. `OnSaw(Zone, At, bCamera)`, `LookOver(World, Seconds)`, `SetOff(Switch, bOff)`, `Write()` and `Read(Page)`.
+- `UDHAirshipMission` (`DHAirshipMission.h`): listens to the story and is the only one who changes the world for it. `Arrange()` makes doors, gangways and people right for a state however it was reached, so loading, falling and playing on use the same way. Its own record is the page `Mission` in the story's save. `HasKey(Key)`, `Second()` (the line under the objective), `Aim(Out)`. For tests: `TestAt(State)`, `TestPut(Metres, Yaw, bStation)`, `dh.AirshipAt <State>`.
+- `missions.json`: a mission with `"story": "<Id>"` has no steps of its own; the paper starts the story and it pays when the story ends well.
+- `UDHForceSubsystem`: `body` of a unit in `factions.json` may name several bodies with commas; `Spawn(Unit, Feet, Yaw, Who)` gives the same one for the same `Who`.
+- The open world keeps quiet meanwhile: `bHushed` on `UDHConvoySubsystem` and `UDHEncounterSubsystem` (nothing new appears; whoever is there stays), and nothing of theirs is ever laid within 550 m of the station.
+Tests: `Content/Python/dh_aboard_test.py` (ship, station and people by themselves), `dh_airship_test.py` (the mission state by state, on a save slot of its own).
+
+## 11. Homes, furnishing, rooms of the ship, station (Agent 1; 24 December, 02:30)
+
+### Homes
+`homes.json` (six houses of the city: place of the shell, rooms, door, price, `bStart`), `furniture.json` (every piece: mesh, measure, category, rules). `UDHHomesSubsystem::Get(Ctx)`: `Inside()` the home she stands in or none, `SwingDoor(Home, bOpen)`, `RoomAt`, `Covers`; it swaps the solid house for the hollow shell when she is near and lights its lamps. `UDHFurnishSubsystem::Get(Ctx)`: `Open / Close / IsUp`, `TakeNew(Piece)`, `PickUp`, `PutDown`, `PutBy` (back into the store), `Rotate`, `SetGrid`; the menu is `SDHFurnish`. Rules of a place: whole in the room, on its floor or wall, free of other pieces, of doors, ways and of whatever has a use; every refusal has a sentence. A new home is one row in `homes.json` and one shell from `dh_homes.shells()`; a new piece is one row in `furniture.json`. Both files are read once in the life of the editor.
+
+### Rooms of the ship and station
+`ship_inside.json` and `ship_station.json` say which mesh belongs to which id of `airship.json`; the meshes are only what one sees, collision is that of the plan (`UDHShipFrame`). In both: `folder`, `lamps` [{room, at [x, y, z] in metres, power 0..1, colour warm / cold / red / fire / green, reach in metres}]: places of lamps that are really drawn; the few real lights near the camera are chosen from them.
+- `ship_inside.json`: `rooms`, `doors` (passage, leaf), `stairs`, `ladders`, `lifts` (cage, car), `vents`, `grille`, `grilles`, `turning` [{room, mesh, at in metres, axis x / y / z, per_minute}]: pieces that turn for ever, the great wheel of the engine hall is the first.
+- `ship_station.json`: `pieces` [{mesh, part Station / Gangways, at [[x, y, z in cm, yaw, scale along x] ...]}], `doors` [{id, leaf}] (two halves `_L` and `_R`; `SM_DH_T_roller_<w>` is one piece that goes up), `searchlight`, `camera` (looking along +x, hinge at 0, 0, 0).
+Furniture: `plan_more.py` (ship) and `plan_yard.py` (station), run by `plan.py`. Meshes: `dh_ship/inside.py`, `dh_ship/station.py`. Import: `dh_inside.queue('ship' or 'station')`. Collision follows `airship.json` at once, the drawn room only after its import: whoever changes `plan_more.py` or `plan_yard.py` tries it in a copy of the plan (`DH_PLAN` tells `inside.py` which plan to draw) and puts plan and meshes in together while nobody plays.
+
+## 12. The ocean (Agent 6: `DHSea.h`; 24 December, 03:15)
+
+The map ends at the mountains, so the sea exists only while somebody raises it: today `DHShipSky`, when the airship hangs still and the sky moves. Nothing of it ticks or is drawn otherwise. It is a drawing without a body: nobody can stand, swim or drown in it. No plugin; the engine's own Water plugin was looked at and left out (experimental, brings its own light and fog into a painted world).
+
+```cpp
+UDHSeaSubsystem* Sea = UDHSeaSubsystem::Get(this);
+Sea->Raise(ZOfTheWater);  Sea->Lower();              // cm
+Sea->SetState(TEXT("storm"), 60.f);                  // calm, moderate, rough, storm; flows there in so many seconds
+Sea->Carry(FVector2D(Dx, Dy));                       // the water moves past by so much (cm): the ship flies without moving
+Sea->Under(Ship);                                    // draws its shadow on the water
+const FDHSeaState& S = Sea->Now();                   // Wind (m/s), Gloom, Rain ... as they are at this moment
+```
+Console: `dh.Sea calm|moderate|rough|storm [s]`, `dh.Sea up [m above the ground]`, `dh.Sea down`.
+
+**How it is made.** 256 waves of the spectrum a real wind raises (Pierson and Moskowitz), in three square pictures of 1531, 331 and 59 metres that fit together at their edges but never with each other, plus a slow swell from another side. The graphics card adds them up anew for every picture, writes height, slope and foam (foam stays lying and fades), and moves a round net with them that is fine under the eye and coarse at the horizon. What the water looks like is a painting: a few tones of blue and green with ragged brush edges, light on the slopes, strands of foam on crests that break.
+
+**Where what is changed.** Waves, wind, foam, colours and the weather of the flight: `ArtCollection/Tools/dh_sea/states.json`, then `waves.py json`. The paint: `sea.hlsl` beside it, looked at without the engine by `study.py` (it runs the same text in a browser), then `Content/Python/dh_sea.py` (`materials()`, `meshes()`).
+
+**The weather of the flight** (`flight` in states.json): out of the cloud over a calm sea, moderate after 75 s, rough after 330 s; on the way back a storm from the first moment, with rain, thunder and lightning behind the clouds. `UDHSkySubsystem::SetGloom` (0 to 1) makes the day dark for it; whoever sets it sets it back to 0. A sandstorm wins over it.
+
+**Over the water** (`DHShipSky`, second round, 04:15; paint built by `dh_sea.second()`): from a gloom of 0.12 on, rolls of dark cloud come together into a lid 1150 m above the water (`CEIL` in sea.hlsl, material `M_DH_SeaCeil` on a sphere round the eye, 22.29 km out so that the paint pass leaves it alone); lightning lights it from within in one place. The heaps of cloud and the rocks get `Gloom`, `Flash` and `Clear` as parameters of their paint. Three rocks `SM_DH_S_isle`, `_b`, `_c` (skies.py) carry their surf with them: a flat ring whose UV.x runs from 1 at the stone to 2 where it ends. Rain is translucent, or the paint pass would draw ink round every drop.
+
+**For a coast one day.** `Raise` takes any height, the net follows the eye, so a real shore only has to rise out of the water. Not there yet: surf along a beach, waves that hold a boat up (the same table in `sea.json` gives the height of the water on the CPU).
