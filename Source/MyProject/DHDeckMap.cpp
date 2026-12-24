@@ -742,12 +742,14 @@ void UDHDeckMap::Reveal(int32 InDeck)
 	}
 }
 
-void UDHDeckMap::Forget()
+void UDHDeckMap::Forget(FName Id)
 {
 	if (UDHWorldProgress* World = UDHWorldProgress::Get(this))
 	{
-		const FString Head = PlanId.ToString() + TEXT(".");
-		World->Edit().Seen.RemoveAll([&Head](FName N) { return N.ToString().StartsWith(Head); });
+		// without a name: the place that is there, and when none is there, every one of them
+		const FName Which = Id.IsNone() ? PlanId : Id;
+		const FString Head = Which.ToString() + TEXT(".");
+		World->Edit().Seen.RemoveAll([&](FName N) { return Which.IsNone() || N.ToString().StartsWith(Head); });
 		World->Changed();
 		NextRenew = 0.f;
 	}

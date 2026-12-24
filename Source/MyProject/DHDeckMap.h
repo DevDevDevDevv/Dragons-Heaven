@@ -214,8 +214,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "DH|Map") void End();
 	/** She has a plan of this floor: its rooms are drawn with their names although she has not been there. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Map") void Reveal(int32 Deck);
-	/** Everything unknown again. Only for a mission that starts from its very beginning. */
-	UFUNCTION(BlueprintCallable, Category = "DH|Map") void Forget();
+	/** Everything unknown again. Only for a mission that starts from its very beginning; may be called before Begin. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Map") void Forget(FName Id = NAME_None);
 
 	/** She is in there on her own feet: this map takes the place of the other. */
 	UFUNCTION(BlueprintPure, Category = "DH|Map") bool IsOn() const { return bOn && Plan.IsValid(); }
