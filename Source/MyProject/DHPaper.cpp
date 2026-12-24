@@ -144,6 +144,11 @@ namespace DHSheet
 
 	void Sheet(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2f& At, const FVector2f& Size, float K, float Seed)
 	{
+		// a widget has no size yet in its first frame, and a sheet still unrolling may be a sliver: nothing to cut an edge from
+		if (K <= 0.f || FMath::Min(Size.X, Size.Y) < 24.f * K)
+		{
+			return;
+		}
 		// all the way round, a little unevenly, as a knife along a ruler that slipped
 		const auto Waver = [Seed](float T) { return 3.2f * FMath::Sin(T * 0.011f + Seed) + 1.8f * FMath::Sin(T * 0.037f + Seed * 2.f) + 0.7f * FMath::Sin(T * 0.13f); };
 		TArray<FVector2f> Edge, Thin;

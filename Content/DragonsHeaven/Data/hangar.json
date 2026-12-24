@@ -2,8 +2,8 @@
   "lift": 1500, "lens": 30, "exposure": 0, "floor": 0.57, "hover": 1.1, "back": 32, "yaw": 28, "pitch": 1.5,
 
   "lamps": [
-    { "at": { "x": 13, "y": -17, "z": 18 }, "to": { "x": 0, "y": 0, "z": 6 }, "cone": 38, "candela": 1500, "reach": 60, "colour": "FFE7C2", "bShadow": true },
-    { "at": { "x": -17, "y": -15, "z": 9 }, "to": { "x": 0, "y": 0, "z": 6 }, "cone": 42, "candela": 380, "reach": 50, "colour": "9FC4D8" },
+    { "at": { "x": 13, "y": -17, "z": 18 }, "to": { "x": 0, "y": 0, "z": 6 }, "cone": 38, "candela": 1900, "reach": 60, "colour": "FFE7C2", "bShadow": true },
+    { "at": { "x": -17, "y": -15, "z": 9 }, "to": { "x": 0, "y": 0, "z": 6 }, "cone": 42, "candela": 620, "reach": 50, "colour": "9FC4D8" },
     { "at": { "x": -5, "y": 13, "z": 15 }, "to": { "x": 0, "y": 0, "z": 6 }, "cone": 48, "candela": 900, "reach": 45, "colour": "FF9A62" },
     { "at": { "x": 17, "y": -4, "z": 13 }, "candela": 170, "reach": 34, "colour": "FFD9A0" },
     { "at": { "x": -17, "y": -4, "z": 13 }, "candela": 170, "reach": 34, "colour": "FFD9A0" },
@@ -18,8 +18,8 @@
     { "id": "Reactor",   "bone": "backpack",    "up": 0.0,  "size": 6.5, "yaw": 152, "pitch": 5 },
     { "id": "Cannons",   "bone": "gun_L",       "up": 0.2,  "size": 7.0, "yaw": 58,  "pitch": 0 },
     { "id": "Forearms",  "bone": "arm_gun",     "up": 0.0,  "size": 4.6, "yaw": 55,  "pitch": 3 },
-    { "id": "Rockets",   "bone": "pod",         "up": 0.2,  "size": 5.2, "yaw": 48,  "pitch": 0 },
-    { "id": "Blade",     "bone": "shield",      "up": 0.0,  "size": 8.0, "yaw": 35,  "pitch": 2 },
+    { "id": "Rockets",   "bone": "pod",         "up": 0.0,  "size": 5.6, "yaw": 155, "pitch": 14 },
+    { "id": "Blade",     "bone": "shield",      "up": -0.6, "size": 7.2, "yaw": 62,  "pitch": 2 },
     { "id": "Sensors",   "bone": "head",        "up": 0.4,  "size": 3.4, "yaw": 24,  "pitch": 0 },
     { "id": "Special",   "bone": "backpack",    "up": 0.6,  "size": 11.0, "yaw": 62, "pitch": 2 }
   ],

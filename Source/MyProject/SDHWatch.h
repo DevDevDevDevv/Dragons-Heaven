@@ -1,5 +1,6 @@
 // The pages of the watch: belongings, machines, the works, how far she has come, skills, and sending for a machine.
 // Every page is a list on the left and what is chosen from it on the right, so keyboard, pad and mouse all work the same way.
+// Mech and Upgrades are different: they take the whole picture and show the machine itself. They are drawn in SDHHangar.
 
 #pragma once
 
@@ -15,6 +16,7 @@ class SVerticalBox;
 
 namespace DHUi
 {
+class SDHHangar;
 class SDHWatch : public SCompoundWidget
 {
 public:
@@ -47,8 +49,6 @@ private:
 	void Say(const FText& Line) { Answer = Line; }
 
 	TSharedRef<SWidget> Things();
-	TSharedRef<SWidget> Mech();
-	TSharedRef<SWidget> Works();
 	TSharedRef<SWidget> Stats();
 	TSharedRef<SWidget> Skills();
 	TSharedRef<SWidget> Call();
@@ -66,30 +66,29 @@ private:
 	void TryOn();
 	/** While clothes are looked at the view stands before her and not over the watch. */
 	void Mirror();
+	/** The pages about machines, which have the hangar behind them. */
+	bool AtHangar() const { return Page == EDHWatchPage::Mech || Page == EDHWatchPage::Works; }
+	/** Lends the view to the hangar and takes it back, behind a sheet of paper. */
+	void Lend(float Delta);
 	bool AtClothes() const { return Page == EDHWatchPage::Things && Shelf == EDHShelf::Clothing; }
 	/** The numbers of a machine, and beside them what they would be with another part. */
 	TSharedRef<SWidget> Numbers(FName Of, TFunction<FName()> With);
-	TSharedRef<SWidget> SlotDetail(FName Slot);
-	TSharedRef<SWidget> ProjectDetail(FName Id);
 	/** A part of a machine: what it does, and what can be done with it. */
-	TSharedRef<SWidget> PartCard(FName Part, bool bWorks);
+	TSharedRef<SWidget> PartCard(FName Part);
 	/** One line of a list that can be chosen. */
 	TSharedRef<SWidget> Row(int32 Index, TSharedRef<SWidget> What, float Height = 52.f);
 	/** A button that also answers to a key: the first to Enter, the second to R. */
 	TSharedRef<SWidget> Do(TAttribute<FText> Text, TFunction<void()> Click, TAttribute<bool> Enabled = true);
 	FName Chosen() const { return Rows.IsValidIndex(Cursor) ? Rows[Cursor] : NAME_None; }
-	void Swap(int32 Step);
 
 	TWeakObjectPtr<UDHWatchSubsystem> Owner;
 	EDHWatchPage Page = EDHWatchPage::Mech;
 	TSharedPtr<SBox> Whole, Body, Detail;
+	TSharedPtr<SDHHangar> Bay;
 	TArray<FName> Rows;
 	struct FAct { TFunction<void()> Click; TAttribute<bool> Enabled; };
 	TArray<FAct> Acts;
 	int32 Cursor = 0;
-	FName Machine = TEXT("Castellan");
-	/** The part whose numbers are shown beside those of the one fitted. */
-	FName Instead;
 	FText Answer;
 	EDHShelf Shelf = EDHShelf::Clothing;
 	TArray<FDHBelonging> Lying;
@@ -97,8 +96,8 @@ private:
 	TSharedPtr<SScrollBox> Rail;
 	int32 Picked = 0, Tint = 0, Outfit = 0;
 	FDHTurnHer Turning;
-	bool bDirty = false;
-	float Wait = 0.f, Shown = 0.f, Hand = 0.f;
+	bool bDirty = false, bNoBay = false, bDrags = false;
+	float Wait = 0.f, Shown = 0.f, Hand = 0.f, Veil = 0.f;
 	FDelegateHandle Handles[4];
 };
 }

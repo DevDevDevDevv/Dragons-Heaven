@@ -6,6 +6,7 @@
 #include "DHCombatTestSubsystem.h"
 #include "DHCrowdSubsystem.h"
 #include "DHGraphicsSubsystem.h"
+#include "DHHangar.h"
 #include "DHKeys.h"
 #include "DHMapSubsystem.h"
 #include "DHMechSubsystem.h"
@@ -210,6 +211,10 @@ void UDHWatchSubsystem::CloseWatch()
 		V->RemoveViewportWidgetContent(StaticCastSharedPtr<SWidget>(Watch).ToSharedRef());
 	}
 	Watch.Reset();
+	if (UDHHangarSubsystem* H = UDHHangarSubsystem::Get(this))
+	{
+		H->Close();
+	}
 	Closed = GetWorld()->GetRealTimeSeconds();
 	for (TActorIterator<ADHAvocet> It(GetWorld()); It; ++It)
 	{

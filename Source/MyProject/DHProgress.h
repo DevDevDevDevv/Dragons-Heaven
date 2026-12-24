@@ -9,6 +9,7 @@
 #include "DHCatalogue.h"
 #include "GameFramework/SaveGame.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "DHWardrobeData.h"
 #include "DHProgress.generated.h"
 
 /** Something was felled: a person, a mech, a vehicle. Whoever keeps count of such things listens here. */
@@ -34,6 +35,8 @@ struct FDHPlayerRecord
 	UPROPERTY() TArray<FName> Weapons;
 	/** Deeds by name: People, Mechs, Vehicles, Missions, Failed, Camps, Parries ... A new one needs no new field. */
 	UPROPERTY() TMap<FName, int32> Tally;
+	/** Her clothes: see DHWardrobe.h. */
+	UPROPERTY() FDHWardrobeRecord Wardrobe;
 	/** Seconds in the game. */
 	UPROPERTY() float Played = 0.f;
 };
@@ -243,6 +246,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "DH|Machines") float Stat(FName Machine, const FString& Name, FName Instead = NAME_None, bool bBare = false) const;
 	/** Sets every number of a live machine to what is fitted. Health keeps its share. */
 	void Outfit(AActor* Live, FName Machine) const;
+	/** Hangs what can be seen of the fitted parts on a mesh of this machine, and takes down what no longer belongs. Instead: a part tried on in the place of the one
+	    there, whether it is built yet or not. Hung: the pieces that were not there before. */
+	void Hang(class USkeletalMeshComponent* Mesh, FName Machine, FName Instead = NAME_None, TArray<class UStaticMeshComponent*>* Hung = nullptr) const;
 
 private:
 	void Pass(float Seconds);

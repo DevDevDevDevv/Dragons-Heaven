@@ -2,10 +2,12 @@
 
 #include "DHBoutique.h"
 #include "DHKeys.h"
+#include "DHStreets.h"
 
 #include "DHCityData.h"
 #include "DHCivilian.h"
 #include "DHCombatDraw.h"
+#include "DHHangar.h"
 #include "DHMissions.h"
 #include "DHHoverVehicle.h"
 #include "DHMechSubsystem.h"
@@ -51,6 +53,9 @@ namespace DHCrowd
 	}
 
 	static FVector2f Right(const FVector2f& D) { return FVector2f(-D.Y, D.X); }
+
+	/** Frames for which both pictures of a person are there when one takes over from the other. */
+	constexpr int32 Overlap = 6;
 
 	static bool Walking(EDHCivilClip C) { return C >= EDHCivilClip::WalkF; }
 
@@ -100,7 +105,7 @@ void UDHCrowdSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		Small.Add(N == TEXT("gear_glasses") || N == TEXT("gear_earrings") || N == TEXT("gear_necklace"));
 	}
 	Populate();
-	for (int32 I = 0; I < NearCount + 2; ++I)
+	for (int32 I = 0; I < NearCount + 12; ++I)		// some more than are shown: they are needed a moment longer while people change over
 	{
 		Figures.Add(InWorld.SpawnActor<ADHCivilian>(Spawn));
 	}
@@ -1106,7 +1111,7 @@ void UDHCrowdSubsystem::Mind(int32 I, float Dt)
 	const double D = To.Size();
 	const bool bWalks = P.State == EState::Walk;
 
-	float Want = 0, Going = 1;
+	float Want = 0, Going = 1, Brisk = 95.f;
 	if (bWalks && P.Way.IsValidIndex(P.Next))
 	{
 		const FVector2f F = (P.Way[P.Next] - P.Way[P.Next - 1]).GetSafeNormal(), R = DHCrowd::Right(F);
@@ -1132,12 +1137,32 @@ void UDHCrowdSubsystem::Mind(int32 I, float Dt)
 		}
 		if (Pawn)
 		{
-			Meet(Seen, FMath::Min(Pawn->GetSimpleCollisionRadius() + 8.f, 400.f), true);
+			const float Size = FMath::Min(Pawn->GetSimpleCollisionRadius() + 8.f, 400.f);
+			const float SideMe = To.X * R.X + To.Y * R.Y, SideEye = (Eye.X - P.At.X) * R.X + (Eye.Y - P.At.Y) * R.Y;
+			const float AlongMe = To.X * F.X + To.Y * F.Y, AlongEye = (Eye.X - P.At.X) * F.X + (Eye.Y - P.At.Y) * F.Y;
+			if (Size < 70.f && FMath::Abs(SideEye - SideMe) < 130.f && FMath::Abs(AlongEye - AlongMe) < 600.f)
+			{
+				// the player on foot and the eye behind them are passed on the same side, in one go: nobody walks through the camera.
+				// Somebody running is given way to earlier.
+				const float Low = FMath::Min(SideMe - Size, SideEye - 42.f), High = FMath::Max(SideMe + Size, SideEye + 42.f);
+				const float Mid = (Low + High) * .5f, Half = (High - Low) * .5f, Along = FMath::Min(AlongMe, AlongEye), Last = FMath::Max(AlongMe, AlongEye);
+				const float Early = 230.f + Size + .8f * float(Pawn->GetVelocity().Size2D());
+				if (Last > -20.f && Along < Early && FMath::Abs(Mid) < Half + 45.f)
+				{
+					Want += (Mid > 2.f ? -1.f : 1.f) * (Half + 45.f - FMath::Abs(Mid)) * FMath::Clamp(1.3f - FMath::Max(Along, 0.f) / Early, .3f, 1.f);
+				}
+				Going = AlongMe > 0 && AlongMe < Size + 22.f && FMath::Abs(SideMe) < Size + 6.f ? 0.f : Going;
+				Brisk = 95.f + .15f * float(Pawn->GetVelocity().Size2D());
+			}
+			else
+			{
+				Meet(Seen, Size, true);
+			}
 		}
 	}
 	// a step to the side is added to the way ahead; it wears off once the way is free
 	const float Target = FMath::Clamp(P.Aside + Want, -95.f, 95.f) * (Want == 0 ? 0.f : 1.f);
-	const float NewAside = FMath::FInterpConstantTo(P.Aside, bWalks ? Target : 0.f, Dt, Want != 0 ? 95.f : 35.f);
+	const float NewAside = FMath::FInterpConstantTo(P.Aside, bWalks ? Target : 0.f, Dt, Want != 0 ? Brisk : 35.f);
 	if (bWalks && Going == 0 && NewAside != P.Aside)
 	{
 		// standing in front of somebody: the sidestep itself has to be walked
@@ -1259,7 +1284,7 @@ void UDHCrowdSubsystem::Draw(int32 I)
 	SendTracks(P);
 }
 
-void UDHCrowdSubsystem::Undraw(int32 I)
+void UDHCrowdSubsystem::Undraw(int32 I, bool bOverlap)
 {
 	FDHResident& P = People[I];
 	if (!P.bDrawn)
@@ -1271,32 +1296,105 @@ void UDHCrowdSubsystem::Undraw(int32 I)
 	{
 		if (P.Track[K] >= 0)
 		{
-			Crowds[P.Batch(K, Kit->Pieces.Num())]->RemoveInstance(P.Shown[K]);
-			Players[P.Batch(K, Kit->Pieces.Num())]->DeallocateTrack(P.Track[K]);
+			const int32 C = P.Batch(K, Kit->Pieces.Num());
+			if (bOverlap)
+			{
+				FLeaving& L = Leaving.AddDefaulted_GetRef();
+				L.Person = I;
+				L.Crowd = C;
+				L.Track = P.Track[K];
+				L.Id = P.Shown[K];
+				L.Left = DHCrowd::Overlap;
+			}
+			else
+			{
+				Crowds[C]->RemoveInstance(P.Shown[K]);
+				Players[C]->DeallocateTrack(P.Track[K]);
+			}
 			P.Track[K] = -1;
 		}
 	}
 }
 
-void UDHCrowdSubsystem::Embody(int32 I)
+void UDHCrowdSubsystem::ChangeOver(bool bAll)
 {
+	for (int32 K = Leaving.Num() - 1; K >= 0; --K)
+	{
+		FLeaving& L = Leaving[K];
+		if (bAll || --L.Left <= 0)
+		{
+			Crowds[L.Crowd]->RemoveInstance(L.Id);
+			Players[L.Crowd]->DeallocateTrack(L.Track);
+			Leaving.RemoveAtSwap(K);
+			continue;
+		}
+		const FDHResident& P = People[L.Person];
+		Crowds[L.Crowd]->SetInstanceTransform(L.Id, FTransform(FRotator(0, P.Yaw, 0), P.At, P.Look.Scale), true);
+	}
+	for (int32 K = Parting.Num() - 1; K >= 0; --K)
+	{
+		FParting& L = Parting[K];
+		ADHCivilian* F = Figures[L.Figure];
+		if (bAll || --L.Left <= 0 || !F)
+		{
+			if (F)
+			{
+				F->Release();
+			}
+			Parting.RemoveAtSwap(K);
+			continue;
+		}
+		Place(People[L.Person], *F);
+	}
+}
+
+bool UDHCrowdSubsystem::Embody(int32 I)
+{
+	FDHResident& P = People[I];
+	if (const int32 K = Parting.IndexOfByPredicate([I](const FParting& L) { return L.Person == I; }); K != INDEX_NONE)
+	{
+		// they were about to give theirs back
+		P.Figure = Parting[K].Figure;
+		Parting.RemoveAtSwap(K);
+		return true;
+	}
 	for (int32 F = 0; F < Figures.Num(); ++F)
 	{
 		if (Figures[F] && Figures[F]->Person < 0)
 		{
-			People[I].Figure = F;
-			Figures[F]->Wear(*Kit, People[I].Look, I);
-			return;
+			P.Figure = F;
+			Figures[F]->Wear(*Kit, P.Look, I);
+			Place(P, *Figures[F]);
+			return true;
 		}
 	}
+	return false;
 }
 
-void UDHCrowdSubsystem::Disembody(int32 I)
+void UDHCrowdSubsystem::Place(FDHResident& P, ADHCivilian& F)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	const auto Moment = [&](EDHCivilClip C, double Began, float Rate) { return float(FMath::Fmod(FMath::Max(Now - Began, 0.0) * Rate, double(Kit->Length(C)))); };
+	F.SetActorLocationAndRotation(P.At + FVector(0, 0, 84.f), FRotator(0, P.Yaw, 0));
+	F.Play(*Kit, P.Clip, Moment(P.Clip, P.Began, P.Rate), P.Was, Moment(P.Was, P.WasBegan, P.WasRate), FMath::SmoothStep(0.f, 1.f, float((Now - P.Changed) / .34)), P.HeadYaw, P.HeadPitch);
+}
+
+void UDHCrowdSubsystem::Disembody(int32 I, bool bOverlap)
 {
 	FDHResident& P = People[I];
 	if (Figures.IsValidIndex(P.Figure) && Figures[P.Figure])
 	{
-		Figures[P.Figure]->Release();
+		if (bOverlap && Figures[P.Figure]->IsReady())
+		{
+			FParting& L = Parting.AddDefaulted_GetRef();
+			L.Person = I;
+			L.Figure = P.Figure;
+			L.Left = DHCrowd::Overlap;
+		}
+		else
+		{
+			Figures[P.Figure]->Release();
+		}
 	}
 	P.Figure = -1;
 	P.HeadYaw = P.HeadPitch = 0;
@@ -1351,11 +1449,7 @@ void UDHCrowdSubsystem::Choose()
 	{
 		if (People[I].Figure >= 0 && !Is[I])
 		{
-			Disembody(I);
-		}
-		if (People[I].bDrawn && !Keep[I])
-		{
-			Undraw(I);
+			Disembody(I, Keep[I]);
 		}
 	}
 	Close.Reset();
@@ -1364,22 +1458,27 @@ void UDHCrowdSubsystem::Choose()
 	{
 		if (Is[I])
 		{
-			if (People[I].Figure < 0)
+			if (People[I].Figure >= 0 || Embody(I))
 			{
-				Embody(I);
+				Undraw(I, true);
+				Close.Add(I);
+				continue;
 			}
-			Close.Add(I);
 		}
-		else if (Keep[I])
+		if (Is[I] || Keep[I])
 		{
 			FDHResident& P = People[I];
 			if (const bool bFaint = FVector::Dist(P.At, Eye) > (P.bFaint ? 7600.0 : 8400.0); bFaint != P.bFaint)
 			{
-				Undraw(I);
+				Undraw(I, true);
 				P.bFaint = bFaint;
 			}
 			Draw(I);
 			Drawn.Add(I);
+		}
+		else
+		{
+			Undraw(I);
 		}
 	}
 }
@@ -1398,6 +1497,7 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 	{
 		FRotator R;
 		PC->GetPlayerViewPoint(Eye, R);
+		UDHHangarSubsystem::EyeBelow(this, Eye);		// while the watch shows the hangar the city stays drawn for where she stands
 	}
 	const bool bWant = DHCrowd::GShow && FVector2D::Distance(FVector2D(Eye), City->Center) < 52000.0 + FarRange;
 	if (!bWant)
@@ -1410,6 +1510,7 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 				Disembody(I);
 				Undraw(I);
 			}
+			ChangeOver(true);
 			Close.Reset();
 			Drawn.Reset();
 		}
@@ -1483,19 +1584,19 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 		P.Behind = Now;
 		if (ADHCivilian* F = Figures.IsValidIndex(P.Figure) ? Figures[P.Figure].Get() : nullptr)
 		{
-			F->SetActorLocationAndRotation(P.At + FVector(0, 0, 84.f), FRotator(0, P.Yaw, 0));
+			Place(P, *F);
 			F->SetSolid(bOnFoot && (P.State != DHCrowd::EState::Ride || (P.Ride == FDHResident::ERide::Wait && !P.bSits)));
-			// whoever brushes past the camera is left out for that moment instead of filling the picture
-			const bool bBrushes = FVector::DistSquared2D(P.At, Eye) < FMath::Square(F->IsHidden() ? 115.f : 100.f) && Eye.Z > P.At.Z - 20.f && Eye.Z < P.At.Z + 215.f;
+			// whoever the camera is about to pass through is left out for that moment; only then, for vanishing at arm's length is seen
+			const bool bBrushes = FVector::DistSquared2D(P.At, Eye) < FMath::Square(F->IsHidden() ? 58.f : 48.f) && Eye.Z > P.At.Z - 20.f && Eye.Z < P.At.Z + 215.f;
 			// and so is whoever walks between the player and the one they talk to
 			const bool bBetween = Speaker >= 0 && I != Speaker && FMath::PointDistToSegmentSquared(FVector(P.At.X, P.At.Y, 0), FVector(Eye.X, Eye.Y, 0), FVector(Heard.X, Heard.Y, 0)) < FMath::Square(F->IsHidden() ? 80.f : 62.f);
-			F->SetActorHiddenInGame(bBrushes || bBetween);
+			// a new figure is seen from the frame on in which it has taken up its pose; until then the crowd still shows them
+			F->SetActorHiddenInGame(!F->GetReady() || bBrushes || bBetween);
 			const float Looks = float(FVector::Dist(P.At + FVector(0, 0, 120.f), Eye)) * Lens;
 			F->SetDetail(Looks < 420.f ? 0 : Looks < 950.f ? 1 : Looks < 2100.f ? 2 : 3);
-			const auto Moment = [&](EDHCivilClip C, double Began, float Rate) { return float(FMath::Fmod(FMath::Max(Now - Began, 0.0) * Rate, double(Kit->Length(C)))); };
-			F->Play(*Kit, P.Clip, Moment(P.Clip, P.Began, P.Rate), P.Was, Moment(P.Was, P.WasBegan, P.WasRate), FMath::SmoothStep(0.f, 1.f, float((Now - P.Changed) / .34)), P.HeadYaw, P.HeadPitch);
 		}
 	}
+	ChangeOver(false);
 	if (Now > NextChoice || bWoke)
 	{
 		NextChoice = Now + .25;
@@ -1802,7 +1903,7 @@ int32 UDHCrowdSubsystem::InReach() const
 		// a machine that is as near wants the key for itself
 		for (TActorIterator<ADHHoverVehicle> It(GetWorld()); It; ++It)
 		{
-			if (!It->IsWrecked() && !It->GetController() && FVector::Dist2D(It->GetActorLocation(), At) < It->BoardDistance)
+			if (!It->IsWrecked() && !It->GetController() && FVector::Dist2D(It->GetActorLocation(), At) < It->BoardDistance && !UDHStreetsSubsystem::Forbids(*It))
 			{
 				return -1;
 			}

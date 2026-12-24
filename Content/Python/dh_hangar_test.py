@@ -51,3 +51,15 @@ def tree():
          (10.4, press('Down')), (12.4, p.shot('hg_tree2')), (13.8, press('Right')), (15.8, p.shot('hg_tree3')), (17.0, press('Left')), (17.6, press('Up')), (18.4, press('Enter')),
          (19.4, lambda: say('study: %s' % r().why_not_study('Composite'))), (20.0, p.shot('hg_begun')), (21.6, press('Escape')), (23.6, check('Escape closes it', lambda: not bay().is_open()))]
     go(s)
+
+
+def fit():
+    """with the gamepad: a part is researched, built on the bench, fitted and raised; then the machine that is not hers yet"""
+    a, m, r, k = [lambda i=i: books()[i] for i in range(4)]
+    A, B = 'Gamepad_FaceButton_Bottom', 'Gamepad_FaceButton_Right'
+    s = [(2.6, rich), (3.0, lambda: r().study('Composite')), (3.2, lambda: k().pass_time(200)), (3.4, check('it is researched', lambda: r().knows('Composite'))),
+         (3.6, press('I')), (6.4, press(A)), (7.4, press('Gamepad_DPad_Down')), (9.0, p.shot('hg_canbuild')), (9.4, press(A)), (10.4, check('the workshop has begun', lambda: str(m().why_not_build('ArmourComposite')) != '')), (10.6, p.shot('hg_building')),
+         (11.0, lambda: k().pass_time(200)), (12.0, check('it is built', lambda: m().has_part('ArmourComposite'))), (12.4, press(A)), (13.4, check('it is fitted', lambda: str(m().fitted('Castellan', 'Armour')) == 'ArmourComposite')), (14.0, p.shot('hg_fitted')),
+         (14.4, press('Gamepad_FaceButton_Left')), (15.4, check('and raised', lambda: m().level_of('ArmourComposite') == 1)), (15.8, press(B)), (17.8, p.shot('hg_worn')), (18.2, press('Gamepad_DPad_Right')), (18.8, press('Gamepad_DPad_Right')), (20.4, p.shot('hg_buy')),
+         (20.8, press(A)), (21.8, check('the hover tank is hers', lambda: m().owns('Breakwater'))), (22.4, p.shot('hg_bought')), (23.0, press('Gamepad_LeftTrigger')), (23.6, press('Gamepad_LeftTrigger')), (25.0, p.shot('hg_turned')), (25.4, press(B)), (27.0, check('B closes it', lambda: not bay().is_open()))]
+    go(s)

@@ -818,9 +818,14 @@ void UDHMechProgress::Outfit(AActor* Live, FName Id) const
 
 void UDHMechProgress::Wear(AActor* Live, FName Id) const
 {
-	static const FName Mark(TEXT("Fitted"));
 	const ACharacter* Body = Cast<ACharacter>(Live);
-	USkeletalMeshComponent* Mesh = Body ? Body->GetMesh() : nullptr;
+	Hang(Body ? Body->GetMesh() : nullptr, Id);
+}
+
+void UDHMechProgress::Hang(USkeletalMeshComponent* Mesh, FName Id, FName Instead, TArray<UStaticMeshComponent*>* Hung) const
+{
+	static const FName Mark(TEXT("Fitted"));
+	AActor* Live = Mesh ? Mesh->GetOwner() : nullptr;
 	const USkeletalMesh* Asset = Mesh ? Mesh->GetSkeletalMeshAsset() : nullptr;
 	if (!Asset)
 	{
@@ -829,7 +834,8 @@ void UDHMechProgress::Wear(AActor* Live, FName Id) const
 	TMap<FName, const FDHPieceDef*> Want;
 	for (const FDHSlotDef& S : FDHCatalogue::Get().Slots)
 	{
-		if (const FDHPartDef* P = SlotOpen(S) ? FDHCatalogue::Get().Part(Fitted(Id, S.Id)) : nullptr)
+		const FDHPartDef* Other = FDHCatalogue::Get().Part(Instead);
+		if (const FDHPartDef* P = Other && Other->Slot == S.Id && Other->Machine == Id ? Other : SlotOpen(S) ? FDHCatalogue::Get().Part(Fitted(Id, S.Id)) : nullptr)
 		{
 			for (const FDHPieceDef& Q : P->Pieces)
 			{
@@ -872,6 +878,10 @@ void UDHMechProgress::Wear(AActor* Live, FName Id) const
 		C->SetRelativeTransform(FTransform(Rest.GetLocation()).GetRelativeTransform(Rest));
 		C->RegisterComponent();
 		Live->AddInstanceComponent(C);
+		if (Hung)
+		{
+			Hung->Add(C);
+		}
 	}
 }
 
