@@ -46,4 +46,27 @@ public:
 
 	/** Takes another figure's clips and ground patch, and its body too unless one is given: the training double wears the Avocet's, the trooper his own on her skeleton. */
 	void DressAs(const ACharacter* Model, class USkeletalMesh* Body = nullptr);
+
+	/** Taken down from behind, or so: no cry, nobody is told, and he does not fade away, since the others are to find him. He counts as felled.
+	 *  With a clip he plays it where he stands and keeps its last pose, which should be lying; without one he sinks down by himself.
+	 *  False when it cannot be done now: he is down already, or in the middle of falling. */
+	UFUNCTION(BlueprintCallable, Category = "Fighter") bool Subdue(AActor* By, bool bKill, class UAnimSequence* Clip = nullptr);
+	UFUNCTION(BlueprintPure, Category = "Fighter") bool IsSubdued() const { return bSubdued; }
+	/** Dead rather than out of his senses. */
+	UFUNCTION(BlueprintPure, Category = "Fighter") bool IsKilled() const { return bKilled; }
+	/** Lies there to be picked up: taken down, or killed in a fight and come to rest. */
+	UFUNCTION(BlueprintPure, Category = "Fighter") bool CanBeCarried() const;
+	/** Somebody takes hold of him: he will not fade away any more, and nothing in him stirs. */
+	void Claim();
+	/** Comes to himself where he lies. The dead do not. */
+	UFUNCTION(BlueprintCallable, Category = "Fighter") bool Rise(float Share = 0.6f);
+	/** Hangs on somebody who carries him, and is put down again. A clip is what he looks like meanwhile, and from then on. */
+	void Hold(USceneComponent* At, FName Socket, class UAnimSequence* Clip = nullptr);
+	void Lay(const FVector& Ground, float Yaw, class UAnimSequence* Clip = nullptr);
+	bool IsHeld() const { return bHeld; }
+
+private:
+	/** Goes with the ground he lies on, if that is something that moves. */
+	void Rest();
+	bool bSubdued = false, bKilled = false, bHeld = false;
 };

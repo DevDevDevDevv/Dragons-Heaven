@@ -111,7 +111,7 @@ def again():
 again.long = 90
 
 
-def limp():
+def limp(state='Climb', when=(7.0, 20.0), tag='', view=0):
     """two of the crew die while the ship flies: where their limbs lie, in the measures of the ship, ten times a second"""
     T = {}
 
@@ -152,11 +152,19 @@ def limp():
             q = at(m.get_actor_location())
             say('limp %d %.1f | %s | walker %.0f %.0f %.0f' % (i, t, ' | '.join(s), q.x, q.y, q.z))
         return f
-    steps = [(2.4, a.at('Climb')), (2.8, a.safe())]
-    for i, t0 in enumerate((7.0, 20.0)):
+    steps = [(2.4, a.at(state)), (2.8, a.safe())]
+    for i, t0 in enumerate(when):
         steps += [(t0 - 1.0, fell(i)), (t0, kill(i))] + [(t0 + .1 * k, where(i, .1 * k)) for k in range(1, 31)] + [(t0 + 4 + k, where(i, 4 + k)) for k in range(3)]
-        steps += [(t0 + d, p.shot('ab_limp%d_%s' % (i, n))) for n, d in (('a', .35), ('b', .85), ('c', 1.9), ('d', 5.5))]
+        steps += [(t0 + d, p.shot('ab_limp%s%d_%s' % (tag, i, n))) for n, d in (('a', .35), ('b', .85), ('c', 1.9), ('d', 5.5))]
     go(sorted(steps, key=lambda s: s[0]))
 
 
-limp.long = 45
+limp.long = 130
+
+
+def limp_flying():
+    """the same while the ship itself moves: on its way up, and at full speed before the white"""
+    limp('Stowed', (45.0, 62.0, 84.0), 'f')
+
+
+limp_flying.long = 170

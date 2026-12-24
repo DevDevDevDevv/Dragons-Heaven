@@ -11,7 +11,9 @@
 #include "DHMechSubsystem.h"
 #include "DHProgress.h"
 #include "DHRestComponent.h"
+#include "DHSneakComponent.h"
 #include "DHState.h"
+#include "DHStealth.h"
 #include "DHTitleSubsystem.h"
 #include "DHVents.h"
 #include "DHVitalsComponent.h"
@@ -27,6 +29,10 @@ namespace DHStoryLocal
 {
 	/** Seconds between two notes of one and the same state, and the longest a scene may keep them back or the ground may keep her waiting. */
 	constexpr float NoteEvery = 12.f, LongScene = 180.f, LongWait = 15.f, LookDeep = 2.5f, Deep = 1200.f;
+	/** A checkpoint in sight of a guard gives way to the one before within so many cm. */
+	constexpr float Near = 4000.f;
+	/** On a long way a new one is made when she is so many cm further, or a deck higher or lower. */
+	constexpr float Further = 2500.f, Deck = 400.f;
 	static const FName TimeUp(TEXT("TimeUp"));
 	static const FLinearColor Black(0.012f, 0.008f, 0.012f);
 }
@@ -264,6 +270,17 @@ void UDHStorySubsystem::Advance()
 	}
 }
 
+/** In front of somebody's eyes is no place to begin again: rather the one before, when it is only a few steps away. */
+bool UDHStorySubsystem::BetterBefore(const FDHStoryNotes& Before, const FDHStoryNotes& Now) const
+{
+	const FSpace* In = Before.Space.IsNone() ? nullptr : Spaces.Find(Before.Space);
+	const USceneComponent* F = In ? In->Frame.Get() : nullptr;
+	const UDHStealthSubsystem* Stealth = UDHStealthSubsystem::Get(this);
+	return F && Stealth && Before.bPlace && Before.Space == Now.Space && Before.Machine.IsNone() && Now.Machine.IsNone()
+		&& FVector::Dist2D(Before.At, Now.At) < DHStoryLocal::Near && FMath::Abs(Before.At.Z - Now.At.Z) < 300.f
+		&& Stealth->IsWatched(F->GetComponentTransform().TransformPosition(Now.At));
+}
+
 void UDHStorySubsystem::Enter(FName Old)
 {
 	FDHStoryRecord* R = Record();
@@ -289,7 +306,14 @@ void UDHStorySubsystem::Enter(FName Old)
 			R->Now.Yaw = Named->Yaw;
 			R->Now.Machine = NAME_None;
 		}
+		const FDHStoryNotes Before = R->Back;
 		R->Back = R->Now;
+		if (!Named.IsSet() && BetterBefore(Before, R->Now))
+		{
+			UE_LOG(LogDHStory, Log, TEXT("%s: seen where she stands, so the place of %s is kept"), *New.ToString(), *Before.State.ToString());
+			R->Back.At = Before.At;
+			R->Back.Yaw = Before.Yaw;
+		}
 		SinceNote = 0.f;
 		UDHSaveSubsystem::Of<UDHSaveSubsystem>(this)->Touch();
 	}
@@ -370,6 +394,28 @@ bool UDHStorySubsystem::Note()
 	SinceNote = 0.f;
 	UDHSaveSubsystem::Of<UDHSaveSubsystem>(this)->Touch();
 	return true;
+}
+
+bool UDHStorySubsystem::IsGoodPlace() const
+{
+	const ADHAvocet* A = Her();
+	const UDHStealthSubsystem* Stealth = UDHStealthSubsystem::Get(this);
+	const UDHVentSubsystem* Vents = UDHVentSubsystem::Get(this);
+	const UDHSneakComponent* Sneak = A ? A->FindComponentByClass<UDHSneakComponent>() : nullptr;
+	if (!A || !Stealth || !MayNote() || Stealth->After() > 0 || (Vents && Vents->IsInside()) || (Sneak && Sneak->IsLaden()))
+	{
+		return false;
+	}
+	const FVector Feet = A->GetActorLocation() - FVector(0, 0, A->GetSimpleCollisionHalfHeight());
+	const FDHStoryNotes& B = Record()->Back;
+	const FSpace* In = B.Space.IsNone() ? nullptr : Spaces.Find(B.Space);
+	const USceneComponent* F = In ? In->Frame.Get() : nullptr;
+	if (!F || !In->Holds || !In->Holds(Feet))
+	{
+		return false;
+	}
+	const FVector At = F->GetComponentTransform().InverseTransformPosition(Feet);
+	return (FVector::Dist2D(At, B.At) > DHStoryLocal::Further || FMath::Abs(At.Z - B.At.Z) > DHStoryLocal::Deck) && !Stealth->IsWatched(Feet);
 }
 
 void UDHStorySubsystem::Fill(FDHStoryNotes& N) const
@@ -612,6 +658,15 @@ void UDHStorySubsystem::Tick(float DeltaSeconds)
 	{
 		R->Now.Left = 0.f;
 		Say(DHStoryLocal::TimeUp);
+	}
+	if (S && S->Trail && (SinceTrail += DeltaSeconds) > 2.f)
+	{
+		SinceTrail = 0.f;
+		if (IsGoodPlace() && Note())
+		{
+			R->Back = R->Now;
+			UE_LOG(LogDHStory, Log, TEXT("%s: a new place to begin again, (%s)"), *S->Id.ToString(), *R->Back.At.ToCompactString());
+		}
 	}
 	if ((SinceNote += DeltaSeconds) > DHStoryLocal::NoteEvery)
 	{

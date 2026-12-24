@@ -168,9 +168,11 @@ public:
 	/** 0 dark, 1 full light. */
 	UFUNCTION(BlueprintPure, Category = "DH|Stealth") float LightAt(const FVector& World) const;
 	bool IsHide(const FVector& World) const;
+	/** Somebody is after her, or stands so near with nothing between that she could not begin here unnoticed. */
+	bool IsWatched(const FVector& Feet) const;
 	/** The most anybody near is sure of her, and how many are after her. */
-	float MostSure() const;
-	int32 After() const;
+	UFUNCTION(BlueprintPure, Category = "DH|Stealth") float MostSure() const;
+	UFUNCTION(BlueprintPure, Category = "DH|Stealth") int32 After() const;
 
 	/** How she can be seen just now. */
 	struct FFigure
@@ -226,5 +228,7 @@ private:
 	TArray<FDHSensesPage> Owed;
 	FFigure Seen;
 	float SinceLook = 1.f, SinceStep = 0.f, WasFalling = 0.f;
+	/** She has fallen and begins again: so many seconds nobody notices her, unless she makes herself known. */
+	float Spared = 0.f;
 	FDelegateHandle HudHandle, FelledHandle;
 };

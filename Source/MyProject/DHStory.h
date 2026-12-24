@@ -31,6 +31,8 @@ struct FDHStoryState
 	UPROPERTY() FName Next;
 	/** The story can be taken up again from here when she falls. */
 	UPROPERTY() bool Keep = false;
+	/** A long way on foot: wherever she stands unnoticed, far enough from the last place, becomes the place to begin again. Not for a state with a clock. */
+	UPROPERTY() bool Trail = false;
 	/** Written under the clock: "until landing". A clock is shown only in a state that has this. */
 	UPROPERTY() FText Clock;
 	/** A clock of the state's own, in seconds of play; 0 for one that somebody lends (SetClock). At its end the fact TimeUp is said. */
@@ -155,6 +157,9 @@ private:
 	ADHAvocet* Her() const;
 	bool MayNote() const;
 	void Fill(FDHStoryNotes& N) const;
+	/** On a long way: is this a good place to come back to? */
+	bool IsGoodPlace() const;
+	bool BetterBefore(const FDHStoryNotes& Before, const FDHStoryNotes& Now) const;
 	/** Goes on as far as what has been said allows. */
 	void Advance();
 	void Enter(FName Old);
@@ -176,6 +181,6 @@ private:
 	enum class EDark : uint8 { None, Falls, Dark };
 	EDark Dark = EDark::None;
 	bool bLive = false, bRestoring = false, bScene = false, bAdvancing = false, bFromBack = false, bFell = false;
-	float InDark = 0.f, SinceNote = 0.f, InScene = 0.f;
+	float InDark = 0.f, SinceNote = 0.f, SinceTrail = 0.f, InScene = 0.f;
 	FDelegateHandle HudHandle, NewHandle, EndHandle;
 };

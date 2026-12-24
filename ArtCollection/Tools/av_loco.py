@@ -4,7 +4,7 @@ import sys, os, math
 W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import bpy, numpy as np
 from mathutils import Matrix
-import mkblend as mb, av_anim as A, av_rest, av_cover, av_sneak, av_duty
+import mkblend as mb, av_anim as A, av_rest, av_cover, av_sneak, av_duty, av_moves, av_open
 ROOT = os.path.join(os.path.dirname(W), 'Characters')
 a = sys.argv[sys.argv.index('--') + 1:]
 if a[0] == 'look':

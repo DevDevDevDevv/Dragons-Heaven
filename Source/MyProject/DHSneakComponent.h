@@ -33,7 +33,7 @@ struct FDHSneakPose
 };
 
 UENUM(BlueprintType)
-enum class EDHSneak : uint8 { None, Take, Lift, Haul, Lay, Lock, Shaft, Climb };
+enum class EDHSneak : uint8 { None, Take, Lift, Haul, Lay, Lock, Shaft, Climb, Work, Ledge };
 
 UCLASS(ClassGroup = (DragonsHeaven), meta = (BlueprintSpawnableComponent))
 class MYPROJECT_API UDHSneakComponent : public UActorComponent
@@ -46,7 +46,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	/** A_Avocet_Sneak_<name>, by name: Idle, Go, Crawl, CrawlIdle, In, Lock, Climb, Take, Taken, Haul, HaulGo, Lift, Hauled, Lain. */
+	/** A_Avocet_Sneak_<name>, by name: Idle, Go, Crawl, CrawlIdle, In, Lock, Climb, Take, Taken, Haul, HaulGo, Lift, Hauled, Lain, Open, Search, PullUp, Vault, Scurry. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sneak") TMap<FName, TObjectPtr<UAnimSequence>> Clips;
 	/** cm per second: down low, down low and slowly, and with somebody over her shoulder. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sneak") float LowSpeed = 165.f;
@@ -82,6 +82,9 @@ public:
 
 	/** Goes there, kneels and works at something until told to stop, or until she is hit. */
 	bool Kneel(const FDHSpot& At);
+	/** The same for any other work with her hands: whoever asked for it says which clip shows, and how much of it is over. */
+	bool Work(const FDHSpot& At);
+	void Working(FName Clip, float Share) { WorkClip = Clip; WorkShare = Share; }
 	/** For whoever moves her through a shaft himself. bNow: she is in it already and does not climb in first. */
 	bool EnterShaft(bool bNow);
 	/** How she is shown there: 0 to 1 on the way in from standing low, and how fast she crawls, cm per second, backwards below 0. */
@@ -89,6 +92,8 @@ public:
 	/** On a ladder, moved by whoever has it; and how fast she goes up, cm per second. */
 	bool EnterClimb();
 	void Climbing(float Speed) { ShaftSpeed = Speed; }
+	/** Up onto something: UDHClimbComponent has found the edge and moves her. */
+	bool EnterLedge();
 	/** The eye leaves her and looks from a place of its own: out through the bars at the end of a shaft. Share: how far it has gone there. */
 	void SetPeek(const FVector& Eye, float Share) { PeekAt = Share > 0.f ? Eye : PeekAt; Peek = Share; }
 	/** What the keys want of her while she is not hers to move: ahead and to the right, -1 to 1. */
@@ -128,4 +133,8 @@ private:
 	FVector PeekAt = FVector::ZeroVector;
 	float Peek = 0.f, Over = 0.f;
 	FVector2D Wish = FVector2D::ZeroVector;
+	FName WorkClip;
+	float WorkShare = 0.f;
+	/** The way up over an edge is still fading out: the view takes no notice of it. */
+	bool bLedged = false;
 };

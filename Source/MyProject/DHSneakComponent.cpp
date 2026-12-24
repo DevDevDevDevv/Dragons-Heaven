@@ -5,6 +5,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "DHArmsComponent.h"
 #include "DHAvocet.h"
+#include "DHClimbComponent.h"
 #include "DHCombatComponent.h"
 #include "DHCoverComponent.h"
 #include "DHFighter.h"
@@ -143,7 +144,7 @@ void UDHSneakComponent::Offers(const ADHAvocet& A, const FVector& At, TArray<FDH
 	float Near = 140.f;
 	for (TActorIterator<ADHFighter> It(GetWorld()); It; ++It)
 	{
-		if (It->IsSubdued() && !It->IsHeld())
+		if (It->CanBeCarried())
 		{
 			const FVector To = It->GetMesh()->GetBoneLocation(TEXT("spine_01")) - At;
 			if (To.Size2D() < Near && FMath::Abs(To.Z) < 90. && (To.GetSafeNormal2D() | A.GetActorForwardVector()) > 0.1f)
@@ -164,6 +165,7 @@ void UDHSneakComponent::Begin(EDHSneak To)
 {
 	ADHAvocet* A = Her();
 	Mode = To;
+	bLedged = To == EDHSneak::Ledge;
 	Clock = 0.f;
 	bInside = bHasHim = false;
 	From = FDHSpot(Floor(), A->GetActorLocation(), A->GetActorRotation().Yaw);
@@ -200,13 +202,14 @@ bool UDHSneakComponent::Take(ADHFighter* Who)
 bool UDHSneakComponent::PickUp(ADHFighter* Who)
 {
 	ADHAvocet* A = Her();
-	if (!Who || !Who->IsSubdued() || Who->IsHeld() || Mode != EDHSneak::None || !A->Combat->CanAct())
+	if (!Who || !Who->CanBeCarried() || Mode != EDHSneak::None || !A->Combat->CanAct())
 	{
 		return false;
 	}
 	Begin(EDHSneak::Lift);
 	Him = Who;
 	A->Arms->Stow();
+	Who->Claim();
 	const FVector At = Who->GetMesh()->GetBoneLocation(TEXT("spine_01"));
 	const FVector Way = (At - A->GetActorLocation()).GetSafeNormal2D();
 	Goal = FDHSpot(Floor(), FVector(At.X, At.Y, A->GetActorLocation().Z) - Way * 48.f, Way.Rotation().Yaw);
@@ -271,6 +274,20 @@ bool UDHSneakComponent::Kneel(const FDHSpot& At)
 	return true;
 }
 
+bool UDHSneakComponent::Work(const FDHSpot& At)
+{
+	if (Mode != EDHSneak::None || !Her()->Combat->CanAct())
+	{
+		return false;
+	}
+	Begin(EDHSneak::Work);
+	Her()->Arms->Stow();
+	Goal = At;
+	WorkClip = NAME_None;
+	WorkShare = 0.f;
+	return true;
+}
+
 /** Walls and gravity do not count while somebody else moves her. */
 void UDHSneakComponent::Loose(bool bOn)
 {
@@ -317,11 +334,25 @@ bool UDHSneakComponent::EnterClimb()
 	return true;
 }
 
+bool UDHSneakComponent::EnterLedge()
+{
+	if (Mode != EDHSneak::None || !Her()->Combat->CanAct())
+	{
+		return false;
+	}
+	Begin(EDHSneak::Ledge);
+	bLow = false;
+	Her()->Arms->Stow();
+	Loose(true);
+	return true;
+}
+
 void UDHSneakComponent::Stop()
 {
 	ADHAvocet* A = Her();
 	Peek = 0.f;
-	if (Mode == EDHSneak::Shaft || Mode == EDHSneak::Climb)
+	const bool bLedge = Mode == EDHSneak::Ledge;
+	if (Mode == EDHSneak::Shaft || Mode == EDHSneak::Climb || bLedge)
 	{
 		bLow = Mode == EDHSneak::Shaft;
 		Loose(false);
@@ -337,6 +368,10 @@ void UDHSneakComponent::Stop()
 	Him = nullptr;
 	Mode = EDHSneak::None;
 	bInside = false;
+	if (bLedge)
+	{
+		A->Climb->Done();
+	}
 }
 
 // ---------------------------------------------------------------------------------------------- once a frame
@@ -357,6 +392,11 @@ void UDHSneakComponent::View(float& Length, FVector& Offset) const
 		Length = 235.f;
 		Offset = FVector(0.f, 74.f, -10.f);
 	}
+	else if (Mode == EDHSneak::Work)
+	{
+		Length = 225.f;
+		Offset = FVector(0.f, 62.f, 14.f);
+	}
 	else if (Mode == EDHSneak::Climb)
 	{
 		Length = 290.f;
@@ -367,7 +407,7 @@ void UDHSneakComponent::View(float& Length, FVector& Offset) const
 		Length = 250.f;
 		Offset = FVector(0.f, 66.f, 6.f);
 	}
-	else if (Shown > 0.01f)
+	else if (Shown > 0.01f && !bLedged)
 	{
 		Length = FMath::Lerp(Length, Mode == EDHSneak::None ? 315.f : 330.f, Shown);
 		Offset = FMath::Lerp(Offset, FVector(0.f, 58.f, Mode == EDHSneak::Haul ? 14.f : -22.f), Shown);
@@ -388,6 +428,14 @@ bool UDHSneakComponent::Drive(APlayerController* P, float Ahead, float Side, flo
 		}
 		const bool bRuns = FDHKeys::Down(P, EDHAct::Sprint) && (FMath::Abs(Ahead) > 0.1f || FMath::Abs(Side) > 0.1f);
 		const bool bStrikes = A->Combat->GetState() == EDHCombatState::Attack || A->Combat->GetState() == EDHCombatState::Dodge;
+		if (bFit && !A->Rest->IsResting() && A->GetCharacterMovement()->IsFalling() && (FMath::Abs(Ahead) > 0.1f || FMath::Abs(Side) > 0.1f))
+		{
+			const FRotator Flat(0, P->GetControlRotation().Yaw, 0);
+			if (A->Climb->Try(Flat.RotateVector(FVector(Ahead, Side, 0.f))))
+			{
+				return true;
+			}
+		}
 		if (!bFit || bRuns || bStrikes || A->GetCharacterMovement()->IsFalling() || FDHKeys::Hit(P, EDHAct::Jump))
 		{
 			bLow = false;
@@ -427,11 +475,12 @@ bool UDHSneakComponent::Drive(APlayerController* P, float Ahead, float Side, flo
 FTransform UDHSneakComponent::OnShoulder(const ADHFighter& Who) const
 {
 	const ADHAvocet* A = Her();
-	// it is her chest that carries him, with every step it takes
+	// it is her chest that carries him, with every step it takes. How tall he is his capsule says: the actor says 0 while nothing can touch him,
+	// and he hung at her knees
 	const FTransform Me(FRotator(0, A->GetActorRotation().Yaw, 0), Feet());
 	const FVector Rest = Me.TransformPosition(FVector(2.f, 0.f, 128.f));
 	const FVector Moves = (A->GetMesh()->GetBoneLocation(TEXT("spine_03")) - Rest).GetClampedToMaxSize(26.f);
-	return FTransform(FRotator(0, A->GetActorRotation().Yaw + 180.f, 0), Me.TransformPosition(HaulAt) + Moves + FVector(0, 0, Who.GetSimpleCollisionHalfHeight()));
+	return FTransform(FRotator(0, A->GetActorRotation().Yaw + 180.f, 0), Me.TransformPosition(HaulAt) + Moves + FVector(0, 0, Who.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
 }
 
 void UDHSneakComponent::TickComponent(float Dt, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -480,7 +529,15 @@ void UDHSneakComponent::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 			Stop();
 		}
 	}
+	if (Mode == EDHSneak::Ledge)
+	{
+		if (!A->Climb->Lead(Dt, WorkClip, WorkShare))
+		{
+			Stop();
+		}
+	}
 	const float Pace = A->GetVelocity().Size2D();
+	bLedged &= Mode == EDHSneak::Ledge || (!bLow && Shown > 0.01f);
 	switch (Mode)
 	{
 	case EDHSneak::None:
@@ -579,6 +636,13 @@ void UDHSneakComponent::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 		StepTo(Goal.World(), Goal.WorldYaw(), Kneels);
 		Show(TEXT("Lock"), Dt, 1.f);
 		break;
+	case EDHSneak::Work:
+		StepTo(Goal.World(), Goal.WorldYaw(), Kneels);
+		if (!WorkClip.IsNone())
+		{
+			ShowAt(WorkClip, WorkShare, Dt);
+		}
+		break;
 	case EDHSneak::Shaft:
 		bInside = ShaftIn > 0.6f;
 		if (ShaftIn < 0.999f)
@@ -587,12 +651,17 @@ void UDHSneakComponent::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 		}
 		else if (FMath::Abs(ShaftSpeed) > 6.f)
 		{
-			Show(TEXT("Crawl"), Dt, ShaftSpeed / 80.f, true, 7.f);
+			// flat out she has a gait of its own
+			const bool bFast = FMath::Abs(ShaftSpeed) > 118.f && Clip(TEXT("Scurry"));
+			Show(bFast ? TEXT("Scurry") : TEXT("Crawl"), Dt, ShaftSpeed / (bFast ? 155.f : 80.f), true, 7.f);
 		}
 		else
 		{
 			Show(TEXT("CrawlIdle"), Dt, 1.f);
 		}
+		break;
+	case EDHSneak::Ledge:
+		ShowAt(WorkClip, WorkShare, Dt);
 		break;
 	case EDHSneak::Climb:
 	{
@@ -603,7 +672,7 @@ void UDHSneakComponent::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	}
 	const bool bOn = Mode != EDHSneak::None || bShown;
 	bShown &= Mode == EDHSneak::None;
-	Shown = FMath::FInterpConstantTo(Shown, bOn ? 1.f : 0.f, Dt, Mode == EDHSneak::Take ? 8.f : 3.6f);
+	Shown = FMath::FInterpConstantTo(Shown, bOn ? 1.f : 0.f, Dt, Mode == EDHSneak::Take || bLedged ? 8.f : 3.6f);
 	Pose.Weight = Shown;
 	Pose.Flat = FMath::FInterpConstantTo(Pose.Flat, (Mode == EDHSneak::Shaft && ShaftIn > 0.25f) || Mode == EDHSneak::Climb ? 1.f : 0.f, Dt, 5.f);
 	Pose.Busy = FMath::FInterpConstantTo(Pose.Busy, Mode == EDHSneak::None ? 0.f : Mode == EDHSneak::Haul ? 0.4f : 1.f, Dt, 5.f);

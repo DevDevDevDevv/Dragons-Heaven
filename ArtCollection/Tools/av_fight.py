@@ -1259,6 +1259,8 @@ def clips():
                     Knockdown=(knockdown,), Get_Up=(get_up,), Fall_Front=(fall_front,), Get_Up_Front=(get_up_front,),
                     Guard_F=(strafe, 1, 0), Guard_B=(strafe, -1, 0), Guard_L=(strafe, 0, -1), Guard_R=(strafe, 0, 1))
         CLIPS.update({n: f(*a) for n, (f, *a) in made.items()})
+        import av_moves                                                       # the player's roll is drawn as one figure, not from keys
+        CLIPS.update(Roll=av_moves.Roll())
         CLIPS.update(Finished=finished())
         # the same with the salvage hook in her hands, and what only the hook does
         CLIPS.update({'Hook_' + n: armed(made[n][0], *made[n][1:]) for n in KIT})

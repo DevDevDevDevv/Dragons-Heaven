@@ -30,6 +30,8 @@ namespace DHStealthLocal
 	/** Seconds: until one who has lost her knows it; until a cry has been understood; until one who is sure has told the zone; until the
 	 *  zones beside it have heard of it; until a zone that finds nothing goes back to what it was doing; and how long an empty post is not missed. */
 	constexpr float Loses = 1.1f, Speaks = 0.7f, Reports = 4.5f, Spreads = 14.f, Calms = 45.f, Misses = 22.f;
+	/** After a fall: so many seconds in which nobody notices her. */
+	constexpr float Spares = 8.f;
 	/** How far a cry carries, and how far a body or an empty post is noticed, cm. */
 	constexpr float CryFar = 1300.f, BodyFar = 1500.f, PostFar = 1700.f;
 
@@ -701,6 +703,26 @@ void UDHStealthSubsystem::Noise(const FVector& At, float Metres, const AActor* B
 	}
 }
 
+bool UDHStealthSubsystem::IsWatched(const FVector& Feet) const
+{
+	const FVector Chest = Feet + FVector(0, 0, 110.f);
+	for (const TWeakObjectPtr<UDHSensesComponent>& G : Guards)
+	{
+		const ADHFighter* F = G.IsValid() ? G->Me() : nullptr;
+		if (!F || !F->Vitals->IsAlive() || F->IsSubdued())
+		{
+			continue;
+		}
+		const float D = FVector::Dist(F->GetActorLocation(), Chest);
+		// which way he looks does not count: he goes his round, and will look here soon enough
+		if ((G->GetMood() >= EDHAlarm::Investigating && D < 4000.f) || (D < 2000.f && !DHStealthLocal::Walls(GetWorld(), F->GetPawnViewLocation(), Chest)))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 FName UDHStealthSubsystem::ZoneAt(const FVector& World) const
 {
 	for (const TPair<FName, FZone>& Z : Zones)
@@ -901,7 +923,7 @@ void UDHStealthSubsystem::Look(float)
 	Seen.Point[1] = At + FVector(0, 0, Half * 0.15f);
 	Seen.Point[2] = At - FVector(0, 0, Half * 0.55f);
 	Seen.Light = LightAt(At);
-	Seen.bGone = (V && !V->IsAlive()) || bScene;
+	Seen.bGone = (V && !V->IsAlive()) || bScene || Spared > 0.f;
 	if (const ADHAvocet* A = Cast<ADHAvocet>(P))
 	{
 		const UDHSneakComponent* Sneak = A->FindComponentByClass<UDHSneakComponent>();
@@ -937,13 +959,13 @@ void UDHStealthSubsystem::Steps(float Dt)
 	{
 		Noise(Feet, 48.f, A);
 	}
-	if (!bFalling && WasFalling > 0.35f)
+	if (!bFalling && WasFalling > 0.35f && Spared <= 0.f)
 	{
 		Noise(Feet, FMath::Min(4.f + WasFalling * 9.f, 18.f), A);
 	}
 	WasFalling = bFalling ? WasFalling + Dt : 0.f;
 	const float Pace = A->GetVelocity().Size2D();
-	if ((SinceStep += Dt) > 0.42f && !bFalling)
+	if (Spared <= 0.f && (SinceStep += Dt) > 0.42f && !bFalling)
 	{
 		SinceStep = 0.f;
 		const float Far = Pace < 30.f ? 0.f : Sneak && Sneak->IsLow() ? 1.3f : Pace < 190.f ? 3.2f : Pace < 520.f ? 9.f : 14.f;
@@ -965,6 +987,19 @@ void UDHStealthSubsystem::Tick(float DeltaSeconds)
 	if (Guards.IsEmpty())
 	{
 		return;
+	}
+	if (Spared > 0.f)
+	{
+		const UDHStorySubsystem* Story = UDHStorySubsystem::Get(this);
+		const ADHAvocet* A = FDHState::OnFoot(this);
+		if (!Story || !Story->IsRestoring())
+		{
+			Spared -= DeltaSeconds;
+		}
+		if (A && ((A->Gun && A->Gun->GetSinceShot() < DeltaSeconds) || A->Combat->GetState() == EDHCombatState::Attack))
+		{
+			Spared = 0.f;
+		}
 	}
 	if ((SinceLook += DeltaSeconds) > 0.08f)
 	{
@@ -1065,6 +1100,7 @@ void UDHStealthSubsystem::Read(const FDHStealthPage& Page)
 			OnAlarm.Broadcast(Z.Key, Z.Value.Alarm, Old);
 		}
 	}
+	Spared = bFell ? DHStealthLocal::Spares : 0.f;
 	if (!bFell)
 	{
 		// she has lost a fight and begins again: then nobody knows of her. After loading they go on looking

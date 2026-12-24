@@ -18,7 +18,7 @@
 namespace DHVentsLocal
 {
 	/** cm per second: crawling, backwards, on a ladder; and seconds to climb in and out. */
-	constexpr float Crawls = 92.f, Backs = 52.f, Climbs = 105.f, InTime = 1.9f, OutTime = 1.7f;
+	constexpr float Crawls = 92.f, Backs = 52.f, Rushes = 1.72f, Climbs = 105.f, InTime = 1.9f, OutTime = 1.7f;
 	/** The share of the way in after which she is through the wall. */
 	constexpr float Through = 0.55f;
 
@@ -555,7 +555,7 @@ void UDHVentSubsystem::Crawl(ADHAvocet& A, float Dt)
 			const float Face = bBack ? FRotator::NormalizeAxis(To + 180.f) : To, Left = FMath::FindDeltaAngleDegrees(Yaw, Face);
 			Yaw = FRotator::NormalizeAxis(Yaw + FMath::Clamp(Left, -190.f * Dt, 190.f * Dt));
 			// while she turns she hardly gets on
-			Want = (bBack ? Backs : Crawls) * FMath::Sign(Along1) * FMath::Clamp(1.25f - FMath::Abs(Left) / 60.f, 0.f, 1.f) * (FDHKeys::Down(PC, EDHAct::Walk) ? 0.5f : 1.f);
+			Want = (bBack ? Backs : Crawls) * FMath::Sign(Along1) * FMath::Clamp(1.25f - FMath::Abs(Left) / 60.f, 0.f, 1.f) * (FDHKeys::Down(PC, EDHAct::Walk) ? 0.5f : FDHKeys::Down(PC, EDHAct::Sprint) && !bBack ? Rushes : 1.f);
 		}
 	}
 	const FIntPoint L = N.Lines[Line];
@@ -574,7 +574,8 @@ void UDHVentSubsystem::Crawl(ADHAvocet& A, float Dt)
 	{
 		SinceStep = 0.f;
 		FDHStock::Play(this, TEXT("SW_DH_Step"), A.GetActorLocation(), 0.28f, FMath::FRandRange(0.6f, 0.72f), 900.f);
-		FDHNoise::Make(this, A.GetActorLocation(), FMath::Abs(Pace) > 60.f ? 2.2f : 0.9f, &A);
+		// hurrying, the tin of the shaft can be heard through the bars
+		FDHNoise::Make(this, A.GetActorLocation(), FMath::Abs(Pace) > 115.f ? 5.f : FMath::Abs(Pace) > 60.f ? 2.2f : 0.9f, &A);
 	}
 	// at an opening she can look out: turning the view to the bars brings the eye up to them
 	const int32 I = OpeningHere();

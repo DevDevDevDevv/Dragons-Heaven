@@ -67,7 +67,17 @@ def begin(menu=False, save=False):
 def end():
     stop()
     title(1)
+    unreal.SystemLibrary.execute_console_command(None, 'dh.DaySpeed 1')                             # tests stop the clock; the person's own game must not stand still after them
+    unreal.SystemLibrary.execute_console_command(None, 'dh.StormSpeed 1')
     unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()
+    H = {}
+
+    def back(dt):
+        # her own save file is named again only when play is over: whatever is still written while it ends belongs to the test
+        if not world():
+            unreal.unregister_slate_post_tick_callback(H['h'])
+            unreal.SystemLibrary.execute_console_command(None, 'dh.SaveSlot DragonsHeaven')
+    H['h'] = unreal.register_slate_post_tick_callback(back)
 
 
 def throttle(on):

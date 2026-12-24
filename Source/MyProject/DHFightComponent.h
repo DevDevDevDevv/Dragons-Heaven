@@ -71,6 +71,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BodyRadius = 15.f;
 	/** Without a lock, a blow goes for the nearest enemy within this many cm of where it is aimed. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float SoftRange = 300.f;
+	/** For a player with an enemy held in view: a blow that would fall short is run in from as far as RushRange, at RushSpeed; the step of a
+	 *  blow may be AimStep cm longer than drawn, it is drawn in by up to AimPull cm/s after someone who gives ground, and it lands this
+	 *  much further round the fist or the weapon, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float RushRange = 400.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float RushSpeed = 540.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float AimStep = 52.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float AimPull = 220.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float AimRadius = 16.f;
+	/** What a blow with a weapon in her hands does, against one drawn for everybody: for a player only. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float ArmedDamage = 2.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float ArmedStagger = 1.35f;
 	/** Seconds a press is remembered when it comes too early. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BufferTime = 0.32f;
 	/** What a raised guard lets through of a blow's damage and of its stagger. */
@@ -114,6 +125,8 @@ public:
 	/** False while a move holds the feet where its clip puts them. */
 	bool CanStep() const;
 	bool IsStrafing() const { return Pose.bStrafe; }
+	/** Running in on whoever is held in view, to strike as soon as they are within reach. */
+	UFUNCTION(BlueprintPure, Category = "Fight") bool IsRushing() const { return RushFor != EDHFightInput::None; }
 	bool IsSafe() const;
 	/** A blow landing now would be beaten aside. */
 	UFUNCTION(BlueprintPure, Category = "Fight") bool IsParrying() const;
@@ -152,6 +165,14 @@ private:
 	void Cut();
 	const FDHMove* Find(FName Name) const { return Set ? Set->Find(Name, Style) : nullptr; }
 	bool Blow(FName Name, AActor* At);
+	/** Someone a player holds in view: blows go after them. */
+	bool Homes(const AActor* At) const;
+	/** How far off someone may stand for this blow to arrive, middle to middle, cm. */
+	float Covers(const FDHMove& Move, float Longer) const;
+	/** Starts to run in when the blow asked for would fall short. */
+	bool Rush(EDHFightInput Input, FName Name);
+	/** A frame of it; Held is set to the blow when it is over. */
+	void Rushing(float DeltaTime);
 	bool Execute(AActor* Who);
 	void Slay(const FDHMove& Move, AActor* Who);
 	bool Dodge();
@@ -192,6 +213,9 @@ private:
 	FName Style;
 	FVector Intent = FVector::ZeroVector, AimWay = FVector::ZeroVector;
 	bool bSprint = false, bBlock = false, bSight = false;
+	EDHFightInput RushFor = EDHFightInput::None;
+	/** Seconds into it, how near she has to come, and where she was a moment ago against the one she runs at. */
+	float RushTime = 0.f, RushGap = 0.f, RushWas = 0.f, RushStuck = 0.f;
 	FVector SightWay = FVector::ZeroVector;
 	EDHFightInput Held = EDHFightInput::None;
 	float HeldFor = 0.f;

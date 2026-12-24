@@ -60,19 +60,23 @@ TArray<FDHKeyAct>& FDHKeys::Table()
 	Add(EDHAct::Right, TEXT("Right"), LOCTEXT("Right", "Right"), M, Foot, EKeys::D, EKeys::Right);
 	Add(EDHAct::Sprint, TEXT("Sprint"), LOCTEXT("Sprint", "Sprint, held"), M, Foot, EKeys::LeftShift, EKeys::Invalid, EKeys::Gamepad_LeftThumbstick);
 	Add(EDHAct::Walk, TEXT("Walk"), LOCTEXT("Walk", "Walk slowly, held"), M, Foot, EKeys::LeftControl);
+	Add(EDHAct::Sneak, TEXT("Sneak"), LOCTEXT("Sneak", "Keep low, on and off"), M, Foot, EKeys::C);
 	Add(EDHAct::Jump, TEXT("Jump"), LOCTEXT("Jump", "Jump"), M, Foot, EKeys::SpaceBar, EKeys::Invalid, EKeys::Gamepad_FaceButton_Bottom);
 
-	Add(EDHAct::Lock, TEXT("Lock"), LOCTEXT("Lock", "Hold the view on an enemy"), C, Foot, EKeys::T, EKeys::MiddleMouseButton, EKeys::Gamepad_RightThumbstick);
-	Add(EDHAct::NextFoe, TEXT("NextFoe"), LOCTEXT("NextFoe", "Next enemy"), C, Foot, EKeys::MouseScrollUp);
-	Add(EDHAct::LastFoe, TEXT("LastFoe"), LOCTEXT("LastFoe", "Previous enemy"), C, Foot, EKeys::MouseScrollDown);
-	Add(EDHAct::Dodge, TEXT("Dodge"), LOCTEXT("Dodge", "Dodge"), C, Foot, EKeys::LeftAlt, EKeys::Invalid, EKeys::Gamepad_FaceButton_Right);
+	Add(EDHAct::Lock, TEXT("Lock"), LOCTEXT("Lock", "Hold the view on an enemy"), C, Foot, EKeys::T, EKeys::Invalid, EKeys::Gamepad_RightThumbstick);
+	Add(EDHAct::NextFoe, TEXT("NextFoe"), LOCTEXT("NextFoe", "Next enemy, or sweep the mouse aside"), C, Foot, EKeys::X);
+	Add(EDHAct::LastFoe, TEXT("LastFoe"), LOCTEXT("LastFoe", "Previous enemy"), C, Foot, EKeys::Z);
+	Add(EDHAct::Cover, TEXT("Cover"), LOCTEXT("Cover", "Take cover, and leave it again"), C, Foot, EKeys::Q, EKeys::Invalid, EKeys::Gamepad_LeftShoulder);
+	Add(EDHAct::Shoulder, TEXT("Shoulder"), LOCTEXT("Shoulder", "Look over the other shoulder"), C, Foot, EKeys::V);
+	Add(EDHAct::Dodge, TEXT("Dodge"), LOCTEXT("Roll", "Roll"), C, Foot, EKeys::LeftAlt, EKeys::Invalid, EKeys::Gamepad_FaceButton_Right);
 	Add(EDHAct::Slot1, TEXT("Slot1"), LOCTEXT("Slot1", "Put weapons away"), C, Foot | Vehicle, EKeys::One);
 	Add(EDHAct::Slot2, TEXT("Slot2"), LOCTEXT("Slot2", "Draw the first weapon"), C, Foot | Vehicle, EKeys::Two);
 	Add(EDHAct::Slot3, TEXT("Slot3"), LOCTEXT("Slot3", "Draw the second weapon"), C, Foot | Vehicle, EKeys::Three);
 	Add(EDHAct::Slot4, TEXT("Slot4"), LOCTEXT("Slot4", "Draw the third weapon"), C, Foot | Vehicle, EKeys::Four);
 	Add(EDHAct::Slot5, TEXT("Slot5"), LOCTEXT("Slot5", "Draw the fourth weapon"), C, Foot | Vehicle, EKeys::Five);
-	Add(EDHAct::NextArm, TEXT("NextArm"), LOCTEXT("NextArm", "Next weapon"), C, Foot | Vehicle, EKeys::Invalid, EKeys::Invalid, EKeys::Gamepad_DPad_Right);
-	Add(EDHAct::LastArm, TEXT("LastArm"), LOCTEXT("LastArm", "Previous weapon"), C, Foot | Vehicle, EKeys::Invalid, EKeys::Invalid, EKeys::Gamepad_DPad_Left);
+	Add(EDHAct::NextArm, TEXT("NextArm"), LOCTEXT("NextArm", "Weapon wheel, onward"), C, Foot | Vehicle, EKeys::MouseScrollDown, EKeys::Invalid, EKeys::Gamepad_DPad_Right);
+	Add(EDHAct::LastArm, TEXT("LastArm"), LOCTEXT("LastArm", "Weapon wheel, back"), C, Foot | Vehicle, EKeys::MouseScrollUp, EKeys::Invalid, EKeys::Gamepad_DPad_Left);
+	Add(EDHAct::TakeArm, TEXT("TakeArm"), LOCTEXT("TakeArm", "Weapon wheel, take what is marked"), C, Foot | Vehicle, EKeys::MiddleMouseButton, EKeys::Invalid, EKeys::Gamepad_DPad_Up);
 
 	Add(EDHAct::Strike, TEXT("Strike"), LOCTEXT("Strike", "Strike, again for a chain"), E, Hands, EKeys::LeftMouseButton, EKeys::Invalid, EKeys::Gamepad_RightShoulder);
 	Add(EDHAct::Heavy, TEXT("Heavy"), LOCTEXT("Heavy", "Heavy blow, a kick when moving forward"), E, Foot, EKeys::E, EKeys::Invalid, EKeys::Gamepad_RightTrigger);
@@ -82,7 +86,8 @@ TArray<FDHKeyAct>& FDHKeys::Table()
 	Add(EDHAct::Fire, TEXT("Fire"), LOCTEXT("Fire", "Fire"), G, Gun, EKeys::LeftMouseButton, EKeys::Invalid, EKeys::Gamepad_RightShoulder);
 	Add(EDHAct::Reload, TEXT("Reload"), LOCTEXT("Reload", "Reload"), G, Foot | Vehicle, EKeys::R, EKeys::Invalid, EKeys::Gamepad_FaceButton_Left, Foot);
 
-	Add(EDHAct::Use, TEXT("Use"), LOCTEXT("Use", "Talk, sit, lean, climb in or out"), EDHKeyGroup::Interact, DHWhere::All, EKeys::F, EKeys::Invalid, EKeys::Gamepad_FaceButton_Top);
+	Add(EDHAct::Use, TEXT("Use"), LOCTEXT("Use", "Talk, open, sit, sleep, lean, climb in or out"), EDHKeyGroup::Interact, DHWhere::All, EKeys::F, EKeys::Invalid, EKeys::Gamepad_FaceButton_Top);
+	Add(EDHAct::Furnish, TEXT("Furnish"), LOCTEXT("Furnish", "Arrange the furniture, at home"), EDHKeyGroup::Interact, Foot, EKeys::B, EKeys::Invalid);
 
 	Add(EDHAct::Drive, TEXT("Drive"), LOCTEXT("Drive", "Drive"), V, Vehicle, EKeys::W, EKeys::Up);
 	Add(EDHAct::Reverse, TEXT("Reverse"), LOCTEXT("Reverse", "Reverse"), V, Vehicle, EKeys::S, EKeys::Down);
