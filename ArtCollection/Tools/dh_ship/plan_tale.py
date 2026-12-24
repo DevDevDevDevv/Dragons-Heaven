@@ -114,9 +114,9 @@ keys += [dict(id='stores', name='Key of the stores', room='quarter', at=r2((34.6
          dict(id='tower', name='Key with a red ribbon', room='cabin', at=r2((31.4, 14.4, D6)), opens=['ship.hatch'], where='in the desk of the commander')]
 
 route_defs += [
-    ('main', 'Main way to the plans', 'infiltrate', ['hold.start', 'checkpoint.mid', 'gangway.mid', 'mess.speak2', 'crewhall.mid', 'gangcrew.mid', 'gangworks.mid', 'drawing.round', 'trophy.up2', 'library.aft', 'smoking.cue', 'portraits.mid', 'inner.mid', 'gangofficers.mid', 'research.chief', 'anteroom.right', 'archive.plans']),
+    ('main', 'Main way to the plans', 'infiltrate', ['hold.start', 'checkpoint.mid', 'gangway.mid', 'mess.speak2', 'crewhall.mid', 'gangcrew.mid', 'gangworks.mid', 'drawing.round', 'trophy.up2', 'library.aft', 'portraits.mid', 'inner.mid', 'gangofficers.mid', 'anteroom.right', 'archive.plans']),
     ('engineers', 'The engineers\' way', 'infiltrate', ['hold.start', 'vehicles.mid', 'engine.fore', 'engine.cat1', 'engine.cat3', 'engine.cat4', 'pump.aft', 'pantry.counter', 'research.star', 'anteroom.right', 'archive.plans']),
-    ('starboard', 'Through steam and water', 'infiltrate', ['hold.start', 'cargo.star', 'workshop.lift', 'laundry.table', 'tanks.fore', 'washS.basin2', 'cabins.fore', 'wardroom.guest', 'gangofficers.aft', 'research.chief', 'anteroom.right', 'archive.plans']),
+    ('starboard', 'Through steam and water', 'infiltrate', ['hold.start', 'cargo.star', 'workshop.lift', 'laundry.table', 'tanks.fore', 'washS.basin2', 'cabins.fore', 'wardroom.music', 'gangofficers.aft', 'anteroom.right', 'archive.plans']),
     ('above', 'From above, with the commander\'s key', 'infiltrate', ['inner.mid', 'command.door1', 'gangcommand.aft', 'adjutant.mid', 'gangcommand.guard', 'towerfoot.door', 'archive.ring', 'archive.plans']),
     ('escape', 'Way out: past the inner checkpoint', 'escape', ['pantry.counter', 'research.chief', 'gangofficers.mid', 'inner.mid', 'command.door1', 'gangcommand.aft', 'gallery.aft', 'towerfoot.door', 'roof.middle']),
     ('escapeport', 'Way out: great hall and winter garden, once its bolt is drawn', 'escape', ['pantry.counter', 'research.chief', 'trophy.up2', 'trophy.aft', 'garden.aft', 'adjutant.mid', 'gallery.aft', 'towerfoot.door', 'roof.middle']),

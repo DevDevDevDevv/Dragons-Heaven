@@ -1090,6 +1090,19 @@ void UDHShipCrew::Gone(FMan& M)
 	OnOut.Broadcast(M.Def.Zone);
 }
 
+/** Who writes, eats or turns a wheel has his eyes on that: so much is left for whatever goes on around him. */
+float UDHShipCrew::Mind(const FMan& M) const
+{
+	if (M.bWalks || Men.IsValidIndex(M.Leader))
+	{
+		return 1.f;
+	}
+	static const TMap<FName, float> Busy = {{TEXT("Sleep"), 0.1f}, {TEXT("Write"), 0.45f}, {TEXT("Eat"), 0.55f}, {TEXT("Sit"), 0.6f}, {TEXT("Work"), 0.55f}, {TEXT("Crank"), 0.55f},
+		{TEXT("Tally"), 0.55f}, {TEXT("Carry"), 0.55f}, {TEXT("Drill"), 0.5f}, {TEXT("Spar"), 0.5f}, {TEXT("Talk"), 0.75f}};
+	const float* B = Busy.Find(StopOf(M).Duty);
+	return B ? *B : 1.f;
+}
+
 void UDHShipCrew::Drive(FMan& M, float Dt)
 {
 	ADHFighter* F = M.Live.Get();
@@ -1126,6 +1139,10 @@ void UDHShipCrew::Drive(FMan& M, float Dt)
 		{
 			return;
 		}
+		if (UDHSensesComponent* C = M.Senses.Get())
+		{
+			C->Sharp = FMath::Max(C->Sharp, bRoused ? 1.25f : 1.f);		// now he looks
+		}
 		if (M.Does == EDoes::Duty)
 		{
 			M.Does = EDoes::Disturbed;
@@ -1150,6 +1167,11 @@ void UDHShipCrew::Drive(FMan& M, float Dt)
 		{
 			WayBack(M, At);
 		}
+	}
+
+	if (UDHSensesComponent* C = M.Senses.Get())
+	{
+		C->Sharp = bRoused ? 1.25f * FMath::Max(Mind(M), 0.8f) : Mind(M);
 	}
 
 	// ---- beside somebody

@@ -171,6 +171,7 @@ private:
 	void Run(FMan& M, float Dt);
 	void Gone(FMan& M);
 	bool Seen(const FVector& World, float Near) const;
+	float Mind(const FMan& M) const;
 	UAnimSequence* Clip(FName Duty, int32 Man);
 
 	// ---- what they have in their hands
