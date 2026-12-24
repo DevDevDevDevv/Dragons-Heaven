@@ -2,14 +2,14 @@
 
     import dh_streets_test as t
     t.parked()      # a mech in the city offers nothing; the same one outside is boarded with F
-    t.gate()        # the walker and a mech ride at the gate and are stopped before it; the speeder rides through
+    t.gate()        # the tank and a mech ride at the gate and are stopped before it; the speeder rides through
 """
 import math
 import unreal
 import dh_play as p
 import dh_city_test as c
 
-REACH = 53000.0
+REACH = 55500.0
 MID = (140000.0, 3000.0)
 
 
@@ -81,7 +81,7 @@ def parked():
 
 
 def gate():
-    """W held down towards the gate, in the walker, in a mech, on a speeder"""
+    """W held down towards the gate, in the tank, in a mech, on a speeder"""
     def held(what):
         def f():
             a = away()
@@ -90,10 +90,24 @@ def gate():
 
     def start(x):
         return lambda: put(p.me(), x, 30, 700, 0)
+
+    T = {}
+
+    def tank():
+        T['v'] = p.bench().spawn_vehicle(0)
+        T['v'].board(p.pc()) if T['v'] else check(False, 'no tank has come')
+
+    def parked_tank():
+        """the same tank set down behind the gate, she beside it"""
+        put(T['v'], 900, 30, 250, 0)
+        put(p.me(), 893, 30, 100, 0)
+        check(unreal.DHStreetsSubsystem.forbids(T['v']), 'a tank in the city is not to be ridden')
+        T['v'].board(p.pc())
     w = p.key
-    c._go([(5.0, start(845)), (6.0, w('W', 14.)), (20.5, held('the walker')), (20.6, p.shot('st_gate_walker')), (21.0, p.on_foot), (22.5, lambda: check('Avocet' in kind(), 'she climbs out of the walker')),
+    c._go([(4.0, lambda: put(p.me(), 760, 30, 100, 180)), (5.0, tank), (6.5, lambda: check('Tank' in kind(), 'aboard the tank (%s)' % kind())), (7.0, start(800)), (8.5, w('W', 11.5)), (20.0, held('the tank')), (20.1, p.shot('st_gate_tank')),
+           (20.5, w('F')), (21.8, lambda: check('Avocet' in kind(), 'she climbs out of the tank (%s)' % kind())), (22.0, parked_tank), (22.8, lambda: check('Avocet' in kind(), 'and does not get back in inside the city')), (22.9, lambda: T['v'].destroy_actor()),
            (23.0, lambda: put(p.me(), 780, 60, 100, 180)), (24.0, call('Castellan')), (45.0, beside(unreal.DHCastellan)), (46.0, w('F')), (47.5, lambda: check('Castellan' in kind(), 'aboard the mech (%s)' % kind())),
-           (48.0, start(820)), (50.0, w('W', 12.)), (50.2, w('LeftShift', 11.)), (61.5, held('the mech at full speed')), (61.6, p.shot('st_gate_mech')),
+           (48.0, start(800)), (50.0, w('W', 12.)), (50.2, w('LeftShift', 11.)), (61.5, held('the mech at full speed')), (61.6, p.shot('st_gate_mech')),
            (62.5, w('F')), (64.0, lambda: check('Avocet' in kind(), 'she climbs down (%s)' % kind())),
            (64.5, lambda: put(p.me(), 780, 0, 100, 180)), (65.0, call('Whimbrel')), (82.0, beside(unreal.DHSpeeder, 260.)), (83.0, w('F')), (84.5, lambda: check('Speeder' in kind(), 'aboard the speeder (%s)' % kind())),
-           (85.0, start(835)), (87.0, w('W', 9.)), (96.5, lambda: check(away() < REACH - 1500 and 'Speeder' in kind(), 'the speeder rides in, %.0f m past the line' % ((REACH - away()) / 100))), (96.6, p.shot('st_gate_speeder')), (98.0, finish)], True)
+           (85.0, start(815)), (87.0, w('W', 9.)), (96.5, lambda: check(away() < REACH - 1500 and 'Speeder' in kind(), 'the speeder rides in, %.0f m past the line' % ((REACH - away()) / 100))), (96.6, p.shot('st_gate_speeder')), (98.0, finish)], True)

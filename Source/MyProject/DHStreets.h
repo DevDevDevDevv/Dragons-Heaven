@@ -28,8 +28,8 @@ public:
 	/** The player is being held before the gate. */
 	UFUNCTION(BlueprintPure, Category = "DH|Streets") bool IsHeld() const { return Held > 0.f; }
 
-	/** How far from the middle of the city the streets reach: a little way before the gate, cm. */
-	static constexpr double Reach = 53000.0;
+	/** How far from the middle of the city the streets reach: 25 m before the gate, so that whatever is left there does not block it, cm. */
+	static constexpr double Reach = 55500.0;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;

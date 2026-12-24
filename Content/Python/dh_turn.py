@@ -68,7 +68,7 @@ def _read(n):
 
 
 def go(*only):
-    names = sorted(os.path.basename(f)[:-3] for f in glob.glob(HERE + '*.py'))
+    names = list(only) or sorted(os.path.basename(f)[:-3] for f in glob.glob(HERE + '*.py'))      # in the order asked for
     todo, ready, unread = [], [], []
     print('TURN BEGINS')
     for n in names:

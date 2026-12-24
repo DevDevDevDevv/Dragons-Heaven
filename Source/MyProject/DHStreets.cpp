@@ -203,7 +203,7 @@ void UDHStreetsSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 		return;
 	}
 	const float Scale = Canvas->SizeY / 900.f;
-	FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), Words, GEngine->GetMediumFont(), DHCombatDraw::Paper(Held > 0.f ? 0.95f : 0.7f));
+	FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * (Held > 0.f ? 0.78f : 0.86f)), Words, GEngine->GetMediumFont(), DHCombatDraw::Paper(0.95f));
 	T.Scale = FVector2D((Held > 0.f ? 1.6f : 1.3f) * Scale);
 	T.bCentreX = true;
 	T.EnableShadow(DHCombatDraw::Ink(0.8f));
