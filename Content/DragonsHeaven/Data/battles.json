@@ -1,0 +1,22 @@
+{
+"battles": [
+{ "id": "AirshipStation", "name": "Imperial machines", "team": 1,
+  "press": 2, "turn": 9, "nextWave": 1, "nextAfter": 75, "volley": 28, "grace": 12, "leash": 700, "wake": 750, "spare": 20, "force": 0.5,
+  "units": [
+    { "machine": "Courser",    "health": 0.8,  "at": { "x": -120, "y": -140, "z": 0 }, "yaw": 180, "wave": 0 },
+    { "machine": "Carillon",   "health": 0.75, "at": { "x": 106,  "y": 130,  "z": 0 }, "yaw": -90, "wave": 0 },
+    { "machine": "Courser",    "health": 0.8,  "at": { "x": 120,  "y": -130, "z": 0 }, "yaw": 0,   "wave": 0 },
+    { "machine": "Thresher",   "health": 0.75, "at": { "x": -128, "y": 132,  "z": 0 }, "yaw": 180, "wave": 1 },
+    { "machine": "Theodolite", "health": 0.9,  "at": { "x": -80,  "y": 200,  "z": 0 }, "yaw": 90,  "wave": 1 }
+  ],
+  "words": {
+    "Begin": "Station command: There she is, on the hull! All machines, bring her down!",
+    "Volley": "Station command: Hold your fire. All guns together, now!",
+    "Wave": "Station command: Reserve, forward! She must not leave with the plans!",
+    "Last": "One machine is still standing.",
+    "Won": "The machines of the station are beaten.",
+    "Spare": "Your machine is lost. Another one is coming: keep moving until it is down.",
+    "Away": "You are leaving the fight. Turn back to the station."
+  } }
+]
+}

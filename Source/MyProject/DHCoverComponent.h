@@ -38,6 +38,8 @@ class MYPROJECT_API UDHCoverComponent : public UActorComponent
 
 public:
 	UDHCoverComponent();
+	/** After she has been moved: a wall on something that moves, a ship, has gone along with her. */
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	/** A_Avocet_Cover_<name>, by name: Low_L, LowGo_L, LowPeek_L, High_L, HighGo_L, HighPeek_L, the same with _R, and Gun. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cover") TMap<FName, TObjectPtr<UAnimSequence>> Clips;
@@ -106,6 +108,9 @@ private:
 	void Face(float DeltaTime);
 	void Show(const TCHAR* Name, float DeltaTime, float Rate);
 
+	/** What she stands on, and where that was a frame ago. */
+	TWeakObjectPtr<class UPrimitiveComponent> Under;
+	FTransform UnderAt;
 	FDHCoverPose Pose;
 	/** What stood in the way when the last thing she tried was no cover; for tests. */
 	mutable FString Why;

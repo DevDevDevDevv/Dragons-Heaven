@@ -8,9 +8,12 @@ SRC = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + '
 DIR = ROOT + '/Characters/Avocet'
 CLIPS = ['Idle', 'Idle_Instruments', 'Walk', 'Run', 'Sprint', 'Jump', 'Fall', 'Land', 'Sit', 'Sit_Left', 'Sit_Right']
 # sitting on benches, leaning on walls and railings, standing about: drawn in ArtCollection/Tools/av_rest.py
-REST = ['Sit_In', 'Sit_A', 'Sit_B', 'Sit_C', 'Sit_D', 'Wall_In', 'Wall_A', 'Wall_B', 'Rail_In', 'Rail_A', 'Rail_B', 'Stand_A', 'Stand_B']
+REST = ['Sit_In', 'Sit_A', 'Sit_B', 'Sit_C', 'Sit_D', 'Wall_In', 'Wall_A', 'Wall_B', 'Rail_In', 'Rail_A', 'Rail_B', 'Stand_A', 'Stand_B',
+        'Sit_LieInL', 'Sit_LieInR', 'Sit_LieL', 'Sit_LieR']
 # behind a wall: drawn in ArtCollection/Tools/av_cover.py
 COVER = [n + '_' + s for n in ('Low', 'LowGo', 'LowPeek', 'High', 'HighGo', 'HighPeek') for s in 'LR'] + ['Gun']
+# low, behind somebody, at a lock, in a shaft, on a ladder: drawn in ArtCollection/Tools/av_sneak.py
+SNEAK = ['Idle', 'Go', 'Crawl', 'CrawlIdle', 'In', 'Lock', 'Climb', 'Take', 'Taken', 'Haul', 'HaulGo', 'Lift', 'Hauled', 'Lain']
 
 
 def model(grade=(1.6, 0.98)):
@@ -64,6 +67,17 @@ def cover():
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     eal.save_loaded_asset(bp, False)
     print('cover clips', len(unreal.get_default_object(bp.generated_class()).get_editor_property('cover').get_editor_property('clips')))
+
+
+def sneak():
+    """the clips she goes unnoticed with: brought in, and told to her Blueprint"""
+    animations(['Sneak_' + n for n in SNEAK])
+    bp = unreal.load_asset(DIR + '/BP_DH_Avocet')
+    c = unreal.get_default_object(bp.generated_class())
+    c.get_editor_property('sneak').set_editor_property('clips', {n: clip('Sneak_' + n) for n in SNEAK})
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+    eal.save_loaded_asset(bp, False)
+    print('sneak clips', len(unreal.get_default_object(bp.generated_class()).get_editor_property('sneak').get_editor_property('clips')))
 
 
 def clip(n):

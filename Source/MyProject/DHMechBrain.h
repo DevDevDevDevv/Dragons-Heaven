@@ -36,6 +36,29 @@ struct FDHMechTactics
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tactics") float Wander = 260.f;
 };
 
+/** Orders from somebody who leads several machines (UDHMechBattle). Without them each fights for itself. */
+struct FDHMechTask
+{
+	bool bSet = false;
+	/** Stands at its post, looks about and fights nobody. */
+	bool bGuard = false;
+	FVector Post = FVector::ZeroVector;
+	float PostYaw = 0.f;
+	/** What it looks at from there; zero for nothing in particular. */
+	FVector Look = FVector::ZeroVector;
+	/** Whom to fight, however far away. */
+	TWeakObjectPtr<AActor> Focus;
+	/** Its turn to attack in earnest. Otherwise it keeps to its place and only sends a few shots over. */
+	bool bPress = true;
+	FVector Place = FVector::ZeroVector;
+	/** No shot at all, and then everybody at once. */
+	bool bHold = false, bVolley = false;
+	/** How many times further than usual its aim wanders. */
+	float Loose = 1.f;
+	/** Share of its usual damage that it does. */
+	float Force = 1.f;
+};
+
 UCLASS(ClassGroup = (DragonsHeaven))
 class MYPROJECT_API UDHMechBrain : public UActorComponent
 {
@@ -50,6 +73,14 @@ public:
 	/** Fills in the machine's orders for this frame. */
 	void Think(float DeltaTime);
 	void Felt(float Damage, AActor* Causer);
+	/** Set by whoever leads it. */
+	FDHMechTask Task;
+	/** It has been hit, on guard or not. */
+	DECLARE_DELEGATE_TwoParams(FStruck, ADHMech*, AActor*);
+	FStruck OnStruck;
+	/** Where its eyes are and which way they look. */
+	void Eye(FVector& At, FVector& Looks) const;
+	bool SeesEnemy() const { return bSees && Enemy.IsValid(); }
 	AActor* GetEnemy() const { return Enemy.Get(); }
 	/** What it is about, for the test bench. */
 	FString Mood() const;
@@ -61,6 +92,9 @@ private:
 	void Aim(ADHMech* M, float DeltaTime);
 	void Fire(ADHMech* M, float DeltaTime, float Away);
 	void Evade(ADHMech* M, float DeltaTime);
+	void Guard(ADHMech* M);
+	/** The way to go while it is not its turn. */
+	FVector Wait(const ADHMech* M, const FVector& To, float Away);
 	/** The way to go, bent round whatever cannot be walked over. */
 	FVector Path(ADHMech* M, const FVector& Want);
 	bool Sees(const ADHMech* M, const AActor* Who) const;
@@ -72,6 +106,6 @@ private:
 	float SinceChoice = 10.f, NextDecision = 0.f, FleeLeft = 0.f, Alarm = 0.f, Clock = 0.f, OnTarget = 0.f, Unseen = 0.f, HoverLeft = 0.f, BurstClock = 0.f, SincePath = 1.f;
 	float Side = 1.f, Bend = 0.f;
 	int32 ShotsHere = 0, LastCount = 0;
-	bool bBoost = false, bSees = false, bWantJump = false, bWantDodge = false;
+	bool bBoost = false, bSees = false, bWantJump = false, bWantDodge = false, bReturns = false, bWalks = false;
 	FVector Way = FVector::ZeroVector, Held = FVector::ZeroVector, DodgeTo = FVector::ZeroVector;
 };

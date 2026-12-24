@@ -67,7 +67,8 @@ EDHMachineState UDHDeliverySubsystem::StateOf(FName Id) const
 	{
 		return EDHMachineState::None;
 	}
-	if (R->Repair > 0.f)
+	// one that has been sent out all the same is not in the workshop
+	if (R->Repair > 0.f && !Live(Id))
 	{
 		return EDHMachineState::Broken;
 	}
@@ -318,6 +319,32 @@ FText UDHDeliverySubsystem::Request(FName Id, bool& bDone)
 		: FText::Format(LOCTEXT("OnItsWay", "The {0} is on its way."), D->Name);
 }
 
+bool UDHDeliverySubsystem::Send(FName Id, const FVector& Ground, float Yaw)
+{
+	const FDHMachineDef* D = FDHCatalogue::Get().Machine(Id);
+	const UDHMechProgress* Mine = UDHMechProgress::Get(this);
+	APawn* Old = Live(Id);
+	UClass* Class = D ? D->Class.TryLoadClass<APawn>() : nullptr;
+	if (!Class || !Mine || !Mine->Machine(Id) || (Old && Old->IsPlayerControlled()))
+	{
+		return false;
+	}
+	Classes.Add(Id, Class);
+	Coming.RemoveAll([Id](const FComing& C) { return C.Id == Id; });
+	Out.Remove(Id);
+	if (Old)
+	{
+		Old->Destroy();
+	}
+	FComing C;
+	C.Id = Id;
+	C.Spot = Ground;
+	C.bFacing = true;
+	C.Yaw = Yaw;
+	Bring(C);
+	return Live(Id) != nullptr;
+}
+
 // ---------------------------------------------------------------------------------------------- coming
 void UDHDeliverySubsystem::Tick(float DeltaSeconds)
 {
@@ -389,7 +416,7 @@ void UDHDeliverySubsystem::Bring(const FComing& What)
 	const bool bMech = Class->IsChildOf<ADHMech>();
 	const FVector From = bMech ? What.Spot + FVector(0, 0, 17000) : WayIn(What.Spot, D->Radius);
 	// a mech lands facing her; a vehicle ends up pointing the way it came
-	const float Yaw = bMech ? (Me - What.Spot).Rotation().Yaw + 25.f : FVector::DistSquared2D(From, What.Spot) > 1e4 ? (What.Spot - From).Rotation().Yaw : (What.Spot - Me).Rotation().Yaw;
+	const float Yaw = What.bFacing ? What.Yaw : bMech ? (Me - What.Spot).Rotation().Yaw + 25.f : FVector::DistSquared2D(From, What.Spot) > 1e4 ? (What.Spot - From).Rotation().Yaw : (What.Spot - Me).Rotation().Yaw;
 	const FTransform At(FRotator(0, Yaw, 0), From);
 	APawn* New = GetWorld()->SpawnActorDeferred<APawn>(Class, At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!New)

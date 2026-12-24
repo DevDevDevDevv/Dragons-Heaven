@@ -27,6 +27,11 @@ void UDHMechBrain::Felt(float Damage, AActor* Causer)
 	{
 		return;
 	}
+	OnStruck.ExecuteIfBound(M, Causer);
+	if (Task.bGuard)
+	{
+		return;
+	}
 	Alarm += Damage / FMath::Max(M->Health->MaxHealth, 1.f) * 5.f;
 	// whoever shot it has its attention
 	if (Causer && Causer != M && ADHMech::TeamOf(Causer) != M->Team && ADHMech::IsStanding(Causer) && (!Enemy.IsValid() || FMath::FRand() < 0.35f))
@@ -38,6 +43,13 @@ void UDHMechBrain::Felt(float Damage, AActor* Causer)
 	{
 		bWantDodge = true;
 	}
+}
+
+void UDHMechBrain::Eye(FVector& At, FVector& Looks) const
+{
+	const ADHMech* M = CastChecked<ADHMech>(GetOwner());
+	At = M->GetActorLocation() + FVector(0, 0, M->GetSimpleCollisionHalfHeight() * 0.7f);
+	Looks = (M->AimPoint - At).GetSafeNormal(UE_SMALL_NUMBER, M->GetActorForwardVector());
 }
 
 bool UDHMechBrain::Sees(const ADHMech* M, const AActor* Who) const
@@ -52,7 +64,12 @@ void UDHMechBrain::Choose(ADHMech* M)
 	SinceChoice = 0.f;
 	AActor* Best = nullptr;
 	float Least = TNumericLimits<float>::Max();
-	for (AActor* A : M->Foes(Awareness))
+	AActor* Told = Task.bSet ? Task.Focus.Get() : nullptr;
+	if (Told && ADHMech::IsStanding(Told))
+	{
+		Best = Told;
+	}
+	for (AActor* A : Best ? TArray<AActor*>() : M->Foes(Awareness))
 	{
 		float D = FVector::Dist(A->GetActorLocation(), M->GetActorLocation());
 		// another machine is worth going farther for than a man on foot, and what it already fights it does not leave lightly
@@ -226,7 +243,7 @@ void UDHMechBrain::Aim(ADHMech* M, float DeltaTime)
 	}
 	OnTarget = bSees ? OnTarget + DeltaTime : FMath::Max(OnTarget - DeltaTime, 0.f);
 	// the hand steadies the longer it follows the same enemy
-	const float Loose = Tactics.Wander * Away / 10000.f * FMath::Lerp(1.8f, 0.7f, FMath::Clamp(OnTarget / 5.f, 0.f, 1.f));
+	const float Loose = Task.Loose * Tactics.Wander * Away / 10000.f * FMath::Lerp(1.8f, 0.7f, FMath::Clamp(OnTarget / 5.f, 0.f, 1.f));
 	Mark += FVector(FMath::PerlinNoise1D(Clock * 0.7f), FMath::PerlinNoise1D(Clock * 0.7f + 50.f), FMath::PerlinNoise1D(Clock * 0.8f + 90.f) * 0.5f) * Loose * 2.f;
 	if (Held.IsZero())
 	{
@@ -244,6 +261,7 @@ void UDHMechBrain::Fire(ADHMech* M, float DeltaTime, float Away)
 	const float Gap = Away - M->GetSimpleCollisionRadius() - Enemy->GetSimpleCollisionRadius();
 	bool* Triggers[4] = {&O.bMain, &O.bSecond, &O.bMissiles, &O.bMelee};
 	int32 Fired = 0, Swung = 0;
+	const bool bAll = Task.bSet && Task.bVolley, bQuiet = Task.bSet && !Task.bPress && !bAll;
 	Rest = FMath::Max(Rest - DeltaTime, 0.f);
 	for (int32 i = 0; i < M->Weapons.Num(); ++i)
 	{
@@ -255,7 +273,7 @@ void UDHMechBrain::Fire(ADHMech* M, float DeltaTime, float Away)
 		Fired += W->GetCount();
 		Swung += W->IsMelee() ? W->GetCount() : 0;
 		const float D = W->IsMelee() ? Gap : Away;
-		if (D < W->NearRange || D > W->FarRange || (bHot && !W->IsMelee()) || (!bSees && !(Cast<UDHMechCannon>(W) && Cast<UDHMechCannon>(W)->bLobs) && !W->IsA<UDHMechSensors>()))
+		if (D < W->NearRange || D > W->FarRange || (bHot && !bAll && !W->IsMelee()) || (Task.bSet && Task.bHold && !W->IsMelee()) || (!bSees && !(Cast<UDHMechCannon>(W) && Cast<UDHMechCannon>(W)->bLobs) && !W->IsA<UDHMechSensors>()))
 		{
 			continue;
 		}
@@ -277,16 +295,16 @@ void UDHMechBrain::Fire(ADHMech* M, float DeltaTime, float Away)
 		if (W->IsA<UDHMechMissiles>())
 		{
 			// waits for the sensors to have it, then does not always use them at once
-			*Triggers[i] = M->IsLocked() && FMath::Fmod(Clock + i * 3.f, 5.f) < 1.2f;
+			*Triggers[i] = M->IsLocked() && !bQuiet && FMath::Fmod(Clock + i * 3.f, 5.f) < 1.2f;
 		}
 		else if (W->bPlants)
 		{
 			// it will stand still for this: not with shells falling round it
-			*Triggers[i] = Alarm < 0.35f && State == EMood::Fight && FMath::Fmod(Clock, 7.f) < 2.f;
+			*Triggers[i] = bAll || (!bQuiet && Alarm < 0.35f && State == EMood::Fight && FMath::Fmod(Clock, 7.f) < 2.f);
 		}
 		else
 		{
-			*Triggers[i] = W->Interval > 0.6f || FMath::Fmod(BurstClock, 2.4f) < 1.5f;
+			*Triggers[i] = bAll || (bQuiet ? FMath::Fmod(BurstClock + i * 1.7f, 5.2f) < 1.f : W->Interval > 0.6f || FMath::Fmod(BurstClock, 2.4f) < 1.5f);
 		}
 	}
 	if (Swung > Swings)
@@ -343,6 +361,53 @@ void UDHMechBrain::Evade(ADHMech* M, float DeltaTime)
 	}
 }
 
+void UDHMechBrain::Guard(ADHMech* M)
+{
+	State = EMood::Watch;
+	Enemy.Reset();
+	bSees = false;
+	Held = FVector::ZeroVector;
+	Alarm = FleeLeft = 0.f;
+	M->SetLock(nullptr, false);
+	const FVector Me = M->GetActorLocation(), Off = Task.Post - Me;
+	const float Away = Off.Size2D();
+	bReturns = Away > (bReturns ? 250.f : 900.f);
+	if (bReturns)
+	{
+		const FVector Go = Path(M, Off.GetSafeNormal2D() * FMath::Clamp(Away / 1500.f, 0.25f, 0.6f));
+		M->Order.Move = Go;
+		M->AimPoint = Me + Go.GetSafeNormal(UE_SMALL_NUMBER, M->GetActorForwardVector()) * 20000.f;
+		return;
+	}
+	// it stands, and what it looks with goes slowly from one side to the other and rests at the ends
+	const float Phase = FMath::Fmod(FMath::Abs(Task.Post.X + Task.Post.Y) * 0.01f, UE_TWO_PI);
+	const float Swing = FMath::Clamp(1.5f * FMath::Sin(Clock * 0.23f + Phase), -1.f, 1.f) * 34.f;
+	const FVector Looks = Task.Look.IsZero() ? FRotator(0, Task.PostYaw + Swing, 0).Vector() : (Task.Look - Me).GetSafeNormal2D(UE_SMALL_NUMBER, M->GetActorForwardVector());
+	const FVector Want = Me + Looks * 20000.f - FVector(0, 0, 900.f);
+	M->AimPoint = M->AimPoint.IsZero() ? Want : FMath::VInterpTo(M->AimPoint, Want, M->GetWorld()->GetDeltaSeconds(), 2.4f);
+}
+
+FVector UDHMechBrain::Wait(const ADHMech* M, const FVector& To, float Away)
+{
+	const FVector Dir = To.GetSafeNormal2D(UE_SMALL_NUMBER, M->GetActorForwardVector()), Round = FVector(-Dir.Y, Dir.X, 0.f);
+	const FVector Off = Task.Place - M->GetActorLocation();
+	const float Gap = Off.Size2D();
+	State = EMood::Shift;
+	bBoost = false;
+	if (Away < Tactics.Near * 0.6f)
+	{
+		return -Dir + Round * Side * 0.5f;
+	}
+	bWalks = Gap > (bWalks ? 900.f : 2200.f);
+	if (bWalks)
+	{
+		bBoost = Gap > 6000.f && Tactics.Boost > 0.3f;
+		return Off.GetSafeNormal2D() * FMath::Clamp(Gap / 2500.f, 0.5f, 1.f);
+	}
+	// nobody stands like a post in a fight
+	return Tactics.Circle > 0.4f ? Round * Side * 0.4f : FVector::ZeroVector;
+}
+
 void UDHMechBrain::Think(float DeltaTime)
 {
 	ADHMech* M = Cast<ADHMech>(GetOwner());
@@ -359,7 +424,7 @@ void UDHMechBrain::Think(float DeltaTime)
 	Alarm = FMath::Max(Alarm - DeltaTime * 0.25f, 0.f);
 	FDHMechOrder& O = M->Order;
 	O = FDHMechOrder();
-	if (SinceChoice > 0.8f || (Enemy.IsValid() && !ADHMech::IsStanding(Enemy.Get())))
+	if (!Task.bGuard && (SinceChoice > 0.8f || (Enemy.IsValid() && !ADHMech::IsStanding(Enemy.Get()))))
 	{
 		Choose(M);
 		bSees = Enemy.IsValid() && Sees(M, Enemy.Get());
@@ -384,6 +449,11 @@ void UDHMechBrain::Think(float DeltaTime)
 			Aim(M, DeltaTime);
 		}
 		Evade(M, DeltaTime);
+		return;
+	}
+	if (Task.bGuard)
+	{
+		Guard(M);
 		return;
 	}
 	if (!Enemy.IsValid())
@@ -412,7 +482,8 @@ void UDHMechBrain::Think(float DeltaTime)
 	}
 	M->SetLock(bSees ? Enemy.Get() : nullptr, false);
 	Aim(M, DeltaTime);
-	O.Move = Path(M, Way.GetClampedToMaxSize2D(1.f));
+	const bool bWaits = Task.bSet && !Task.bPress && FleeLeft <= 0.f;
+	O.Move = Path(M, (bWaits ? Wait(M, To, Away) : Way).GetClampedToMaxSize2D(1.f));
 	O.bBoost = bBoost && M->GetEnergy() > 0.12f;
 	if (bWantJump)
 	{

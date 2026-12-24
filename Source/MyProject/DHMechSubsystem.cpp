@@ -242,6 +242,11 @@ bool UDHMechSubsystem::HandleUseKey()
 		return true;
 	}
 	UDHCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UDHCrowdSubsystem>();
+	// doors, shops and furniture, unless a talk is open: then the key ends the talk
+	if (UDHInteractSubsystem* Things = UDHInteractSubsystem::Get(this); Things && !(Crowd && Crowd->IsTalking()) && Things->HandleUseKey())
+	{
+		return true;
+	}
 	return Crowd && Crowd->HandleUseKey();
 }
 

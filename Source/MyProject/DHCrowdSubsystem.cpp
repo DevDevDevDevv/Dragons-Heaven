@@ -7,6 +7,7 @@
 #include "DHCivilian.h"
 #include "DHCombatDraw.h"
 #include "DHMissions.h"
+#include "DHProgress.h"
 #include "DHHoverVehicle.h"
 #include "DHMechSubsystem.h"
 #include "DHMech.h"
@@ -211,6 +212,8 @@ void UDHCrowdSubsystem::Populate()
 		P.Began = Now - Dice.FRandRange(0.f, 20.f);
 	};
 
+	const FDHCityMark* House = City->Mark(TEXT("research_desk"));
+	Engineer = -1;
 	int32 Seed = 1;
 	for (int32 S = 0; S < NumSpots; ++S)
 	{
@@ -226,9 +229,18 @@ void UDHCrowdSubsystem::Populate()
 					bFirst &= !(O < S && City->Spots[O].Kind == EDHSpot::Sell);
 				}
 			}
-			if (Dice.FRand() < (bFirst ? .88f : .22f))
+			const bool bThere = Dice.FRand() < (bFirst ? .88f : .22f);
+			// the head engineer never stays away: without them nothing can be researched
+			const bool bHead = Engineer < 0 && House && FVector::Dist(House->At, K.At) < 500.0;
+			if (bThere || bHead)
 			{
-				Station(AddPerson(EDHCivilJob::Merchant, S, Seed++), S, true);
+				const int32 I = AddPerson(EDHCivilJob::Merchant, S, bThere ? Seed++ : 9001);
+				Station(I, S, true);
+				if (bHead)
+				{
+					Engineer = I;
+					People[I].Title = NSLOCTEXT("DHCrowd", "Engineer", "Head engineer");
+				}
 			}
 		}
 		else if (K.Kind == EDHSpot::Guard)
@@ -245,7 +257,6 @@ void UDHCrowdSubsystem::Populate()
 		}
 	}
 	// who keeps which hours
-	const FDHCityMark* House = City->Mark(TEXT("research_desk"));
 	for (FDHResident& P : People)
 	{
 		const FDHCitySpot* K = City->Spots.IsValidIndex(P.Home) ? &City->Spots[P.Home] : nullptr;
@@ -273,6 +284,12 @@ void UDHCrowdSubsystem::Populate()
 			P.Comes = 6.4f + Dice.FRandRange(-.6f, .6f);
 			P.Goes = P.Home >= 0 ? 18.5f + Dice.FRandRange(-.5f, .8f) : 21.5f + Dice.FRandRange(-1.f, 1.5f);
 		}
+	}
+	if (Engineer >= 0)
+	{
+		People[Engineer].Comes = 6.3f;
+		People[Engineer].Goes = 22.f;
+		People[Engineer].Goods = 5;		// drawings: they have lines and questions of their own
 	}
 	TArray<int32> Way;
 	const auto OnTheRoad = [&](int32 I)
@@ -1645,6 +1662,10 @@ void UDHCrowdSubsystem::Tick(float DeltaSeconds)
 // ---------------------------------------------------------------------------------------------- talking to them
 FText UDHCrowdSubsystem::Trade(const FDHResident& P)
 {
+	if (!P.Title.IsEmpty())
+	{
+		return P.Title;
+	}
 	switch (P.Job)
 	{
 	case EDHCivilJob::Merchant:
@@ -1665,6 +1686,10 @@ FText UDHCrowdSubsystem::Trade(const FDHResident& P)
 
 bool UDHCrowdSubsystem::Suits(const FDHTalkWho& T, const FDHResident& P, float& Fits) const
 {
+	if (!P.Title.IsEmpty() && T.Jobs.Num() == 1 && T.Goods != P.Goods)
+	{
+		return false;		// what belongs to a single trade is not said by somebody with an office of their own
+	}
 	if ((T.Jobs.Num() && !T.Jobs.Contains(P.Job)) || (T.Quarters.Num() && !T.Quarters.Contains(P.Quarter)) || (T.Goods >= 0 && (P.Job != EDHCivilJob::Merchant || T.Goods != P.Goods))
 		|| (T.bOldOnly && !P.Look.bOld) || (T.bRiding && P.State != DHCrowd::EState::Ride && P.Ride == FDHResident::ERide::None) || (T.bSeated && P.Seated == 0) || (T.bAgain && P.Met < 2))
 	{
@@ -1715,6 +1740,12 @@ FText UDHCrowdSubsystem::Answer(int32 Person, int32 Ask)
 	return Say(Person, EDHTalkTopic::Answer, Kit->Asks[Ask].Name);
 }
 
+bool UDHCrowdSubsystem::Researches() const
+{
+	const UDHWorldProgress* W = UDHWorldProgress::Get(this);
+	return !W || W->Now().bResearch;
+}
+
 FText UDHCrowdSubsystem::Say(int32 Person, EDHTalkTopic Topic, FName Ask)
 {
 	if (!People.IsValidIndex(Person) || !Kit)
@@ -1722,6 +1753,16 @@ FText UDHCrowdSubsystem::Say(int32 Person, EDHTalkTopic Topic, FName Ask)
 		return FText::GetEmpty();
 	}
 	FDHResident& P = People[Person];
+	if (Person == Engineer && Topic == EDHTalkTopic::Greeting && !Researches())
+	{
+		const FText First = FText::Format(NSLOCTEXT("DHCrowd", "FirstMeeting", "So you are the one with the old walker. {0}, head engineer. Bring me marks and field notes, and we will draw you something better."), FText::FromString(P.Look.Name));
+		if (Person == Speaker)
+		{
+			Use(P, EDHCivilClip::TalkA, 1.f);
+		}
+		OnTalk.Broadcast(Person, Topic, First);
+		return First;
+	}
 	TArray<TPair<float, int32>, TInlineAllocator<48>> Fit;
 	for (int32 Round = 0; Round < 2 && Fit.IsEmpty(); ++Round)
 	{
@@ -2079,6 +2120,10 @@ void UDHCrowdSubsystem::CloseTalk()
 		return;
 	}
 	FDHResident& P = People[Speaker];
+	if (Speaker == Engineer && !Researches())
+	{
+		UDHWorldProgress::Get(this)->GrantResearch();
+	}
 	Speaker = -1;
 	TalkClosed = GetWorld()->GetRealTimeSeconds();
 	if (P.Ride != FDHResident::ERide::None)
@@ -2138,6 +2183,10 @@ void UDHCrowdSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	if (const UDHMissionSubsystem* Work = UDHMissionSubsystem::Get(this); Work && Work->HasPrompt())
 	{
 		return;		// the desk comes before the clerk
+	}
+	if (const UDHInteractSubsystem* Things = UDHInteractSubsystem::Get(this); Things && Things->HoldsKey())
+	{
+		return;		// a door, a bed or a free seat lies nearer than they do
 	}
 	DHCombatDraw::Prompt(Canvas, FDHKeys::Label(EDHAct::Use), FText::Format(NSLOCTEXT("DHCrowd", "TalkTo", "Talk to {0}"), FText::FromString(P.Look.Name)), Trade(P));
 }

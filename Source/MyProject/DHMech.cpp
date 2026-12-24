@@ -802,6 +802,10 @@ void ADHMech::Recoil(const FVector& Way, float Speed, float Heavy)
 float ADHMech::TakeDamage(float Damage, const FDamageEvent& Event, AController* By, AActor* Causer)
 {
 	const float Before = Health->Health;
+	if (const ADHMech* From = Cast<ADHMech>(Causer); From && From != this && From->Brain->Task.bSet)
+	{
+		Damage *= From->Brain->Task.Force;
+	}
 	const float Share = GetController() && GetController()->IsPlayerController() && Causer != this ? PlayerShare : 1.f;
 	FVector Way = Causer ? (GetActorLocation() - Causer->GetActorLocation()).GetSafeNormal() : FVector::ZeroVector;
 	if (Event.IsOfType(FPointDamageEvent::ClassID))
@@ -1273,6 +1277,11 @@ void ADHMech::Leave()
 	}
 	APawn* Who = Driver;
 	Driver = nullptr;
+	if (UDHVitalsComponent* V = bWrecked ? UDHVitalsComponent::Of(Who) : nullptr)
+	{
+		// thrown clear: what still flies towards the wreck is not meant for her
+		V->Spare(3.f);
+	}
 	Player->Possess(Who);
 }
 

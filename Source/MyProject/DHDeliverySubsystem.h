@@ -28,6 +28,9 @@ public:
 	/** Sends for a machine. The answer is a line for the player either way; bDone says whether it is on its way. */
 	FText Request(FName Id, bool& bDone);
 	UFUNCTION(BlueprintCallable, Category = "DH|Machines") bool Call(FName Id, FString& Answer);
+	/** Brings one of her machines down exactly there, looking the way Yaw says, also when it is broken or standing elsewhere: for whoever
+	 *  tells a story and has seen to the ground himself. False when she sits in it, does not own it, or it cannot be made. */
+	bool Send(FName Id, const FVector& Ground, float Yaw);
 	EDHMachineState StateOf(FName Id) const;
 	/** One line on where it is and what it is doing. */
 	FText Describe(FName Id) const;
@@ -42,7 +45,7 @@ protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override { return WorldType == EWorldType::Game || WorldType == EWorldType::PIE; }
 
 private:
-	struct FComing { FName Id; FVector Spot; float Left = 0.f; float Share = 1.f; };
+	struct FComing { FName Id; FVector Spot; float Left = 0.f; float Share = 1.f; bool bFacing = false; float Yaw = 0.f; };
 	bool FindGround(const FDHMachineDef& Def, FVector& Spot, bool& bFar) const;
 	void Bring(const FComing& What);
 	/** Where a hover machine can come from without going through a wall. */

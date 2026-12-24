@@ -28,7 +28,8 @@ namespace DHCover
 
 UDHCoverComponent::UDHCoverComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PostPhysics;
 }
 
 ADHAvocet* UDHCoverComponent::Her() const
@@ -58,7 +59,9 @@ bool UDHCoverComponent::Line(FHitResult& Hit, const FVector& From, const FVector
 	}
 	// nobody hides behind a person, a machine that may drive off, or a carriage that is moving
 	const UPrimitiveComponent* On = Hit.GetComponent();
-	return On && !On->IsSimulatingPhysics() && !Cast<APawn>(Hit.GetActor()) && On->GetComponentVelocity().SizeSquared() < 100.;
+	const UPrimitiveComponent* Floor = Cast<UPrimitiveComponent>(Her()->GetMovementBaseObject());
+	const FVector Along = Floor ? Floor->GetComponentVelocity() : FVector::ZeroVector;
+	return On && !On->IsSimulatingPhysics() && !Cast<APawn>(Hit.GetActor()) && (On->GetComponentVelocity() - Along).SizeSquared() < 100.;
 }
 
 bool UDHCoverComponent::Feel(const FVector& From, const FVector& Into, float Far, FWall& Out) const
@@ -239,6 +242,25 @@ bool UDHCoverComponent::Take()
 	TurnRate = C->GetCharacterMovement()->RotationRate.Yaw;
 	C->GetCharacterMovement()->RotationRate.Yaw = 0.f;
 	return true;
+}
+
+void UDHCoverComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UPrimitiveComponent* Floor = IsIn() ? Cast<UPrimitiveComponent>(Her()->GetMovementBaseObject()) : nullptr;
+	Floor = Floor && Floor->Mobility == EComponentMobility::Movable ? Floor : nullptr;
+	const FTransform Now = Floor ? Floor->GetComponentTransform() : FTransform::Identity;
+	if (Floor && Under == Floor && !Now.Equals(UnderAt, 0.001))
+	{
+		const FTransform Step = UnderAt.Inverse() * Now;
+		for (FVector* P : {&Wall.At, &Goal, &Via, &Home})
+		{
+			*P = Step.TransformPosition(*P);
+		}
+		Wall.Normal = Step.TransformVectorNoScale(Wall.Normal).GetSafeNormal2D();
+	}
+	Under = Floor;
+	UnderAt = Now;
 }
 
 void UDHCoverComponent::Settle(const FWall& W)

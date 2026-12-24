@@ -1,5 +1,7 @@
 #include "DHAvocet.h"
 
+#include "DHAirship.h"
+
 #include "DHProgress.h"
 
 #include "DHArmsComponent.h"
@@ -24,6 +26,7 @@
 #include "DHLockOnComponent.h"
 #include "DHPhysiqueComponent.h"
 #include "DHRestComponent.h"
+#include "DHSneakComponent.h"
 #include "DHTram.h"
 #include "DHVitalsComponent.h"
 #include "DHWheel.h"
@@ -108,6 +111,7 @@ ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
 	Physique = CreateDefaultSubobject<UDHPhysiqueComponent>(TEXT("Physique"));
 	Rest = CreateDefaultSubobject<UDHRestComponent>(TEXT("Rest"));
 	Cover = CreateDefaultSubobject<UDHCoverComponent>(TEXT("Cover"));
+	Sneak = CreateDefaultSubobject<UDHSneakComponent>(TEXT("Sneak"));
 	Gun->HandRate = 1.2f;
 	Arms->ActRate = Gun->HandRate;
 }
@@ -129,9 +133,18 @@ float ADHAvocet::Clear(const FVector& From, const FVector& To, bool bWalls) cons
 		Free = H.Time;
 	}
 	// machines let the view of whoever drives them pass, so the channel of the view does not know them
-	if (GetWorld()->SweepSingleByObjectType(H, From, To, FQuat::Identity, FCollisionObjectQueryParams(ECC_Vehicle), Ball, Q) && !H.bStartPenetrating)
+	const FCollisionObjectQueryParams Rides(ECC_Vehicle);
+	if (GetWorld()->SweepSingleByObjectType(H, From, To, FQuat::Identity, Rides, Ball, Q))
 	{
-		Free = FMath::Min(Free, H.Time);
+		if (!H.bStartPenetrating)
+		{
+			Free = FMath::Min(Free, H.Time);
+		}
+		else if (GetWorld()->LineTraceSingleByObjectType(H, From, To, Rides, Q) && !H.bStartPenetrating)
+		{
+			// it stands so close beside her that the ball touches it from the start: the thin line still tells where its side is
+			Free = FMath::Min(Free, FMath::Max(H.Time - 0.06f, 0.02f));
+		}
 	}
 	return Free;
 }
@@ -230,6 +243,34 @@ void ADHAvocet::Watchful(float DeltaTime)
 		WantShoulder = Cover->GetSide();
 	}
 	Shoulder = FMath::FInterpTo(Shoulder, WantShoulder, DeltaTime, 4.5f);
+}
+
+void ADHAvocet::Veil()
+{
+	const float Away = FVector::Dist(Camera->GetComponentLocation(), Arm->GetComponentLocation());
+	const bool bNear = Away < (bVeiled ? 95.f : 80.f) && Sneak->GetMode() != EDHSneak::Shaft;
+	if (bNear == bVeiled)
+	{
+		return;
+	}
+	bVeiled = bNear;
+	const auto Take = [this](const AActor* A)
+	{
+		TInlineComponentArray<UPrimitiveComponent*> All(A);
+		for (UPrimitiveComponent* C : All)
+		{
+			// her shadow stays on the wall; what is hidden for reasons of its own casts none
+			C->SetCastHiddenShadow(bVeiled && C->CastShadow && C->IsVisible());
+			C->SetOwnerNoSee(bVeiled);
+		}
+	};
+	Take(this);
+	TArray<AActor*> With;
+	GetAttachedActors(With, true, true);
+	for (const AActor* A : With)
+	{
+		Take(A);
+	}
 }
 
 void ADHAvocet::ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, bool bShow)
@@ -373,11 +414,12 @@ void ADHAvocet::Tick(float DeltaTime)
 		SinceSwap = -4.f;
 	}
 	Watchful(DeltaTime);
+	Veil();
 	const bool bBrawl = bBrawling;
 	const UDHTramLine* Trams = GetWorld()->GetSubsystem<UDHTramLine>();
 	const bool bAboard = Trams && Trams->GetRidden();
 	// aboard, the view must move with the carriage and not swim after it
-	Arm->bEnableCameraLag = !bAboard;
+	Arm->bEnableCameraLag = !bAboard && !ADHAirship::Under(this) && Sneak->GetMode() != EDHSneak::Shaft;
 	if (IsValid(Dragon))
 	{
 		// the gun is longer than two people: the view stands off to its side, draws in as it gathers, and falls far back to take in what it did
@@ -404,6 +446,12 @@ void ADHAvocet::Tick(float DeltaTime)
 			const float K = Rest->GetShare();
 			Length = FMath::Lerp(Length, 300.f, K);
 			Offset = FMath::Lerp(Offset, FVector(0.f, 46.f, Rest->GetKind() == EDHRest::Seat ? -14.f : 14.f), K);
+			// lying she is looked at from a little higher
+			Offset = FMath::Lerp(Offset, FVector(0.f, 30.f, 34.f), Rest->GetPose().Lying);
+		}
+		if (!bBrawl)
+		{
+			Sneak->View(Length, Offset);
 		}
 		if (Cover->IsIn())
 		{
@@ -416,7 +464,7 @@ void ADHAvocet::Tick(float DeltaTime)
 		{
 			// inside a carriage there is no room behind her
 			Length = FMath::Min(Length, 185.f);
-			Offset = FVector(0.f, 40.f, 26.f);
+			Offset = FVector(0.f, 40.f, FMath::Lerp(26.f, -12.f, Rest->GetShare()));
 		}
 		const FVector Sight(AimOffset.X, AimOffset.Y * Shoulder, AimOffset.Z);
 		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bSighting ? AimArmLength : Length, DeltaTime, bSighting ? 9.f : bBrawl ? 4.2f : 2.8f);
@@ -425,7 +473,7 @@ void ADHAvocet::Tick(float DeltaTime)
 		{
 			// a machine that stops right behind her must not fill the view
 			const FRotator View = GetControlRotation();
-			const FVector Eye = Arm->GetComponentLocation();
+			const FVector Eye = Arm->GetComponentLocation() + Arm->TargetOffset;
 			const float Free = Clear(Eye, Eye - View.Vector() * Arm->TargetArmLength + View.RotateVector(Arm->SocketOffset), false);
 			if (Free < 1.f)
 			{
@@ -449,7 +497,17 @@ void ADHAvocet::Tick(float DeltaTime)
 		Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, FMath::Lerp(FieldOfView, 66.f, Rest->GetShare()), DeltaTime, 3.f));
 		return;
 	}
-	const float Want = IsValid(Dragon) ? (Dragon->IsBusy() ? 40.f : bWalk ? WalkSpeed * 0.8f : 260.f) : Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed);
+	// nor with an arm round somebody's neck, with him over her shoulder, at a lock or in a shaft
+	if (!IsValid(Dragon) && Sneak->Drive(P, Fwd, Side, DeltaTime))
+	{
+		Fight->SetIntent(FVector::ZeroVector, false);
+		Fight->SetBlock(false);
+		Gun->SetAim(false);
+		StopJumping();
+		Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, FieldOfView, DeltaTime, 3.f));
+		return;
+	}
+	const float Want = IsValid(Dragon) ? (Dragon->IsBusy() ? 40.f : bWalk ? WalkSpeed * 0.8f : 260.f) : Sneak->LimitSpeed(Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed), bWalk);
 	GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpConstantTo(GetCharacterMovement()->MaxWalkSpeed, Want, DeltaTime, 900.f);
 
 	// Watching someone, ahead is toward them and sideways goes round them, wherever the camera has got to; otherwise the camera says

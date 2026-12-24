@@ -55,6 +55,8 @@ public:
 
 	/** The one way in. Returns the health lost. */
 	UFUNCTION(BlueprintCallable, Category = "Vitals") float ApplyHit(FDHHit Hit);
+	/** For so many seconds no single hit takes more than this share of her health; 0 takes nothing. The kinder one counts while two overlap. */
+	UFUNCTION(BlueprintCallable, Category = "Vitals") void Spare(float Seconds, float Most = 0.f);
 	UFUNCTION(BlueprintCallable, Category = "Vitals") void Heal(float Amount);
 	UFUNCTION(BlueprintCallable, Category = "Vitals") void SetMaxHealth(float NewMax, bool bFill = true);
 	UFUNCTION(BlueprintCallable, Category = "Vitals") void Revive();
@@ -77,4 +79,6 @@ private:
 	/** The engine reports a point or a radial hit twice: once with its details and once as plain damage. */
 	bool bTold = false;
 	double LastHit = -100.0;
+	double SparedUntil = -1.0;
+	float SpareMost = 1.f;
 };

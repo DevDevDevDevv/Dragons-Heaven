@@ -70,6 +70,9 @@ public:
 	/** Sitting on benches, leaning on railings and walls. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<UDHRestComponent> Rest;
 
+	/** Keeping low, taking somebody down from behind, carrying him off; kneeling at a lock, crawling in a shaft. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<class UDHSneakComponent> Sneak;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float WalkSpeed = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float RunSpeed = 470.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float SprintSpeed = 680.f;
@@ -122,5 +125,8 @@ private:
 	bool bBrawling = false;
 	/** How much of the way from one place to another is free for the view, 0 to 1. bWalls: houses too, not only machines. */
 	float Clear(const FVector& From, const FVector& To, bool bWalls) const;
+	/** Pressed against a wall the view ends up in her jacket: then she is not drawn for it. */
+	void Veil();
+	bool bVeiled = false;
 	float Shoulder = 1.f, WantShoulder = 1.f, Hidden = 0.f, SinceSwap = 10.f, FoeTall = 176.f, FoeAway = 200.f, Crowd = 0.f;
 };

@@ -5,7 +5,8 @@ Each thread keeps a file Saved/Team/turn/<thread>.py that names its tests, and m
     TESTS = [c.low, lambda: c.survey(16)]                        each one a test that begins play by itself and ends it (dh_watch_test.go)
 Whoever builds runs them all:   import dh_turn; dh_turn.go()     (or go('cover', 'store') for some)
 What each printed is then in Saved/Team/turn/<thread>.txt, a line for each thread is in COORDINATION.md, and the lock of the editor is
-deleted. The files stay, so that the same tests run again after the next build; a test that takes longer than LONG is ended."""
+deleted. The files stay, so that the same tests run again after the next build; a test that takes longer than LONG is ended, unless it says
+how long it may take: my_test.long = 400 (seconds, on the function that stands in TESTS)."""
 import glob
 import importlib
 import os
@@ -17,14 +18,14 @@ import dh_play as p
 ROOT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 HERE, LOG, LOCK, BOOK = ROOT + 'Saved/Team/turn/', ROOT + 'Saved/Logs/MyProject.log', ROOT + 'Saved/Locks/editor.txt', ROOT + 'COORDINATION.md'
 LONG = 200.0
-T = {'h': None, 'since': None}
+T = {'h': None, 'since': None, 'long': LONG}
 BAD = ('WRONG', 'failed', 'Traceback', 'Error:', 'TOO LONG')
 
 
 def _watch(dt):
-    if T['since'] and time.time() - T['since'] > LONG:
+    if T['since'] and time.time() - T['since'] > T['long']:
         T['since'] = None
-        print('TOO LONG, ended after %.0f s' % LONG)
+        print('TOO LONG, ended after %.0f s' % T['long'])
         p.throttle(True)
         p.end()
 
@@ -85,7 +86,7 @@ def go(*only):
             def one(t=t, n=n, first=i == 0):
                 if first:
                     print('TURN OF ' + n)
-                T['since'] = time.time()
+                T['since'], T['long'] = time.time(), getattr(t, 'long', LONG)
                 t()
             todo.append(one)
     if todo:
