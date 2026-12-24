@@ -106,6 +106,8 @@ struct FDHWorldRecord
 	/** Chests she has emptied, and papers she can read again: see DHLoot.h. */
 	UPROPERTY() TArray<FName> Emptied;
 	UPROPERTY() TArray<FName> Papers;
+	/** Rooms she has been in and shafts she has crawled through, "place.room": see DHDeckMap.h. */
+	UPROPERTY() TArray<FName> Seen;
 	UPROPERTY() TMap<FName, FName> Holds;
 	UPROPERTY() float Hour = 9.f;
 	UPROPERTY() int32 Day = 1;

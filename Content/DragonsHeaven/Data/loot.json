@@ -26,7 +26,7 @@
 
   "papers": [
     { "id": "ShipLoading", "name": "Loading list, lower deck", "notes": 0,
-      "text": "Hover tanks, six. Fuel for four. Signed for by Sergeant Prado, who has added in pencil: the other two may push." },
+      "text": "Hover tanks, six. Fuel for four. Signed for by Sergeant Prado, who has added in pencil: the other two may push. On the back, a plan of the two lower decks.", "place": "airship", "decks": [1, 2] },
     { "id": "ShipKitchen", "name": "Notice in the galley", "notes": 0,
       "text": "Whoever takes the cook\u0027s knife to open crates will eat what comes out of the crates. The Cook." },
     { "id": "ShipSurgeon", "name": "The surgeon\u0027s day book", "notes": 1,
@@ -36,7 +36,7 @@
     { "id": "ShipLetter", "name": "A letter not sent", "notes": 0,
       "text": "Mother, from up here the border is not to be seen. I looked for it all of Tuesday. There is sand, then there are mountains, then there is the sea, and nobody has drawn anything on it. Do not tell Father I wrote that." },
     { "id": "ShipPatrol", "name": "Standing order for the guard", "notes": 0,
-      "text": "Two men to a round, and one of them awake. The shafts are to be looked into at every change of the watch. It has come to the captain\u0027s ears that they are not." },
+      "text": "Two men to a round, and one of them awake. The shafts are to be looked into at every change of the watch. It has come to the captain\u0027s ears that they are not. Below it, the round itself: the works deck, room by room.", "place": "airship", "decks": [4] },
     { "id": "ShipTest", "name": "Report of the first firing", "notes": 3,
       "text": "Distance eleven hundred metres. Target: a hull of the old kind, forty tons. After the shot no target was found, nor the hill it stood on. The barrel held. The crew asks to stand further back next time. Recommended: one gun, one ship, and one set of plans, kept together under one lock." },
     { "id": "ShipOldGun", "name": "Where the drawing comes from", "notes": 3,

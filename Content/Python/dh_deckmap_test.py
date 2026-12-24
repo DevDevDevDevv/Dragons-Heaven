@@ -1,0 +1,112 @@
+"""Play tests of the map of a place with several floors (DHDeckMap, SDHDeckMap), without the place itself: the player is only said to stand in it.
+Never with the person's saved game: dh_play begins with dh.Save 0. Pictures: Saved/Screenshots/WindowsEditor (dm_*).
+
+    import dh_deckmap_test as t;  t.plan()    t.look()    t.escape()"""
+import json
+import unreal
+import dh_play as p
+from dh_watch_test import say, press, go
+from dh_loot_test import judge, loot
+
+
+def deck():
+    return p.sub(unreal.DHDeckMap)
+
+
+def sheet():
+    return p.sub(unreal.DHMapSubsystem)
+
+
+def ship():
+    return json.load(open(unreal.Paths.project_content_dir() + 'DragonsHeaven/Data/airship.json', encoding='utf8'))
+
+
+def inside(r):
+    """a point that is surely in the room: the middle of it, or of what is left of it beside its cut corners"""
+    x0, y0, x1, y1 = r['box']
+    o = r.get('outline') or [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+    def holds(x, y):
+        c = False
+        for i in range(len(o)):
+            (ax, ay), (bx, by) = o[i], o[i - 1]
+            if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                c = not c
+        return c
+    for u, v in ((.5, .5), (.25, .5), (.75, .5), (.5, .25), (.5, .75), (.25, .25), (.75, .75), (.25, .75), (.75, .25)):
+        x, y = x0 + (x1 - x0) * u, y0 + (y1 - y0) * v
+        if holds(x, y):
+            return unreal.Vector(x, y, r['z'])
+    return unreal.Vector((x0 + x1) / 2, (y0 + y1) / 2, r['z'])
+
+
+def stand(room, yaw=0.):
+    return lambda: deck().test_at('airship', inside(next(r for r in ship()['rooms'] if r['id'] == room)), yaw)
+
+
+def saw(*rooms):
+    return lambda: [deck().test_seen(r) for r in rooms]
+
+
+def empty(*rooms):
+    """opens every chest of these rooms, far away from here"""
+    def f():
+        for i, c in enumerate(q for q in ship()['chests'] if q['room'] in rooms):
+            loot().test_chest(c['id'], c['table'], p.me().get_actor_location() + unreal.Vector(6000 + 200 * i, 0, 0), 0, 'None')
+            loot().open(c['id'])
+    return f
+
+
+def show(view, d=0, turn=-28.):
+    return lambda: sheet().show_deck(view, d, turn)
+
+
+def told(what=''):
+    return lambda: say('%s %s' % (what, deck().report()))
+
+
+BAD, OK = None, None
+
+
+def begin():
+    global BAD, OK
+    BAD, OK = judge()
+    deck().test_at('airship', unreal.Vector(74, 10, 5), 0.)
+    deck().forget()
+
+
+def expect(what, *words):
+    return lambda: OK(what, [w for w in words if w not in deck().report()], [])
+
+
+def over(name):
+    return lambda: (deck().test_at('None', unreal.Vector(), 0.), say('%s %s' % (name, 'ALL GOOD' if not BAD else 'WRONG: %s' % BAD)))
+
+
+def plan():
+    """every room is found where the plan has it, and only she herself uncovers it"""
+    s, t = [(2.6, begin), (3.4, expect('in the hold, on the first floor', 'on 1, deck 1, room hold')), (3.5, told()),
+            (3.6, lambda: OK('only the hold is entered', 'entered 1 done 0' in deck().report() or 'entered 0 done 1' in deck().report(), True)),
+            (3.7, lambda: OK('there is more than that', 'unknown 0' in deck().report(), False))], 3.8
+    for i, r in enumerate(ship()['rooms']):
+        s += [(t, stand(r['id'])), (t + .1, expect(r['id'], 'room %s,' % r['id']))]
+        t += .16
+    s += [(t + .6, told('all rooms:')), (t + .7, expect('nothing is hidden any more', 'unknown 0 seen 0')), (t + .8, over('PLAN'))]
+    go(s)
+
+
+def look():
+    """as it grows: nothing but the hold, then half the ship, one deck, the whole, turned; then the sheet closes by itself and N shows the desert"""
+    go([(2.6, begin), (3.6, p.shot('dm_small_first')), (4.0, press('N')), (5.6, show(1)), (7.0, p.shot('dm_first')), (7.4, show(0)), (8.8, p.shot('dm_first_deck')),
+        (9.0, saw('cargo', 'supply', 'vehicles', 'checkpoint', 'gangway', 'workshop', 'mess', 'galley', 'kit', 'crewhall', 'barracksP', 'gangcrew', 'sickbay', 'gangworks', 'trophy', 'laboratory', 'engine', 'enginecontrol', 'library', 'smoking', 'portraits', 'promenade', 'inner', 'v.hold', 'v.galley')),
+        (9.1, empty('supply', 'mess', 'kit', 'gangway', 'library')), (9.2, stand('trophy', -60.)), (9.4, show(1, 4)), (11.4, p.shot('dm_whole')), (11.6, show(1, 1, 24.)), (13.2, p.shot('dm_whole_turned')),
+        (13.4, show(0, 1)), (15.0, p.shot('dm_deck1')), (15.2, show(0, 3)), (16.8, p.shot('dm_deck3')), (17.0, show(0, 5)), (18.6, p.shot('dm_deck5')), (18.8, told()),
+        (19.0, lambda: deck().test_at('None', unreal.Vector(), 0.)), (20.0, lambda: OK('the sheet has closed by itself', sheet().show_deck(1, 0, 0.), False)), (20.4, press('N')), (22.2, p.shot('dm_desert')), (22.6, press('N')),
+        (23.0, over('LOOK'))])
+
+
+def escape():
+    """what the mission wants: the archive only once she has found it, and the way to the roof when the ship comes down"""
+    go([(2.6, begin), (2.8, lambda: deck().test_story('Climb')), (3.4, expect('the archive is not marked yet', 'goal - ')), (3.5, saw('anteroom')), (4.1, expect('its door has been found: it is marked', 'goal archive')), (4.2, told()),
+        (4.3, saw('research', 'gangofficers', 'archive', 'inner', 'towerfoot', 'gallery', 'gangcommand', 'chart', 'cabin', 'pantry', 'garden')), (4.4, stand('archive')), (4.6, lambda: deck().test_story('Escape')), (5.4, expect('the roof is the goal', 'goal roof')), (5.5, told()),
+        (5.6, p.shot('dm_small_escape')), (6.0, press('N')), (7.0, show(1, 6)), (9.0, p.shot('dm_escape')), (9.2, show(0, 5)), (10.8, p.shot('dm_escape_deck')), (11.0, press('N')), (12.0, over('ESCAPE'))])

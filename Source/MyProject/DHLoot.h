@@ -48,6 +48,9 @@ struct FDHPaperDef
 	UPROPERTY() FText Text;
 	/** Field notes the engineers get out of it. */
 	UPROPERTY() int32 Notes = 0;
+	/** There is a plan of these floors on it, the lowest is 1: they come on the map of that place (DHDeckMap.h). */
+	UPROPERTY() FName Place;
+	UPROPERTY() TArray<int32> Decks;
 };
 
 USTRUCT()

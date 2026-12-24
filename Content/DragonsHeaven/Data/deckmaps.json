@@ -1,0 +1,16 @@
+{
+  "places": [
+    {
+      "id": "airship", "name": "Imperial airship", "whole": "Whole ship", "story": "Airship",
+      "aims": [
+        { "state": "Climb", "room": "archive" },
+        { "state": "Lock", "room": "archive", "told": true },
+        { "state": "Plans", "room": "archive", "told": true },
+        { "state": "Discovery", "room": "archive", "told": true },
+        { "state": "Escape", "room": "roof", "told": true, "way": true },
+        { "state": "Roof", "room": "roof", "told": true, "way": true },
+        { "state": "Board", "room": "roof", "told": true, "way": true }
+      ]
+    }
+  ]
+}
