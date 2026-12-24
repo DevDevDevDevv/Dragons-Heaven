@@ -374,7 +374,7 @@ def clothier_inside(k, f, X, Y0, Y1, H):
             for x in (-1.8, 0, 1.8):
                 k.cyl((s * 6.2 + x, Y0 + .5, H - .3), (s * 6.2 + x, Y0 + .5, 3.75), .012, 'charcoal', n=4), k.lathe([(.17, 0), (.07, .12), (.02, .16)], 'green', (s * 6.2 + x, Y0 + .5, 3.62), 14), k.lathe([(.15, .012), (.002, .012)], 'lamp', (s * 6.2 + x, Y0 + .5, 3.62), 12, kind='lamp', cap=False)
         # ---- the middle: a rug from the gate, a round table with a pyramid of folded things, rails left and right
-        carpet(k, (0, -.9, f + .035), 2.6, 8.6, ('red', 'cream', 'indigo'), flat=True)
+        carpet(k, (0, -.9, f - .008), 2.6, 8.6, ('red', 'cream', 'indigo'), flat=True)
         for s, what, P in ((-1, (0, 1), ('red', 'indigo', 'cream', 'teal', 'ochre')), (1, (1, 3, 2), ('green', 'ochre', 'plum', '#8A5A34', 'cream', 'indigo'))):
             rail(k, (s * 4.7, -2.7, f), 3.0, 0, what, P), rail(k, (s * 4.7, -.6, f), 3.0, 0, what[::-1], P[::-1])
         for s in (-1, 1):
@@ -409,7 +409,7 @@ def clothier_inside(k, f, X, Y0, Y1, H):
         k.mark('clothes_stand', (-X + 1.95, M[1], f + .17), 90)
         for s in (-1, 1):
             k.lathe([(.15, 0), (.12, .05), (.03, .10), (.028, 2.0)], 'bronze', (-X + .55, M[1] + s * 1.95, f), 12), k.pod((-X + .55, M[1] + s * 1.95, f + 2.25), .17), k.block((-X + .55, M[1] + s * 1.95, f + 1), (.26, .26, 2))
-        sofa(k, (-4.0, 2.7, f), -90, 1.9, 'green', 'ochre')
+        sofa(k, (-4.0, 1.35, f), -90, 1.9, 'green', 'ochre')                    # beside the line from which she is looked at before the mirrors
         k.light((-X + 2.7, M[1], 2.9), 5.0, 105)
         # ---- booths to change in, along the back on the left
         with k.push((0, Y1, f)):

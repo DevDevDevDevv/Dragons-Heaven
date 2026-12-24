@@ -51,7 +51,7 @@ TSharedRef<SWidget> GarmentPicture(UDHWatchSubsystem* From, const FDHGarmentDef&
 		}
 		O->AddSlot().Padding(Size * 0.16f, Size * 0.12f)[Cloth];
 	}
-	if (G.Tints.Num() > 1)
+	if (G.Tints.Num() > 1 && Size > 60.f)		// on the small pictures the square would be a black dot
 	{
 		O->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 4, 4)
 		[
@@ -196,7 +196,7 @@ void SDHBoutique::Construct(const FArguments& Args)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Words(TAttribute<FText>::CreateLambda([this] { return Answer; }), 15, true, FSlateColor(Red()))]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Words(LOCTEXT("Keys", "Q  E  rails      Arrows, Enter      C  colour      Drag, or Z  X, to turn      Esc  leaves"), 13, false, FSlateColor(Soft()))]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Words(LOCTEXT("Keys", "Q  E  collections      Arrows, Enter      C  colour      Drag, or Z  X, to turn      Esc  leaves"), 13, false, FSlateColor(Soft()))]
 				]
 			]
 		]
