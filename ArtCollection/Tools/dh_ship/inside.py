@@ -631,7 +631,7 @@ def room(r, export=True):
     n = 'SM_DH_S_' + r['id']
     if export:
         note_lamps(k, r)
-    return k.build(n, export)
+    return own_cloth(k).build(n, export)
 
 
 LAMPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Environment', 'Ship', 'Lamps')
@@ -1031,7 +1031,7 @@ def write(ob_info, name, k):
 def bare(k):
     """without blocks: what one bumps into comes from the plan"""
     k.col, k.bits, k.zones = [], [], ()
-    return k
+    return own_cloth(k)
 
 
 def meshes(what):

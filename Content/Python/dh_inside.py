@@ -17,6 +17,7 @@ BASE = os.path.join(dh_city.PROJ, 'ArtCollection', 'Environment', 'Ship')
 SETS = dict(ship=(os.path.join(BASE, 'Inside'), ROOT + '/Ship/Inside', ROOT + '/Ship/Materials/M_DH_Ship'),
             station=(os.path.join(BASE, 'Station'), ROOT + '/Ship/Station', ROOT + '/City/Materials/M_DH_City'))
 NOTE = os.path.join(dh_city.PROJ, 'Saved', 'Team', 'inside_imported.json')
+STOP = os.path.join(dh_city.PROJ, 'Saved', 'Team', 'inside_stop')              # make this file and the queue ends after the piece it is at
 TODO, DONE, CB, BUSY = [], [], [None], [False]
 
 
@@ -38,13 +39,16 @@ def one(what, n):
     if not sm:
         return n, 'MISSING'
     if sm.get_material(0) != load(paint):
+        unreal.log('dh_inside: %s gets its paint' % n)
         sm.set_material(0, load(paint))
     q = sm.get_editor_property('nanite_settings')
     if not q.get_editor_property('enabled'):
         q.set_editor_property('enabled', True)
         sm.set_editor_property('nanite_settings', q)
     # nobody walks on these: the plan gives the collision, the drawn piece only answers a complex trace
-    sm.get_editor_property('body_setup').set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_DEFAULT)
+    b = sm.get_editor_property('body_setup')                                   # every value set here builds the distance field anew (5 s), so only what is wrong is set
+    if b.get_editor_property('collision_trace_flag') != unreal.CollisionTraceFlag.CTF_USE_DEFAULT:
+        b.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_DEFAULT)
     eal.save_loaded_asset(sm)
     return n, len(sm.static_materials)
 
@@ -55,9 +59,13 @@ def _note():
 
 def queue(what, only=None, all=False):
     src, had = SETS[what][0], _note()
+    used = None
+    if what == 'station' and not only:                                        # pieces of an earlier plan that nothing stands for any more stay outside
+        q = json.load(open(os.path.join(dh_city.PROJ, 'Content', 'DragonsHeaven', 'Data', 'ship_station.json'), encoding='utf-8'))
+        used = {e['mesh'] for e in q['pieces']}
     for f in sorted(glob.glob(os.path.join(src, '*.fbx'))):
         n = os.path.splitext(os.path.basename(f))[0]
-        if (only and n not in only) or (what, n) in TODO:
+        if (only and n not in only) or (what, n) in TODO or (used is not None and n not in used and not n.startswith(('SM_DH_T_leaf', 'SM_DH_T_roller'))):
             continue
         if all or only or had.get(what + '/' + n, 0) < os.path.getmtime(f):
             TODO.append((what, n))
@@ -67,6 +75,8 @@ def queue(what, only=None, all=False):
 
 
 def _step(dt):
+    if unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).is_in_play_in_editor():      # whoever plays is not disturbed: the rest waits until the play is over
+        return
     if BUSY[0]:                                                               # an import lets the windows tick while it waits: without this the whole queue would run inside its first piece and the editor would answer nobody
         return
     BUSY[0] = True
@@ -77,6 +87,9 @@ def _step(dt):
 
 
 def _next():
+    if os.path.exists(STOP):                                                  # a hand on the brake from outside: the editor hardly listens between two pieces
+        os.remove(STOP)
+        TODO.clear()
     if not TODO:
         unreal.unregister_slate_post_tick_callback(CB[0])
         CB[0] = None

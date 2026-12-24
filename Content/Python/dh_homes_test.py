@@ -10,6 +10,7 @@ Never with the person's saved game: dh_play begins with dh.Save 0, and write()/r
     t.live()                    # sits, sleeps in her own bed"""
 import json
 import math
+import time
 import os
 import unreal
 import dh_play as p
@@ -131,8 +132,8 @@ def look(home, high=0):
     go(s)
 
 
-def spots(home, piece, yaws=(0, 90, 180, 270), step=40):
-    """free places for a piece, found by the rules themselves"""
+def spots(home, piece, yaws=(0, 90, 180, 270), step=40, most=0):
+    """free places for a piece, found by the rules themselves; with most it stops at so many, which is much quicker"""
     s = data()['shells'][data()['homes'][home]['shell']]
     out = []
     for r in s['rooms']:
@@ -144,6 +145,8 @@ def spots(home, piece, yaws=(0, 90, 180, 270), step=40):
                 for w in yaws:
                     if not str(homes().test_why_not(home, piece, q, w)):
                         out.append((q, w))
+                        if most and len(out) >= most:
+                            return out
                         break
     return out
 
@@ -303,8 +306,8 @@ def live(home='HomeGate'):
         return stand(home, q['at']['x'] + math.cos(a) * far, q['at']['y'] + math.sin(a) * far, q['yaw'] + 90, -18)
     s = [(3.0, put(home, True)), (6.0, before(sofa, 95)), (6.6, press('F')), (10.4, lambda: check(rest().is_settled(), 'on her sofa: ' + rest().report())), (10.6, p.shot('live_sofa')), (11.0, press('F')),
          (13.4, lambda: check(not rest().is_resting(), 'up again')), (13.6, lambda: sky().set_hour(21.5)), (14.0, before(bed, 165)), (14.6, press('F')), (18.6, p.shot('live_sheet')), (19.4, press('Enter')),
-         (22.8, lambda: check(rest().is_lying(), 'in her own bed: ' + rest().report())), (23.0, p.shot('live_bed')), (29.4, lambda: check(abs(sky().get_hour() - 6.75) < .2, 'slept until %.2f' % sky().get_hour())),
-         (32.4, press('F')), (35.0, lambda: check(not rest().is_resting() and str(homes().inside()) == home, 'up in the morning, in %s' % homes().inside()))]
+         (22.8, lambda: check(rest().is_lying(), 'in her own bed: ' + rest().report())), (23.0, p.shot('live_bed')), (29.4, p.shot('live_city')), (40.4, p.shot('live_morning')), (40.6, lambda: check(abs(sky().get_hour() - 6.75) < .2, 'slept until %.2f' % sky().get_hour())),
+         (43.4, press('F')), (46.0, lambda: check(not rest().is_resting() and str(homes().inside()) == home, 'up in the morning, in %s' % homes().inside()))]
     go(s)
 
 
@@ -336,8 +339,8 @@ def _rules(home):
     n = why('FurChair', V(r['at']['x'], r['at']['y'], fl + 130))
     check(n != '', '%s, a chair in the air: "%s"' % (home, n))
     for piece in ('FurChair', 'FurTableRound', 'FurBedWide', 'FurRugSmall'):
-        k = len(spots(home, piece, step=50))
-        check(k > 0 or piece == 'FurBedWide', '%s, room for %s at %d places' % (home, piece, k))
+        k = len(spots(home, piece, step=90, most=3))
+        check(k > 0 or piece == 'FurBedWide', '%s, room for %s: %s' % (home, piece, 'yes' if k else 'no'))
     wall, up, seen = 0, 0, 0
     for r in sh['rooms']:
         c = V(r['at']['x'], r['at']['y'], r['floor'] + 175)
@@ -355,6 +358,22 @@ def _rules(home):
                 up += q is not None and why('FurLampHang', q) == ''
     check(wall > 0, '%s, a clock or a lamp finds %d places on the walls of %d looked at' % (home, wall, seen))
     check(up > 0, '%s, a lantern finds %d places under the ceiling' % (home, up))
+
+
+def cost(home='HomeGate', many=120):
+    """how long one question to the rules takes, which the furnishing mode asks in every frame"""
+    def f():
+        r = data()['shells'][data()['homes'][home]['shell']]['rooms'][0]
+        h = homes()
+        for piece in ('FurChair', 'FurTableRound', 'FurClock'):
+            t, free = time.perf_counter(), 0
+            for i in range(many):
+                a = i * 2.4
+                q = V(r['at']['x'] + math.cos(a) * 20 * (i % 14), r['at']['y'] + math.sin(a) * 20 * (i % 14), r['floor'])
+                free += str(h.test_why_not(home, piece, q, 0)) == ''
+            ms = (time.perf_counter() - t) * 1000 / many
+            check(ms < 1.0, '%s: one question takes %.2f ms, %d of %d places are free' % (piece, ms, free, many))
+    go([(3.0, put(home, True)), (8.0, f)])
 
 
 def rules_all():

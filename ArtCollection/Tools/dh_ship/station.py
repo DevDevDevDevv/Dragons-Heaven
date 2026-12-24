@@ -14,7 +14,7 @@ import numpy as np
 import citykit
 from citykit import Kit, TAU, PI, V, rot
 import cityrooms as R
-from inside_shell import plating, lines, flat, sweep, quads, upright, glyph, rim, leaf, BONE, BRASS, SOOT, WARM, REDS
+from inside_shell import plating, lines, flat, sweep, quads, upright, glyph, rim, leaf, own_cloth, BONE, BRASS, SOOT, WARM, REDS
 import inside_things as T
 import inside_marks
 import inside_more
@@ -24,7 +24,7 @@ from inside_things import STEEL, IRON
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(W)))
 DATA = os.path.join(ROOT, 'Content', 'DragonsHeaven', 'Data')
 citykit.EXP = os.path.join(ROOT, 'ArtCollection', 'Environment', 'Ship', 'Station')
-P = json.load(open(os.path.join(DATA, 'airship.json'), encoding='utf-8'))
+P = json.load(open(os.environ.get('DH_PLAN') or os.path.join(DATA, 'airship.json'), encoding='utf-8'))      # DH_PLAN: a plan that is only tried
 S = P['station']
 GAME = '/Game/DragonsHeaven/Ship/Station/'
 HX, HY = S['half']
@@ -390,7 +390,8 @@ def house(b):
                 sweep(k, [(2, -1.6, 2.6), (6, -1.6, 2.4), (10, -1.6, 2.6)], .015, SOOT, n=4), k.cyl((2, -1.6, 0), (2, -1.6, 2.7), .04, IRON, n=6), k.cyl((10, -1.6, 0), (10, -1.6, 2.7), .04, IRON, n=6)
                 for j in range(6):
                     k.box((2.9 + j * 1.15, -1.6, 2.0), (.8, .02, .75), ('cream', '#6F7A55', '#C97A5A')[j % 3], 'cloth')
-        # inside, seen from the room
+        # inside, seen from the room; no sand lies there
+        k.indoor = 1
         x0, y0, x1, y1 = B[0] + TW, B[1] + TW, B[2] - TW, B[3] - TW
         p, q = (((x1, y0), (x0, y0)), ((x1, y1), (x1, y0)), ((x0, y1), (x1, y1)), ((x0, y0), (x0, y1)))[i]
         M = math.dist(p, q)
@@ -399,6 +400,8 @@ def house(b):
             upright(k, p, q, za, zb, tn, seed + 20 + i + j * 5, [(c, d, e - za, f - za) for c, d, e, f in hin if f > za + .01], 1.1, .7, rise=(.0, .012, .026) if j != 1 else (.02,))
         with k.push((*p, 0), yaw + 180):
             inner(k, b, M, [(a, c) for a, c, _, _ in hin], [(M - (u - TW), z, r) for u, z, r in eyes], i, h)
+        k.indoor = 0
+    k.indoor = 1
     x0, y0, x1, y1 = B[0] + TW, B[1] + TW, B[2] - TW, B[3] - TW
     fl = ['planks', 'plates'][b['id'] in ('store', 'works', 'pumps', 'gatehouse')]
     if fl == 'planks':
@@ -433,6 +436,7 @@ def house(b):
         else:
             x, y = (x0 + t, (y0 + y1) / 2) if along else ((x0 + x1) / 2, y0 + t)
             k.cyl((x, y, h - .1), (x, y, h - 1.2), .02, IRON, n=5), k.lathe([(.1, .2), (.46, -.02), (.5, 0), (.08, .3)], '#5F8A78', (x, y, h - 1.5), 18, cap=False), k.ball((x, y, h - 1.46), .15, WARM, 11, 8, 'lamp')
+    k.indoor = 0
     roof(k, b, seed)
     return k
 
@@ -519,9 +523,9 @@ def roof(k, b, seed):
 
 
 # ---------------------------------------------------------------------------------------------- what stands about
-def simple(kind, l, w, h, seed):
+def simple(kind, l, w, h, seed, indoor=0):
     k = Kit(seed)
-    k.quiet, k.zones = 1, ()
+    k.quiet, k.zones, k.indoor = 1, (), indoor
     T.put(k, kind, l, w, h, seed)
     k.col = []
     return k
@@ -658,11 +662,12 @@ def plan():
         if kind == 'mech_back':
             a = math.radians(yaw)
             kind, x, y, l, w = 'mech_bay', x + 3.7 * math.cos(a), y + 3.7 * math.sin(a), 9, 11
-        key = (kind, l, w, h)
+        room = int(any(b['box'][0] < x < b['box'][2] and b['box'][1] < y < b['box'][3] for b in S['buildings']))
+        key = (kind, l, w, h, room)
         n = seen[key] = seen.get(key, -1) + 1
         many = dict(container=4, crates=3, crate=3, crate_big=3).get(kind, 2 if kind in ('shelf', 'bookcase', 'bunk', 'table') else 1)
-        name = '%s_%s_%d' % (kind, '_'.join(str(q).replace('.', '') for q in (l, w, h)), n % many)
-        put(name, lambda k=kind, l=l, w=w, h=h, n=n % many: simple(k, l, w, h, 11 + n * 17), x, y, z, yaw)
+        name = '%s_%s_%d%s' % (kind, '_'.join(str(q).replace('.', '') for q in (l, w, h)), n % many, '_in' * room)
+        put(name, lambda k=kind, l=l, w=w, h=h, n=n % many, r_=room: simple(k, l, w, h, 11 + n * 17, r_), x, y, z, yaw)
     for w in P['ways_in'] if 'ways_in' in P else P.get('ways', []):
         if w['kind'] in ('bridge', 'gantry'):
             a, b = (w['at'][1], -w['at'][0]), (w['out'][1], -w['out'][0])
@@ -689,7 +694,7 @@ def meshes(what):
             clear()
             k = q['make']()
             k.col = []
-            ob, i = k.build('SM_DH_T_' + n)
+            ob, i = own_cloth(k).build('SM_DH_T_' + n)
             write(i, ob.name)
     for n, f in dict(searchlight=searchlight, camera=camera, **{'roller_%d' % d['w']: (lambda d=d: roller(d['w'], d['h'])) for d in S['doors'] if d['w'] > 3.5}).items():
         if not what or any(n.startswith(e) for e in what):
@@ -715,7 +720,7 @@ def lamps():
     for b in S['buildings']:
         x0, y0, x1, y1 = b['box']
         nx, ny = max(1, round((x1 - x0) / 13)), max(1, round((y1 - y0) / 13))
-        out += [dict(room=b['id'], at=[round(x0 + (x1 - x0) * (i + .5) / nx, 2), round(y0 + (y1 - y0) * (j + .5) / ny, 2), round(b['h'] - 1.8, 2)], power=round(.5 + .5 * b['light'], 2), colour='warm' if b['id'] != 'pumps' else 'cold', reach=14) for i in range(nx) for j in range(ny)]
+        out += [dict(room=b['id'], at=[round(x0 + (x1 - x0) * (i + .5) / nx, 2), round(y0 + (y1 - y0) * (j + .5) / ny, 2), round(b['h'] - 2.2, 2)], power=round(.95 + .75 * b['light'], 2), colour='warm' if b['id'] != 'pumps' else 'cold', reach=19) for i in range(nx) for j in range(ny)]
     return out
 
 
@@ -731,7 +736,7 @@ def book():
     print('book of the station: %d meshes, %d pieces, %d doors, %d lamps' % (len(L), sum(len(e['at']) for e in L.values()), len(doors), len(q['lamps'])), flush=True)
 
 
-VIEWS = dict(tower=((-139, -196, 2), (-150, -210, 7)), gate=((14, 246, 3), (-14, 170, 7)), masts=((60, 90, 2), (110, -60, 14)), stands=((-60, -205, 2), (-150, -160, 7)), above=((230, 330, 150), (0, 0, 0)), yard=((36, 214, 2), (70, 150, 5)), cargo=((-60, -120, 5), (-150, -20, 5)), fuel=((90, -110, 4), (140, 40, 6)), post=((30, 150, 3), (84, 190, 7)),
+VIEWS = dict(barracks2=((-135.4, 189, 1.8), (-116, 168, 1.6)), works2=((-25, 184, 1.8), (6, 176, 1.8)), post2=((95, 174, 1.8), (72, 194, 2)), store2=((-115, -40, 1.8), (-146, -38, 2)), pumps2=((141, 114, 1.8), (120, 134, 2)), tower=((-139, -196, 2), (-150, -210, 7)), gate=((14, 246, 3), (-14, 170, 7)), masts=((60, 90, 2), (110, -60, 14)), stands=((-60, -205, 2), (-150, -160, 7)), above=((230, 330, 150), (0, 0, 0)), yard=((36, 214, 2), (70, 150, 5)), cargo=((-60, -120, 5), (-150, -20, 5)), fuel=((90, -110, 4), (140, 40, 6)), post=((30, 150, 3), (84, 190, 7)),
              store=((-133, -45.5, 1.8), (-125, 0, 3)), works=((8, 193, 1.8), (-24, 170, 2.5)), barracks=((-116, 184, 1.8), (-146, 164, 2.5)), post_in=((65, 201, 1.8), (92, 174, 3)), pumps=((121, 137, 1.8), (142, 116, 2.5)))
 
 
@@ -743,7 +748,7 @@ def look(png, views):
         t = time.time()
         k = q['make']()
         k.col = []
-        ob, i = k.build('T_' + n, False)
+        ob, i = own_cloth(k).build('T_' + n, False)
         for j, (x, y, z, yaw, s) in enumerate(q['at']):
             o = ob if not j else bpy.data.objects.new(ob.name + str(j), ob.data)
             if j:
@@ -763,11 +768,12 @@ def look(png, views):
     sc.world = wd
     b = next(q for q in wd.node_tree.nodes if q.type == 'BACKGROUND')
     b.inputs[0].default_value, b.inputs[1].default_value = (.42, .62, .88, 1), .9
-    for x, y, z, r, s in lamps():
+    for e in lamps():
+        (x, y, z), s = e['at'], e['power']
         q = bpy.data.lights.new('l', 'POINT')
         q.energy, q.color, q.shadow_soft_size = 900 * s, (1, .8, .55), .5
         o = bpy.data.objects.new('l', q)
-        o.location = (x / 100, -y / 100, z / 100)
+        o.location = (x, -y, z)
         sc.collection.objects.link(o)
     for v in views or VIEWS:
         p, q = VIEWS[v]

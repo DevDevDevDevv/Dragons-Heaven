@@ -15,17 +15,17 @@ from hull import labyrinth
 BONE, BRASS, SOOT, WARM, REDS = '#C9BFA0', '#B08A4A', '#2B2A30', 'lamp', '#A33A2E'
 # the colours of each part of the ship: the lower wall, the upper wall, floor, ceiling, ribs, pipes, the line between lower and upper wall
 LOOK = dict(
-    Hold=dict(lo=['#476A78', '#4F7480', '#3F6070', '#557C86', '#42667A'], hi=['#5F8790', '#6A9096', '#577E8A'], floor=['#5E5B58', '#55524F', '#666260'], ceil=['#3E5A68', '#466472', '#37505E'], rib='#94A396', pipe='bronze', line=REDS),
-    Engines=dict(lo=['#7A5A44', '#8A6A4C', '#6A4E40', '#835F45'], hi=['#97764F', '#8B6C4A', '#A2835A'], floor=['#4C4644', '#554E4A', '#453F3E'], ceil=['#5E4A3E', '#6B5445', '#524037'], rib='#B49868', pipe='#A5673A', line='#D9A93A'),
+    Hold=dict(lo=['#476A78', '#4F7480', '#3F6070', '#557C86', '#42667A'], hi=['#5F8790', '#6A9096', '#577E8A'], floor=['#7F7B75', '#75716C', '#88837C'], ceil=['#3E5A68', '#466472', '#37505E'], rib='#94A396', pipe='bronze', line=REDS),
+    Engines=dict(lo=['#7A5A44', '#8A6A4C', '#6A4E40', '#835F45'], hi=['#97764F', '#8B6C4A', '#A2835A'], floor=['#74695F', '#7D7166', '#6B6058'], ceil=['#5E4A3E', '#6B5445', '#524037'], rib='#B49868', pipe='#A5673A', line='#D9A93A'),
     Service=dict(lo=['#84967F', '#8FA08A', '#7A8C78', '#95A58D'], hi=['#D9CFB4', '#CFC5A9', '#E0D7BE'], floor=['#8B7F6C', '#837762', '#938874'], ceil=['#C6BC9F', '#BDB396', '#CDC4A9'], rib='#C9BFA0', pipe='bronze', line='#3F7A4A'),
     Crew=dict(lo=['#AE9462', '#B9A06E', '#A38A5A', '#C0A878'], hi=['#E2D6B8', '#DACDAE', '#E8DDC2'], floor=['#7A6350', '#725B49', '#826B57'], ceil=['#CDBF9C', '#C4B592', '#D4C7A6'], rib='#8E6B4A', pipe='bronze', line='#2F4E8C'),
-    Works=dict(lo=['#748D9A', '#7F98A4', '#6A8391', '#869FAA'], hi=['#D5DAD2', '#CBD2CC', '#DCE0D8'], floor=['#62696C', '#5A6164', '#6A7174'], ceil=['#AEB9B6', '#A5B1AF', '#B7C1BD'], rib='#A9B7B4', pipe='steel', line='#D9A93A'),
+    Works=dict(lo=['#748D9A', '#7F98A4', '#6A8391', '#869FAA'], hi=['#D5DAD2', '#CBD2CC', '#DCE0D8'], floor=['#757D7F', '#6D7577', '#7E8688'], ceil=['#AEB9B6', '#A5B1AF', '#B7C1BD'], rib='#A9B7B4', pipe='steel', line='#D9A93A'),
     Officers=dict(lo=['#7C4A34', '#86523A', '#70422E', '#8C5A40'], hi=['#E8DCC0', '#E0D3B5', '#EDE3CB'], floor=['#8A6240', '#7E5838', '#94693F'], ceil=['#DDD0B0', '#D5C7A5', '#E3D8BC'], rib=BRASS, pipe='bronze', line='#3F7A4A'),
     Research=dict(lo=['#BEC5BC', '#C9CEC4', '#B3BBB3', '#CFD3C8'], hi=['#E6E6DA', '#DEDFD3', '#ECEBE0'], floor=['#8E959A', '#868D92', '#979EA2'], ceil=['#D2D6CC', '#C9CEC5', '#DADDD3'], rib='#7E96A0', pipe='steel', line=REDS),
-    Command=dict(lo=['#3E5478', '#37496B', '#465D82', '#40587E'], hi=['#C8B98A', '#BFB080', '#D0C296'], floor=['#4A4148', '#524850', '#433B42'], ceil=['#4B6188', '#435879', '#526A92'], rib='#B6924E', pipe='bronze', line=REDS),
+    Command=dict(lo=['#3E5478', '#37496B', '#465D82', '#40587E'], hi=['#C8B98A', '#BFB080', '#D0C296'], floor=['#74605C', '#7E6964', '#6A5754'], ceil=['#4B6188', '#435879', '#526A92'], rib='#B6924E', pipe='bronze', line=REDS),
     Roof=dict(lo=['#5F8A78', '#547C70', '#6B9480'], hi=['#8FB095', '#86A07C', '#7FA58A'], floor=['#74988A', '#6A8E88', '#7FA58A'], ceil=['#74988A', '#6A8E88'], rib='#A9B79A', pipe='bronze', line=REDS),
 )
-RED_ROOM = dict(lo=['#7E2B27', '#8A322C', '#742622', '#933A32'], hi=['#A8483A', '#9C4035', '#B25244'], floor=['#4A3532', '#523B37', '#42302D'], ceil=['#6E2A27', '#7A322D'], rib=BRASS, pipe='bronze', line='#D9A93A')
+RED_ROOM = dict(lo=['#7E2B27', '#8A322C', '#742622', '#933A32'], hi=['#A8483A', '#9C4035', '#B25244'], floor=['#76503F', '#805846', '#6B4838'], ceil=['#6E2A27', '#7A322D'], rib=BRASS, pipe='bronze', line='#D9A93A')
 OWN = dict(archive=RED_ROOM,
            command=dict(LOOK['Command'], lo=['#4A6590', '#435C84', '#54709B'], hi=['#D9CB9E', '#CFC092', '#E0D4AC'], floor=['#8A6240', '#7E5838', '#946B48'], ceil=['#5A76A2', '#527099', '#6480AA']),
            galley=dict(LOOK['Service'], lo=['#CFD8D2', '#C5CFC9', '#D8DFD9'], floor=['#B7A58C', '#8C6F5C', '#C4B49C']),
@@ -38,6 +38,12 @@ OWN = dict(archive=RED_ROOM,
            anteroom=dict(LOOK['Research'], lo=['#E1E1D6', '#D8D9CE'], hi=['#EFEEE4', '#E8E7DC'], floor=['#C9CABF', '#5B5F62']),
            inner=dict(LOOK['Officers'], lo=['#D8CDB8', '#E1D7C4', '#CDC1AB'], floor=['#E6DEC6', '#7C3B33'], rib=BRASS),
            dome=dict(LOOK['Roof'], lo=['#74988A', '#7FA58A', '#6A8E88'], floor=['#8A6240', '#7E5838', '#94693F'], rib=BRASS))
+
+
+def own_cloth(k):
+    """the paint of the city dyes everything of the kind cloth by chance, one dye for a whole mesh; aboard every carpet and flag has the colour it was drawn with"""
+    k.c = [(*c[:3], KIND['goods']) if abs(c[3] - KIND['cloth']) < .01 else c for c in k.c]
+    return k
 
 
 def look_of(room):
