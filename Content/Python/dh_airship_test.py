@@ -170,7 +170,7 @@ def still():
     def where():
         a, m = p.me(), p.me().get_component_by_class(unreal.CharacterMovementComponent)
         q, v, k = ship().get_actor_transform().inverse_transform_location(i.feet()), a.get_velocity(), m.get_current_acceleration()
-        b = a.get_movement_base_actor() if hasattr(a, 'get_movement_base_actor') else None
+        b = unreal.Pawn.get_movement_base_actor(a)
         say('in the ship %.2f %.2f %.2f m, speed %.0f %.0f %.0f, wants %.0f %.0f, stands on %s, %s, last real key %.0f s ago' % (q.x / 100, q.y / 100, q.z / 100, v.x, v.y, v.z, k.x, k.y, b.get_name() if b else '?', str(m.movement_mode), idle()))
         N.setdefault('q', q)
         N['now'] = q
@@ -197,7 +197,7 @@ def plans(tag='', hide=True):
 
     def took():
         check(tale().has('PlansTaken'), 'the plans are hers: ' + am().report())
-    s = [(2.4, at('Lock')), (2.8, safe()), (3.2, hand), (5.0, st('Lock')), (5.4, p.shot('am_lock' + tag)), (6.0, i.press('F')), (9.0, p.shot('am_pins' + tag)), (24.0, opened), (24.4, put('archive.plans')), (26.0, p.shot('am_archive' + tag)), (26.4, st('Plans')),
+    s = [(2.4, at('Lock')), (2.6, to(-19.3, 0, 38, 180)), (2.8, safe()), (3.2, hand), (5.0, st('Lock')), (5.4, p.shot('am_lock' + tag)), (6.0, i.press('F')), (9.0, p.shot('am_pins' + tag)), (24.0, opened), (24.4, put('archive.plans')), (26.0, p.shot('am_archive' + tag)), (26.4, st('Plans')),
          (26.8, i.press('F')), (29.0, took), (29.4, st('Discovery')), (30.0, p.shot('am_steps' + tag)), (30.2, lambda: told('steps'))]
     if hide:
         s += [(32.0, lambda: check(vents().put_in('v.archive', 1), 'into the shaft')), (35.0, lambda: check(vents().is_inside(), 'in the shaft: ' + vents().report()))]
@@ -233,7 +233,7 @@ def escape():
 
     def home():
         d = (ship().get_actor_location() - N['at']).length() if 'at' in N else -1
-        check(ship().is_parked() and d < 100, 'lands where she stood: %.0f cm off, %s' % (d, am().report()))
+        check(not ship().is_flying() and d < 100, 'lands where she stood: %.0f cm off, %s' % (d, am().report()))
 
     def stood():
         N['at'] = ship().get_actor_location()
@@ -362,7 +362,8 @@ def bench():
         + [(25.0, start('Escape')), (29.0, lambda: told('escape')), (29.2, st('Escape')), (29.4, aboard()), (30.0, p.shot('am_f6_escape'))]
         # the end of it by key, then over a job of the guild
         + keys(33.0, ['F6', 'E', 'S', 'S', 'S', 'Enter', 'F6']) + [(37.0, on(None)), (37.2, lambda: check(held() == 0, 'no plans left with her: %d' % held())), (37.4, shut()), (38.0, lambda: check(jobs().take('Loiterers'), 'a job of the guild')),
-           (40.0, start('Stowed')), (44.0, st('Stowed')), (44.2, on()), (44.4, aboard()), (45.0, p.shot('am_f6_hold')), (45.4, lambda: say('failed twice or not at all: ' + jobs().report()[:200]))])
+           (38.4, start('Lock')), (39.4, st('Lock')),
+           (40.0, start('Stowed')), (44.0, st('Stowed')), (44.2, on()), (44.4, aboard()), (45.0, p.shot('am_f6_hold')), (46.0, start('Roof')), (50.0, st('Roof', 'Board')), (50.2, lambda: check(ship().to_ship(i.feet()).z > 7000 if hasattr(ship(), 'to_ship') else not vents().is_inside(), 'on the roof: %s' % vents().report())), (52.0, p.shot('am_f6_roof'))])
 
 
 # ------------------------------------------------------------------ what it costs

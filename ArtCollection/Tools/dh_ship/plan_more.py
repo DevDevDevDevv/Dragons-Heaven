@@ -406,9 +406,73 @@ FULLER = dict(
     dome=[(rows_, 'palm', 3), (rows_, 'globe', 1)],
     pantry=[(rows_, 'eat_short', 1), (rows_, 'trolley', 1)],
 )
+# A third round: pieces of their own for the rooms that were still bare or too like each other (inside_third.py)
+BACK.update(tube_rack=(2.4, .6, 2.0, 'y'), shower_row=(4.5, 1.2, 2.4, 'y'), towel_rack=(1.8, .5, 1.5, 'y'), kit_pile=(2.4, 1.0, 1.0, 'y'), valve_tree=(2.6, 1.0, 2.4, 'y'), wall_bars=(3.0, 1.2, 2.8, 'y'), ice_stack=(2.4, 1.3, 1.2, 'y'),
+            easel=(.9, 1.0, 1.9, '-x'), gun_frame=(2.2, 1.6, 1.2, 'y'))
+ISLES.update(
+    read=lambda i: ([('reading_desk', .4, 0, 0, .9, 2.0, .78), ('chair', -.5, 0, 0, .5, .5, .46)], 1.9, 2.0, .8),
+    tubes=lambda i: ([('tube_rack', 0, -.31, 0, 2.4, .6, 2.0), ('tube_rack', 0, .31, 180, 2.4, .6, 2.0)], 2.4, 1.24, 2.0),
+    easel=lambda i: ([('easel', 0, 0, 0, .9, 1.0, 1.9)], .9, 1.0, 1.9),
+    ice=lambda i: ([('ice_stack', 0, 0, 0, 2.4, 1.4, (1.3, .9)[i % 2])], 2.4, 1.4, 1.3),
+    tunnel=lambda i: ([('wind_tunnel', 0, 0, 0, 7.0, 3.0, 3.3)], 7.0, 3.0, 3.3),
+    towels=lambda i: ([('towel_rack', 0, 0, 0, 1.8, .5, 1.5)], 1.8, .5, 1.5),
+    kit=lambda i: ([('kit_pile', 0, -.52, 0, 2.4, 1.0, 1.0), ('kit_pile', 0, .52, 180, 2.4, 1.0, 1.0)], 2.4, 2.08, 1.0),
+    valves=lambda i: ([('valve_tree', 0, 0, 0, 3.2, 1.0, 2.4)], 3.2, 1.0, 2.4),
+    frame=lambda i: ([('gun_frame', 0, 0, 0, 2.2, 1.6, 1.2)], 2.2, 1.6, 1.2),
+    showers=lambda i: ([('shower_row', 0, -.62, 0, 5.5, 1.2, 2.4), ('shower_row', 0, .62, 180, 5.5, 1.2, 2.4)], 5.5, 2.48, 2.4))
+
+
+def isle_(r, what, *at):
+    """islands where I want them"""
+    n = 0
+    for x, y, yaw in at:
+        P, L, W, H = ISLES[what](n)
+        if m_free(r, x, y, yaw, L, W, H):
+            m_put(r, P, x, y, yaw, L, W, H)
+            n += 1
+        else:
+            print('no room for', what, r, x, y)
+    return n
+
+
+THIRD = dict(
+    archive=[(at_, ('dragon_mock', -32.0, 5.0, 0, 5.0, 1.6, 1.9)), (isle_, 'read', (-34.0, -5.2, 90), (-30.0, -5.2, 90)), (isle_, 'tubes', (-37.7, 2.0, 90), (-37.7, -2.0, 90)), (isle_, 'easel', (-27.4, 4.6, 150), (-27.4, -3.6, 210), (-27.2, 3.4, 150), (-27.2, -2.6, 210)), (rows_, 'easel', 1), (wall_, 'tube_rack', 3), (rows_, 'lamp', 4)],
+    anteroom=[(wall_, 'easel tube_rack', 2)],
+    testroom=[(rows_, 'tunnel', 1), (rows_, 'easel', 2)],
+    cold=[(rows_, 'ice', 5), (rows_, 'eat_short', 1), (rows_, 'trolley', 2)],
+    armoury=[(rows_, 'frame', 4), (rows_, 'shells', 3), (rows_, 'bench_lab', 2), (rows_, 'trolley', 2)],
+    washS=[(rows_, 'showers', 3), (wall_, 'shower_row', 2), (rows_, 'towels', 5)],
+    laundry=[(wall_, 'towel_rack', 2)],
+    kit=[(rows_, 'kit', 4), (wall_, 'kit_pile', 2)],
+    training=[(rows_, 'ring', 1), (rows_, 'horse', 3), (rows_, 'dummy', 4), (wall_, 'wall_bars', 5), (rows_, 'easel', 2)],
+    drillP=[(wall_, 'wall_bars', 4)],
+    records=[(rows_, 'read', 5), (rows_, 'tubes', 3), (rows_, 'trolley', 2), (rows_, 'lamp', 3)],
+    drawing=[(wall_, 'tube_rack', 3), (rows_, 'easel', 4)],
+    chart=[(wall_, 'tube_rack', 2), (rows_, 'read', 1)],
+    bindery=[(rows_, 'read', 1)],
+    cipher=[(rows_, 'read', 2), (wall_, 'tube_rack', 1)],
+    pump=[(wall_, 'valve_tree', 5), (rows_, 'valves', 6), (rows_, 'bench_lab', 2), (rows_, 'crates', 2)],
+    tanks=[(wall_, 'valve_tree', 3), (rows_, 'valves', 3), (rows_, 'trolley', 2)],
+    engine=[(wall_, 'valve_tree', 4), (rows_, 'valves', 5)],
+    gangworks=[(wall_, 'valve_tree easel tube_rack trolley', 5)],
+    gangcrew=[(wall_, 'towel_rack kit_pile bench', 4)],
+    gangofficers=[(wall_, 'bust palm', 3)],
+    portraits=[(wall_, 'palm lamp_stand', 3)],
+    post4=[(wall_, 'valve_tree easel', 2)],
+    cable=[(rows_, 'winch', 2), (rows_, 'bench_lab', 1), (rows_, 'trolley', 2)],
+    drying=[(wall_, 'towel_rack', 3), (rows_, 'towels', 3), (rows_, 'lines', 3)],
+    vehicles=[(rows_, 'bench_lab', 3), (rows_, 'frame', 2), (rows_, 'generator', 1)],
+    spares=[(rows_, 'crates', 2), (rows_, 'bench_lab', 2)],
+    laboratory=[(rows_, 'easel', 3)],
+    research=[(rows_, 'easel', 3), (rows_, 'tubes', 2)],
+    intel=[(rows_, 'easel', 2)],
+    quarter=[(wall_, 'kit_pile', 2)],
+)
 m_said = {}
 for m_room, m_todo in MORE.items():
     m_said[m_room] = [f(m_room, *a) for f, *a in m_todo]
 for m_room, m_todo in FULLER.items():
     m_said[m_room] = m_said.get(m_room, []) + ['+'] + [f(m_room, *a) for f, *a in m_todo]
+for m_room, m_todo in THIRD.items():
+    m_said[m_room] = m_said.get(m_room, []) + ['++'] + [f(m_room, *a) for f, *a in m_todo]
 print('more furniture: %d pieces; %s' % (len(props), ' '.join('%s %s' % (k, '/'.join(map(str, v))) for k, v in m_said.items() if v)))

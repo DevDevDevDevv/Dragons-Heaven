@@ -449,7 +449,7 @@ for x, y in ((6, -18), (13, 0), (0, 18)):
     lamp('research', x, y, None, 0.9, 'cold')
 place('anteroom.left', 'anteroom', -18.6, -3, 0, 'Guard')
 place('anteroom.right', 'anteroom', -18.6, 3, 0, 'Guard')
-place('anteroom.lock', 'anteroom', -18.9, 0.9, 180, 'Hide')
+place('anteroom.lock', 'anteroom', -19.3, 0.0, 180, 'Hide')
 lamp('anteroom', -15, 0, None, 1.2, 'cold')
 prop('plans_case', 'archive', -32, 0, 0, 1.6, 2.2, 1.05)
 for i in range(8):

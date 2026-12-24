@@ -1335,7 +1335,7 @@ void UDHAirshipMission::Call(FName What, bool bOnce, const FText& Zone)
 	FFormatNamedArguments A;
 	A.Add(TEXT("zone"), Zone);
 	Voice = FText::Format(*T, A);
-	const bool bAshore = State() == TEXT("Infiltrate") || State() == TEXT("Travel") || What == TEXT("Farewell");
+	const bool bAshore = (!Ship->IsFlying() && (State() == TEXT("Infiltrate") || State() == TEXT("Travel"))) || What == TEXT("Farewell");
 	Mouth = bAshore ? LOCTEXT("StationSpeaker", "Loudspeakers of the station") : LOCTEXT("ShipSpeaker", "Loudspeakers of the ship");
 	VoiceLeft = 5.5f;
 	FVector P;
@@ -1521,7 +1521,10 @@ bool UDHAirshipMission::StartAt(FName To)
 		{
 			Scene = EScene::Plays;
 			Dark();
-			UDHVentSubsystem::Get(this)->PutIn(ArchiveVent, VentHere, true);
+			if (!After(TEXT("Roof")))		// out of a shaft nobody can be set down anywhere else
+			{
+				UDHVentSubsystem::Get(this)->PutIn(ArchiveVent, VentHere, true);
+			}
 		}
 		if (After(TEXT("Roof")))
 		{
