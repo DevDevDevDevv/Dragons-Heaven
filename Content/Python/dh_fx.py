@@ -171,8 +171,10 @@ class Emit(object):
 
 
 class Sys(object):
-    def __init__(self, name):
+    def __init__(self, name, rides=False):
+        """rides: what is thrown out goes along with what the effect hangs on, a deck in flight for one"""
         self.name = name
+        self.rides = rides
         p = FX + '/' + name
         self.ref = {'refPath': '%s.%s' % (p, name)}
         if not eal.does_asset_exist(p):
@@ -209,7 +211,8 @@ class Sys(object):
 
     def emitter(self, name, template='Fountain'):
         top = nia('AddEmitter', system=self.ref, templateEmitter={'refPath': T_EMIT + template + '.' + template}, emitterName=name)
-        return Emit(self, top['emitterName'], top)
+        e = Emit(self, top['emitterName'], top)
+        return e.data(bLocalSpace=True) if self.rides else e
 
     def finish(self):
         st = None

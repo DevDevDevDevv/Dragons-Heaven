@@ -1,0 +1,78 @@
+"""Light in the airship: the rooms of dev's play test and one of each kind, by day and by night, over her shoulder, with the time of a picture and which lamps burn.
+Saved/Team/turn/light.py. Pictures: Saved/Pics/li_<hour>_<place>.png. Tuning without a build: Content/DragonsHeaven/Data/ship_light.json, then 'dh.Ship light'."""
+import unreal
+import dh_play as p
+import dh_ship_test as s
+
+# where she stands (metres in the ship, feet) and where she looks
+SPOTS = [('hold', (80, 14, 5), -20), ('stairs1', (65, 15, 5), 60), ('cargo_up', (58.5, -20, 12), 160), ('cargo_far', (30, 2, 5), 160), ('stairs2', (71.5, -5, 20), 20), ('checkpoint', (66, 6, 20), 150),
+         ('gangway', (50, 0, 20), 180), ('ammo', (-14, 8, 5), 45), ('barracks', (0, 60, 26), 60), ('sickbay', (60, 20, 26), 150), ('lab', (30, 14, 32), 30), ('engine', (-40, 0, 5), 180),
+         ('chapel', None, 0), ('promenade', (45, 44, 38), 60), ('archive', (-30, 0, 38), 180), ('command', (75, -8, 46), 20)]
+M = {}
+
+
+def _spot(name, at):
+    if at:
+        return at
+    import json, os
+    o = json.load(open(os.path.join(unreal.Paths.project_content_dir(), 'DragonsHeaven/Data/airship.json'), encoding='utf-8'))
+    r = next(r for r in o['rooms'] if r['id'] == name)
+    return r['box'][0] + 5, (r['box'][1] + r['box'][3]) / 2, r['z']
+
+
+def look(hours=(11, 21), spots=None, gpu=('cargo_up',)):
+    st, t = [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour %s' % hours[0])), (.2, s.cmd('dh.Ship come')), (.3, s.cmd('r.ProfileGPU.ShowUI 0')), (.6, s.cmd('dh.Aboard ship')), (2, s.put(80, 14, 5))], 12.
+
+    def begin():
+        M.update(t=p.R['t'], n=p.R['frames'])
+
+    def told(h, n):
+        def f():
+            print('LIGHT %s %s: %.1f ms a picture' % (h, n, 1000 * (p.R['t'] - M['t']) / max(p.R['frames'] - M['n'], 1)))
+            s.say()
+        return f
+    for h in hours:
+        st += [(t, s.cmd('dh.Hour %s' % h))]
+        t += .5
+        for n, at, yaw in SPOTS:
+            if spots and n not in spots:
+                continue
+            st += [(t, s.put(*_spot(n, at), yaw=yaw)), (t + 1.4, begin), (t + 2.6, told(h, n)), (t + 2.7, p.pic('li_%s_%s' % (h, n)))]
+            if h == hours[-1] and n in gpu:
+                st += [(t + 3.2, s.cmd('ProfileGPU'))]
+                t += 1.
+            t += 3.2
+    p.run(st + [(t, s.say)], watch=s.where, every=5.0)
+
+
+def hit(x, y, z, yaw, name='NS_DH_HitHard'):
+    """a shot on the wall before her, without a gun: the effect sprays along its own X, back at her"""
+    def f():
+        a = s.ship()
+        at = unreal.MathLibrary.transform_location(a.get_actor_transform(), unreal.Vector(x * 100, y * 100, z * 100))
+        unreal.NiagaraFunctionLibrary.spawn_system_at_location(p.world(), unreal.load_asset('/Game/DragonsHeaven/FX/' + name), at, unreal.Rotator(yaw=a.get_actor_rotation().yaw + yaw))
+    return f
+
+
+def aloft(hour=21, spots=('hold', 'cargo_up', 'cargo_far', 'engine', 'lab'), csv='lab'):
+    """the same in flight, with the hatches shut: what was corrected, what a picture costs there, and shots on steel"""
+    st, t = [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour %s' % hour)), (.2, s.cmd('dh.Ship come')), (.3, s.cmd('r.ProfileGPU.ShowUI 0')), (.6, s.cmd('dh.Aboard ship')), (2, s.put(80, 14, 5)), (9, s.cmd('dh.Ship off')), (10, s.cmd('dh.Ship skip 66'))], 14.
+
+    def begin():
+        M.update(t=p.R['t'], n=p.R['frames'])
+
+    def told(n):
+        return lambda: print('ALOFT %s: %.1f ms a picture' % (n, 1000 * (p.R['t'] - M['t']) / max(p.R['frames'] - M['n'], 1)))
+    for n, at, yaw in SPOTS:
+        if n not in spots:
+            continue
+        st += [(t, s.put(*_spot(n, at), yaw=yaw)), (t + 1.6, begin), (t + 3.2, told(n)), (t + 3.3, s.say), (t + 3.4, p.pic('lf_%s' % n))]
+        t += 4.
+        if n == csv:
+            st += [(t, s.cmd('csvprofile start')), (t + 3, s.cmd('csvprofile stop')), (t + 4, s.cmd('ProfileGPU'))]
+            t += 5.
+    # steel: the wall at the end of the gangway's side, three shots, seen close by
+    st += [(t, s.eye(46, 0, 21.6, 90, 0, 60))]
+    for k, at in enumerate((.02, .08, .2, .45)):
+        st += [(t + 2 + k * 1.5, hit(46, 2.85, 21.6, -90)), (t + 2 + k * 1.5 + at, p.pic('lf_hit%d' % k))]
+    p.run(st + [(t + 9, s.say), (t + 9.2, s.mine)], watch=s.where, every=5.0)

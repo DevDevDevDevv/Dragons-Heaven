@@ -716,6 +716,8 @@ def make_door():
             if j in (1, 3):                                                   # open: posts at its sides
                 for q in (-1, 1):
                     k.box((0, y + q * (a / 2 - .2), z), (.5, .4, b), '#4F6A78', 'paint')
+                for q in (-1, 1):                                             # bars: nobody climbs through
+                    k.box((0, y + q * (a - .8) / 6, z), (.16, .09, b), '#8E8B84', 'metal')
                 k.box((0, y, z - b / 2 + .06), (.62, a - .7, .16), '#8E8B84', 'metal'), k.box((0, y, z + b / 2 - .06), (.62, a - .7, .16), '#8E8B84', 'metal')
             else:
                 k.box((0, y, z), (.5, a, b), ['#4F6A78', '#46687F'][(i + j) % 2], 'paint')

@@ -143,7 +143,19 @@ private:
 		bool bShown = true, bSolid = false, bInside = false, bGlass = false;
 		TWeakObjectPtr<UStaticMeshComponent> Body;
 	};
-	struct FLamp { FVector At; float Reach, Strength; FLinearColor Tint; };
+	struct FLamp
+	{
+		FVector At;
+		float Reach, Strength;
+		FLinearColor Tint;
+		/** The room or stair house it belongs to; it burns only while somebody can see into that. */
+		FName Area;
+		float Weight = 1.f, On = 0.f;
+		int32 Light = INDEX_NONE;
+		bool bCold = false;
+	};
+	/** An opening without a door leaf: from a stair house into a room. */
+	struct FGap { FName A, B; FVector At; };
 
 	/** Along the course after so many seconds: how far from the dock, how high over it, cm, and how fast, cm/s. */
 	static void Course(float Seconds, double& Along, double& Up, float& Speed);
@@ -156,8 +168,16 @@ private:
 	void ReadPieces(const TCHAR* File, bool bInside);
 	void Dress(bool bInside);
 	void Undress();
+public:
+	/** Reads ship_light.json: how bright, how soft. */
+	void ReadLight();
+private:
 	void Gear(float DeltaTime);
 	void Lamps();
+	/** How strong the lamps of each room are, so that its floor is as light as its plan says, however many hang there and however high. */
+	void Level();
+	/** The rooms and stair houses this place of the ship belongs to. */
+	void Areas(const FVector& At, TArray<FName>& Out) const;
 	void Crew();
 	void Tell() const;
 	void Noise(float DeltaTime);
@@ -176,6 +196,22 @@ private:
 
 	TArray<FPiece> Pieces;
 	TArray<FLamp> Bulbs;
+	TArray<FGap> Gaps;
+	/** The stair houses, by the names of the plan. */
+	TArray<TPair<FName, FBox>> Houses;
+	TArray<int32> Idle;
+	/** Where the eye is and what it sees into from there. */
+	TArray<FName> InSight;
+	FVector LastEye = FVector::ZeroVector;
+	TWeakObjectPtr<class UDHShipFrame> Frame;
+	struct FLight { float Dark = 0.12f, Bright = 0.6f, Day = 1.9f, Fade = 0.35f, Door = 3000.f, Stairs = 1.7f, Calm = 0.2f; int32 Most = 32; FLinearColor Tint = FLinearColor(1.06f, 0.78f, 0.46f), Cold = FLinearColor(1.f, 0.68f, 0.38f); TArray<FName> Sky, Ways; } Light;
+	/** The sun and the moon reach no room without a window, and their shadow is the dearest thing in a picture: they rest while only such rooms are in sight. */
+	void RestSun(bool bRest);
+	TWeakObjectPtr<class ULightComponent> Resting;
+	float Closed = 0.f;
+	/** The same paint as everywhere, with softer lamplight, for whoever stands in the ship. */
+	UPROPERTY(Transient) TObjectPtr<class UPostProcessComponent> Soft;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> SoftPaint;
 	TArray<FVector> LegAt;
 	FVector RampAt = FVector::ZeroVector, DoorAt = FVector::ZeroVector;
 	TSharedPtr<FStreamableHandle> Loading;

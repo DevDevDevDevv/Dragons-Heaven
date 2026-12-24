@@ -16,6 +16,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -476,6 +477,11 @@ void UDHShipSky::Lid(const FVector& At, bool bSeen)
 
 void UDHShipSky::HideLand(bool bHide)
 {
+	// grass is worked out anew in every frame, also where all the land is hidden: that costs as much as ten people
+	if (IConsoleVariable* Grass = IConsoleManager::Get().FindConsoleVariable(TEXT("grass.TickInterval")))
+	{
+		Grass->SetWithCurrentPriority(bHide ? 60 : 1);
+	}
 	if (!bHide)
 	{
 		for (const TWeakObjectPtr<AActor>& A : Hidden)

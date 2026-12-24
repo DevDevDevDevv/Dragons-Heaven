@@ -1,0 +1,7 @@
+{
+ "note": "Light in the airship. Written by hand; 'dh.Ship light' reads it again while the game runs. level: how bright the floor of a room is, dark + light x bright (light: of each room, airship.json). The paint draws a first lamp tone from 0.13, a full one from 0.45, and takes a wall for a lamp itself above 2.3.",
+ "dark": 0.55, "bright": 0.32, "day": 1.5, "most": 32, "fade": 0.35, "door": 3000, "stairs": 1.7,
+ "calm": 0.2, "tint": [1.06, 0.78, 0.46], "cold": [1.0, 0.68, 0.38],
+ "note_sky": "rooms with a window or without a roof; ways: only while the ship stands with its hatches open. In all others the sun and its shadow rest",
+ "sky": ["hold", "barracksS", "barracksP", "promenade", "guests", "command", "dome", "roof", "garden"], "ways": ["cargo", "engine"]
+}

@@ -2,11 +2,15 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DHBlast.h"
 #include "DHDust.h"
+#include "DHShipFrame.h"
+#include "DHShipPlan.h"
 #include "DHShipSky.h"
 #include "DHShipTanks.h"
 #include "DHSky.h"
@@ -14,6 +18,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/AssetManager.h"
 #include "Engine/CollisionProfile.h"
+#include "Engine/DirectionalLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
@@ -57,7 +62,10 @@ namespace DHShipWay
 	/** The platform on its back. */
 	constexpr double Roof = 7200.;
 	const TCHAR* const Meshes = TEXT("/Game/DragonsHeaven/Ship/Meshes/");
-	constexpr int32 MostLights = 10;
+	/** The lamps of the city, whose light the paint knows: anything paler is half moonlight to it. */
+	const FLinearColor Warm(1.f, 0.552f, 0.188f);
+
+	FName StairName(FName Id) { return FName(*(TEXT("stair.") + Id.ToString())); }
 
 	double Even(double X) { X = FMath::Clamp(X, 0., 1.); return X * X * X * (X * (6. * X - 15.) + 10.); }
 	/** The way that comes of a speed that grows like Even. */
@@ -104,9 +112,10 @@ namespace DHShipWay
 		else if (What == TEXT("back")) { bOk = S->TurnBack(N > 0.f ? N : 120.f); }
 		else if (What == TEXT("leave")) { bOk = S->Leave(); }
 		else if (What == TEXT("skip")) { S->Skip(N); }
+		else if (What == TEXT("light")) { S->ReadLight(); }
 		UE_LOG(LogDHShip, Display, TEXT("%s%s"), bOk ? TEXT("") : TEXT("NOT NOW. "), *S->Report());
 	}
-	FAutoConsoleCommandWithWorldAndArgs Command(TEXT("dh.Ship"), TEXT("come, off, back [seconds], leave, skip <seconds>, or nothing: what it does."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Order));
+	FAutoConsoleCommandWithWorldAndArgs Command(TEXT("dh.Ship"), TEXT("come, off, back [seconds], leave, skip <seconds>, light, or nothing: what it does."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Order));
 }
 
 // ---------------------------------------------------------------------------------------------- its beginnings
@@ -164,20 +173,7 @@ void ADHAirship::BeginPlay()
 	}
 	Dress(false);
 	Sky->Raise(Dock + FRotator(0., Heading, 0.).Vector() * DHShipWay::Far + FVector(0, 0, DHShipWay::Rise + DHShipWay::Climb));
-	for (int32 I = 0; I < DHShipWay::MostLights; ++I)
-	{
-		UPointLightComponent* L = NewObject<UPointLightComponent>(this);
-		L->SetMobility(EComponentMobility::Movable);
-		L->SetupAttachment(Root);
-		L->SetCastShadows(false);
-		L->SetIntensityUnits(ELightUnits::Unitless);
-		L->bUseInverseSquaredFalloff = false;
-		L->LightFalloffExponent = 2.2f;
-		L->SetIntensity(0.f);
-		L->SetVisibility(false);
-		L->RegisterComponent();
-		Lights.Add(L);
-	}
+	ReadLight();
 	if (UDHStorySubsystem* S = UDHStorySubsystem::Get(this))
 	{
 		// the number on the screen is the flight itself, and the flight is written down with the story
@@ -212,6 +208,7 @@ void ADHAirship::BeginPlay()
 void ADHAirship::EndPlay(const EEndPlayReason::Type Reason)
 {
 	ClearWay(false);
+	RestSun(false);
 	Sky->Strike();
 	Undress();
 	for (UAudioComponent* A : Loops)
@@ -285,15 +282,24 @@ void ADHAirship::ReadPieces(const TCHAR* File, bool bIn)
 				if (P->TryGetArrayField(TEXT("at"), At))
 				{
 					// a lamp in a hall has further to shine than one in a cabin
-					Bulbs.Add({Point(*At), float(Reach) * 100.f, float(Power * 2.2 * FMath::Pow(FMath::Max(Reach, 8.) / 15., 1.4)), Colour == TEXT("cold") ? FLinearColor(0.62f, 0.84f, 1.f) : Colour == TEXT("green") ? FLinearColor(0.62f, 1.f, 0.70f)
-						: Colour == TEXT("red") ? FLinearColor(1.f, 0.24f, 0.14f) : Colour == TEXT("fire") ? FLinearColor(1.f, 0.52f, 0.20f) : FLinearColor(1.f, 0.80f, 0.55f)});
+					FString Room;
+					P->TryGetStringField(TEXT("room"), Room);
+					// red counts more in the eye of the paint, cold light less
+					FLamp& B = Bulbs.AddDefaulted_GetRef();
+					B.At = Point(*At);
+					B.Reach = float(Reach) * 100.f;
+					B.Tint = Colour == TEXT("cold") ? FLinearColor(0.62f, 0.84f, 1.f) : Colour == TEXT("green") ? FLinearColor(0.62f, 1.f, 0.70f) : Colour == TEXT("red") ? FLinearColor(1.f, 0.24f, 0.14f)
+						: Colour == TEXT("fire") ? FLinearColor(1.f, 0.50f, 0.16f) : DHShipWay::Warm;
+					B.Strength = Colour == TEXT("cold") || Colour == TEXT("green") ? 1.25f : Colour == TEXT("red") ? 0.65f : 1.f;
+					B.Area = FName(*Room);
+					B.bCold = Colour == TEXT("cold");
 				}
 				continue;
 			}
 			const TArray<TSharedPtr<FJsonValue>>& A = V->AsArray();
 			if (A.Num() > 4)
 			{
-				Bulbs.Add({Point(A), float(A[3]->AsNumber()) * 100.f, float(A[4]->AsNumber()), FLinearColor(1.f, 0.80f, 0.55f)});
+				Bulbs.Add({Point(A), float(A[3]->AsNumber()) * 100.f, 1.f, DHShipWay::Warm, NAME_None});
 			}
 		}
 	}
@@ -1008,40 +1014,375 @@ void ADHAirship::Lamps()
 		return;
 	}
 	const FVector Eye = ToShip(PC->PlayerCameraManager->GetCameraLocation());
-	if (!DHShipWay::Hull.ExpandBy(2500.).IsInside(Eye))
+	const bool bNear = bInside && DHShipWay::Hull.ExpandBy(Leg == ELeg::Dock || Leg == ELeg::Down ? 6000. : 2500.).IsInside(Eye);
+	if (Soft)
 	{
-		for (UPointLightComponent* L : Lights)
+		Soft->bEnabled = bIn;
+	}
+	// ---- what can be seen: where the eye is and where she is, and from there through every door that stands open
+	TArray<FName> Now;
+	if (bNear)
+	{
+		Areas(Eye, Now);
+		if (const APawn* Her = PC->GetPawn())
 		{
-			L->SetVisibility(false);
+			if (const FVector At = ToShip(Her->GetActorLocation()); FVector::DistSquared(At, Eye) < FMath::Square(1500.))
+			{
+				Areas(At, Now);
+			}
+		}
+		if (Now.IsEmpty() && !bIn && Open > 0.f)
+		{
+			Now.Add(TEXT("hold"));		// from outside, up the ramp into its mouth
+		}
+		if (Now.IsEmpty())
+		{
+			Now = InSight;		// in the thickness of a wall
+		}
+		if (!Frame.IsValid())
+		{
+			Frame = FindComponentByClass<UDHShipFrame>();
+		}
+		for (int32 Turn = 0; Turn < 2; ++Turn)
+		{
+			const int32 Known = Now.Num();
+			const auto Through = [&](FName A, FName B, const FVector& At)
+			{
+				const int32 IA = Now.Find(A), IB = Now.Find(B);
+				if ((IA != INDEX_NONE && IA < Known) != (IB != INDEX_NONE && IB < Known) && FVector::DistSquared(At, Eye) < FMath::Square(Light.Door))
+				{
+					Now.AddUnique(IA != INDEX_NONE && IA < Known ? B : A);
+				}
+			};
+			if (Frame.IsValid())
+			{
+				for (const UDHShipFrame::FLeaf& L : Frame->GetLeaves())
+				{
+					if (!L.bHatch && L.Open > 0.02f)
+					{
+						Through(L.Door.bStair ? DHShipWay::StairName(L.Door.A) : L.Door.A, L.Door.B, L.Door.From);
+					}
+				}
+			}
+			for (const FGap& G : Gaps)
+			{
+				Through(G.A, G.B, G.At);
+			}
+		}
+	}
+	InSight = Now;
+	// a room without a window has no use for the sun; it comes back in the picture in which a door to one with a window opens
+	const bool bShut = bIn && !InSight.IsEmpty() && !InSight.ContainsByPredicate([this](FName A) { return A.IsNone() || Light.Sky.Contains(A) || (Open > 0.f && Light.Ways.Contains(A)); });
+	Closed = bShut ? Closed + GetWorld()->GetDeltaSeconds() : 0.f;
+	RestSun(Closed > 0.5f);
+	const bool bLeap = FVector::DistSquared(Eye, LastEye) > FMath::Square(1200.);
+	LastEye = Eye;
+
+	// ---- all their lamps burn, those of the nearest rooms first if there are too many
+	TArray<TPair<double, int32>, TInlineAllocator<128>> Want;
+	for (int32 I = 0; I < Bulbs.Num(); ++I)
+	{
+		if (const int32 Rank = InSight.Find(Bulbs[I].Area); Rank != INDEX_NONE)
+		{
+			if (const double D = FVector::Dist(Bulbs[I].At, Eye); D < 9000. + Bulbs[I].Reach)
+			{
+				Want.Emplace(D + Rank * 1500., I);
+			}
+		}
+	}
+	Want.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	TBitArray<> Burns(false, Bulbs.Num());
+	for (int32 I = 0; I < FMath::Min(Want.Num(), Light.Most); ++I)
+	{
+		Burns[Want[I].Value] = true;
+	}
+	const float Rate = bLeap ? 1.f : GetWorld()->GetDeltaSeconds() / FMath::Max(Light.Fade, 0.01f);
+	const UDHSkySubsystem* Day = UDHSkySubsystem::Get(this);
+	const float Gain = FMath::Lerp(Light.Day, 1.f, Day ? Day->GetNight() : 0.f);
+	for (int32 Turn = 0; Turn < 2; ++Turn)		// first those that go out: they leave their light to others
+	{
+		for (int32 I = 0; I < Bulbs.Num(); ++I)
+		{
+			FLamp& B = Bulbs[I];
+			if (bool(Burns[I]) != (Turn == 1) || (!Burns[I] && B.Light == INDEX_NONE))
+			{
+				continue;
+			}
+			B.On = FMath::Clamp(B.On + (Burns[I] ? Rate : -Rate), 0.f, 1.f);
+			if (B.Light == INDEX_NONE)
+			{
+				if (Idle.IsEmpty())
+				{
+					UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+					L->SetMobility(EComponentMobility::Movable);
+					L->SetupAttachment(Root);
+					L->SetCastShadows(false);
+					L->SetIntensityUnits(ELightUnits::Unitless);
+					L->bUseInverseSquaredFalloff = false;
+					L->LightFalloffExponent = 2.2f;
+					L->SetIntensity(0.f);
+					L->SetVisibility(false);
+					L->RegisterComponent();
+					Idle.Add(Lights.Add(L));
+				}
+				B.Light = Idle.Pop();
+				UPointLightComponent* L = Lights[B.Light];
+				L->SetRelativeLocation(B.At);
+				L->SetAttenuationRadius(B.Reach);
+				L->SetLightColor(B.Tint);
+				L->SetVisibility(true);
+			}
+			UPointLightComponent* L = Lights[B.Light];
+			if (const float To = B.Strength * Gain * B.On * B.On * (3.f - 2.f * B.On); FMath::Abs(L->Intensity - To) > 0.002f)
+			{
+				L->SetIntensity(To);
+			}
+			if (B.On <= 0.f)
+			{
+				L->SetVisibility(false);
+				Idle.Add(B.Light);
+				B.Light = INDEX_NONE;
+			}
+		}
+	}
+}
+
+void ADHAirship::Areas(const FVector& At, TArray<FName>& Out) const
+{
+	const FDHShipPlan& Plan = FDHShipPlan::Get();
+	const int32 Known = Out.Num();
+	for (const TPair<FName, FBox>& S : Houses)
+	{
+		if (S.Value.IsInside(At))
+		{
+			Out.AddUnique(S.Key);
+			return;
+		}
+	}
+	if (const FDHShipRoom* R = Plan.RoomAt(At))
+	{
+		Out.AddUnique(R->Id);
+	}
+	// one looks out of the cage of a lift, and down the shaft of a ladder
+	for (const FDHShipLift& L : Plan.Lifts)
+	{
+		if (FMath::Abs(At.X - L.At.X) < L.Size.X * 0.5 + 20. && FMath::Abs(At.Y - L.At.Y) < L.Size.Y * 0.5 + 20. && L.Floors.Num() && At.Z > L.Floors[0] - 50. && At.Z < L.Floors.Last() + 500.)
+		{
+			for (int32 I = 0; I < FMath::Min(L.Rooms.Num(), L.Floors.Num()); ++I)
+			{
+				if (FMath::Abs(L.Floors[I] + 150. - At.Z) < 700.)
+				{
+					Out.AddUnique(L.Rooms[I]);
+				}
+			}
+		}
+	}
+	for (const FDHShipLadder& L : Plan.Ladders)
+	{
+		if (FVector::DistSquared2D(At, L.Low) < FMath::Square(250.) && At.Z > L.Low.Z - 50. && At.Z < L.High.Z + 250.)
+		{
+			Out.AddUnique(L.A);
+			Out.AddUnique(L.B);
+		}
+	}
+	if (Out.Num() > Known)
+	{
+		return;
+	}
+	// in a shaft light comes in through the covers
+	for (const FDHShipVent& V : Plan.Vents)
+	{
+		for (const FIntPoint& L : V.Lines)
+		{
+			if (FMath::PointDistToSegmentSquared(At, V.Points[L.X], V.Points[L.Y]) < FMath::Square(160.))
+			{
+				for (const FDHShipVent::FOpening& O : V.Openings)
+				{
+					if (FVector::DistSquared(O.Wall, At) < FMath::Square(1800.))
+					{
+						Out.AddUnique(O.Room);
+					}
+				}
+				break;
+			}
+		}
+	}
+}
+
+void ADHAirship::RestSun(bool bRest)
+{
+	if (bRest == Resting.IsValid())
+	{
+		return;
+	}
+	if (bRest)
+	{
+		for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+		{
+			if (ULightComponent* L = It->GetLightComponent(); L && L->IsVisible())
+			{
+				Resting = L;
+				L->SetVisibility(false);
+				break;
+			}
 		}
 		return;
 	}
-	// the nearest ones; on another deck counts for more than on the same
-	TArray<TPair<double, int32>, TInlineAllocator<256>> Near;
+	Resting->SetVisibility(true);
+	Resting.Reset();
+}
+
+void ADHAirship::ReadLight()
+{
+	FString Text;
+	TSharedPtr<FJsonObject> O;
+	if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("DragonsHeaven/Data/ship_light.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), O) && O)
+	{
+		const auto Read = [&O](const TCHAR* Name, float& To) { double V = To; O->TryGetNumberField(Name, V); To = float(V); };
+		Read(TEXT("dark"), Light.Dark);
+		Read(TEXT("bright"), Light.Bright);
+		Read(TEXT("day"), Light.Day);
+		Read(TEXT("fade"), Light.Fade);
+		Read(TEXT("door"), Light.Door);
+		Read(TEXT("stairs"), Light.Stairs);
+		Read(TEXT("calm"), Light.Calm);
+		O->TryGetNumberField(TEXT("most"), Light.Most);
+		const auto Hue = [&O](const TCHAR* Name, FLinearColor& To)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* T = nullptr;
+			if (O->TryGetArrayField(Name, T) && T->Num() > 2)
+			{
+				To = FLinearColor((*T)[0]->AsNumber(), (*T)[1]->AsNumber(), (*T)[2]->AsNumber());
+			}
+		};
+		Hue(TEXT("tint"), Light.Tint);
+		Hue(TEXT("cold"), Light.Cold);
+		const auto Names = [&O](const TCHAR* Name, TArray<FName>& To)
+		{
+			TArray<FString> Q;
+			if (O->TryGetStringArrayField(Name, Q))
+			{
+				To.Reset();
+				for (const FString& N : Q)
+				{
+					To.Add(FName(*N));
+				}
+			}
+		};
+		Names(TEXT("sky"), Light.Sky);
+		Names(TEXT("ways"), Light.Ways);
+	}
+	Level();
+	if (!Soft)
+	{
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/DragonsHeaven/Materials/PP_DH_PaintWorld.PP_DH_PaintWorld")))
+		{
+			SoftPaint = UMaterialInstanceDynamic::Create(M, this);
+			Soft = NewObject<UPostProcessComponent>(this);
+			Soft->SetupAttachment(Root);
+			Soft->bUnbound = true;
+			Soft->bEnabled = false;
+			Soft->Priority = 10.f;		// as in the hall of the guild
+			Soft->Settings.AddBlendable(SoftPaint, 1.f);
+			Soft->RegisterComponent();
+		}
+	}
+	if (SoftPaint)
+	{
+		SoftPaint->SetScalarParameterValue(TEXT("Calm"), Light.Calm);
+		SoftPaint->SetVectorParameterValue(TEXT("LampTint"), Light.Tint);
+	}
+}
+
+void ADHAirship::Level()
+{
+	const FDHShipPlan& Plan = FDHShipPlan::Get();
+	if (Gaps.IsEmpty())
+	{
+		for (const FDHShipDoor& D : Plan.Ship.Doors)
+		{
+			if (D.bStair && D.Lock.Id.IsNone())
+			{
+				Gaps.Add({DHShipWay::StairName(D.A), D.B, D.From});
+			}
+		}
+		// the stair houses have no lamps in the plan: one over every second landing. How large they are, their walls and floors tell
+		for (const auto& [Deck, Boxes] : Plan.Ship.Solid)
+		{
+			for (const FDHShipBox& B : Boxes)
+			{
+				if (B.Of.IsNone() || (B.Kind != DHShipSolid::Wall && B.Kind != DHShipSolid::Floor) || B.Pitch || !B.Of.ToString().StartsWith(TEXT("stair.")))
+				{
+					continue;
+				}
+				TPair<FName, FBox>* H = Houses.FindByPredicate([&B](const TPair<FName, FBox>& Q) { return Q.Key == B.Of; });
+				FBox& Whole = (H ? *H : Houses.Emplace_GetRef(B.Of, FBox(ForceInit))).Value;
+				Whole += FBox::BuildAABB(B.At, B.Size * 0.5);
+			}
+		}
+		for (const TPair<FName, FBox>& H : Houses)
+		{
+			const FVector Mid = H.Value.GetCenter();
+			int32 Side = 1;
+			for (double Z = H.Value.Min.Z; Z < H.Value.Max.Z - 250.; Z += 500., Side = -Side)
+			{
+				FLamp& B = Bulbs.AddDefaulted_GetRef();
+				B.At = FVector(Mid.X + Side * (H.Value.GetExtent().X - 130.), Mid.Y, FMath::Min(Z + 350., H.Value.Max.Z - 60.));
+				B.Reach = 1000.f;
+				B.Strength = 1.f;
+				B.Tint = DHShipWay::Warm;
+				B.Area = H.Key;
+			}
+		}
+		for (FLamp& B : Bulbs)
+		{
+			if (B.Area.IsNone())
+			{
+				const FDHShipRoom* R = Plan.RoomAt(B.At);
+				B.Area = R ? R->Id : NAME_None;
+			}
+			B.Weight = B.Strength;
+		}
+	}
+	TMap<FName, TArray<int32>> Of;
 	for (int32 I = 0; I < Bulbs.Num(); ++I)
 	{
-		FVector D = Bulbs[I].At - Eye;
-		D.Z *= 2.4;
-		Near.Emplace(D.Size() - Bulbs[I].Reach * 0.5, I);
-	}
-	Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
-	const double Edge = Near.Num() > Lights.Num() ? Near[Lights.Num()].Key : MAX_dbl;
-	for (int32 I = 0; I < Lights.Num(); ++I)
-	{
-		UPointLightComponent* L = Lights[I];
-		if (I >= Near.Num())
+		Of.FindOrAdd(Bulbs[I].Area).Add(I);
+		Bulbs[I].Strength = Light.Stairs;
+		if (Bulbs[I].bCold)
 		{
-			L->SetVisibility(false);
+			Bulbs[I].Tint = Light.Cold;
+		}
+	}
+	for (const FDHShipRoom& R : Plan.Rooms)
+	{
+		const TArray<int32>* Mine = Of.Find(R.Id);
+		if (!Mine)
+		{
 			continue;
 		}
-		const FLamp& B = Bulbs[Near[I].Value];
-		// it has gone out by the time another takes its place
-		const float On = float(FMath::Clamp((Edge - Near[I].Key) / 350., 0., 1.));
-		L->SetRelativeLocation(B.At);
-		L->SetAttenuationRadius(B.Reach);
-		L->SetLightColor(B.Tint);
-		L->SetIntensity(B.Strength * On);
-		L->SetVisibility(On > 0.01f);
+		// what one unit in every lamp makes of the floor, at places all over it; the one in the middle counts
+		TArray<double> Floor;
+		for (double X = R.Box.Min.X + 100.; X < R.Box.Max.X; X += 250.)
+		{
+			for (double Y = R.Box.Min.Y + 100.; Y < R.Box.Max.Y; Y += 250.)
+			{
+				double Sum = 0.;
+				for (const int32 I : *Mine)
+				{
+					const FVector D = Bulbs[I].At - FVector(X, Y, R.Box.Min.Z);
+					const double Far = D.Size(), Q = 1. - FMath::Square(Far / Bulbs[I].Reach);
+					Sum += Q > 0. && D.Z > 0. ? FMath::Pow(Q, 2.2) * D.Z / Far / UE_DOUBLE_PI : 0.;
+				}
+				Floor.Add(Sum);
+			}
+		}
+		Floor.Sort();
+		const float Power = FMath::Min(float((Light.Dark + Light.Bright * R.Light) / FMath::Max(Floor[Floor.Num() / 2], 0.05)), 3.4f);
+		for (const int32 I : *Mine)
+		{
+			Bulbs[I].Strength = Power * Bulbs[I].Weight;
+		}
 	}
 }
 
@@ -1147,12 +1488,13 @@ void ADHAirship::Restore(const FDHShipRecord& Record)
 FString ADHAirship::Report() const
 {
 	const FVector A = GetActorLocation() / 100.;
+	const FString In = FString::JoinBy(InSight, TEXT(" "), [](FName N) { return N.ToString(); });
 	int32 Shown = 0;
 	for (const FPiece& P : Pieces)
 	{
 		Shown += P.Body.IsValid() ? 1 : 0;
 	}
-	return FString::Printf(TEXT("ship: %s, clock %.1f of %.1f, at %.0f %.0f %.0f, yaw %.0f, pace %.0f m/s, %s, cover %.2f, to landing %.1f, pieces %d of %d, aboard %d, rumble %.2f; %s"),
+	return FString::Printf(TEXT("ship: %s, clock %.1f of %.1f, at %.0f %.0f %.0f, yaw %.0f, pace %.0f m/s, %s, cover %.2f, to landing %.1f, pieces %d of %d, aboard %d, rumble %.2f, %d lamps burn in %s; %s"),
 		*StaticEnum<EDHShipStage>()->GetNameStringByValue(int64(Stage)), Clock, Total, A.X, A.Y, A.Z, GetActorRotation().Yaw, Pace / 100.f, bParked ? TEXT("the sky moves") : TEXT("it moves"), GetCover(),
-		SecondsToLanding(), Shown, Pieces.Num(), Aboard.Num(), Rumble, *Sky->Report());
+		SecondsToLanding(), Shown, Pieces.Num(), Aboard.Num(), Rumble, Lights.Num() - Idle.Num(), *In, *Sky->Report());
 }
