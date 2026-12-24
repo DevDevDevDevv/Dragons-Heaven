@@ -1,7 +1,7 @@
 """Play tests of the stolen plans and what follows from them, and of searching chests, lockers and drawers. Never with the person's saved game:
 dh_play begins with dh.Save 0. Pictures: Saved/Screenshots/WindowsEditor (lo_*).
 
-    import dh_loot_test as t;  t.plans()    t.chests()    t.pages()"""
+    import dh_loot_test as t;  t.plans()    t.chests()    t.full()    t.pages()"""
 import json
 import math
 import unreal
@@ -102,6 +102,8 @@ def chests_():
         for j in range(4):
             n = 'test.%s.%d' % (t['id'], j)
             loot().test_chest(n, t['id'], at + unreal.Vector(5000 + 300 * i, 300 * j, 0), 0, 'None')
+            for q in ('Bandage', 'Water', 'Rounds'):                          # room in her pockets: what does not go in stays in the chest
+                a.give(q, -a.count(q))
             before = (a.get_marks(), {q: a.count(q) for q in known})
             ok('%s opens' % n, loot().open(n), True)
             new = {q: a.count(q) - before[1][q] for q in known if a.count(q) != before[1][q]}
@@ -113,7 +115,7 @@ def chests_():
             ok('it is empty then', (loot().is_empty(n), loot().open(n)), (True, False))
         ok('%s: something in at least one of four' % t['id'], got > 0, True)
     for q in L['papers']:
-        ok('paper %s' % q['id'], (loot().give_paper(q['id']), loot().give_paper(q['id'])), (True, False))
+        ok('paper %s' % q['id'], (loot().give_paper(q['id']), loot().give_paper(q['id'])), (q['id'] != 'ShipLetter', False))      # that one lay in the chest opened by hand
     say(loot().report())
     say('CHESTS %s' % ('ALL GOOD' if not bad else 'WRONG: %s' % bad))
 
@@ -130,6 +132,29 @@ def front(dist=110.):
 def chests():
     """by the book, then one by hand: the prompt, the key, the row of pictures, and nothing the second time"""
     go([(2.6, front()), (4.4, p.shot('lo_prompt')), (4.8, press('F')), (6.0, p.shot('lo_found')), (6.2, check('it is empty now', lambda: loot().is_empty('test.hand.1'))), (9.6, p.shot('lo_after')), (10.0, chests_), (11.4, p.shot('lo_row'))])
+
+
+def full_():
+    bad, ok = judge()
+    a = books()[0]
+    for q in data('catalogue')['items']:
+        if q['id'] != 'DragonPlans':
+            a.give(q['id'], 9999)
+    at = p.me().get_actor_location() + unreal.Vector(5000, 0, -88)
+    loot().test_chest('test.full.1', 'Ammunition', at, 0, 'None')
+    ok('with full pockets the locker answers', loot().open('test.full.1'), True)
+    ok('and keeps what is in it', loot().is_empty('test.full.1'), False)
+    ok('three rounds less', a.give('Rounds', -3), True)
+    n = a.count('Rounds')
+    ok('now there is room', loot().open('test.full.1'), True)
+    ok('they are hers', a.count('Rounds') > n, True)
+    ok('and it is empty', loot().is_empty('test.full.1'), True)
+    say('FULL %s' % ('ALL GOOD' if not bad else 'WRONG: %s' % bad))
+
+
+def full():
+    """from the fifteenth build on: a chest she can carry nothing from stays as it is"""
+    go([(2.6, full_), (3.4, p.shot('lo_full'))])
 
 
 def rich():
