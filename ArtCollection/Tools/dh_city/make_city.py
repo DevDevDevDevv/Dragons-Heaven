@@ -4,17 +4,18 @@ import sys, os, json, time
 W = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, W)
 import bpy
 from citykit import *
-import cityhouses as H, cityprops as P, citygate as T, citytram as R, citynew as N, cityclothes as D, citycamp as C, cityflora as F
+import cityhouses as H, cityprops as P, citygate as T, citytram as R, citynew as N, cityclothes as D, citycamp as C, cityflora as F, cityhangar as G
 
 a = sys.argv[sys.argv.index('--') + 1:]
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
 ALL = {**H.CATALOG, **P.PROPS, **T.GATE, **R.TRAM, **N.CATALOG, **D.CATALOG, **C.CAMP, **F.FLORA}
+STAGE = {'hangar' + n: q for n, q in G.CATALOG.items()}                        # not part of the city: made only when it is named, and in no catalogue
 CAT = os.path.join(os.path.dirname(EXP), 'catalog.json')
 
 
 def make(n, export):
-    q = ALL[n]
+    q = ALL.get(n) or STAGE[n]
     k = Kit(sum(map(ord, n)))
     q['fn'](k, q['var'])
     ob, info = k.build('SM_DH_C_' + n, export)
@@ -77,7 +78,8 @@ else:
     if len(a) > 3:                                                           # look <x,y,z,x,y,z,lens>: from there to there
         q = [float(v) for v in a[3].split(',')]
         c.type, c.lens = 'PERSP', q[6]
-        ob.location = (0, 0, 0)
+        for o in sc.objects:
+            o.location = (0, 0, 0) if o.name.startswith('SM_DH_C_') else o.location
         s.energy = 2.2
         wd.node_tree.nodes['Background'].inputs[1].default_value = .55
         for x, y, z, r, i_ in i['lights']:                                  # the lamps of its rooms
