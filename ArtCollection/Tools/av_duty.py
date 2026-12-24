@@ -264,18 +264,21 @@ def crank(t):
 
 
 def carry(t):
-    """a crate from the left to the right: down, up, over, down; then he straightens his back"""
-    side_ = float(keys(t, (.0, 1.), (.30, 1.), (.52, -1.), (.74, -1.)))
+    """a crate from the left to the right: down, up, over, down; then he straightens his back, and brings the next one over to the left.
+    DHShipCrew.cpp has the crate in his hands from .18 to .60 of either half, and knows where it stands between"""
+    way = 1. if t < .5 else -1.
+    t = 2. * t % 1.
+    side_ = way * float(keys(t, (.0, 1.), (.30, 1.), (.52, -1.), (.98, -1.))) if t < .98 else -way
     down = bump(t, .02, .16, .22, .36) + bump(t, .44, .58, .64, .78)
     has = bump(t, .14, .18, .60, .64)
-    a = 30 * side_
+    a = 30 * side_ * (1. - .55 * (1 - sm(0., .14, t) + sm(.66, .80, t)))
     p = stand(t, 6 + 40 * down, .085, 0, 4 + 10 * down, y=.05 * down, low=.16 * down)
     p.foot('l', -.060, yaw=16, x=.085), p.foot('r', .060, yaw=16, x=.085)
     p.turn('spine_01', Z(a * .35)), p.turn('spine_02', Z(a * .35)), p.turn('spine_03', Z(a * .30))
     G, o = p.world('spine_03')
     f = G @ v3(0, -1, 0)
     f = unit(v3(f[0], f[1], 0))
-    r = v3(-f[1], f[0], 0)
+    r = v3(f[1], -f[0], 0)                                    # his right
     sh = o + G @ (v3(0, 0, 1.36) - J['spine_03'])
     z = 1.00 * (1 - down) + .50 * down
     lazy = max(0., 1 - has - down)
@@ -283,8 +286,6 @@ def carry(t):
         s, m = side(S)
         p.turn('clavicle_' + S, X(-6 * (1 - lazy)))
         hold = v3(sh[0], sh[1], 0) + f * (.34 + .02 * down) + r * (-.21 * s) + v3(0, 0, z)
-        if hold[0] * s < -.02:
-            hold[0] = -.02 * s
         off = v3(.235 * s, -.050, .850)
         at = hold * (1 - lazy) + off * lazy
         hand(p, S, at, unit((f * .75 + v3(0, 0, -.55)) * (1 - lazy) + v3(.03 * s, -.2, -1) * lazy), unit((r * s) * (1 - lazy) + v3(-.95 * s, .1, 0) * lazy), (.80 * s, .55, -.35), 26, 12)
@@ -355,7 +356,7 @@ def spar(t):
 
 DUTY = dict(Duty_Guard_A=(guard_a, 13., 1), Duty_Guard_B=(guard_b, 12., 1), Duty_Work_A=(work_a, 9., 1), Duty_Work_B=(work_b, 9., 1), Duty_Steer=(steer, 8., 1), Duty_Tally=(tally, 12., 1),
             Duty_Write=(write, 14., 1), Duty_Eat=(eat, 11., 1), Duty_Order=(order, 8., 1), Duty_Talk_A=(talk_a, 7., 1), Duty_Talk_B=(talk_b, 8., 1), Duty_Crank=(crank, 3.4, 1),
-            Duty_Carry=(carry, 8., 1), Duty_Drill=(drill, 9., 1), Duty_Spar=(spar, 4.2, 1))
+            Duty_Carry=(carry, 16., 1), Duty_Drill=(drill, 9., 1), Duty_Spar=(spar, 4.2, 1))
 A.CLIPS.update(DUTY)
 
 

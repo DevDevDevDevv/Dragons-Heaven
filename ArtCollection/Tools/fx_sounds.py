@@ -1143,6 +1143,213 @@ def VoiceYoung():
     return _murmur(75, 138, 1.05, rate=5.3)
 
 
+@loop
+def LoopRain():
+    """a storm over the open sea: rain in sheets on steel plates, single fat drops, wind that leans against the hull, water far below"""
+    global rng
+    rng = np.random.default_rng(71)
+    s = 16.
+    n = int(s * R)
+    k = np.arange(n) / n
+    a = .66 + .22 * np.sin(2 * np.pi * 2 * k + 1.) + .12 * np.sin(2 * np.pi * 5 * k + .3)
+    b = .5 + .5 * np.sin(2 * np.pi * 3 * k + 2.2)
+    x = band(noise(s), 1400, 7800) * a * .34 + band(noise(s), 420, 1500) * a * .30          # the sheets
+    drops = (rng.random(n) < .0035 * a) * rng.standard_normal(n)
+    x += band(drops, 900, 5200) * 1.5                                                       # what falls close by
+    x += band((rng.random(n) < .0005) * rng.standard_normal(n), 240, 800) * 3.2             # and on hollow plates
+    x += band(noise(s), 34, 170) * a * .95 + band(noise(s), 330, 392, .1) * b ** 3 * .30    # the wind
+    x += band(noise(s), 60, 420) * (.5 + .5 * np.sin(2 * np.pi * 2 * k - .8)) ** 2 * .55    # the swell
+    return x
+
+
+@snd
+def Thunder():
+    """far off over the water: no crack, a door that rolls shut behind the clouds"""
+    global rng
+    rng = np.random.default_rng(72)
+    s = 9.
+    t = T(s)
+    x = band(noise(s), 26, 120) * np.minimum(t / .25, 1) * np.exp(-t / 2.6) * 1.2
+    r = np.random.default_rng(73)
+    for i in range(9):
+        d = r.uniform(.9, 2.2)
+        put(x, band(noise(d), 34, 210 + 90 * r.random()) * decay(d, d * .3, .06), r.uniform(.1, 4.6), r.uniform(.5, 1.1) * (1 - .06 * i))
+    return room(drive(x, 1.5), 3., .45, 900)
+
+
+# ---------------------------------------------------------------- rooms of the airship: each has something that is only heard there
+@loop
+def LoopEngine():
+    """three engines as large as houses: a slow heavy beat, the wind of the great wheel, steam let out at every turn"""
+    global rng
+    rng = np.random.default_rng(81)
+    s = 12.
+    t = np.arange(int(s * R)) / R
+    lock = lambda f: round(f * s) / s
+    x = np.zeros(len(t))
+    for i, (f, g) in enumerate(((41., .40), (41.6, .30), (61.7, .20), (82.3, .16), (123.4, .07), (185.2, .035))):
+        x += g * np.sin(2 * np.pi * lock(f) * t + i) * (1 + .35 * np.sin(2 * np.pi * lock(1. / .75) * t + i * .5))
+    x += band(noise(s), 70, 520) * .22 * (1 + .55 * np.sin(2 * np.pi * lock(.5) * t))              # the wheel goes by
+    for i in range(16):
+        turn(x, thump(.7, 78, 32, .20, .25, .9, 90 + i % 3), i * .75, .80 if i % 4 == 0 else .52)
+        turn(x, band(noise(.5), 1500, 7000) * decay(.5, .11, .04), i * .75 + .40, .085 if i % 2 else .05)
+        turn(x, metal(.4, (310, 505, 890), .07, i % 4), i * .75 + .19, .07)
+    return soft_room(x, 2.6, .55, 1800)
+
+
+@loop
+def LoopLab():
+    """glass that boils over a flame, a coil that sings very low, a drop now and then"""
+    global rng
+    rng = np.random.default_rng(82)
+    s, r = 11., np.random.default_rng(83)
+    t = np.arange(int(s * R)) / R
+    x = band(noise(s), 500, 3200) * .030
+    for f, g in ((100, .05), (200, .03), (400, .018), (800, .006)):
+        x += g * np.sin(2 * np.pi * round(f * s) / s * t) * (1 + .4 * np.sin(2 * np.pi * round(.27 * s) / s * t))
+    for i in range(210):                                                      # bubbles: each a little higher towards its end
+        d, f = r.uniform(.018, .055), r.uniform(330, 1150)
+        turn(x, tone(d, np.linspace(f, f * r.uniform(1.25, 1.7), int(d * R))) * np.sin(np.pi * np.arange(int(d * R)) / int(d * R)), r.uniform(0, s), r.uniform(.02, .11))
+    for i in range(5):
+        d = .16
+        turn(x, tone(d, np.linspace(1250, 1900, int(d * R))) * decay(d, .035, .002), 1.1 + i * 2.13 + r.uniform(-.3, .3), .16)
+    return soft_room(x, 1.0, .35, 4200)
+
+
+def _key(seed, g=1.):
+    r = np.random.default_rng(seed)
+    return (metal(.10, (1450 * r.uniform(.93, 1.07), 2600, 4200), .012, seed) * .5 + band(r.standard_normal(int(.10 * R)), 900, 6500) * decay(.10, .010, .001)) * g
+
+
+@loop
+def LoopWires():
+    """the listeners: a sounder that clicks its letters, one thin tone far off, somebody at a typewriter, the bell at the end of the line"""
+    global rng
+    rng = np.random.default_rng(84)
+    s, r = 15., np.random.default_rng(85)
+    t = np.arange(int(s * R)) / R
+    x = band(noise(s), 1500, 5200) * .012
+    x += .02 * np.sin(2 * np.pi * round(120 * s) / s * t)
+    at = .3
+    while at < s - 1.2:                                                       # the sounder
+        for q in range(int(r.integers(2, 5))):
+            d = .20 if r.random() < .4 else .075
+            turn(x, metal(.05, (950, 1720, 3050), .010, 3), at, .34)
+            turn(x, metal(.05, (780, 1500, 2700), .012, 4), at + d, .24)
+            if at < 7.5:
+                w = tone(d, 690) * np.minimum(1, np.minimum(np.arange(int(d * R)), int(d * R) - np.arange(int(d * R))) / (.006 * R))
+                turn(x, w, at + 6.6, .035)
+            at += d + .085
+        at += r.uniform(.16, .75)
+    for a0, n in ((.6, 22), (5.4, 27), (10.9, 19)):                            # the typewriter
+        q = a0
+        for i in range(n):
+            turn(x, _key(200 + i % 9), q, r.uniform(.13, .24))
+            q += r.uniform(.085, .19) if r.random() > .14 else .33
+        turn(x, metal(1.0, (2350, 4700, 6900), .28, 5), q + .05, .07)
+        turn(x, band(noise(.32), 500, 4200) * np.linspace(.4, 1, int(.32 * R)) ** 2, q + .45, .10)
+        turn(x, _key(230), q + .78, .34)
+    return soft_room(x, .8, .28, 4200)
+
+
+@loop
+def LoopClock():
+    """a tall clock, wood that settles, a fire or a lamp that is hardly heard, a page"""
+    global rng
+    rng = np.random.default_rng(86)
+    s, r = 16., np.random.default_rng(87)
+    x = band(noise(s), 120, 700) * .012
+    for i in range(16):
+        k = metal(.16, (620, 1180, 2100, 3300), .018, 1) + thump(.16, 210, 120, .03, .2, .6, 5)[:int(.16 * R)] * .5
+        turn(x, k * (1. if i % 2 == 0 else .72), i * 1. + (.0 if i % 2 == 0 else .015), .34)
+    for a0, g in ((3.4, .10), (9.7, .13), (13.2, .08)):
+        turn(x, band(noise(.35), 180, 900) * decay(.35, .06, .05) * rough(.35, 34, .9), a0, g)
+    turn(x, sheet(.6, True), 6.3, .06)
+    turn(x, sheet(.5, False), 12.1, .05)
+    return soft_room(x, 1.2, .4, 2600)
+
+
+@loop
+def LoopMess():
+    """forty people at their tin plates"""
+    global rng
+    rng = np.random.default_rng(88)
+    s, r = 14., np.random.default_rng(89)
+    x = babble(s, 7, 90) * .30
+    for i in range(46):
+        f = r.uniform(1500, 3400)
+        turn(x, metal(.25, (f, f * 1.52, f * 2.31), r.uniform(.02, .07), i % 6), r.uniform(0, s), r.uniform(.03, .13))
+    for i in range(7):
+        turn(x, thump(.3, 180, 90, .05, .3, .8, i), r.uniform(0, s), r.uniform(.10, .2))
+    for i in range(4):
+        turn(x, band(noise(.5), 700, 2600) * rough(.5, 18, .8) * decay(.5, .2, .1), r.uniform(0, s), .06)      # a bench is pushed back
+    return soft_room(x, 1.5, .5, 3000)
+
+
+@loop
+def LoopSteam():
+    """coppers on the boil: a lid that rattles, steam that finds its way out, water that slops"""
+    global rng
+    rng = np.random.default_rng(91)
+    s, r = 12., np.random.default_rng(92)
+    t = np.arange(int(s * R)) / R
+    slow = lambda f, p: .5 + .5 * np.sin(2 * np.pi * round(f * s) / s * t + p)
+    x = band(noise(s), 2200, 8500) * .045 * (.5 + slow(.25, 0)) + band(noise(s), 120, 620) * .15 * (.6 + .6 * slow(.42, 1))
+    for i in range(150):
+        d, f = r.uniform(.03, .09), r.uniform(120, 420)
+        turn(x, tone(d, np.linspace(f, f * 1.5, int(d * R))) * np.sin(np.pi * np.arange(int(d * R)) / int(d * R)), r.uniform(0, s), r.uniform(.04, .15))
+    for a0 in (1.2, 5.6, 8.9):
+        for q in range(int(r.integers(6, 13))):
+            turn(x, metal(.09, (820, 1430, 2650), .018, 8), a0 + q * r.uniform(.055, .075), .06)
+    turn(x, band(noise(1.6), 2500, 10000) * np.sin(np.pi * np.arange(int(1.6 * R)) / int(1.6 * R)) ** .5, 3.6, .10)
+    return soft_room(x, 1.1, .4, 3600)
+
+
+@loop
+def LoopGramophone():
+    """a small waltz of nobody's in particular, from a horn, with the needle in the groove"""
+    global rng
+    rng = np.random.default_rng(93)
+    beat = .46
+    bars = 24
+    s = bars * 3 * beat
+    t = np.arange(int(s * R)) / R
+    x = np.zeros(len(t))
+    note = lambda n: 440. * 2. ** ((n - 69) / 12.)
+
+    def play(n, at, d, g, bright):
+        k = int((d + .5) * R)
+        q = np.arange(k) / R
+        y = sum(np.sin(2 * np.pi * note(n) * h * q * (1 + .0004 * h * h)) * np.exp(-q * (1.6 + h * .9)) / h ** bright for h in range(1, 8))
+        y *= np.minimum(1, np.arange(k) / (.004 * R)) * np.where(q > d, np.exp(-(q - d) * 14), 1)
+        turn(x, y, at, g)
+    chords = [(45, 57, 60, 64), (45, 57, 60, 64), (50, 57, 62, 65), (50, 57, 62, 65), (52, 56, 59, 64), (52, 56, 62, 64), (45, 57, 60, 64), (45, 55, 60, 64)]
+    lines = [[(76, 2), (74, 1)], [(72, 3)], [(74, 1), (77, 1), (81, 1)], [(79, 2), (77, 1)], [(76, 2), (71, 1)], [(74, 1), (72, 1), (71, 1)], [(69, 3)], [(None, 3)],
+             [(72, 1), (76, 1), (81, 1)], [(84, 2), (81, 1)], [(77, 2), (74, 1)], [(81, 3)], [(80, 1), (76, 1), (71, 1)], [(74, 2), (76, 1)], [(72, 2), (69, 1)], [(69, 3)],
+             [(76, 2), (74, 1)], [(72, 2), (69, 1)], [(65, 1), (69, 1), (74, 1)], [(77, 3)], [(76, 1), (74, 1), (71, 1)], [(68, 2), (71, 1)], [(69, 3)], [(None, 3)]]
+    for b in range(bars):
+        c = chords[b % 8]
+        play(c[0], b * 3 * beat, beat * .9, .30, 1.5)
+        for k in (1, 2):
+            for n in c[1:]:
+                play(n, (b * 3 + k) * beat + .008 * (n % 3), beat * .4, .085, 1.7)
+        q = 0
+        for n, d in lines[b]:
+            if n:
+                play(n, (b * 3 + q) * beat + .012, d * beat * .95, .30, 1.15)
+            q += d
+    x *= 1 + .015 * np.sin(2 * np.pi * round(1.3 * s) / s * t)
+    x = band(x, 320, 3300, .3)
+    x = np.tanh(x / np.std(x) * .8) * .5
+    r = np.random.default_rng(94)
+    x += band(noise(s), 1200, 5200) * .020
+    for i in range(int(s * 5)):
+        turn(x, band(r.standard_normal(int(.006 * R)), 1500, 8000) * decay(.006, .002, .0005), r.uniform(0, s), r.uniform(.03, .16))
+    for i in range(int(s / 1.28)):
+        turn(x, band(noise(.05), 700, 3000) * decay(.05, .012, .002), i * s / int(s / 1.28), .035)
+    return x
+
+
 def save(name, x):
     x = x - np.mean(x)
     n = min(len(x), int(.02 * R))

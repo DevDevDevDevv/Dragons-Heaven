@@ -6,8 +6,10 @@ from dhkit import *
 ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'ArtCollection', 'FX', 'Sounds')
 BLOWS = 'HitLight1 HitLight2 HitLight3 HitHeavy1 HitHeavy2 HitGuard HitHook SwingLight SwingHeavy BodyFall'.split()
 DEEDS = 'Parry TramBell TramDoor TramChime DoorOpen DoorShut FootPistol FootGun FootRepeater'.split()
-LOOPS = 'LoopCrowd LoopMarket LoopWorks LoopWater LoopTram LoopWind LoopStorm LoopLift LoopSkim LoopShip LoopShipIn VoiceOld VoiceYoung'.split()
-SHIP = 'LoopShip LoopShipIn VoiceOld VoiceYoung ShipLift ShipLand ShipHorn Radio Siren'.split()
+LOOPS = 'LoopCrowd LoopMarket LoopWorks LoopWater LoopTram LoopWind LoopStorm LoopLift LoopSkim LoopShip LoopShipIn LoopRain VoiceOld VoiceYoung'.split()
+ROOMS = 'LoopEngine LoopLab LoopWires LoopClock LoopMess LoopSteam LoopGramophone'.split()         # what is heard in the rooms of the airship (ship_sounds.json)
+LOOPS += ROOMS
+SHIP = 'LoopShip LoopShipIn VoiceOld VoiceYoung ShipLift ShipLand ShipHorn Radio Siren Thunder'.split()
 
 
 def build(names=None):

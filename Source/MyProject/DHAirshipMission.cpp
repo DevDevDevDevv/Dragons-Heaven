@@ -22,6 +22,7 @@
 #include "DHShipFrame.h"
 #include "DHShipPlan.h"
 #include "DHShipScene.h"
+#include "DHShipSounds.h"
 #include "DHState.h"
 #include "DHStationWatch.h"
 #include "DHStory.h"
@@ -218,6 +219,8 @@ void UDHAirshipMission::SetUp(bool bFresh)
 	StationCrew->Muster(true);
 	Watch = Part(Station, (UDHStationWatch*)nullptr);
 	Watch->Build();
+	Part(Ship, (UDHShipSounds*)nullptr)->Build(false);
+	Part(Station, (UDHShipSounds*)nullptr)->Build(true);
 	Watch->OnSaw.RemoveAll(this);
 	Watch->OnSaw.AddUObject(this, &UDHAirshipMission::Saw);
 	Ship->OnStage.RemoveAll(this);

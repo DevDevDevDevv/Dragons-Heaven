@@ -7,8 +7,8 @@
   },
   "lines": [
    {"who": "", "text": "Footsteps outside. Two voices, coming closer.", "secs": 2.6, "cue": "Steps"},
-   {"who": "Captain", "text": "The guards swear that nobody came through, Colonel.", "secs": 3.0, "cue": "Enter"},
-   {"who": "Colonel", "text": "Guards swear a great deal. Open it.", "secs": 2.6, "cue": "Look"},
+   {"who": "Captain", "text": "The door is shut, Colonel. All is as it should be.", "secs": 3.0, "cue": "Enter"},
+   {"who": "Colonel", "text": "A shut door proves nothing. Open it.", "secs": 2.6, "cue": "Look"},
    {"who": "Captain", "text": "The lock has been worked. Look at the scratches.", "secs": 2.9, "cue": "Case"},
    {"who": "Colonel", "text": "The case is empty.", "secs": 2.2, "cue": "Empty"},
    {"who": "Captain", "text": "Dragon Fire... somebody has taken Dragon Fire.", "secs": 3.0},

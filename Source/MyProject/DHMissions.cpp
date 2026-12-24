@@ -350,6 +350,13 @@ FText UDHMissionSubsystem::Rank(int32 Standing, int32& Next)
 
 FText UDHMissionSubsystem::StepText(const FDHMissionDef& Def, int32 Step, const FText& Place) const
 {
+	if (!Def.Story.IsNone())
+	{
+		// a story has no steps of its own: where it stands is what there is to say
+		const UDHStorySubsystem* Tale = UDHStorySubsystem::Get(this);
+		const FDHStoryState* Row = Tale && Tale->Story() == Def.Story ? Tale->Row() : nullptr;
+		return Row ? Row->Text : FText::GetEmpty();
+	}
 	FFormatNamedArguments A;
 	A.Add(TEXT("place"), Place);
 	return Def.Steps.IsValidIndex(Step) ? FText::Format(Def.Steps[Step].Text, A) : FText::GetEmpty();

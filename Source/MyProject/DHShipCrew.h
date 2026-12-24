@@ -16,6 +16,7 @@ class UAnimSequence;
 class UCanvas;
 class UDHRestComponent;
 class UDHSensesComponent;
+class UStaticMeshComponent;
 
 USTRUCT()
 struct FDHCrewManPage
@@ -129,6 +130,8 @@ private:
 		FVector StoodAt = FVector::ZeroVector, SeatAt = FVector::ZeroVector;
 		float StoodYaw = 0.f, SeatYaw = 0.f;
 		double LastWalked = 0.;
+		/** The list on his arm. */
+		TWeakObjectPtr<UStaticMeshComponent> Board;
 		// ---- the way he has been told
 		TArray<FVector> Path;
 		int32 Leg = 0;
@@ -169,6 +172,26 @@ private:
 	void Gone(FMan& M);
 	bool Seen(const FVector& World, float Near) const;
 	UAnimSequence* Clip(FName Duty, int32 Man);
+
+	// ---- what they have in their hands
+	/** Where somebody carries crates there are two stacks and one crate that goes from one to the other and back. */
+	struct FPile
+	{
+		int32 Place = INDEX_NONE;
+		FVector At = FVector::ZeroVector;
+		float Yaw = 0.f;
+		bool bRight = false, bHeld = false;
+		TWeakObjectPtr<UStaticMeshComponent> Crate;
+		FTransform Rest() const;
+	};
+	void Stack();
+	FPile* PileOf(const FMan& M) { return Piles.FindByPredicate([&M, this](const FPile& P) { return P.Place == StopOf(M).Place; }); }
+	void Hold(FMan& M);
+	void Drop(FMan& M);
+	TArray<FPile> Piles;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Goods;
+	FTransform BoardAt = FTransform::Identity;
+	bool bBoardKnown = false;
 	void Chat(float Dt);
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 

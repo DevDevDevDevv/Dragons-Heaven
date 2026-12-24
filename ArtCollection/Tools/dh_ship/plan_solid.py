@@ -81,8 +81,9 @@ def wall(g, along, at, out, u0, u1, z0, z1, holes, kind='wall'):
 
 
 def ladder_rail(g, l, z):
-    """round the hole of a ladder, as inside.py draws it: open on the side where one steps off"""
-    c, s = round(math.cos(math.radians(l['yaw']))), round(math.sin(math.radians(l['yaw'])))
+    """round the hole of a ladder, as inside.py draws it: open on the side where one steps off, ahead, or behind at the heights in l['back']"""
+    a = math.radians(l['yaw'] + (180 if any(abs(z - q) < .05 for q in l['back']) else 0))
+    c, s = round(math.cos(a)), round(math.sin(a))
     for u0, v0, u1, v1 in ((-.62, -.62, -.62, .62), (-.62, .62, .62, .62), (-.62, -.62, .62, -.62)):
         X, Y = [l['at'][0] + c * u - s * v for u, v in ((u0, v0), (u1, v1))], [l['at'][1] + s * u + c * v for u, v in ((u0, v0), (u1, v1))]
         box(g, min(X) - .03, min(Y) - .03, z, max(X) + .03, max(Y) + .03, z + 1.0, 'rail')

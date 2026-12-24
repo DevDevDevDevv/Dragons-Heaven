@@ -177,3 +177,35 @@ def stand_up(all_, people, things):
 
 
 stand_up(places.values(), crew, props)
+
+# ladders where nothing but a rail or a wall is ahead: there one steps off behind oneself, and the rail is open on that side
+for l in ladders:
+    l['back'] = {'bay': [26], 'colonel': [41.4]}.get(l['id'], [])
+
+# ---- what is heard where: (room or house of the station, loop, how loud, pitch, metres it carries, the piece of furniture it comes from or None for the middle)
+HEARD = [('engine', 'LoopEngine', 1.0, 1.0, 46, None), ('enginecontrol', 'LoopEngine', .42, .92, 20, None), ('drying', 'LoopSteam', .55, .85, 20, 'boiler'), ('pump', 'LoopEngine', .40, 1.25, 24, 'pump_block'),
+         ('workshop', 'LoopWorks', .45, 1.1, 24, 'lathe'), ('smithy', 'LoopWorks', .75, 1.0, 26, 'hearth'), ('machines', 'LoopWorks', .32, 1.3, 16, 'generator'), ('hold', 'LoopWorks', .22, .85, 34, None),
+         ('laundry', 'LoopSteam', .70, 1.0, 18, 'drum'), ('galley', 'LoopSteam', .55, 1.15, 18, 'stove'), ('washS', 'LoopWater', .35, 1.1, 14, 'basins'), ('tanks', 'LoopWater', .40, .8, 22, 'water_tank'), ('garden', 'LoopWater', .38, 1.2, 16, 'landmark'),
+         ('mess', 'LoopMess', .75, 1.0, 28, 'table'), ('crewhall', 'LoopMess', .40, .94, 24, 'stove'), ('gallery', 'LoopClock', .30, .9, 16, None),
+         ('comms', 'LoopWires', .75, 1.0, 20, 'radio_mast'), ('listening', 'LoopWires', .40, .92, 24, 'switchboard'), ('cipher', 'LoopWires', .60, 1.08, 14, 'console'), ('adjutant', 'LoopWires', .55, 1.0, 16, 'desk'), ('command', 'LoopWires', .28, .9, 24, None),
+         ('laboratory', 'LoopLab', .75, 1.0, 20, 'lab_table'), ('research', 'LoopLab', .55, .9, 26, 'lab_table'), ('surgery', 'LoopLab', .30, 1.1, 12, 'lab_table'),
+         ('library', 'LoopClock', .65, 1.0, 16, 'landmark'), ('records', 'LoopClock', .40, 1.04, 18, None), ('chart', 'LoopClock', .55, .96, 16, None), ('cabin', 'LoopClock', .60, 1.0, 12, None), ('archive', 'LoopClock', .35, .8, 12, None), ('chapel', 'LoopClock', .30, .85, 14, None),
+         ('wardroom', 'LoopGramophone', .60, 1.0, 26, 'gramophone')]
+HEARD_THERE = [('works', 'LoopWorks', .6, 1.0, 38, 3.), ('pumps', 'LoopEngine', .4, 1.2, 30, 2.), ('barracks', 'LoopMess', .35, .95, 24, 2.), ('post', 'LoopWires', .5, 1.0, 20, 1.5)]
+
+
+def heard():
+    rows = []
+    for r, loop, loud, pitch, far, from_ in HEARD:
+        b, p = rooms[r]['box'], next((p for p in props if p[1] == r and p[0].split(':')[0] == from_), None)
+        if from_ and not p:
+            bad('nothing called %s in %s to be heard' % (from_, r))
+        x, y, z = (p[2], p[3], p[4] + min(p[8], 3.) / 2) if p else ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, rooms[r]['z'] + 2.)
+        rows.append(dict(on='ship', room=r, loop=loop, at=r2((x, y, z)), power=loud, pitch=pitch, far=far))
+    for h, loop, loud, pitch, far, z in HEARD_THERE:
+        b = next(q for q in S['buildings'] if q['id'] == h)['box']
+        rows.append(dict(on='station', room=h, loop=loop, at=r2(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, z)), power=loud, pitch=pitch, far=far))
+    with open(os.path.join(os.path.dirname(OUT), 'ship_sounds.json'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('{\n "note": "Written by plan.py (plan_tale.py, HEARD): what is heard in which room; at in metres, far in metres, loop is SW_DH_<loop>",\n "sounds": [\n  %s\n ]\n}\n' % ',\n  '.join(json.dumps(q) for q in rows))
+
+

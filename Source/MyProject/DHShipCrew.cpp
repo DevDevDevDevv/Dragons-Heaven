@@ -4,6 +4,7 @@
 #include "CanvasItem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "DHAirship.h"
 #include "DHArmsComponent.h"
 #include "DHCombatComponent.h"
@@ -20,6 +21,7 @@
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
 #include "Engine/Canvas.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/HUD.h"
@@ -35,6 +37,26 @@ namespace DHShipCrewLocal
 	constexpr double Pace = 150., Haste = 205.;
 	/** The clips were drawn with a seat this far behind the feet, and somebody lying has his hips this much nearer to the pillow. */
 	constexpr float SeatBack = 60.f, Pillow = 13.f;
+	/** Duty_Carry: he turns this far to either side, his hands are this far off there and this high, and the crate is in them for this part of either half. */
+	constexpr float CrateTurn = 36.5f, CrateFar = 37.f, CrateHigh = 66.f, StackFar = 46.f, HeldFrom = 0.18f, HeldTo = 0.60f;
+
+	UStaticMesh* Thing(const TCHAR* Name)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/DragonsHeaven/Ship/Station/SM_DH_T_%s"), Name);
+		return FPackageName::DoesPackageExist(Path) ? LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s.SM_DH_T_%s"), *Path, Name)) : nullptr;
+	}
+
+	UStaticMeshComponent* Put(AActor* Owner, UStaticMesh* Mesh, USceneComponent* On, FName Socket = NAME_None)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
+		C->SetStaticMesh(Mesh);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCanEverAffectNavigation(false);
+		C->SetCullDistance(6000.f);
+		C->SetupAttachment(On, Socket);
+		C->RegisterComponent();
+		return C;
+	}
 }
 
 UDHShipCrew::UDHShipCrew()
@@ -89,6 +111,7 @@ void UDHShipCrew::Muster(bool bStation)
 	{
 		HudHandle = AHUD::OnHUDPostRender.AddUObject(this, &UDHShipCrew::OnHud);
 	}
+	Stack();
 }
 
 void UDHShipCrew::Dismiss()
@@ -102,6 +125,15 @@ void UDHShipCrew::Dismiss()
 	}
 	Men.Reset();
 	Called.Reset();
+	for (const TObjectPtr<UStaticMeshComponent>& C : Goods)
+	{
+		if (C)
+		{
+			C->DestroyComponent();
+		}
+	}
+	Goods.Reset();
+	Piles.Reset();
 	bRoused = false;
 	Line = INDEX_NONE;
 }
@@ -748,6 +780,7 @@ bool UDHShipCrew::Wake(FMan& M)
 	{
 		// he has been at it for a while
 		SitDown(M);
+		M.Clock = FMath::FRand() * 20.f;
 		M.Settle = 1.f;
 		Show(M, 0.f);
 	}
@@ -790,6 +823,11 @@ void UDHShipCrew::SitDown(FMan& M)
 		Q.bLoop[0] = true;
 		Q.Seated = M.bSeat ? 1.f : 0.f;
 		Q.Lying = Duty == TEXT("Sleep") && M.bSeat ? 1.f : 0.f;
+		if (const FPile* Pile = Duty == TEXT("Carry") && Q.Clip[0] ? PileOf(M) : nullptr)
+		{
+			// he begins on the side where the crate stands
+			M.Clock = Pile->bRight ? Q.Clip[0]->GetPlayLength() * 0.5f : 0.f;
+		}
 	}
 	if (!M.bSeat)
 	{
@@ -829,6 +867,7 @@ bool UDHShipCrew::GetUp(FMan& M, float Dt, bool bQuick)
 		return false;
 	}
 	M.bIn = false;
+	Drop(M);
 	if (M.bSeat)
 	{
 		F->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
@@ -862,6 +901,111 @@ void UDHShipCrew::Show(FMan& M, float Dt)
 		F->SetActorRelativeLocation(FMath::Lerp(M.StoodAt, M.SeatAt, double(K)));
 		F->SetActorRelativeRotation(FRotator(0, Yaw, 0));
 	}
+	Hold(M);
+}
+
+// ---------------------------------------------------------------------------------------------- what they have in their hands
+FTransform UDHShipCrew::FPile::Rest() const
+{
+	const FRotator R(0, Yaw + (bRight ? 1.f : -1.f) * DHShipCrewLocal::CrateTurn, 0);
+	return FTransform(R, At + R.Vector() * DHShipCrewLocal::CrateFar + FVector(0, 0, DHShipCrewLocal::CrateHigh));
+}
+
+void UDHShipCrew::Stack()
+{
+	UStaticMesh* Crate = DHShipCrewLocal::Thing(TEXT("hand_crate"));
+	UStaticMesh* Below = DHShipCrewLocal::Thing(TEXT("hand_stack"));
+	if (!Crate || !Below || !Base())
+	{
+		return;
+	}
+	const TArray<FDHShipPlace>& Places = Ground().Places;
+	for (int32 I = 0; I < Places.Num(); ++I)
+	{
+		if (Places[I].Duty != TEXT("Carry"))
+		{
+			continue;
+		}
+		FPile& P = Piles.AddDefaulted_GetRef();
+		P.Place = I;
+		P.At = Places[I].At;
+		P.Yaw = Places[I].Yaw;
+		for (const float Side : {-1.f, 1.f})
+		{
+			const FRotator R(0, P.Yaw + Side * DHShipCrewLocal::CrateTurn, 0);
+			UStaticMeshComponent* C = DHShipCrewLocal::Put(GetOwner(), Below, Base());
+			C->SetRelativeLocationAndRotation(P.At + R.Vector() * DHShipCrewLocal::StackFar, R + FRotator(0, Side * 5.f, 0));
+			Goods.Add(C);
+		}
+		UStaticMeshComponent* C = DHShipCrewLocal::Put(GetOwner(), Crate, Base());
+		C->SetRelativeTransform(P.Rest());
+		Goods.Add(C);
+		P.Crate = C;
+	}
+}
+
+/** The crate goes where his hands go, and the list lies on his arm. */
+void UDHShipCrew::Hold(FMan& M)
+{
+	ADHFighter* F = M.Live.Get();
+	const FDHRestPose& Q = M.Pose->EditPose();
+	const FName Duty = StopOf(M).Duty;
+	if (!M.bIn || M.Out || !Q.Clip[0])
+	{
+		return;
+	}
+	USkeletalMeshComponent* Body = F->GetMesh();
+	if (Duty == TEXT("Carry") && M.Settle > 0.97f)
+	{
+		FPile* P = PileOf(M);
+		if (UStaticMeshComponent* C = P ? P->Crate.Get() : nullptr)
+		{
+			const float Half = Q.Time[0] / Q.Clip[0]->GetPlayLength() * 2.f, U = FMath::Frac(Half);
+			P->bRight = (Half < 1.f) == (U > (DHShipCrewLocal::HeldFrom + DHShipCrewLocal::HeldTo) * 0.5f);
+			if (U >= DHShipCrewLocal::HeldFrom && U <= DHShipCrewLocal::HeldTo)
+			{
+				const FVector L = (Body->GetSocketLocation(TEXT("hand_l")) + Body->GetSocketLocation(TEXT("middle_01_l"))) * 0.5;
+				const FVector R = (Body->GetSocketLocation(TEXT("hand_r")) + Body->GetSocketLocation(TEXT("middle_01_r"))) * 0.5;
+				P->bHeld = true;
+				// he need not stand to the centimetre where he should: taking it and putting it down make up for that
+				const float K = FMath::SmoothStep(0.f, 0.05f, FMath::Min(U - DHShipCrewLocal::HeldFrom, DHShipCrewLocal::HeldTo - U));
+				FTransform At = P->Rest() * Base()->GetComponentTransform();
+				At.BlendWith(FTransform(FRotator(0, (R - L).Rotation().Yaw - 90., 0), (L + R) * 0.5), K);
+				C->SetWorldTransform(At);
+			}
+		}
+	}
+	if (Duty != TEXT("Tally"))
+	{
+		Drop(M);
+	}
+	else if (!M.Board.IsValid() && M.Settle > (bBoardKnown ? 0.25f : 0.97f))
+	{
+		if (UStaticMesh* Mesh = DHShipCrewLocal::Thing(TEXT("hand_board")))
+		{
+			if (!bBoardKnown)
+			{
+				const FVector Hand = Body->GetSocketLocation(TEXT("hand_l")), X = (Hand - Body->GetSocketLocation(TEXT("lowerarm_l"))).GetSafeNormal();
+				const FVector Up = FVector::UpVector + (Body->GetSocketLocation(TEXT("head")) - Hand).GetSafeNormal() * 0.6;
+				const FQuat Lies = FRotationMatrix::MakeFromXZ(X, Up).ToQuat();
+				BoardAt = FTransform(Lies, Hand + X * 7. + Lies.GetUpVector() * 4.5).GetRelativeTransform(Body->GetSocketTransform(TEXT("hand_l")));
+				BoardAt.SetScale3D(FVector::OneVector);
+				bBoardKnown = true;
+			}
+			UStaticMeshComponent* C = DHShipCrewLocal::Put(F, Mesh, Body, TEXT("hand_l"));
+			C->SetRelativeTransform(BoardAt);
+			M.Board = C;
+		}
+	}
+}
+
+void UDHShipCrew::Drop(FMan& M)
+{
+	if (UStaticMeshComponent* C = M.Board.Get())
+	{
+		C->DestroyComponent();
+	}
+	M.Board = nullptr;
 }
 
 /** One without a weapon runs for somebody who has one, and only when he has got there does anybody hear of it. */
@@ -920,6 +1064,7 @@ void UDHShipCrew::Gone(FMan& M)
 	{
 		return;
 	}
+	Drop(M);
 	M.Out = F->IsSubdued() && !F->IsKilled() ? 1 : 2;
 	if (UDHRestComponent* R = M.Pose.Get())
 	{
@@ -1194,9 +1339,25 @@ void UDHShipCrew::TickComponent(float DeltaTime, ELevelTick TickType, FActorComp
 		SinceChoice = 0.f;
 		Choose();
 	}
+	for (FPile& P : Piles)
+	{
+		P.bHeld = false;
+	}
 	for (int32 I = 0; I < Men.Num(); ++I)
 	{
 		Drive(Men[I], DeltaTime);
+	}
+	for (const FPile& P : Piles)
+	{
+		// out of his hands it stands on the nearer stack
+		UStaticMeshComponent* C = P.bHeld ? nullptr : P.Crate.Get();
+		const FTransform To = P.Rest();
+		if (C && !C->GetRelativeTransform().Equals(To, 0.05))
+		{
+			FTransform Now = C->GetRelativeTransform();
+			Now.BlendWith(To, FMath::Min(DeltaTime * 12.f, 1.f));
+			C->SetRelativeTransform(Now);
+		}
 	}
 	Chat(DeltaTime);
 }
