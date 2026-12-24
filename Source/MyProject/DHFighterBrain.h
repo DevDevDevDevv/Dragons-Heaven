@@ -12,6 +12,28 @@
 class ADHFighter;
 class UDHFightComponent;
 
+/** Somewhere to go, and what to do there. */
+struct FDHErrand
+{
+	FVector To = FVector::ZeroVector;
+	float Speed = 150.f, Yaw = 0.f;
+	/** Turns to Yaw once it is there. */
+	bool bFaces = false;
+};
+
+/** What somebody with real senses knows (Agent 5: UDHSensesComponent). Without it the brain sees for itself, as ever. */
+class IDHSenses
+{
+public:
+	virtual ~IDHSenses() = default;
+	/** Whether he knows of this one just now: the brain fights nobody it is told no about. */
+	virtual bool Knows(const APawn& Who) const = 0;
+	/** Asked first when there is no enemy. False: he does what he always does. */
+	virtual bool Errand(FDHErrand& Out) = 0;
+	/** Somebody has told him where the enemy is, or he has been hit. */
+	virtual void Told(AActor* Who, const FVector& LastSeen) = 0;
+};
+
 /** How somebody uses a gun. Distances in cm. */
 USTRUCT(BlueprintType)
 struct FDHShooting
@@ -68,12 +90,23 @@ public:
 	bool bPosted = false;
 	/** Strolls about its post this far, cm; 0 stands. */
 	float Beat = 0.f;
+	/** How near to his post is near enough, cm. Less than half a metre for whoever sits down there or works at something. */
+	float Close = 110.f;
 	/** Or walks round these, one after the other. Those with a leader keep beside him instead: ahead and to the right of him, cm. */
 	TArray<FVector> Route;
 	TWeakObjectPtr<ADHFighter> Leader;
 	FVector2D Station = FVector2D::ZeroVector;
 	/** Those with the same number, other than 0, tell each other what they see. */
 	int32 Squad = 0;
+
+	/** Set by whoever gives him senses, and taken back by the same. */
+	IDHSenses* Senses = nullptr;
+	/** Knows the way through rooms: from here to there, where to go next (world, cm). Where it says nothing he goes straight. */
+	TFunction<bool(const FVector& /*From*/, const FVector& /*To*/, FVector& /*Next*/)> Guide;
+	/** Has something to do where he is and is left to it: at rest the brain does not move him. Senses, alarm and fight go on. */
+	bool bBusy = false;
+	/** What he stands on has moved: everything he remembers a place of goes with it. */
+	void Carry(const FTransform& Step);
 
 	/** Somebody has said where the enemy is. */
 	void Rouse(AActor* Who);
@@ -95,6 +128,9 @@ private:
 	void PickSpot(ADHFighter* Me, const AActor* E, bool bHide);
 	/** The slot to have in hand now. */
 	int32 Hand(const ADHFighter* Me, const AActor* E, float Gap);
+	/** Which way to go to get to a place, and how far off it is; with a guide a place on another floor is far. */
+	FVector Toward(const ADHFighter* Me, const FVector& To) const;
+	float Distance(const FVector& From, const FVector& To) const;
 	/** Bends the way round people of its own side, walls and drops. */
 	FVector Path(ADHFighter* Me, const FVector& Want);
 	void Go(ADHFighter* Me, const FVector& Way, float Speed, float DeltaTime);
@@ -114,6 +150,7 @@ private:
 	// at rest
 	float Alert = 0.f, Stand = 0.f, SinceShout = 10.f;
 	int32 Leg = 0;
-	FVector Stroll = FVector::ZeroVector, Here = FVector::ZeroVector;
-	bool bStrolls = false, bHere = false;
+	/** Where he stands about his post, and which post that was. */
+	FVector Stroll = FVector::ZeroVector, Here = FVector::ZeroVector, HereOf = FVector::ZeroVector;
+	bool bStrolls = false, bHere = false, bThere = false;
 };
