@@ -22,7 +22,7 @@ import inside_more
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(W)))
 DATA = os.path.join(ROOT, 'Content', 'DragonsHeaven', 'Data')
 citykit.EXP = os.path.join(ROOT, 'ArtCollection', 'Environment', 'Ship', 'Inside')
-P = json.load(open(os.path.join(DATA, 'airship.json'), encoding='utf-8'))
+P = json.load(open(os.environ.get('DH_PLAN') or os.path.join(DATA, 'airship.json'), encoding='utf-8'))      # DH_PLAN: a plan that is only tried
 ROOMS = {r['id']: r for r in P['rooms']}
 GAME = '/Game/DragonsHeaven/Ship/Inside/'
 

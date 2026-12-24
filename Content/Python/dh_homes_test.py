@@ -306,3 +306,60 @@ def live(home='HomeGate'):
          (22.8, lambda: check(rest().is_lying(), 'in her own bed: ' + rest().report())), (23.0, p.shot('live_bed')), (29.4, lambda: check(abs(sky().get_hour() - 6.75) < .2, 'slept until %.2f' % sky().get_hour())),
          (32.4, press('F')), (35.0, lambda: check(not rest().is_resting() and str(homes().inside()) == home, 'up in the morning, in %s' % homes().inside()))]
     go(s)
+
+
+# ---- the rules of a place in every home, whoever owns it
+def _hit(home, a, b):
+    """where a line between two places of the home meets its walls, in the home's own numbers"""
+    f = frame(home)
+    t = lambda q: unreal.MathLibrary.transform_location(f, q)
+    h = unreal.SystemLibrary.line_trace_single(p.world(), t(a), t(b), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [p.me()], unreal.DrawDebugTrace.NONE, True)
+    return unreal.MathLibrary.inverse_transform_location(f, h.to_tuple()[4]) if h else None
+
+
+def _rules(home):
+    sh = data()['shells'][data()['homes'][home]['shell']]
+    why = lambda piece, q, w=0: str(homes().test_why_not(home, piece, q, w))
+    say(homes().test_rules(home))
+    d, fl = sh['door'], sh['rooms'][0]['floor']
+    n = why('FurChair', V(d['x'] + sh['doorSize']['x'] / 2, d['y'] + 90, fl))
+    check(n != '', '%s, a chair in the way in: "%s"' % (home, n))
+    n = why('FurChair', V(3000, 0, fl))
+    check(n != '', '%s, a chair in the street: "%s"' % (home, n))
+    bad = 0
+    for q in sh['pieces']:
+        if q['id'].startswith('FurRug') or abs(q['at']['z'] - fl) > 5:
+            continue
+        bad += why('FurCrate', V(q['at']['x'], q['at']['y'], fl)) == ''
+    check(bad == 0, '%s, a crate inside what stands there: allowed %d times' % (home, bad))
+    r = sh['rooms'][0]
+    n = why('FurChair', V(r['at']['x'], r['at']['y'], fl + 130))
+    check(n != '', '%s, a chair in the air: "%s"' % (home, n))
+    for piece in ('FurChair', 'FurTableRound', 'FurBedWide', 'FurRugSmall'):
+        k = len(spots(home, piece, step=50))
+        check(k > 0 or piece == 'FurBedWide', '%s, room for %s at %d places' % (home, piece, k))
+    wall, up, seen = 0, 0, 0
+    for r in sh['rooms']:
+        c = V(r['at']['x'], r['at']['y'], r['floor'] + 175)
+        for i in range(24):
+            a = math.radians(i * 15 + 4)
+            q = _hit(home, c, c + V(math.cos(a), math.sin(a), 0) * 1500)
+            if q is None:
+                continue
+            seen += 1
+            wall += any(why('FurClock', q, math.degrees(a) - 90 + t) == '' for t in (0, -30, 30, -15, 15)) or any(why('FurLampWall', q, w) == '' for w in (0, 90, 180, 270))
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                b = V(r['at']['x'] + i * 90, r['at']['y'] + j * 90, r['floor'] + 120)
+                q = _hit(home, b, b + V(0, 0, 900))
+                up += q is not None and why('FurLampHang', q) == ''
+    check(wall > 0, '%s, a clock or a lamp finds %d places on the walls of %d looked at' % (home, wall, seen))
+    check(up > 0, '%s, a lantern finds %d places under the ceiling' % (home, up))
+
+
+def rules_all():
+    s, t = [], 3.0
+    for home in data()['homes']:
+        s += [(t, put(home, True)), (t + 5.0, lambda home=home: _rules(home)), (t + 5.6, p.shot('rules_' + home))]
+        t += 6.4
+    go(s)

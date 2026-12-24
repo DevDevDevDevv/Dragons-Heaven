@@ -719,3 +719,60 @@ def prep_table(k, l, w, h):
                 k.ring((x + s_ * .155, y, h + .19), .035, .009, IRON, (0, 1, 0), 10, 5)
             k.cyl((x, y, h + .08), (x + .13, y, h + .42), .011, STEEL, n=6)
             x += .42
+
+
+@thing('boxing_ring')
+def boxing_ring(k, l, w, h):
+    """where the crew settles its quarrels: boards on a frame, canvas with the sign of the company, three ropes. The block ends at the canvas, one sees over it"""
+    k.rbox((0, 0), (l, w), .06, h - .10, h, '#D8CBA8', .02, solid=False)
+    k.box((0, 0, (h - .1) / 2), (l - .16, w - .16, h - .1), '#6E2B26')
+    for s in (-1, 1):                                                         # planks before the frame, laced cloth
+        for i in range(6):
+            t = -l / 2 + l * (i + .5) / 6
+            k.box((t, s * (w / 2 - .06), (h - .14) / 2), (l / 6 - .05, .05, h - .16), ('#8E3A2E', '#7C3228')[i % 2])
+            k.box((s * (l / 2 - .06), t, (h - .14) / 2), (.05, w / 6 - .05, h - .16), ('#7C3228', '#8E3A2E')[i % 2])
+    k.lathe([(1.05, 0), (1.05, .006)], REDS, (0, 0, h), 36), k.lathe([(.80, 0), (.80, .009)], '#D8CBA8', (0, 0, h), 36), k.lathe([(.32, 0), (.32, .012)], REDS, (0, 0, h), 24)
+    a, b = l / 2 - .28, w / 2 - .28
+    C = [(-a, -b), (a, -b), (a, b), (-a, b)]
+    for i, (x, y) in enumerate(C):
+        k.cyl((x, y, h), (x, y, h + 1.32), .055, IRON, n=10), k.ball((x, y, h + 1.36), .075, BRASS, 12, 8)
+        c = ('#B5382C', 'cream', '#2F5A8C', 'cream')[i]
+        ix, iy = -math.copysign(.13, x), -math.copysign(.13, y)
+        k.rbox((x + ix, y + iy), (.20, .20), .07, h + .30, h + 1.24, c, .03, solid=False)
+    for z, c in ((.42, '#B5382C'), (.80, 'cream'), (1.18, '#2F5A8C')):
+        for (x, y), (u, v) in zip(C, C[1:] + C[:1]):
+            P = [(x + (u - x) * t, y + (v - y) * t, h + z - .05 * math.sin(math.pi * t)) for t in np.linspace(0, 1, 7)]
+            for p, q in zip(P, P[1:]):
+                k.cyl(p, q, .020, c, n=6)
+    for i in range(3):                                                        # the steps up to it
+        k.box((l / 2 + .16 - i * 0 + (.25 * (2 - i)) * .5, 0, h * (i + 1) / 4 - .03), (.25 * (3 - i), .9, .05), WOOD)
+    k.lathe([(.12, 0), (.15, .22), (.13, .22), (.11, .03)], STEEL, (-a + .42, -b - .16 + .5, h), 14, kind='metal')
+
+
+@thing('vault_horse')
+def vault_horse(k, l, w, h):
+    """a leather body on four splayed legs, two grips on its back"""
+    k.lathe([(.05, -l * .5), (w * .34, -l * .47), (w * .40, -l * .3), (w * .40, l * .3), (w * .34, l * .47), (.05, l * .5)], '#8A4E30', (0, 0, h - w * .42), 16, (1, 0, 0))
+    for x in (-l * .30, l * .30):
+        k.ring((x, 0, h - w * .42), w * .41, .022, '#5E3222', (1, 0, 0), 18, 5)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k.cyl((sx * l * .34, sy * w * .18, h - w * .6), (sx * l * .44, sy * w * .52, .03), .04, '#A9784A', n=8), k.lathe([(.06, 0), (.05, .04)], SOOT, (sx * l * .44, sy * w * .52, 0), 10)
+        x = sx * l * .14
+        k.cyl((x, -w * .24, h - .06), (x, -w * .20, h + .10), .018, STEEL, n=6), k.cyl((x, w * .24, h - .06), (x, w * .20, h + .10), .018, STEEL, n=6), k.cyl((x, -w * .21, h + .10), (x, w * .21, h + .10), .024, WOOD2, n=8)
+
+
+@thing('anvil')
+def anvil(k, l, w, h):
+    """an anvil on a banded block of oak, a hammer and glowing work on it, tongs leaning"""
+    b = h - .34
+    k.lathe([(.30, 0), (.32, .04), (.29, b * .5), (.30, b)], WOOD, n=16)
+    for z in (.10, b - .10):
+        k.lathe([(.315, z - .03), (.325, z), (.315, z + .03)], IRON, n=18, cap=False)
+    k.box((0, 0, b + .04), (.42, .26, .08), '#3A4146', 'metal'), k.box((0, 0, b + .14), (.24, .14, .14), '#3A4146', 'metal'), k.box((-.04, 0, h - .07), (.58, .19, .14), '#4A5359', 'metal')
+    k.lathe([(.085, 0), (.07, .12), (.012, .30)], '#4A5359', (.25, 0, h - .075), 12, (1, 0, .12), kind='metal')
+    k.box((-.08, 0, h + .012), (.34, .05, .024), '#FF9A3C', 'lamp'), k.box((.12, 0, h + .012), (.08, .045, .022), '#C2412A')
+    k.cyl((-.22, .06, h + .05), (-.50, .16, h + .03), .016, OAK, n=6), k.box((-.20, .055, h + .05), (.07, .15, .07), IRON, 'metal', R=rot(-20))
+    for s in (-1, 1):
+        k.cyl((.30, -.20 + s * .03, .02), (.26 + s * .02, -.27 + s * .02, .62), .011, IRON, n=5)
+

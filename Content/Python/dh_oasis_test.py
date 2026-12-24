@@ -7,7 +7,7 @@ import math
 import os
 import unreal
 import dh_play as p
-from dh_watch_test import go, say
+from dh_watch_test import go, press, say
 
 V = unreal.Vector
 BOOK = os.path.join(unreal.SystemLibrary.get_project_content_directory(), 'DragonsHeaven', 'Data', 'oases.json')
@@ -72,3 +72,23 @@ def scrub(names=None):
         s += [(t, to(x, y, yaw, 0, 400)), (t + 6.0, to(x, y, yaw)), (t + 6.3, land), (t + 8.0, p.shot('wild_%s' % n)), (t + 8.4, p.look(by=120)), (t + 9.4, p.shot('wild_%s_b' % n)), (t + 9.8, to(x, y, yaw, -14, 1500)), (t + 11.2, p.shot('wild_%s_high' % n))]
         t += 11.8
     go(s)
+
+
+def on_map():
+    """the big map with the five waters named: whole land, then moved to each side"""
+    s = [(3.0, press('N')), (5.0, p.shot('map_open'))] + [(5.2 + i * .25, press('E')) for i in range(8)] + [(8.0, p.shot('map_wide')), (8.4, press('Q')), (8.7, press('Q')), (9.0, press('A')), (9.3, press('A')), (10.0, p.shot('map_west')),
+         (10.4, press('D')), (10.7, press('D')), (11.0, press('D')), (11.3, press('D')), (12.0, p.shot('map_east')), (12.4, press('Escape'))]
+    go(s)
+
+
+def speed(name='whale'):
+    """how fast it runs at a water and in the open scrub"""
+    C = {}
+    o = next((q for q in json.load(open(BOOK, encoding='utf-8'))['oases'] if name in q['id'].lower() or name in q['name'].lower()), None) or json.load(open(BOOK, encoding='utf-8'))['oases'][0]
+    x, y, sx, sy = o['at']['x'], o['at']['y'], o['stand']['x'], o['stand']['y']
+    yaw = math.degrees(math.atan2(-sy, -sx))
+    begin = lambda n: (lambda: C.update({n: (p.R['t'], unreal.SystemLibrary.get_frame_count())}))
+    end = lambda n: (lambda: say('%s: %.1f frames a second' % (n, (unreal.SystemLibrary.get_frame_count() - C[n][1]) / max(p.R['t'] - C[n][0], .01))))
+    wx, wy, wyaw = WILD['far_dune']
+    go([(3.0, to(x + sx * 1.6, y + sy * 1.6, yaw, 0, 400)), (9.0, to(x + sx * 1.6, y + sy * 1.6, yaw)), (9.3, land), (12.0, begin('at the water')), (16.0, end('at the water')), (16.2, p.shot('oasis_speed')),
+        (16.4, to(wx, wy, wyaw, 0, 400)), (22.4, to(wx, wy, wyaw)), (22.7, land), (25.0, begin('in the scrub')), (29.0, end('in the scrub'))])
