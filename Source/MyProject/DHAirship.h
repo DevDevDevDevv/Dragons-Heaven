@@ -13,6 +13,7 @@
 class ACharacter;
 class UAudioComponent;
 class UDHShipSky;
+class UDHShipTanks;
 class UPointLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -126,6 +127,8 @@ public:
 	static constexpr float FadeIn = 2.f;
 
 	UDHShipSky* GetSky() const { return Sky; }
+	/** The hover tanks at the station; Fight() lets them loose. */
+	UFUNCTION(BlueprintPure, Category = "Airship") UDHShipTanks* GetTanks() const { return Tanks; }
 	FString Report() const;
 	/** For tests: lets so many seconds of the flight go by at once. */
 	void Skip(float Seconds);
@@ -161,19 +164,22 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Ship") TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere, Category = "Ship") TObjectPtr<UDHShipSky> Sky;
+	UPROPERTY(VisibleAnywhere, Category = "Ship") TObjectPtr<UDHShipTanks> Tanks;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Legs;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Ramp;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Door;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> Lights;
 	UPROPERTY(Transient) TArray<TObjectPtr<UAudioComponent>> Loops;
 	UPROPERTY(Transient) TObjectPtr<UCameraShakeBase> Tremble;
+	/** Rain on the panes, for whoever looks out from inside. */
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> PanePaint;
 
 	TArray<FPiece> Pieces;
 	TArray<FLamp> Bulbs;
 	TArray<FVector> LegAt;
 	FVector RampAt = FVector::ZeroVector, DoorAt = FVector::ZeroVector;
 	TSharedPtr<FStreamableHandle> Loading;
-	bool bInside = false, bAsked = false, bEyeIn = false;
+	bool bInside = false, bAsked = false, bEyeIn = false, bRuns = false;
 
 	ELeg Leg = ELeg::Dock;
 	float Clock = 0.f, Total = 0.f, Pace = 0.f;
@@ -188,6 +194,11 @@ private:
 	FVector Safe = FVector::ZeroVector;
 	bool bSafe = false;
 	TArray<TWeakObjectPtr<ACharacter>> Aboard;
+	/** The mountains at the edge of the world and the unseen wall before them: nothing to run into while she flies over them. */
+	void ClearWay(bool bClear);
+	TArray<TWeakObjectPtr<AActor>> InTheWay;
+	bool bClearWay = false;
+	float SinceCalm = 1000.f;
 };
 
 /** The deck trembles as long as the engines run: a very small, endless shiver of the view. */

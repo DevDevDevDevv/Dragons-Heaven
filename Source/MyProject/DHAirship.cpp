@@ -8,6 +8,7 @@
 #include "DHBlast.h"
 #include "DHDust.h"
 #include "DHShipSky.h"
+#include "DHShipTanks.h"
 #include "DHSky.h"
 #include "DHStory.h"
 #include "Dom/JsonObject.h"
@@ -23,6 +24,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -117,6 +119,7 @@ ADHAirship::ADHAirship()
 	Root->SetMobility(EComponentMobility::Movable);
 	RootComponent = Root;
 	Sky = CreateDefaultSubobject<UDHShipSky>(TEXT("Sky"));
+	Tanks = CreateDefaultSubobject<UDHShipTanks>(TEXT("Tanks"));
 }
 
 ADHAirship* ADHAirship::Get(const UObject* Context)
@@ -208,6 +211,7 @@ void ADHAirship::BeginPlay()
 
 void ADHAirship::EndPlay(const EEndPlayReason::Type Reason)
 {
+	ClearWay(false);
 	Sky->Strike();
 	Undress();
 	for (UAudioComponent* A : Loops)
@@ -234,7 +238,7 @@ void ADHAirship::EndPlay(const EEndPlayReason::Type Reason)
 
 // ---------------------------------------------------------------------------------------------- what it is made of
 /** {"pieces": [{"mesh": "SM_DH_S_fore", "at": [x, y, z], "yaw": 0, "shown": true, "solid": false}], "lamps": [[x, y, z, reach, strength]]}, in metres.
- *  Of the inside only the lamps are read: its rooms hang there by UDHShipFrame. The plan of the decks has them as {"at", "power", "colour"}. */
+ *  Of the inside only the lamps are read: its rooms hang there by UDHShipFrame. The plan of the decks has them as {"at", "power", "colour", "reach"}. */
 void ADHAirship::ReadPieces(const TCHAR* File, bool bIn)
 {
 	FString Text;
@@ -273,13 +277,15 @@ void ADHAirship::ReadPieces(const TCHAR* File, bool bIn)
 			{
 				const TSharedPtr<FJsonObject> P = V->AsObject();
 				const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
-				double Power = 1.;
+				double Power = 1., Reach = 15.;
 				FString Colour;
 				P->TryGetNumberField(TEXT("power"), Power);
+				P->TryGetNumberField(TEXT("reach"), Reach);
 				P->TryGetStringField(TEXT("colour"), Colour);
 				if (P->TryGetArrayField(TEXT("at"), At))
 				{
-					Bulbs.Add({Point(*At), 1500.f, float(Power) * 2.2f, Colour == TEXT("cold") ? FLinearColor(0.62f, 0.84f, 1.f) : Colour == TEXT("green") ? FLinearColor(0.62f, 1.f, 0.70f)
+					// a lamp in a hall has further to shine than one in a cabin
+					Bulbs.Add({Point(*At), float(Reach) * 100.f, float(Power * 2.2 * FMath::Pow(FMath::Max(Reach, 8.) / 15., 1.4)), Colour == TEXT("cold") ? FLinearColor(0.62f, 0.84f, 1.f) : Colour == TEXT("green") ? FLinearColor(0.62f, 1.f, 0.70f)
 						: Colour == TEXT("red") ? FLinearColor(1.f, 0.24f, 0.14f) : Colour == TEXT("fire") ? FLinearColor(1.f, 0.52f, 0.20f) : FLinearColor(1.f, 0.80f, 0.55f)});
 				}
 				continue;
@@ -434,7 +440,7 @@ void ADHAirship::Gear(float DeltaTime)
 	if (Ramp && (To != Mouth || DeltaTime <= 0.f))
 	{
 		const float Out = float(DHShipWay::Even(To));
-		Ramp->SetRelativeLocationAndRotation(RampAt + FVector(-2700. * (1.f - Out), 0, -90. * (1.f - Out)), FRotator(-11.f * FMath::Clamp(Out * 3.f - 2.f, 0.f, 1.f), 0, 0));
+		Ramp->SetRelativeLocationAndRotation(RampAt + FVector(-2700. * (1.f - Out), 0, -90. * (1.f - Out)), FRotator(-12.4f * FMath::Clamp(Out * 3.f - 2.f, 0.f, 1.f), 0, 0));
 	}
 }
 
@@ -826,6 +832,50 @@ ADHAirship* ADHAirship::Under(const AActor* Who)
 	return S && S->Holds(Who->GetActorLocation(), 100.f) ? S : nullptr;
 }
 
+/** The mountains stand in the world as great simple blocks that reach far above their peaks, and an unseen wall keeps wanderers from them. The ship passes through both,
+	and whoever stands on it would be pushed off, or stopped in the middle of the air. */
+void ADHAirship::ClearWay(bool bClear)
+{
+	if (bClear == bClearWay)
+	{
+		return;
+	}
+	bClearWay = bClear;
+	if (!bClear)
+	{
+		for (const TWeakObjectPtr<AActor>& A : InTheWay)
+		{
+			if (A.IsValid())
+			{
+				A->SetActorEnableCollision(true);
+			}
+		}
+		InTheWay.Reset();
+		return;
+	}
+	const FVector Far = Dock + FRotator(0., Heading, 0.).Vector() * 1200000.;
+	FBox Way(ForceInit);
+	Way += Dock;
+	Way += Far;
+	Way = Way.ExpandBy(FVector(20000., 20000., 200000.));
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (*It == this || !It->GetActorEnableCollision() || !It->GetRootComponent())
+		{
+			continue;
+		}
+		FVector Middle, Half;
+		It->GetActorBounds(true, Middle, Half);
+		// as wide as a range of mountains and as high, and not as large as the sky
+		if (Half.GetMax() > 250000. && Half.GetMax() < 1600000. && Middle.Z + Half.Z > 70000. && Way.Intersect(FBox::BuildAABB(Middle, Half)))
+		{
+			It->SetActorEnableCollision(false);
+			InTheWay.Add(*It);
+		}
+	}
+	UE_LOG(LogDHShip, Display, TEXT("%d great things are out of the way"), InTheWay.Num());
+}
+
 void ADHAirship::Crew()
 {
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -864,6 +914,17 @@ void ADHAirship::Crew()
 		return;
 	}
 	SinceCrew = 0.f;
+	ClearWay(She && IsFlying() && Holds(She->GetActorLocation(), 2000.f));
+	// a storm of sand belongs to the desert: none comes up while she is away with the ship, and one that blows when it casts off dies down
+	SinceCalm += 0.4f;
+	if (bClearWay && SinceCalm > 120.f)
+	{
+		SinceCalm = 0.f;
+		if (UDHSkySubsystem* Weather = GetWorld()->GetSubsystem<UDHSkySubsystem>())
+		{
+			Weather->CallStorm(false);
+		}
+	}
 	const auto Tell = [](ACharacter* C, bool bOn)
 	{
 		if (UCharacterMovementComponent* M = C ? C->GetCharacterMovement() : nullptr)
@@ -900,16 +961,42 @@ void ADHAirship::Lamps()
 		return;
 	}
 	const bool bIn = bInside && Holds(PC->PlayerCameraManager->GetCameraLocation(), -60.f);
-	if (bIn != bEyeIn)
+	// from inside the panes are not there, except for the rain that runs down on them
+	const bool bWater = bIn && Sky->GetWet() > 0.01f;
+	if (bWater && !PanePaint)
+	{
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/DragonsHeaven/Sea/M_DH_SeaPane.M_DH_SeaPane")))
+		{
+			PanePaint = UMaterialInstanceDynamic::Create(M, this);
+		}
+	}
+	if (bIn != bEyeIn || bWater != bRuns)
 	{
 		bEyeIn = bIn;
+		bRuns = bWater;
 		for (const FPiece& P : Pieces)
 		{
 			if (P.bGlass && P.Body.IsValid())
 			{
-				P.Body->SetVisibility(!bIn);
+				P.Body->SetVisibility(!bIn || (bWater && PanePaint));
+				if (bWater && PanePaint)
+				{
+					for (int32 I = 0; I < P.Body->GetNumMaterials(); ++I)
+					{
+						P.Body->SetMaterial(I, PanePaint);
+					}
+				}
+				else
+				{
+					P.Body->EmptyOverrideMaterials();
+				}
 			}
 		}
+	}
+	if (bRuns && PanePaint)
+	{
+		PanePaint->SetScalarParameterValue(TEXT("Wet"), Sky->GetWet());
+		PanePaint->SetScalarParameterValue(TEXT("Falls"), Sky->GetFalls());
 	}
 	if (Bulbs.IsEmpty())
 	{

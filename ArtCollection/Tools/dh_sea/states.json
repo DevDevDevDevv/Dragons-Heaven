@@ -1,0 +1,11 @@
+{
+ "calm":     {"wind": 6,  "swell": 0.9, "high": 1.15, "chop": 1.0,  "breaks": 0.40, "stay": 2.5, "gloom": 0.0,  "clear": 26000},
+ "moderate": {"wind": 11, "swell": 1.8, "high": 1.35, "chop": 1.25, "breaks": 0.76, "stay": 4.0, "gloom": 0.0,  "clear": 22000},
+ "rough":    {"wind": 16, "swell": 3.0, "high": 1.4,  "chop": 1.35, "breaks": 0.76, "stay": 5.0, "gloom": 0.35, "clear": 15000},
+ "storm":    {"wind": 23, "swell": 5.0, "high": 1.4,  "chop": 1.45, "breaks": 0.78, "stay": 6.0, "gloom": 1.0,  "clear": 7000, "rain": 1.0},
+ "flight":   {"windTo": -28, "under": 340,
+              "out":  [{"from": 0, "state": "calm", "takes": 0}, {"from": 75, "state": "moderate", "takes": 60}, {"from": 330, "state": "rough", "takes": 90}],
+              "back": [{"from": 0, "state": "storm", "takes": 3}]},
+ "water":    {"DeepCalm": "1F5E76", "MidCalm": "3A849C", "PaleCalm": "74B8C2", "WhiteCalm": "EEF3E8", "DeepStorm": "376674", "MidStorm": "578892", "PaleStorm": "9CBEBC", "WhiteStorm": "FBFFFA"},
+ "ceil":     {"CeilDark": "3E505C", "CeilMid": "6A7E86", "CeilPale": "A9B6B4"}
+}

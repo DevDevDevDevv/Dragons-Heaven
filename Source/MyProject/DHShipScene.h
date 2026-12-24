@@ -62,16 +62,19 @@ private:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override { return WorldType == EWorldType::Game || WorldType == EWorldType::PIE; }
 	bool Read();
 	void Begin(int32 LineAt);
-	void Cut(const FShot& Shot, float Over);
+	void Cut(FName Shot, float Over);
 	void Send(FMan& M, std::initializer_list<FVector> Way, float Yaw, float Speed = 150.f);
 	void Move(FMan& M, float DeltaTime);
 	void Look(float DeltaTime);
 	void Finish();
+	/** The mouth of whoever speaks. */
+	void Mouths(float DeltaTime);
 	APlayerController* Player() const;
 	void Fade(float A, float B, float Over) const;
 	void Murmur(const FMan* M, float Secs);
 
 	TArray<FLine> Lines;
+	TMap<FName, FShot> Shots;
 	FMan Colonel, Captain;
 	EPart Part = EPart::None;
 	int32 At = INDEX_NONE;

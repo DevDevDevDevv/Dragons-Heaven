@@ -6,6 +6,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "DHAirship.h"
+#include "DHAvocetAnimInstance.h"
 #include "DHBlast.h"
 #include "DHFightComponent.h"
 #include "DHFighter.h"
@@ -40,8 +41,8 @@ namespace DHShipStage
 	/** Fading out, seconds of darkness, and the last moment of it, after whoever has to has set the ship on its way. */
 	constexpr float Out = 1.7f, Dark = 3.2f, Rest = 0.35f;
 	constexpr float HoldToSkip = 0.9f;
-	/** The archive: its door, the case in the middle, the shaft she lies in. */
-	const FVector Door(-21.0, 0.0, 38.0), Case(-32.0, 0.0, 39.05), Slats(-36.0, 14.0, 38.65), Her(-36.0, 15.5, 38.75);
+	/** The door of the archive, metres in the ship. */
+	const FVector Door(-21.0, 0.0, 38.0);
 	const FLinearColor Black(0.f, 0.f, 0.f);
 
 	FLinearColor Hex(const TCHAR* H) { return FLinearColor::FromSRGBColor(FColor::FromHex(H)); }
@@ -134,7 +135,31 @@ bool UDHShipScene::Read()
 			Q.Secs = float(Secs);
 		}
 	}
-	return Lines.Num() > 0;
+	// where the camera stands: a file of its own, read each time, so that it can be tried without a build
+	Shots.Reset();
+	const TSharedPtr<FJsonObject>* Views = nullptr;
+	if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("DragonsHeaven/Data/ship_scene.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), O) && O
+		&& O->TryGetObjectField(TEXT("shots"), Views))
+	{
+		const auto Point = [](const TSharedPtr<FJsonObject>& Q, const TCHAR* Key, int32 I)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Both;
+			if (!Q->TryGetArrayField(Key, Both) || !Both->IsValidIndex(I))
+			{
+				return FVector::ZeroVector;
+			}
+			const TArray<TSharedPtr<FJsonValue>>& A = (*Both)[I]->AsArray();
+			return A.Num() > 2 ? FVector(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber()) : FVector::ZeroVector;
+		};
+		for (const auto& V : (*Views)->Values)
+		{
+			const TSharedPtr<FJsonObject> Q = V.Value->AsObject();
+			double Fov = 45.;
+			Q->TryGetNumberField(TEXT("fov"), Fov);
+			Shots.Add(FName(V.Key), {Point(Q, TEXT("from"), 0), Point(Q, TEXT("at"), 0), Point(Q, TEXT("from"), 1), Point(Q, TEXT("at"), 1), float(Fov)});
+		}
+	}
+	return Lines.Num() > 0 && Shots.Num() > 0;
 }
 
 // ---------------------------------------------------------------------------------------------- beginning and end
@@ -282,9 +307,12 @@ void UDHShipScene::Fade(float A, float B, float Over) const
 }
 
 // ---------------------------------------------------------------------------------------------- what is seen
-void UDHShipScene::Cut(const FShot& Shot, float Over)
+void UDHShipScene::Cut(FName Shot, float Over)
 {
-	Now = Shot;
+	if (const FShot* S = Shots.Find(Shot))
+	{
+		Now = *S;
+	}
 	InShot = 0.f;
 	ShotLasts = FMath::Max(Over, 0.1f);
 	if (const APlayerController* PC = Player(); PC && PC->PlayerCameraManager)
@@ -293,7 +321,7 @@ void UDHShipScene::Cut(const FShot& Shot, float Over)
 	}
 	if (View)
 	{
-		View->GetCameraComponent()->SetFieldOfView(Shot.Fov);
+		View->GetCameraComponent()->SetFieldOfView(Now.Fov);
 	}
 	Look(0.f);
 }
@@ -324,49 +352,48 @@ void UDHShipScene::Begin(int32 LineAt)
 	const FLine& L = Lines[At];
 	const FName Cue = L.Cue;
 	Murmur(L.Who == TEXT("Colonel") ? &Colonel : L.Who == TEXT("Captain") ? &Captain : nullptr, L.Secs);
-	const double Eye = 38. + 1.62;
 	if (Cue == TEXT("Steps"))
 	{
 		// beside her in the shaft: she looks up, light falls through the bars on her
-		Cut({Her + FVector(-1.55, -0.12, 0.20), Her + FVector(0.10, -0.10, 0.02), Her + FVector(-1.25, -0.12, 0.17), Her + FVector(0.15, -0.16, 0.04), 58.f}, L.Secs + 0.6f);
+		Cut(TEXT("Steps"), L.Secs + 0.6f);
 	}
 	else if (Cue == TEXT("Enter"))
 	{
 		// what she sees: through the bars, between the shelves, the door
 		Send(Colonel, {FVector(-24.6, -0.7, 38.), FVector(-28.4, -1.7, 38.)}, 170.f, 135.f);
 		Send(Captain, {FVector(-24.8, 0.8, 38.), FVector(-28.6, 1.6, 38.)}, 185.f, 160.f);
-		Cut({Slats + FVector(0.05, 0.42, 0.10), FVector(-26.5, 1.0, 39.0), Slats + FVector(0.02, 0.30, 0.12), FVector(-28.0, 0.6, 39.1), 38.f}, L.Secs + 0.5f);
+		Cut(TEXT("Enter"), L.Secs + 0.5f);
 	}
 	else if (Cue == TEXT("Look"))
 	{
 		// low, over the case, as they come up to it
 		Send(Colonel, {FVector(-30.2, -1.5, 38.)}, 165.f, 120.f);
 		Send(Captain, {FVector(-30.5, 0.9, 38.)}, 180.f, 140.f);
-		Cut({FVector(-35.6, -1.3, 38.75), FVector(-29.6, -0.2, 39.5), FVector(-35.0, -1.0, 38.85), FVector(-29.8, -0.1, 39.5), 42.f}, L.Secs);
+		Cut(TEXT("Look"), L.Secs);
 	}
 	else if (Cue == TEXT("Case"))
 	{
 		// the captain's face, bent over the lock
 		Send(Captain, {FVector(-30.75, 0.45, 38.)}, 190.f, 90.f);
-		Cut({FVector(-33.4, 1.7, 39.35), FVector(-30.8, 0.5, 39.42), FVector(-33.0, 1.6, 39.32), FVector(-30.8, 0.45, 39.40), 34.f}, L.Secs);
+		Cut(TEXT("Case"), L.Secs);
 	}
 	else if (Cue == TEXT("Empty"))
 	{
 		// from above: red cloth, glass, and nothing on it
-		Cut({FVector(-31.2, -0.4, 43.6), Case + FVector(0.15, 0, 0), FVector(-31.4, -0.3, 42.6), Case, 40.f}, L.Secs);
+		Cut(TEXT("Empty"), L.Secs);
 	}
 	else if (Cue == TEXT("Turn"))
 	{
 		// he turns away from the case, towards the shelves, the walls, her
 		Send(Colonel, {FVector(-30.6, -1.7, 38.)}, 112.f, 60.f);
-		Cut({FVector(-31.7, 1.6, Eye - 0.12), FVector(-30.5, -1.6, Eye - 0.05), FVector(-31.6, 1.1, Eye - 0.10), FVector(-30.55, -1.6, Eye - 0.02), 36.f}, L.Secs * 0.55f);
+		Cut(TEXT("Turn"), L.Secs * 0.55f);
 	}
 	else if (Cue == TEXT("Leave"))
 	{
 		// again through the bars; they go, and the dark comes in from the sides
 		Send(Captain, {FVector(-26.0, 0.9, 38.), FVector(-21.6, 0.2, 38.), FVector(-16.0, 0.0, 38.)}, 0.f, 210.f);
 		Send(Colonel, {FVector(-26.0, -0.6, 38.), FVector(-21.6, -0.1, 38.), FVector(-16.0, 0.0, 38.)}, 0.f, 130.f);
-		Cut({Slats + FVector(0.02, 0.30, 0.12), FVector(-28.0, 0.6, 39.0), Slats + FVector(0.06, 0.95, 0.10), FVector(-27.0, 0.9, 39.0), 40.f}, L.Secs + 1.4f);
+		Cut(TEXT("Leave"), L.Secs + 1.4f);
 	}
 	else if (L.Who == TEXT("Captain"))
 	{
@@ -374,20 +401,20 @@ void UDHShipScene::Begin(int32 LineAt)
 		{
 			// he understands what is missing
 			Send(Captain, {}, 214.f);
-			Cut({FVector(-32.5, -0.7, Eye - 0.06), FVector(-30.75, 0.45, Eye - 0.06), FVector(-32.1, -0.5, Eye - 0.05), FVector(-30.75, 0.45, Eye - 0.05), 32.f}, L.Secs);
+			Cut(TEXT("Captain"), L.Secs);
 		}
 		else
 		{
 			// both of them, wide, small under the shelves
 			Send(Captain, {}, 262.f);
-			Cut({FVector(-35.4, 4.6, 40.9), FVector(-30.3, -0.6, 39.2), FVector(-35.0, 4.0, 40.7), FVector(-30.4, -0.6, 39.25), 46.f}, L.Secs);
+			Cut(TEXT("Wide"), L.Secs);
 		}
 	}
 	else if (L.Who == TEXT("Colonel"))
 	{
 		// from below: a man who is used to being obeyed
 		Send(Colonel, {}, 78.f);
-		Cut({FVector(-30.0, 0.9, 38.95), FVector(-30.55, -1.6, Eye - 0.05), FVector(-30.1, 0.7, 38.98), FVector(-30.55, -1.6, Eye - 0.02), 40.f}, L.Secs);
+		Cut(TEXT("Colonel"), L.Secs);
 	}
 }
 
@@ -448,6 +475,27 @@ void UDHShipScene::Murmur(const FMan* M, float Secs)
 	}
 }
 
+/** Syllables, about five a second, with a breath between the words; ah, ee and oo as chance has it. */
+void UDHShipScene::Mouths(float DeltaTime)
+{
+	const bool bTalks = Lines.IsValidIndex(At) && (Part == EPart::In || Part == EPart::Talk) && InLine > 0.12f && InLine < Lines[At].Secs - 0.4f;
+	const float T = GetWorld()->GetTimeSeconds();
+	for (const FMan* M : {&Colonel, &Captain})
+	{
+		const ADHFighter* F = M->Who.Get();
+		UDHAvocetAnimInstance* A = F ? Cast<UDHAvocetAnimInstance>(F->GetMesh()->GetAnimInstance()) : nullptr;
+		if (!A)
+		{
+			continue;
+		}
+		const bool bHe = bTalks && Lines[At].Who == (M == &Colonel ? FName(TEXT("Colonel")) : FName(TEXT("Captain")));
+		const float Word = FMath::Clamp(FMath::PerlinNoise1D(T * 1.7f) * 2.4f + 0.75f, 0.f, 1.f), Beat = M == &Colonel ? 4.6f : 5.8f;
+		const float Open = bHe ? Word * (0.25f + 0.75f * FMath::Square(FMath::Sin(T * Beat * UE_PI))) : 0.f;
+		A->Speaks = FMath::FInterpTo(A->Speaks, Open, DeltaTime, 22.f);
+		A->Mouth = FMath::FInterpTo(A->Mouth, FMath::Clamp(FMath::PerlinNoise1D(T * 2.9f + 40.f) * 2.f, -0.9f, 0.9f), DeltaTime, 12.f);
+	}
+}
+
 // ---------------------------------------------------------------------------------------------- time
 void UDHShipScene::Tick(float DeltaTime)
 {
@@ -465,6 +513,7 @@ void UDHShipScene::Tick(float DeltaTime)
 		return;
 	}
 	InPart += DeltaTime;
+	Mouths(DeltaTime);
 	APlayerController* PC = Player();
 	if (Part == EPart::In || Part == EPart::Talk)
 	{
@@ -478,7 +527,7 @@ void UDHShipScene::Tick(float DeltaTime)
 		{
 			// her eyes behind the bars
 			bSecond = true;
-			Cut({Slats + FVector(-0.5, -1.9, 0.25), Slats + FVector(0.02, 0.9, 0.02), Slats + FVector(-0.35, -1.35, 0.20), Slats + FVector(0.02, 0.9, 0.04), 30.f}, L.Secs * 0.5f);
+			Cut(TEXT("Eyes"), L.Secs * 0.5f);
 		}
 		if (Voice && InLine > L.Secs - 0.45f)
 		{

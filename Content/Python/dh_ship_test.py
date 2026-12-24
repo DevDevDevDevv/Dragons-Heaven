@@ -107,6 +107,15 @@ def out():
     p.run(st, watch=where, every=1.0)
 
 
+def short():
+    """what the paints look like, in a minute: the back of the ship, the sea on all sides, the white in the cloud"""
+    st = [(0, cmd('dh.Ship come')), (2, put(-55, -4, 72, 40)), (3, eye(-120, 150, 190, -45, -38, 60)), (8, p.pic('ship_s_above')), (8.5, cmd('dh.Ship off')), (9, cmd('dh.Ship skip 80'))]
+    see = [(2, 'in1', BRIDGE), (4, 'in2', BRIDGE), (6, 'in3', WINDOW), (9, 'out1', BRIDGE), (11, 'out2', BRIDGE), (17, 'sea_window', WINDOW), (20, 'sea_bridge', BRIDGE), (23, 'sea_back', BACK), (26, 'sea_down', eye(40, 100, 60, 60, -50, 70))]
+    for t, n, e in see:
+        st += [(10 + t - 1.5, e), (10 + t, p.pic('ship_s_' + n)), (10 + t + .2, say)]
+    p.run(st, watch=where, every=1.0)
+
+
 def home(secs=122):
     st = [(0, cmd('dh.Ship back %d' % secs)), (.5, say)]
     see = [(4, 'sea', WINDOW), (12, 'sea_ahead', BRIDGE), (24, 'cloud1', WINDOW), (secs - 90, 'white', WINDOW), (secs - 84, 'cloud2', BRIDGE), (secs - 76, 'range', WINDOW), (secs - 60, 'range2', BRIDGE), (secs - 45, 'desert', WINDOW),

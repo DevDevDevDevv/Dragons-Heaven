@@ -1,0 +1,136 @@
+"""The ocean in play: seen from the airship and from her windows, in every state, at every hour, at every quality, and what it costs.
+
+    import dh_ship_test as s, dh_sea_test as o
+    s.begin()         # in a call of its own; then wait until the play has started
+    o.first()         # the quickest look: every state from the bridge, a window, the outside and straight down (about a minute)
+    o.hours()         # a moderate sea from dawn to night
+    o.seam()          # the last seconds of the real flight, the cloud, the first of the simulated one; and the water flows from calm to storm before the window
+    o.views()         # out of every room that has windows, from the middle of the room and close to the pane
+    o.quality()       # Water at Simple, Full and Fine with the frame rate of each; the person's own choice is put back
+    o.presets()       # the four presets of the graphics menu with the frame rate of each, over a rough sea
+    s.see()           # what the last one wrote down
+Pictures: Saved/Pics/sea_*.png. dh.Sea prints what the sea does into the log."""
+import unreal
+import dh_play as p
+import dh_ship_test as s
+
+WINDOW, BRIDGE, BACK = s.WINDOW, s.BRIDGE, s.BACK
+DOWN = s.eye(40, 100, 60, 60, -50, 70)
+ROOF = s.eye(-55, -4, 73.7, 78, -9, 75)
+LOW = s.eye(150, -260, -250, 160, 3, 65)
+K = {}
+
+
+def at_sea():
+    """out over the water without the long flight"""
+    return [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour 10')), (.2, s.cmd('dh.Ship come')), (2, s.put(-55, -4, 72, 40)), (8, s.cmd('dh.Ship off')), (8.5, s.cmd('dh.Ship skip 100'))]
+
+
+def say():
+    p.cmd('dh.Sea')
+    p.cmd('dh.Ship')
+
+
+def _look(t, name, views, gap=2.6):
+    st = []
+    for n, e in views:
+        st += [(t, e), (t + gap - .3, p.pic('sea_%s_%s' % (name, n)))]
+        t += gap
+    return st, t
+
+
+ALL = [('window', WINDOW), ('bridge', BRIDGE), ('back', BACK), ('down', DOWN)]
+
+
+def first(states=('calm', 'moderate', 'rough', 'storm'), views=ALL):
+    st, t = at_sea(), 16.
+    for k in states:
+        st += [(t, s.cmd('dh.Sea %s 0' % k)), (t, WINDOW)]
+        a, t = _look(t + (9. if k == 'storm' else 4.), k, views)
+        st += a + [(t, say)]
+    p.run(st, watch=s.where, every=2.0)
+
+
+def hours(state='moderate', at=(6.2, 8, 12, 17.6, 18.6, 23)):
+    st, t = at_sea() + [(9, s.cmd('dh.Sea %s 0' % state))], 14.
+    for h in at:
+        st += [(t, s.cmd('dh.Hour %s' % h))]
+        a, t = _look(t + 2., 'h%s' % str(h).replace('.', '_'), [('window', WINDOW), ('back', BACK)])
+        st += a
+    p.run(st + [(t, say)], watch=s.where, every=2.0)
+
+
+def seam():
+    st = [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour 10')), (.2, s.cmd('dh.Ship come')), (2, s.put(-55, -4, 72, 40)), (8, s.cmd('dh.Ship off')), (8.5, s.cmd('dh.Ship skip 74')), (9, WINDOW)]
+    st += [(10 + i * 1.5, p.pic('sea_seam_%02d' % i)) for i in range(18)]
+    st += [(38, s.cmd('dh.Sea storm 20')), (38, BACK)] + [(40 + i * 3, p.pic('sea_flow_%d' % i)) for i in range(8)]
+    p.run(st + [(64, say)], watch=s.where, every=.5)
+
+
+def views(state='moderate', only=None):
+    """she stands in every room that has windows, and looks out: from the middle of the room, and close to the pane. The rooms hang in the ship only where she is"""
+    import json, os
+    plan = json.load(open(os.path.join(unreal.Paths.project_content_dir(), 'DragonsHeaven', 'Data', 'airship.json'), encoding='utf-8'))
+    st, t = at_sea() + [(9, s.cmd('dh.Sea %s 0' % state))], 14.
+    for r in plan['rooms']:
+        W = r.get('windows')
+        if not W or (only and r['id'] not in only):
+            continue
+        w = W[len(W) // 2]
+        x, y, z = w['at']
+        dx, dy = {'x+': (1, 0), 'x-': (-1, 0), 'y+': (0, 1), 'y-': (0, -1)}.get(w['face'], (0, 0))
+        yaw = {'x+': 0, 'x-': 180, 'y+': 90, 'y-': -90}.get(w['face'], 0)
+        flat = dx or dy
+        a = (x - dx * 5, y - dy * 5, r['z']) if flat else (x - 4, y, r['z'])
+        st += [(t, s.put(*a, yaw, -4))]
+        st += [(t + 4., s.eye(x - dx * 5.2, y - dy * 5.2, r['z'] + 1.8, yaw, -2, 75) if flat else s.eye(x - 3, y, z + 3, 0, -55, 75)), (t + 5.6, p.pic('sea_v_%s_room' % r['id']))]
+        st += [(t + 5.8, s.eye(x - dx * .9, y - dy * .9, max(z + w['h'] / 2, r['z'] + 1.6), yaw, -9, 80) if flat else s.eye(x, y, z + 1.6, 0, -88, 80)), (t + 7.2, p.pic('sea_v_%s_pane' % r['id']))]
+        t += 7.6
+    p.run(st + [(t, say)], watch=s.where, every=2.0)
+
+
+def _gfx():
+    return unreal.GameplayStatics.get_game_instance(p.world()).get_subsystem(unreal.DHGraphicsSubsystem) if hasattr(unreal.GameplayStatics.get_game_instance(p.world()), 'get_subsystem') else next(o for o in unreal.ObjectIterator(unreal.DHGraphicsSubsystem) if o.get_outer() == unreal.GameplayStatics.get_game_instance(p.world()))
+
+
+def _pace(name, secs=5.):
+    """frames of so many seconds"""
+    def a():
+        K['n'], K['f'] = name, p.R['frames']
+        K['t'] = unreal.SystemLibrary.get_platform_time_seconds() if hasattr(unreal.SystemLibrary, 'get_platform_time_seconds') else unreal.GameplayStatics.get_real_time_seconds(p.world())
+
+    def b():
+        n = unreal.SystemLibrary.get_platform_time_seconds() if hasattr(unreal.SystemLibrary, 'get_platform_time_seconds') else unreal.GameplayStatics.get_real_time_seconds(p.world())
+        p.LOG.append('PACE %-22s %.1f fps' % (name, (p.R['frames'] - K['f']) / max(n - K['t'], .01)))
+    return a, b, secs
+
+
+def _paced(t, name, view):
+    a, b, secs = _pace(name)
+    return [(t, view), (t + 2, a), (t + 2 + secs, b), (t + 2.2 + secs, p.pic('sea_' + name))], t + 3.4 + secs
+
+
+def quality():
+    import dh_gfx_test as g
+    keep = {}
+    st, t = at_sea() + [(9, s.cmd('dh.Sea rough 0')), (9.1, lambda: keep.update(Water=g.gfx().get_option('Water')))], 16.
+    st += [(t, s.cmd('dh.Sea down'))]
+    a, t = _paced(t + .5, 'q_none', BACK)
+    st += a + [(t, s.cmd('dh.Sea up'))]
+    for i, n in enumerate(('simple', 'full', 'fine')):
+        st += [(t, (lambda i: lambda: g.gfx().set_option('Water', i))(i))]
+        for v, e in (('back', BACK), ('window', WINDOW)):
+            a, t = _paced(t + .8, 'q_%s_%s' % (n, v), e)
+            st += a
+    p.run(st + [(t, lambda: g.gfx().set_option('Water', keep['Water'])), (t + .2, say)], watch=s.where, every=5.0)
+
+
+def presets():
+    import dh_gfx_test as g
+    st, t = at_sea() + [(9, s.cmd('dh.Sea rough 0')), (9.1, g._keep)], 16.
+    for i in range(4):
+        st += [(t, (lambda i: lambda: g.gfx().apply_preset(i))(i))]
+        for v, e in (('back', BACK), ('window', WINDOW)):
+            a, t = _paced(t + 3., 'p%d_%s' % (i, v), e)
+            st += a
+    p.run(st + [(t, g._back), (t + .5, say)], watch=s.where, every=5.0)
