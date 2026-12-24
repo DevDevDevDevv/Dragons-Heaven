@@ -179,6 +179,11 @@ def finish_form():
                         # the wall of a stair house is rail enough
                         if s['floors'][0] <= k['z'] < s['top'] and (abs(at - (B[1] if al == 'x' else B[0])) < .5 or abs(at - (B[3] if al == 'x' else B[2])) < .5):
                             gaps.append((max(lo, B[0] if al == 'x' else B[1]), min(hi, B[2] if al == 'x' else B[3])))
+                    for h in doors:                 # none across a door either
+                        for x, y, z in (h['from'], h['to']):
+                            v, u = (y, x) if al == 'x' else (x, y)
+                            if h['along'] != al and abs(z - k['z']) < .05 and abs(v - at) < .06 and lo < u < hi:
+                                gaps.append((max(lo, u - h['w'] / 2 - .1), min(hi, u + h['w'] / 2 + .1)))
                     gaps = sorted(g for g in gaps if g[0] <= g[1])
                     at_ = lo
                     for g in gaps:

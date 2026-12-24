@@ -112,6 +112,9 @@ def walk(which, crew=False, pace=1.5):
         W['t'] += dt
         if math.dist(a[:2], b[:2]) < .3 and abs(a[2] - b[2]) > 1:                                # straight up or down: a ladder, a lift
             W['jumps'] += 1
+            if any(math.dist(b[:2], q['at']) < 1 for q in PLAN.get('lifts', ())) and W['at'] + 1 < len(P):     # its plate stayed below: out through the gate at once
+                W['at'] += 1
+                b = (list(P[W['at']]) + [b[2]])[:3]
             me.set_actor_location(world(b[0], b[1], b[2] + 1.0, on()), False, True)
             W['at'] += 1
             return
