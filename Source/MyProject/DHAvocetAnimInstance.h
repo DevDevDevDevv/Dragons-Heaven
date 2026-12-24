@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "DHCoverComponent.h"
+#include "DHSneakComponent.h"
 #include "DHPhysiqueComponent.h"
 #include "DHRestComponent.h"
 #include "DHAvocetAnimInstance.generated.h"
@@ -61,6 +63,8 @@ struct FDHAvocetState
 	float FootLift[2] = {0, 0};
 	FVector FootNormal[2] = {FVector::UpVector, FVector::UpVector};
 	FVector Wind = FVector::ZeroVector;
+	/** How far the ship she is aboard of has carried her, all in all: hair and cloth go along without noticing. */
+	FVector Ride = FVector::ZeroVector;
 
 	// ---- the fight
 	/** A move played over everything else: the one in hand, and the one it took over from. */
@@ -110,6 +114,10 @@ struct FDHAvocetState
 	float RideWeight = 0;
 	/** Seated on a bench, leaning on a railing or a wall. */
 	FDHRestPose Rest;
+	/** Behind a wall. */
+	FDHCoverPose Cover;
+	/** Down low, at somebody's throat, in a shaft. */
+	FDHSneakPose Sneak;
 	float LimbWeight = 0, Floor = 0;
 };
 
@@ -132,6 +140,7 @@ struct FDHAvocetProxy : public FAnimInstanceProxy
 	FDHAvocetState S;
 	TArray<FDHSpringChain> Chains;
 	TArray<FSwing> Swings;
+	FVector Rode = FVector::ZeroVector;
 	float Elapsed = 0.f;
 };
 
@@ -181,6 +190,9 @@ public:
 	/** Seated at a machine's controls, with the wheel turned from -1 to 1. Set by the machine. */
 	UPROPERTY(BlueprintReadWrite, Category = "State") bool bSeated = false;
 	UPROPERTY(BlueprintReadWrite, Category = "State") float Steer = 0.f;
+	/** Speaking: how far the mouth is open, 0 to 1, and its form, -1 broad to 1 round. */
+	float Speaks = 0.f, Mouth = 0.f;
+	bool bSpoke = false;
 
 	FDHAvocetState State;
 	/** Set by whoever carries something too large for the clips: see FDHAvocetState::GripAt. */
@@ -209,6 +221,10 @@ private:
 	TWeakObjectPtr<const class UDHGunComponent> Gunnery;
 	TWeakObjectPtr<const class UDHPhysiqueComponent> Physique;
 	TWeakObjectPtr<const class UDHRestComponent> Resting;
+	TWeakObjectPtr<const class UDHCoverComponent> Covering;
+	/** Somebody else who hides has it from his brain. */
+	TWeakObjectPtr<const class UDHFighterBrain> Minding;
+	TWeakObjectPtr<const class UDHSneakComponent> Sneaking;
 	float StepSpeed = 125.f;
 	FName Styled;
 };

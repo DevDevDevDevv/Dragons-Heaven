@@ -1,0 +1,609 @@
+// A shootout, for anyone on foot who is not the player. He gets behind the nearest thing that stops a bullet: low, he ducks behind it and
+// rises to shoot over it; high, he stands with his back to it at its end and steps out past the corner. One burst, and back again: he loads
+// there, waits a moment, and looks out anew. Whoever is out of his sight he does not run after: he keeps his sights on the place where he
+// saw them last, and only when that has gone on for long does one of them go and look. The poses are those of the player's own cover.
+
+#include "DHFighterBrain.h"
+
+#include "Animation/AnimSequence.h"
+#include "CollisionShape.h"
+#include "DHBlast.h"
+#include "DHCombatComponent.h"
+#include "DHFightComponent.h"
+#include "DHFighter.h"
+#include "DHGunComponent.h"
+#include "DHMech.h"
+#include "DHVitalsComponent.h"
+#include "DHWeaponData.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+namespace DHShootout
+{
+	/** Heights above the ground, cm: his eyes when he stands, his knees, and what is over the head of somebody who ducks. */
+	constexpr float Eye = 149.f, Knee = 60.f, Over = 150.f;
+	/** Lower than this hides nobody; up to Low he ducks behind it and shoots over it. */
+	constexpr float Least = 80.f, Low = 126.f;
+	/** How far from the wall he stands, how far along it he looks for an end, and how far off he looks for walls at all. */
+	constexpr float Off = 43.f, Ends = 225.f, Far = 750.f;
+	/** The heights the clips were drawn for: see av_cover.py. */
+	constexpr float DrawnLow = 105.f;
+	/** Places tried in one search, one a frame; a place this good is taken at once, one worse than the other not at all. */
+	constexpr int32 Tries = 14;
+	constexpr float Good = 45.f, Worst = 330.f;
+
+	FVector Up(float Z) { return FVector(0, 0, Z); }
+}
+
+// ---------------------------------------------------------------------------------------------- finding something to get behind
+bool UDHFighterBrain::Probe(const ADHFighter* Me, const AActor* E, const FVector& Foe, const FVector& P, FDHShelter& Out) const
+{
+	using namespace DHShootout;
+	const UWorld* W = Me->GetWorld();
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShelter), false, Me);
+	Q.AddIgnoredActor(E);
+	FHitResult H;
+	const auto Line = [&](const FVector& A, const FVector& B) { return W->LineTraceSingleByChannel(H, A, B, ECC_Visibility, Q); };
+	const FVector Dir = (Foe - P).GetSafeNormal2D();
+	if (Dir.IsZero() || !Line(P + Up(Knee), P + Dir * 330.f + Up(Knee)) || H.bStartPenetrating || FMath::Abs(H.ImpactNormal.Z) > 0.4f || Cast<APawn>(H.GetActor()))
+	{
+		return false;
+	}
+	const FVector N = FVector(H.ImpactNormal.X, H.ImpactNormal.Y, 0.).GetSafeNormal(), R(N.Y, -N.X, 0.);
+	if ((N | Dir) > -0.5)
+	{
+		return false;
+	}
+	const FVector Face(H.ImpactPoint.X, H.ImpactPoint.Y, P.Z);
+	FVector G, GN;
+	const auto Floor = [&](FVector& At) 
+	{
+		if (!FDHStock::Ground(W, At, G, GN, 90.f, 160.f) || GN.Z < 0.8f || FMath::Abs(G.Z - P.Z) > 45.f)
+		{
+			return false;
+		}
+		At.Z = G.Z;
+		return true;
+	};
+	FVector Foot = Face + N * Off;
+	if (!Floor(Foot))
+	{
+		return false;
+	}
+	float Top = 0.f;
+	if (Line(Foot + Up(Over), Foot - N * (Off + 30.f) + Up(Over)))
+	{
+		Top = 200.f;
+	}
+	else
+	{
+		for (const float In : {5.f, 16.f})
+		{
+			if (Line(Face - N * In + Up(Over), Face - N * In + Up(30.f)) && !H.bStartPenetrating)
+			{
+				Top = FMath::Max(Top, static_cast<float>(H.ImpactPoint.Z - Foot.Z));
+			}
+		}
+	}
+	if (Top < Least)
+	{
+		return false;
+	}
+	Out.bLow = Top <= Low;
+	Out.Top = Top;
+	Out.Normal = N;
+	if (Out.bLow)
+	{
+		if (Line(Foot + Up(Eye), Foe))
+		{
+			return false;
+		}
+		Out.At = Out.Out = Foot;
+		Out.Side = FMath::FRand() < 0.5f ? 1.f : -1.f;
+	}
+	else
+	{
+		// its ends: felt in long steps, and the last one halved twice
+		float Nearest = Ends + 1.f;
+		for (const float S : {1.f, -1.f})
+		{
+			const FVector T = R * S;
+			// the gun is in the right hand: to the left he has to come out further
+			const float Beyond = S > 0.f ? 30.f : 46.f;
+			const float Room = Line(Foot + Up(Knee), Foot + T * (Ends + 80.f) + Up(Knee)) ? H.Distance : Ends + 80.f;
+			const auto Open = [&](float D) { return !Line(Foot + T * D + Up(Over), Foot + T * D - N * (Off + 45.f) + Up(Over)); };
+			float End = 0.f;
+			for (float D = 45.f; D <= FMath::Min(Ends, Room - Beyond - 34.f) && End <= 0.f; D += 45.f)
+			{
+				End = Open(D) ? D : 0.f;
+			}
+			if (End <= 0.f || End >= Nearest)
+			{
+				continue;
+			}
+			End = Open(End - 22.f) ? End - 22.f : End;
+			End = Open(End - 11.f) ? End - 11.f : End;
+			FVector Step = Foot + T * (End + Beyond), Home = Foot + T * (End - 32.f);
+			if (!Floor(Step) || Line(Step + Up(Eye), Foe) || !Floor(Home))
+			{
+				continue;
+			}
+			Nearest = End;
+			Out.At = Home;
+			Out.Out = Step;
+			Out.Side = S;
+		}
+		if (Nearest > Ends)
+		{
+			return false;
+		}
+	}
+	// it must really hide him, and there must be room for him
+	const float Half = Me->GetSimpleCollisionHalfHeight();
+	if (!Line(Out.At + Up(Out.bLow ? 62.f : 120.f), Foe)
+		|| W->OverlapAnyTestByObjectType(Out.At + Up(Half + 6.f), FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeCapsule(26.f, Half - 6.f), Q))
+	{
+		return false;
+	}
+	const FVector At = Me->GetActorLocation();
+	const float Away = FVector::Dist2D(Out.At, Foe), Mid = (Shooting.Near + Shooting.Far) * 0.5f;
+	Out.Cost = FMath::Abs(Away - Mid) * 0.03f + FMath::Max(Shooting.Near * 0.7f - Away, 0.f) * 0.6f + FMath::Max(Away - Shooting.Far, 0.f) * 0.25f + FVector::Dist2D(Out.At, At) * 0.13f;
+	// nobody runs right at the enemy to get there
+	Out.Cost += FMath::Max((Out.At - At).GetSafeNormal2D() | Dir, 0.) * FVector::Dist2D(Out.At, At) * 0.12f * (FVector::Dist2D(At, Foe) > Shooting.Far ? 0.f : 1.f);
+	if (Line(At, Out.At + Up(Half)))
+	{
+		Out.Cost += Guide ? 60.f : 260.f;
+	}
+	if (Shelter.bIs && FVector::DistSquared2D(Shelter.At, Out.At) < FMath::Square(170.f))
+	{
+		Out.Cost += 260.f;		// he wants another one
+	}
+	for (TActorIterator<ADHFighter> It(W); It; ++It)
+	{
+		if (*It == Me || *It == E || !It->Vitals->IsAlive() || It->IsHidden())
+		{
+			continue;
+		}
+		const bool bTaken = FVector::DistSquared(It->GetActorLocation(), Out.At + Up(Half)) < FMath::Square(150.f)
+			|| (It->Brain->Tactic != ETactic::Open && FVector::DistSquared(It->Brain->Shelter.At, Out.At) < FMath::Square(150.f));
+		Out.Cost += bTaken ? 400.f : 0.f;
+	}
+	Out.bIs = true;
+	return true;
+}
+
+/** One more place is looked at. True when the search has ended. */
+bool UDHFighterBrain::Seek(const ADHFighter* Me, const AActor* E, const FVector& Foe)
+{
+	using namespace DHShootout;
+	const FVector At = Me->GetActorLocation(), Dir = (Foe - At).GetSafeNormal2D();
+	const float Feet = Me->GetSimpleCollisionHalfHeight(), Gap = FVector::Dist2D(At, Foe);
+	FVector P = At;
+	if (Tried > 0)
+	{
+		// round about; too far off, more often ahead, and too near, behind him
+		const float Lean = Gap > Shooting.Far ? 1.1f : Gap < Shooting.Near ? -0.9f : 0.f;
+		P += (FRotator(0, (Tried * 137.5f) + FMath::FRandRange(-30.f, 30.f), 0).Vector() + Dir * Lean).GetSafeNormal2D() * FMath::Lerp(120.f, Far, static_cast<float>(Tried) / Tries);
+	}
+	FVector G, N;
+	FDHShelter One;
+	if (FDHStock::Ground(Me->GetWorld(), P, G, N, 60.f, 320.f) && N.Z > 0.8f && FMath::Abs(G.Z - (At.Z - Feet)) < 130.f && Probe(Me, E, Foe, G, One) && One.Cost < Found.Cost)
+	{
+		Found = One;
+	}
+	return ++Tried >= Tries || Found.Cost < Good;
+}
+
+void UDHFighterBrain::BeginSeek()
+{
+	bSeeking = true;
+	Tried = 0;
+	Found = FDHShelter();
+	Found.Cost = DHShootout::Worst;
+}
+
+void UDHFighterBrain::Drop()
+{
+	Tactic = ETactic::Open;
+	Shelter.bIs = false;
+	bSeeking = false;
+	bFiring = bMoving = false;
+	ShotsLeft = 0;
+	NextSeek = FMath::FRandRange(0.f, 0.3f);
+}
+
+int32 UDHFighterBrain::Mates(const ADHFighter* Me, TFunctionRef<bool(const UDHFighterBrain&)> Which) const
+{
+	int32 N = 0;
+	for (TActorIterator<ADHFighter> It(Me->GetWorld()); It; ++It)
+	{
+		N += *It != Me && It->Brain && It->Vitals->IsAlive() && !It->IsHidden() && It->Vitals->Team == Me->Vitals->Team && It->Brain->Quarry == Quarry && Which(*It->Brain) ? 1 : 0;
+	}
+	return N;
+}
+
+/** Nothing to get behind: a place to shoot from in the open. */
+void UDHFighterBrain::PickSpot(ADHFighter* Me, const AActor* E, bool bHide)
+{
+	const UWorld* W = Me->GetWorld();
+	const FVector At = Me->GetActorLocation(), Foe = ADHMech::MiddleOf(E);
+	const float Feet = Me->GetSimpleCollisionHalfHeight(), Mid = (Shooting.Near + Shooting.Far) * 0.5f;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHFighterSpot), false, Me);
+	Q.AddIgnoredActor(E);
+	const float Gap = FVector::Dist2D(At, Foe);
+	const FVector Dir = (Foe - At).GetSafeNormal2D();
+	float Best = TNumericLimits<float>::Max();
+	Spot = At;
+	for (int32 I = 0; I < 11; ++I)
+	{
+		FVector To = At;
+		if (I > 0)
+		{
+			// round about, and when it is too near or too far, that way
+			const float Lean = Gap > Shooting.Far ? 1.f : Gap < Shooting.Near ? -1.f : 0.f;
+			To += (FRotator(0, FMath::FRandRange(-180.f, 180.f), 0).Vector() + Dir * Lean).GetSafeNormal2D() * FMath::FRandRange(250.f, Lean != 0.f ? 1100.f : 650.f);
+		}
+		FVector G, N;
+		if (!FDHStock::Ground(W, To, G, N, 150.f, 700.f) || N.Z < 0.7f || FMath::Abs(G.Z - (At.Z - Feet)) > 260.f)
+		{
+			continue;
+		}
+		const float Away = FVector::Dist2D(G, Foe);
+		float Cost = FMath::Abs(Away - Mid) * 0.05f + FMath::Max(Shooting.Near - Away, 0.f) * 0.5f + FMath::Max(Away - Shooting.Far, 0.f) * 0.3f + FVector::Dist2D(G, At) * 0.06f + FMath::FRand() * 30.f;
+		FHitResult H;
+		if (I > 0 && W->LineTraceSingleByObjectType(H, At, G + FVector(0, 0, Feet), FCollisionObjectQueryParams(ECC_WorldStatic), Q))
+		{
+			Cost += 300.f;
+		}
+		const bool bOpen = !W->LineTraceTestByChannel(G + FVector(0, 0, 140.f), Foe, ECC_Visibility, Q);
+		const FVector Low = G + FVector(0, 0, 55.f);
+		const bool bLow = W->LineTraceTestByChannel(Low, Low + (Foe - G).GetSafeNormal2D() * 260.f, ECC_Visibility, Q);
+		Cost += bHide ? (bOpen ? (bLow ? 120.f : 400.f) : 0.f) : (bOpen ? 0.f : 450.f);
+		Cost -= bLow && bOpen && !bHide ? 170.f : 0.f;
+		for (TActorIterator<ADHFighter> It(W); It; ++It)
+		{
+			if (*It != Me && It->Vitals->IsAlive() && !It->IsHidden())
+			{
+				Cost += FVector::DistSquared2D(It->GetActorLocation(), G) < FMath::Square(230.f) ? 150.f : 0.f;
+				Cost += It->Brain->bMoving && FVector::DistSquared2D(It->Brain->Spot, G) < FMath::Square(200.f) ? 150.f : 0.f;
+			}
+		}
+		if (Cost < Best)
+		{
+			Best = Cost;
+			Spot = G + FVector(0, 0, Feet);
+		}
+	}
+	SpotAge = Travel = 0.f;
+	bMoving = FVector::DistSquared2D(Spot, At) > FMath::Square(90.f);
+}
+
+// ---------------------------------------------------------------------------------------------- what it looks like
+void UDHFighterBrain::Show(const TCHAR* Name, float DeltaTime)
+{
+	const FName Key(*FString::Printf(TEXT("%s_%s"), Name, Shelter.Side > 0.f ? TEXT("L") : TEXT("R")));
+	const auto Clip = [this](FName K) -> UAnimSequence*
+	{
+		TObjectPtr<UAnimSequence>* Known = Tucks.Find(K);
+		if (!Known)
+		{
+			const FString File = FString::Printf(TEXT("A_Avocet_Cover_%s"), *K.ToString());
+			Known = &Tucks.Add(K, LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Characters/Avocet/Animations/%s.%s"), *File, *File)));
+		}
+		return *Known;
+	};
+	const UAnimSequence* Want = Clip(Key);
+	Pose.Gun = Clip(TEXT("Gun"));
+	if (!Want)
+	{
+		return;
+	}
+	Tuck = 1.f;
+	Pose.High = FMath::FInterpTo(Pose.High, Shelter.bLow ? 0.f : 1.f, DeltaTime, 8.f);
+	Pose.Hips = FMath::FInterpTo(Pose.Hips, Shelter.bLow ? FMath::Clamp(Shelter.Top - DHShootout::DrawnLow, -14.f, 20.f) : 0.f, DeltaTime, 8.f);
+	int32 Mine = INDEX_NONE, Least = 0;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		Mine = Pose.Layer[i].Clip == Want ? i : Mine;
+		Least = Pose.Layer[i].Weight < Pose.Layer[Least].Weight ? i : Least;
+	}
+	if (Mine == INDEX_NONE)
+	{
+		Mine = Least;
+		Pose.Layer[Mine] = {Want, 0.f, Pose.Weight < 0.02f ? 1.f : 0.f};
+	}
+	for (int32 i = 0; i < 4; ++i)
+	{
+		FDHCoverPose::FLayer& L = Pose.Layer[i];
+		L.Weight = Pose.Weight < 0.02f ? (i == Mine ? 1.f : 0.f) : FMath::FInterpConstantTo(L.Weight, i == Mine ? 1.f : 0.f, DeltaTime, 5.f);
+		if (L.Clip)
+		{
+			L.Time = FMath::Fmod(L.Time + DeltaTime, L.Clip->GetPlayLength());
+		}
+	}
+}
+
+/** Along the wall, towards the end he comes out at; always round by the open side. */
+void UDHFighterBrain::Along(ADHFighter* Me, float DeltaTime) const
+{
+	const float Out = Shelter.Normal.Rotation().Yaw, Want = FMath::FindDeltaAngleDegrees(Out, static_cast<float>((FVector(Shelter.Normal.Y, -Shelter.Normal.X, 0.) * Shelter.Side).Rotation().Yaw));
+	const float Now = FMath::FindDeltaAngleDegrees(Out, static_cast<float>(Me->GetActorRotation().Yaw));
+	Me->SetActorRotation(FRotator(0, Out + FMath::FInterpConstantTo(Now, Want, DeltaTime, FMath::Clamp(FMath::Abs(Want - Now) * 9.f, 60.f, 560.f)), 0));
+}
+
+/** The last steps to a place right at a wall, which the way round things would lead him away from. True when he is there. */
+bool UDHFighterBrain::StepTo(ADHFighter* Me, const FVector& Feet, float Speed, float Near, float DeltaTime)
+{
+	const FVector Way = Feet - Me->GetActorLocation();
+	const float D = Way.Size2D();
+	if (D < Near)
+	{
+		Go(Me, FVector::ZeroVector, Speed, DeltaTime);
+		return true;
+	}
+	Go(Me, Way.GetSafeNormal2D() * FMath::Clamp(D / 40.f, 0.35f, 1.f), Speed, DeltaTime, true);
+	return false;
+}
+
+// ---------------------------------------------------------------------------------------------- the shootout itself
+/** A burst, shot after shot. False once it is over. */
+bool UDHFighterBrain::Burst(ADHFighter* Me, bool bFree)
+{
+	UDHGunComponent* G = Me->Gun;
+	if (G->GetLoaded() < LastLoaded)
+	{
+		--ShotsLeft;
+	}
+	LastLoaded = G->GetLoaded();
+	if (ShotsLeft > 0 && bFree && LastLoaded > 0 && !G->IsReloading())
+	{
+		G->Trigger();
+		return true;
+	}
+	ShotsLeft = 0;
+	bFiring = false;
+	Pause = Shooting.Rest * FMath::FRandRange(0.7f, 1.5f);
+	return false;
+}
+
+void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaTime)
+{
+	using namespace DHShootout;
+	UDHGunComponent* G = Me->Gun;
+	const FVector At = Me->GetActorLocation(), Eyes = At + FVector(0, 0, 62.f);
+	// where he believes the enemy to be: he is not told more than he has seen
+	const FVector Foe = bKnown ? ADHMech::MiddleOf(E) : LastSeen + FVector(0, 0, 25.f);
+	const FVector Dir = (Foe - At).GetSafeNormal2D(UE_SMALL_NUMBER, Me->GetActorForwardVector());
+	const float Gap = FVector::Dist2D(Foe, At);
+	const bool bHidden = Tactic == ETactic::In;
+	SinceSee += DeltaTime;
+	SpotAge += DeltaTime;
+	InTactic += DeltaTime;
+	NextSeek -= DeltaTime;
+	if (SinceSee > 0.22f)
+	{
+		SinceSee = 0.f;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(DHFighterAims), false, Me);
+		Q.AddIgnoredActor(E);
+		bClear = !bHidden && !Me->GetWorld()->LineTraceTestByChannel(Eyes, Foe, ECC_Visibility, Q);
+		// one's own people are not shot through
+		for (TActorIterator<ADHFighter> It(Me->GetWorld()); bClear && It; ++It)
+		{
+			bClear = *It == Me || *It == E || It->Vitals->Team != Me->Vitals->Team || !It->Vitals->IsAlive() || FMath::PointDistToSegmentSquared(It->GetActorLocation(), Eyes + Dir * 60.f, Foe) > FMath::Square(45.f);
+		}
+		bSees = bClear && bKnown;
+	}
+	Blind = bSees ? 0.f : Blind + DeltaTime;
+	Pause -= DeltaTime;
+	Me->Fight->SetBlock(false);
+	G->SetView(Eyes, (Foe - Eyes).GetSafeNormal(), bKnown ? E : nullptr);
+	G->Wander = Shooting.Wander * (1.f + 1.3f * FMath::Exp(-OnTarget * 0.9f)) + (bKnown ? FMath::Min(FVector::VectorPlaneProject(E->GetVelocity() - Me->GetVelocity(), FVector::UpVector).Size(), 700.f) * 0.0011f : 1.2f);
+
+	const bool bLoading = G->IsReloading() || G->GetLoaded() <= 0;
+	const auto Turn = [this](ETactic To)
+	{
+		Tactic = To;
+		InTactic = 0.f;
+		OnTarget = 0.f;
+		if (To != ETactic::Out)
+		{
+			bFiring = false;
+			ShotsLeft = 0;
+		}
+	};
+	const auto Begin = [this, G]
+	{
+		ShotsLeft = FMath::Max(1, FMath::RoundToInt(Shooting.Burst * FMath::FRandRange(0.7f, 1.3f)));
+		LastLoaded = G->GetLoaded();
+		bFiring = true;
+	};
+
+	// ---- a better place is looked for, one try a frame
+	if (bSeeking && Seek(Me, E, Foe))
+	{
+		bSeeking = false;
+		NextSeek = FMath::FRandRange(2.f, 3.5f);
+		// one after the other, so that somebody always covers whoever runs
+		if (Found.bIs && Mates(Me, [](const UDHFighterBrain& B) { return B.Tactic == ETactic::Go; }) < 2)
+		{
+			Shelter = Found;
+			Bursts = 0;
+			Travel = 0.f;
+			bMoving = false;
+			Turn(ETactic::Go);
+		}
+	}
+
+	switch (Tactic)
+	{
+	case ETactic::Go:
+	{
+		const FVector Feet = Shelter.At;
+		const float D = FVector::Dist2D(At, Feet);
+		G->SetAim(false);
+		Travel += DeltaTime;
+		const bool bArrived = D < 200.f ? StepTo(Me, Feet, D < 90.f ? 260.f : RunSpeed, 24.f, DeltaTime) : (Go(Me, Toward(Me, Feet + Up(Me->GetSimpleCollisionHalfHeight())), RunSpeed, DeltaTime), false);
+		if (D < 75.f)
+		{
+			Show(Shelter.bLow ? TEXT("Low") : TEXT("High"), DeltaTime);
+		}
+		if (bArrived || (D < 45.f && InTactic > 1.f))
+		{
+			Turn(ETactic::In);
+			HideFor = FMath::FRandRange(0.25f, 0.8f);
+			Flanked = 0;
+		}
+		else if (Travel > 5.5f)
+		{
+			Drop();
+			NextSeek = 1.2f;
+		}
+		return;
+	}
+	case ETactic::In:
+	{
+		StepTo(Me, Shelter.At, 130.f, 16.f, DeltaTime);
+		G->SetAim(false);
+		const UDHWeaponData* W = G->GetGun();
+		if (W && !G->IsReloading() && G->GetLoaded() < FMath::Max(1, FMath::CeilToInt(Shooting.Burst * 0.7f)) && G->GetSpare() > 0)
+		{
+			G->Reload();
+		}
+		Along(Me, DeltaTime);
+		const bool bSoon = InTactic > HideFor - 0.45f && !bLoading;
+		Show(bSoon ? (Shelter.bLow ? TEXT("LowPeek") : TEXT("HighPeek")) : (Shelter.bLow ? TEXT("Low") : TEXT("High")), DeltaTime);
+		// somebody who has come round to where he can be seen has made this a bad place, and so has being hit in it
+		if ((SinceFlank += DeltaTime) > 0.3f)
+		{
+			SinceFlank = 0.f;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(DHShelterHolds), false, Me);
+			Q.AddIgnoredActor(E);
+			const bool bBare = !Me->GetWorld()->LineTraceTestByChannel(Shelter.At + Up(Shelter.bLow ? 62.f : 120.f), ADHMech::MiddleOf(E), ECC_Visibility, Q);
+			Flanked = bBare ? Flanked + 1 : 0;
+		}
+		if (Flanked > 1 || (bHurt && InTactic > 0.4f))
+		{
+			LastSeen = E->GetActorLocation();
+			Drop();
+			OnTarget = Shooting.Aim * 0.5f;
+			Pause = 0.f;
+			return;
+		}
+		if (!bSeeking && NextSeek <= 0.f && bKnown && (Gap < Shooting.Near * 0.4f || Gap > Shooting.Far * 1.3f || (Bursts >= Shooting.Stay && FMath::FRand() < Shooting.Restless)))
+		{
+			BeginSeek();
+			Bursts = 0;
+		}
+		if (!Senses && !bSeeking && NextSeek <= 0.f && Blind > Shooting.Hold)
+		{
+			// out here he knows where the enemy is without seeing him: another place, or none, but not this one for ever
+			Blind > Shooting.Hold * 2.f ? Drop() : BeginSeek();
+			return;
+		}
+		if (InTactic > HideFor && !bLoading && (MayShoot(Me) || InTactic > HideFor + 1.6f))
+		{
+			Turn(ETactic::Out);
+			bShot = false;
+			// out of sight for long he sometimes only looks, and sometimes fires at the place to keep her down
+			bPins = Unseen < 5.f && FMath::FRand() < 0.35f;
+		}
+		return;
+	}
+	case ETactic::Out:
+	{
+		const bool bArrived = StepTo(Me, Shelter.Out, 250.f, 20.f, DeltaTime), bReady = (bArrived || InTactic > 0.9f) && Pose.Weight < 0.3f;
+		G->SetAim(!bLoading);
+		OnTarget = bReady && (bSees || (bPins && bClear)) ? OnTarget + DeltaTime : bFiring ? OnTarget : 0.f;
+		if (bFiring)
+		{
+			bShot |= !Burst(Me, bClear);
+		}
+		else if (!bShot && OnTarget > Shooting.Aim * (bSees ? 0.6f : 0.9f) && MayShoot(Me))
+		{
+			Begin();
+		}
+		if (bHurt || bLoading || (bShot && !bFiring && G->GetSinceShot() > 0.3f) || (!bFiring && InTactic > (bSees ? 4.5f : 1.9f)))
+		{
+			// one burst, or a bullet that found him, and he is behind it again; hit, he takes his time
+			HideFor = Shooting.Rest * FMath::FRandRange(0.7f, 1.4f) + (bHurt ? 0.8f : 0.f);
+			Bursts += bShot ? 1 : 0;
+			Turn(ETactic::Back);
+		}
+		return;
+	}
+	case ETactic::Back:
+	{
+		const bool bArrived = StepTo(Me, Shelter.At, 330.f, 22.f, DeltaTime);
+		G->SetAim(false);
+		Along(Me, DeltaTime);
+		Show(Shelter.bLow ? TEXT("Low") : TEXT("HighGo"), DeltaTime);
+		if (bArrived || InTactic > 1.f)
+		{
+			Turn(ETactic::In);
+			Flanked = 0;
+		}
+		return;
+	}
+	default:
+		break;
+	}
+
+	// ---- in the open: he looks for something to get behind, and meanwhile does what he can from where he is
+	if (!bSeeking && NextSeek <= 0.f && Shooting.bCover)
+	{
+		BeginSeek();
+	}
+	if (!bMoving && !bSeeking && Guide && Blind > 2.5f && bKnown)
+	{
+		// walls between them: round through the doors at a walk, till he sees again
+		G->SetAim(false);
+		OnTarget = 0.f;
+		Go(Me, Toward(Me, Foe), 230.f, DeltaTime);
+		return;
+	}
+	if (!bMoving && bKnown && ((Blind > 1.6f && SpotAge > 1.8f && !Guide) || (SpotAge > 1.5f && (Gap < Shooting.Near * 0.55f || Gap > Shooting.Far * 1.2f)) || SpotAge > 12.f))
+	{
+		PickSpot(Me, E, false);
+	}
+	if (bMoving)
+	{
+		// in the open one runs, close by one goes over with the gun up
+		const FVector Way = Spot - At;
+		Travel += DeltaTime;
+		const bool bFar = Way.Size2D() > 330.f || !bSees;
+		G->SetAim(!bFar && !bLoading);
+		bFiring = false;
+		ShotsLeft = 0;
+		OnTarget = 0.f;
+		Go(Me, Way.GetSafeNormal2D(), bFar ? RunSpeed : 210.f, DeltaTime);
+		if (Way.SizeSquared2D() < FMath::Square(70.f) || Travel > 4.5f)
+		{
+			bMoving = false;
+			SpotAge = 0.f;
+		}
+		return;
+	}
+	G->SetAim(!bLoading);
+	OnTarget = bSees && !bLoading ? OnTarget + DeltaTime : 0.f;
+	// a step or two to the side while there is nothing else to do
+	Go(Me, bSees && ShotsLeft <= 0 && FMath::Fmod(Clock + Me->GetUniqueID() * 0.61f, 5.f) < 1.6f ? Dir.RotateAngleAxis(90.f * Side, FVector::UpVector) * 0.8f : FVector::ZeroVector, 150.f, DeltaTime);
+	if (bLoading || !G->GetGun())
+	{
+		bFiring = false;
+		ShotsLeft = 0;
+		return;
+	}
+	if (bFiring)
+	{
+		if (!Burst(Me, bSees) && SpotAge > 2.f && !bSeeking && FMath::FRand() < Shooting.Restless)
+		{
+			PickSpot(Me, E, false);
+		}
+		return;
+	}
+	if (Pause <= 0.f && OnTarget > Shooting.Aim && MayShoot(Me))
+	{
+		Begin();
+	}
+}

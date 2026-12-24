@@ -29,6 +29,12 @@ FString UDHFighterBrain::Mood() const
 	return Names[static_cast<int32>(State)];
 }
 
+FString UDHFighterBrain::Report() const
+{
+	static const TCHAR* Names[] = {TEXT("open"), TEXT("go"), TEXT("in"), TEXT("out"), TEXT("back")};
+	return FString::Printf(TEXT("%s|%s|%s|%.0f|%.2f|%.1f|%d"), *Mood(), Names[static_cast<int32>(Tactic)], Shelter.bIs ? (Shelter.bLow ? TEXT("low") : TEXT("high")) : TEXT("-"), Shelter.Top, Pose.Weight, Unseen, bFiring ? 1 : 0);
+}
+
 void UDHFighterBrain::Look(ADHFighter* Me)
 {
 	SinceLook = 0.f;
@@ -153,7 +159,7 @@ void UDHFighterBrain::Rouse(AActor* Who)
 void UDHFighterBrain::Carry(const FTransform& Step)
 {
 	const float Turn = Step.Rotator().Yaw;
-	for (FVector* P : {&Post, &Spot, &LastSeen, &Stroll, &Here, &HereOf})
+	for (FVector* P : {&Post, &Spot, &LastSeen, &Stroll, &Here, &HereOf, &Shelter.At, &Shelter.Out, &Found.At, &Found.Out})
 	{
 		// one that has never been set stays unset
 		*P = P->IsZero() ? *P : Step.TransformPosition(*P);
@@ -163,6 +169,8 @@ void UDHFighterBrain::Carry(const FTransform& Step)
 		P = Step.TransformPosition(P);
 	}
 	PostYaw = FRotator::NormalizeAxis(PostYaw + Turn);
+	Shelter.Normal = Step.TransformVectorNoScale(Shelter.Normal);
+	Found.Normal = Step.TransformVectorNoScale(Found.Normal);
 }
 
 bool UDHFighterBrain::MayAttack(const ADHFighter* Me) const
@@ -199,164 +207,6 @@ int32 UDHFighterBrain::Hand(const ADHFighter* Me, const AActor* E, float Gap)
 		return GunSlot >= 0 ? GunSlot : BladeSlot;
 	}
 	return bNearby && UDHVitalsComponent::Of(E) ? BladeSlot : GunSlot;
-}
-
-void UDHFighterBrain::PickSpot(ADHFighter* Me, const AActor* E, bool bHide)
-{
-	const UWorld* W = Me->GetWorld();
-	const FVector At = Me->GetActorLocation(), Foe = ADHMech::MiddleOf(E);
-	const float Feet = Me->GetSimpleCollisionHalfHeight(), Mid = (Shooting.Near + Shooting.Far) * 0.5f;
-	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHFighterSpot), false, Me);
-	Q.AddIgnoredActor(E);
-	const float Gap = FVector::Dist2D(At, Foe);
-	const FVector Dir = (Foe - At).GetSafeNormal2D();
-	float Best = TNumericLimits<float>::Max();
-	Spot = At;
-	for (int32 I = 0; I < 11; ++I)
-	{
-		FVector To = At;
-		if (I > 0)
-		{
-			// round about, and when it is too near or too far, that way
-			const float Lean = Gap > Shooting.Far ? 1.f : Gap < Shooting.Near ? -1.f : 0.f;
-			To += (FRotator(0, FMath::FRandRange(-180.f, 180.f), 0).Vector() + Dir * Lean).GetSafeNormal2D() * FMath::FRandRange(250.f, Lean != 0.f ? 1100.f : 650.f);
-		}
-		FVector G, N;
-		if (!FDHStock::Ground(W, To, G, N, 150.f, 700.f) || N.Z < 0.7f || FMath::Abs(G.Z - (At.Z - Feet)) > 260.f)
-		{
-			continue;
-		}
-		const float Away = FVector::Dist2D(G, Foe);
-		float Cost = FMath::Abs(Away - Mid) * 0.05f + FMath::Max(Shooting.Near - Away, 0.f) * 0.5f + FMath::Max(Away - Shooting.Far, 0.f) * 0.3f + FVector::Dist2D(G, At) * 0.06f + FMath::FRand() * 30.f;
-		FHitResult H;
-		if (I > 0 && W->LineTraceSingleByObjectType(H, At, G + FVector(0, 0, Feet), FCollisionObjectQueryParams(ECC_WorldStatic), Q))
-		{
-			Cost += 300.f;
-		}
-		const bool bOpen = !W->LineTraceTestByChannel(G + FVector(0, 0, 140.f), Foe, ECC_Visibility, Q);
-		const FVector Low = G + FVector(0, 0, 55.f);
-		const bool bLow = W->LineTraceTestByChannel(Low, Low + (Foe - G).GetSafeNormal2D() * 260.f, ECC_Visibility, Q);
-		Cost += bHide ? (bOpen ? (bLow ? 120.f : 400.f) : 0.f) : (bOpen ? 0.f : 450.f);
-		Cost -= bLow && bOpen && !bHide ? 170.f : 0.f;
-		for (TActorIterator<ADHFighter> It(W); It; ++It)
-		{
-			if (*It != Me && It->Vitals->IsAlive() && !It->IsHidden())
-			{
-				Cost += FVector::DistSquared2D(It->GetActorLocation(), G) < FMath::Square(230.f) ? 150.f : 0.f;
-				Cost += It->Brain->bMoving && FVector::DistSquared2D(It->Brain->Spot, G) < FMath::Square(200.f) ? 150.f : 0.f;
-			}
-		}
-		if (Cost < Best)
-		{
-			Best = Cost;
-			Spot = G + FVector(0, 0, Feet);
-		}
-	}
-	SpotAge = Travel = 0.f;
-	bMoving = FVector::DistSquared2D(Spot, At) > FMath::Square(90.f);
-}
-
-void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, float Gap, const FVector& Dir, float DeltaTime)
-{
-	UDHGunComponent* G = Me->Gun;
-	const UDHWeaponData* W = G->GetGun();
-	const FVector At = Me->GetActorLocation(), Eye = At + FVector(0, 0, 62.f);
-	SinceSee += DeltaTime;
-	SpotAge += DeltaTime;
-	if (SinceSee > 0.22f)
-	{
-		SinceSee = 0.f;
-		FCollisionQueryParams Q(SCENE_QUERY_STAT(DHFighterAims), false, Me);
-		Q.AddIgnoredActor(E);
-		const FVector Foe = ADHMech::MiddleOf(E);
-		bSees = !Me->GetWorld()->LineTraceTestByChannel(Eye, Foe, ECC_Visibility, Q);
-		// one's own people are not shot through
-		for (TActorIterator<ADHFighter> It(Me->GetWorld()); bSees && It; ++It)
-		{
-			bSees = *It == Me || *It == E || It->Vitals->Team != Me->Vitals->Team || !It->Vitals->IsAlive() || FMath::PointDistToSegmentSquared(It->GetActorLocation(), Eye + Dir * 60.f, Foe) > FMath::Square(45.f);
-		}
-	}
-	Blind = bSees ? 0.f : Blind + DeltaTime;
-	Pause -= DeltaTime;
-	Me->Fight->SetBlock(false);
-	G->SetView(Eye, (ADHMech::MiddleOf(E) - Eye).GetSafeNormal(), E);
-
-	const bool bLoading = G->IsReloading() || G->GetLoaded() <= 0;
-	if (Guide && Blind > 1.5f && !bMoving)
-	{
-		// walls between them: round through the doors, with the gun down, until he sees again
-		G->SetAim(false);
-		bFiring = false;
-		ShotsLeft = 0;
-		OnTarget = 0.f;
-		Go(Me, Toward(Me, E->GetActorLocation()), RunSpeed, DeltaTime);
-		return;
-	}
-	if (!bMoving && ((Blind > 1.1f && SpotAge > 1.4f) || (SpotAge > 1.5f && (Gap < Shooting.Near * 0.55f || Gap > Shooting.Far * 1.2f)) || SpotAge > 12.f))
-	{
-		PickSpot(Me, E, false);
-	}
-	if (bMoving)
-	{
-		// in the open one runs, close by one goes over with the gun up
-		const FVector Way = Spot - At;
-		Travel += DeltaTime;
-		const bool bFar = Way.Size2D() > 330.f || !bSees;
-		G->SetAim(!bFar && !bLoading);
-		bFiring = false;
-		ShotsLeft = 0;
-		OnTarget = 0.f;
-		Go(Me, Way.GetSafeNormal2D(), bFar ? RunSpeed : 210.f, DeltaTime);
-		if (Way.SizeSquared2D() < FMath::Square(70.f) || Travel > 4.5f)
-		{
-			bMoving = false;
-			SpotAge = 0.f;
-		}
-		return;
-	}
-	const bool bAims = bSees && !bLoading;
-	G->SetAim(bAims);
-	OnTarget = bAims ? OnTarget + DeltaTime : 0.f;
-	G->Wander = Shooting.Wander * (1.f + 1.3f * FMath::Exp(-OnTarget * 0.9f)) + FMath::Min(E->GetVelocity().Size2D(), 1500.f) * 0.0011f;
-	// a step or two to the side while there is nothing else to do
-	Go(Me, bAims && ShotsLeft <= 0 && FMath::Fmod(Clock + Me->GetUniqueID() * 0.61f, 5.f) < 1.6f ? Dir.RotateAngleAxis(90.f * Side, FVector::UpVector) * 0.8f : FVector::ZeroVector, 150.f, DeltaTime);
-	if (bLoading || !W)
-	{
-		bFiring = false;
-		ShotsLeft = 0;
-		if (SpotAge > 1.2f && G->GetSinceShot() < 0.6f && FMath::FRand() < 0.35f)
-		{
-			PickSpot(Me, E, true);
-		}
-		return;
-	}
-	if (ShotsLeft > 0)
-	{
-		if (G->GetLoaded() < LastLoaded)
-		{
-			--ShotsLeft;
-		}
-		LastLoaded = G->GetLoaded();
-		if (ShotsLeft > 0 && bSees)
-		{
-			G->Trigger();
-			return;
-		}
-		ShotsLeft = 0;
-		bFiring = false;
-		Pause = Shooting.Rest * FMath::FRandRange(0.7f, 1.5f);
-		if (SpotAge > 2.f && FMath::FRand() < Shooting.Restless)
-		{
-			PickSpot(Me, E, false);
-		}
-		return;
-	}
-	if (Pause <= 0.f && OnTarget > Shooting.Aim && MayShoot(Me))
-	{
-		ShotsLeft = FMath::Max(1, FMath::RoundToInt(Shooting.Burst * FMath::FRandRange(0.7f, 1.3f)));
-		LastLoaded = G->GetLoaded();
-		bFiring = true;
-	}
 }
 
 float UDHFighterBrain::Distance(const FVector& From, const FVector& To) const
@@ -491,10 +341,10 @@ FVector UDHFighterBrain::Path(ADHFighter* Me, const FVector& Want)
 	return FRotator(0, Bend, 0).RotateVector(Dir) * Want.Size2D();
 }
 
-void UDHFighterBrain::Go(ADHFighter* Me, const FVector& Way, float Speed, float DeltaTime)
+void UDHFighterBrain::Go(ADHFighter* Me, const FVector& Way, float Speed, float DeltaTime, bool bStraight)
 {
 	UCharacterMovementComponent* M = Me->GetCharacterMovement();
-	const FVector Real = Path(Me, Way);
+	const FVector Real = bStraight ? Way : Path(Me, Way);
 	Me->Fight->SetIntent(Real, Speed > 400.f);
 	M->MaxWalkSpeed = FMath::FInterpConstantTo(M->MaxWalkSpeed, Me->Fight->LimitSpeed(Speed), DeltaTime, 1100.f);
 	if (!Real.IsNearlyZero() && Me->Combat->CanMove() && Me->Fight->CanStep())
@@ -507,11 +357,15 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	ADHFighter* Me = Cast<ADHFighter>(GetOwner());
+	// what was asked for in the last frame; whoever hides asks for it again in this one
+	Pose.Weight = FMath::FInterpConstantTo(Pose.Weight, Tuck, DeltaTime, 5.5f);
+	Tuck = 0.f;
 	if (!Me || !Me->bAIEnabled || !Me->Vitals->IsAlive() || Me->GetController())
 	{
 		if (Me && State != EMood::Idle)
 		{
 			State = EMood::Idle;
+			Drop();
 			Me->Fight->SetBlock(false);
 			Me->Fight->SetTarget(nullptr);
 			Me->Fight->SetIntent(FVector::ZeroVector);
@@ -554,16 +408,25 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	const FVector At = Me->GetActorLocation();
 	UDHFightComponent* F = Me->Fight;
 	const float Reach = Enemy.IsValid() ? FVector::Dist2D(Enemy->GetActorLocation(), At) : 0.f;
-	bNearby = Enemy.IsValid() && Reach < (bNearby ? 560.f : 340.f);
-	if (const int32 Slot = Hand(Me, Enemy.Get(), Reach); Slot != Me->Arms->GetWanted() && Me->Arms->CanChange())
+	// it takes her standing right before him for somebody with a gun to let go of it
+	bNearby = Enemy.IsValid() && Reach < (bNearby ? 380.f : 220.f);
+	if (Enemy.IsValid())
+	{
+		Quarry = Enemy;
+		Unseen = 0.f;
+	}
+	else
+	{
+		Unseen += DeltaTime;
+	}
+	if (const int32 Slot = Hand(Me, Enemy.IsValid() || State != EMood::Shoot ? Enemy.Get() : Quarry.Get(), Reach); Slot != Me->Arms->GetWanted() && Me->Arms->CanChange())
 	{
 		Me->Arms->Draw(Slot);
 	}
 	const auto Lower = [this, Me]
 	{
 		Me->Gun->SetAim(false);
-		bFiring = bMoving = false;
-		ShotsLeft = 0;
+		Drop();
 	};
 
 	// ---- what cannot be fought is run from: war machines, and above all the light of Dragon's Fire
@@ -580,6 +443,24 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		return;
 	}
 	AActor* E = Enemy.Get();
+	const float Fit = Me->Vitals->GetFraction();
+	bHurt = LastHealth >= 0.f && Fit < LastHealth - 0.001f;
+	if (!E && State == EMood::Shoot && GunSlot >= 0)
+	{
+		// out of sight is not gone: he stays where he is and keeps his sights on the place, until it has been quiet for long. Then one goes to look
+		AActor* Q = Quarry.Get();
+		const UDHVitalsComponent* V = Q ? UDHVitalsComponent::Of(Q) : nullptr;
+		if (Q && !Q->IsHidden() && (!V || V->IsAlive()) && (Unseen < HoldFor || (Unseen < HoldFor * 3.f && Mates(Me, [](const UDHFighterBrain& B) { return B.State == EMood::Seek; }) > 0)))
+		{
+			LastHealth = Fit;
+			F->SetTarget(nullptr);
+			if (Me->Combat->CanMove())
+			{
+				Shoot(Me, Q, false, DeltaTime);
+			}
+			return;
+		}
+	}
 	if (!E)
 	{
 		Lower();
@@ -590,9 +471,11 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 			FDHErrand Task;
 			if (Senses->Errand(Task))
 			{
-				const bool bGoes = Distance(At, Task.To) > 70.f;
+				const float Left = Distance(At, Task.To);
+				const bool bGoes = Left > 70.f;
 				Turn(bGoes ? EMood::Seek : EMood::Idle);
-				Go(Me, bGoes ? Toward(Me, Task.To) : FVector::ZeroVector, Task.Speed, DeltaTime);
+				// with a gun nobody runs round the corner where the enemy may be waiting
+				Go(Me, bGoes ? Toward(Me, Task.To) : FVector::ZeroVector, GunSlot >= 0 && Left < 1400.f ? FMath::Min(Task.Speed, 215.f) : Task.Speed, DeltaTime);
 				if (!bGoes && Task.bFaces && Me->GetVelocity().SizeSquared2D() < 100.f && Me->Combat->CanMove())
 				{
 					Me->SetActorRotation(FMath::RInterpConstantTo(Me->GetActorRotation(), FRotator(0, Task.Yaw, 0), DeltaTime, 120.f));
@@ -607,7 +490,7 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		{
 			// to where the enemy was last, or is said to be
 			Turn(EMood::Seek);
-			Go(Me, Toward(Me, LastSeen), Me->Brain->RunSpeed * 0.8f, DeltaTime);
+			Go(Me, Toward(Me, LastSeen), GunSlot >= 0 && Distance(LastSeen, At) < 1400.f ? 215.f : RunSpeed * 0.8f, DeltaTime);
 			return;
 		}
 		Turn(EMood::Idle);
@@ -641,19 +524,31 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		}
 	}
 	bSeenBlow = bBlow;
-	const float Health = Me->Vitals->GetFraction();
+	const float Health = Fit;
 	const bool bShoots = GunSlot >= 0 && !(bNearby && Theirs);
-	if (bShoots && Me->Combat->CanMove())
+	if (bShoots && (Me->Combat->CanMove() || State == EMood::Shoot))
 	{
 		LastHealth = Health;
 		if (State != EMood::Shoot)
 		{
 			Turn(EMood::Shoot);
 			SpotAge = 100.f;
-			Pause = 0.f;
+			Pause = NextSeek = 0.f;
+			HoldFor = Shooting.Hold * FMath::FRandRange(0.7f, 1.4f);
 		}
 		F->SetTarget(nullptr);
-		Shoot(Me, E, Gap, Dir, DeltaTime);
+		if (Me->Combat->CanMove())
+		{
+			Shoot(Me, E, true, DeltaTime);
+		}
+		else
+		{
+			// staggered: the burst is over, and he makes for his place again
+			Me->Gun->SetAim(false);
+			bFiring = false;
+			ShotsLeft = 0;
+			Tactic = Tactic == ETactic::Out ? ETactic::Back : Tactic;
+		}
 		return;
 	}
 	Lower();

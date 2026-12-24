@@ -1,15 +1,17 @@
 // Fights for anyone on foot who is not the player. It only wants things, as a player's keys do: a way to go, a blow, a raised guard, a
 // dodge; the fight component does them. Several who fight the same person take turns: two at most go in, the others go round and wait.
-// With a gun in its belt it keeps its distance: it looks for a place it can shoot from, if there is one behind something low, aims, lets
-// off a burst, and goes elsewhere. Nobody about, it keeps its post, walks its round, or goes where whoever leads it goes.
+// With a gun in its belt it keeps its distance and gets behind something, and comes out from there only to shoot: DHFighterShoot.cpp.
+// Nobody about, it keeps its post, walks its round, or goes where whoever leads it goes.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "DHCoverComponent.h"
 #include "DHFighterBrain.generated.h"
 
 class ADHFighter;
+class UAnimSequence;
 class UDHFightComponent;
 
 /** Somewhere to go, and what to do there. */
@@ -52,6 +54,24 @@ struct FDHShooting
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") int32 Together = 2;
 	/** Chance that it looks for another place after a burst. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") float Restless = 0.5f;
+	/** Gets behind something and shoots from there. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") bool bCover = true;
+	/** Bursts from one place before it may look for another. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") int32 Stay = 3;
+	/** Seconds it keeps its sights on the place where it saw the enemy last, before anybody goes there to look. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shooting") float Hold = 9.f;
+};
+
+/** Something to get behind. Places are where the feet are, in the world. */
+struct FDHShelter
+{
+	/** Where he hides, and where he steps out to shoot: the same behind something low. */
+	FVector At = FVector::ZeroVector, Out = FVector::ZeroVector;
+	/** The way the wall looks, towards him. */
+	FVector Normal = FVector::ForwardVector;
+	/** 1 when he comes out to the right as he looks at the wall, -1 to the left. */
+	float Side = 1.f, Top = 0.f, Cost = 0.f;
+	bool bLow = false, bIs = false;
 };
 
 UCLASS(ClassGroup = (DragonsHeaven))
@@ -114,6 +134,13 @@ public:
 	bool IsAlert() const { return Enemy.IsValid() || Alert > 0.f; }
 	AActor* GetEnemy() const { return Enemy.Get(); }
 	FString Mood() const;
+	/** What the figure shows while it hides: read by UDHAvocetAnimInstance once a frame. */
+	const FDHCoverPose& GetPose() const { return Pose; }
+	/** In a shootout, behind something, and out of it to shoot; for the tests and for whoever counts them. */
+	bool IsHiding() const { return Tactic == ETactic::In; }
+	bool IsOut() const { return Tactic == ETactic::Out; }
+	/** For tests. */
+	UFUNCTION(BlueprintPure, Category = "Brain") FString Report() const;
 
 private:
 	enum class EMood : uint8 { Idle, Close, Wait, Attack, Back, Flee, Shoot, Seek };
@@ -123,7 +150,20 @@ private:
 	void Shout(ADHFighter* Me);
 	/** What is done while nobody is about. */
 	void Rest(ADHFighter* Me, float DeltaTime);
-	void Shoot(ADHFighter* Me, AActor* E, float Gap, const FVector& Dir, float DeltaTime);
+	/** With a gun: bKnown false while he only remembers where the enemy was. */
+	void Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaTime);
+	/** In the open; going to it; behind it; out of it, shooting; and on the way back. */
+	enum class ETactic : uint8 { Open, Go, In, Out, Back };
+	bool Probe(const ADHFighter* Me, const AActor* E, const FVector& Foe, const FVector& P, FDHShelter& Out) const;
+	bool Seek(const ADHFighter* Me, const AActor* E, const FVector& Foe);
+	void BeginSeek();
+	void Drop();
+	bool Burst(ADHFighter* Me, bool bFree);
+	bool StepTo(ADHFighter* Me, const FVector& Feet, float Speed, float Near, float DeltaTime);
+	void Along(ADHFighter* Me, float DeltaTime) const;
+	void Show(const TCHAR* Name, float DeltaTime);
+	/** How many others of his side after the same enemy are like that. */
+	int32 Mates(const ADHFighter* Me, TFunctionRef<bool(const UDHFighterBrain&)> Which) const;
 	/** A place to shoot from, or with bHide one to load behind. */
 	void PickSpot(ADHFighter* Me, const AActor* E, bool bHide);
 	/** The slot to have in hand now. */
@@ -133,7 +173,8 @@ private:
 	float Distance(const FVector& From, const FVector& To) const;
 	/** Bends the way round people of its own side, walls and drops. */
 	FVector Path(ADHFighter* Me, const FVector& Want);
-	void Go(ADHFighter* Me, const FVector& Way, float Speed, float DeltaTime);
+	/** bStraight: the last steps, not bent round anything. */
+	void Go(ADHFighter* Me, const FVector& Way, float Speed, float DeltaTime, bool bStraight = false);
 
 	TWeakObjectPtr<AActor> Enemy, Danger;
 	EMood State = EMood::Idle;
@@ -147,6 +188,15 @@ private:
 	bool bKnowsArms = false, bNearby = false, bSees = false, bMoving = false, bFiring = false;
 	float Blind = 0.f, SinceSee = 1.f, OnTarget = 0.f, Pause = 0.f, SpotAge = 100.f, Travel = 0.f;
 	FVector Spot = FVector::ZeroVector, LastSeen = FVector::ZeroVector;
+	// the shootout
+	TWeakObjectPtr<AActor> Quarry;
+	FDHShelter Shelter, Found;
+	ETactic Tactic = ETactic::Open;
+	FDHCoverPose Pose;
+	UPROPERTY(Transient) TMap<FName, TObjectPtr<UAnimSequence>> Tucks;
+	bool bSeeking = false, bClear = false, bHurt = false, bShot = false, bPins = false;
+	int32 Tried = 0, Bursts = 0, Flanked = 0;
+	float Tuck = 0.f, InTactic = 0.f, HideFor = 0.f, NextSeek = 0.f, SinceFlank = 0.f, Unseen = 100.f, HoldFor = 0.f;
 	// at rest
 	float Alert = 0.f, Stand = 0.f, SinceShout = 10.f;
 	int32 Leg = 0;
