@@ -76,7 +76,7 @@ I->Forget(this);                                  // or Forget(Piece), in EndPla
 
 One clock: `UDHSkySubsystem` (`GetHour`, `Clock`, `IsOpen(Place)`, `SetHour`), kept in `FDHWorldRecord::Hour` and `Day`. Half a day is 24 real minutes.
 Time that goes by at one stroke always goes through `UDHSaveSubsystem::PassTime(Seconds)`: the sky, the sandstorm, the workshop, research and repairs listen to it. `UDHSkySubsystem::SecondsFor(Hours)` turns hours of the clock into such seconds. The people of the city follow the clock by themselves. Camps and gang streets move on by `Day`. What does not move: the next band of raiders, the next convoy, the time limit of a mission.
-Sleeping: `UDHSleepSubsystem` (`DHSleep.h`): `Open(Bed)` shows the sheet, `Sleep(Hours)` does it, `WhyNot()` says what is against it. Seven hours make her whole again. A sandstorm that was due meanwhile has come and gone, or is under way when she wakes.
+Sleeping: `UDHSleepSubsystem` (`DHSleep.h`): `Open(Bed)` shows the sheet, `Sleep(Hours)` does it, `WhyNot()` says what is against it. Seven hours make her whole again. A sandstorm that was due meanwhile has come and gone, or is under way when she wakes. The clock is set on once, in the dark; then the city is shown from above while the hours race by (`IsShowing(World)`, part of `UDHTitleSubsystem::Covers`): `UDHSkySubsystem::ShowHour(Hour, Clouds)` lets sky, lamps, windows and crowd show an hour that is not the clock's, `ShowHour(-1)` ends it, and the world runs up to 16 times as fast meanwhile, so nothing that must take real seconds may count `DeltaSeconds` there. Views, length and speed: `Data/sleep.json`, read anew at every sleep.
 
 ## 5. The saved game
 

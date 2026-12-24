@@ -1,5 +1,8 @@
 #include "DHTitleSubsystem.h"
 
+#include "DHShipScene.h"
+#include "DHSleep.h"
+
 #include "DHProgress.h"
 #include "DHWatchSubsystem.h"
 
@@ -55,7 +58,7 @@ bool UDHTitleSubsystem::Covers(const UWorld* World)
 	const UGameInstance* Game = World ? World->GetGameInstance() : nullptr;
 	const UDHGraphicsSubsystem* Settings = Game ? Game->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
 	const UDHCrowdSubsystem* Crowd = World ? World->GetSubsystem<UDHCrowdSubsystem>() : nullptr;
-	return IsUp(World) || (Settings && Settings->IsMenuOpen()) || (Crowd && Crowd->IsTalking()) || UDHMapSubsystem::IsOpen(World) || UDHWatchSubsystem::IsOpen(World);
+	return IsUp(World) || (Settings && Settings->IsMenuOpen()) || (Crowd && Crowd->IsTalking()) || UDHMapSubsystem::IsOpen(World) || UDHWatchSubsystem::IsOpen(World) || UDHShipScene::IsPlaying(World) || UDHSleepSubsystem::IsShowing(World);
 }
 
 APlayerController* UDHTitleSubsystem::Player() const

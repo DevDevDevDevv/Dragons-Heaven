@@ -214,8 +214,8 @@ def bed(name='FurBedLow', side=0):
         p.bench().spawn(0, 2)
     s = [(2.4, clear), (2.6, hurt), (12.6, lay(name)), (13.2, press('F')), (14.4, p.shot('bed_go')), (17.2, before), (17.4, p.shot('bed_sheet')), (18.0, press('Enter'))]
     s += [(18.6 + i * .5, p.shot('bed_down%d' % i)) for i in range(5)]
-    s += [(21.2, lying), (23.6, p.shot('bed_dark')), (27.6, after), (27.8, p.shot('bed_up')), (30.6, lambda: say(rest().report())), (30.8, press('F')), (33.0, up), (33.2, p.shot('bed_morning')),
-          (33.4, foes), (37.0, lambda: check(str(sleep().why_not()) != '', 'with foes about: "%s"' % sleep().why_not()))]
+    s += [(21.2, lying), (28.6, p.shot('bed_city')), (39.6, after), (39.8, p.shot('bed_up')), (42.6, lambda: say(rest().report())), (42.8, press('F')), (45.0, up), (45.2, p.shot('bed_morning')),
+          (45.4, foes), (49.0, lambda: check(str(sleep().why_not()) != '', 'with foes about: "%s"' % sleep().why_not()))]
     go(s)
 
 
@@ -260,3 +260,36 @@ def homes_read():
 
 
 TOLD = {}
+
+
+def night():
+    """the city while she sleeps: a night, an afternoon, and one that a blow ends early. What is shown races, the clock is set on once, and
+    afterwards the world is as fast as before and the view is hers. Pictures night_a.., night_b..; needs no furniture"""
+    sleep = lambda: p.sub(unreal.DHSleepSubsystem)
+    sky = lambda: p.sub(unreal.DHSkySubsystem)
+    fast = lambda: unreal.GameplayStatics.get_global_time_dilation(p.world())
+    N = {}
+
+    def go_to_bed(hour, hours):
+        def f():
+            sky().set_hour(hour)
+            N['to'] = (hour + hours) % 24
+            check(sleep().sleep(hours), 'asleep at %.2f for %.2f hours' % (hour, hours))
+        return f
+
+    def told():
+        v = p.pc().get_view_target()
+        say('%s | the sky shows %.2f, night %.2f, %.0f times as fast, seen from %s, %.0f ms' % (sleep().report(), sky().get_hour(), sky().get_night(), fast(), v.get_class().get_name() if v else None, 1000 * unreal.GameplayStatics.get_world_delta_seconds(p.world()) / max(fast(), .01)))
+
+    def awake(ends=True):
+        def f():
+            d = (sky().get_hour() - N['to'] + 12) % 24 - 12
+            check(not sleep().is_asleep() and abs(fast() - 1) < .01 and p.pc().get_view_target() == p.me() and -.02 < d < .5, 'awake, %.2f hours from what was asked: %s, %.0f times as fast' % (d, sleep().report(), fast()))
+        return f
+
+    def shown(tag, at, secs):
+        return [(at + k, f) for k in range(secs) for f in (told, p.shot('night_%s%02d' % (tag, k)))]
+    s = [(2.6, go_to_bed(21.5, 9.25))] + shown('a', 4.4, 13) + [(21.5, p.shot('night_a_up')), (22.0, awake())]
+    s += [(23.0, go_to_bed(14.0, 6.0))] + shown('b', 24.8, 11) + [(40.5, awake())]
+    s += [(41.5, go_to_bed(22.0, 8.0)), (46.0, told), (46.2, lambda: unreal.GameplayStatics.apply_damage(p.me(), 5., None, None, None)), (47.4, awake()), (47.6, p.shot('night_c'))]
+    go(s)

@@ -1,0 +1,11 @@
+{
+	"least": 5.5,
+	"perHour": 0.45,
+	"most": 10,
+	"fast": 9,
+	"clouds": 40,
+	"views": [
+		{ "wakesFrom": 3, "wakesUntil": 13, "at": { "x": 1730, "y": 120, "z": 53 }, "yaw": -157, "pitch": -7, "lens": 72, "slide": 9, "climb": 3, "turn": 5 },
+		{ "wakesFrom": 13, "wakesUntil": 3, "at": { "x": 1110, "y": 40, "z": 53 }, "yaw": 5, "pitch": -7, "lens": 72, "slide": 9, "climb": 3, "turn": 5 }
+	]
+}
