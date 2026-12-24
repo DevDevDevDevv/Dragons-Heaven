@@ -66,14 +66,17 @@ def plans_():
         ok('it is there', m.has_part(n), True)
         ok('a piece is not fitted by itself', m.fit('Castellan', n), False)
     path = []
-    need = part['SpecialDragon'].get('research')
-    while need and not r.knows(need):
-        path.insert(0, need)
-        rest = [q for q in study[need].get('needs', []) if not r.knows(q)]
-        need = rest[0] if rest else None
-    for n in path * 2:
-        if not r.knows(n) and r.study(n):
-            k.pass_time(study[n]['time'] + 1)
+
+    def way(n):
+        """everything that has to be known before n, the earliest first"""
+        for q in study[n].get('needs', []):
+            way(q)
+        if not r.knows(n) and n not in path:
+            path.append(n)
+    way(part['SpecialDragon']['research'])
+    for n in path:
+        ok('study %s' % n, r.study(n), True)
+        k.pass_time(study[n]['time'] + 1)
     say('on the way to the mount: %s' % path)
     ok('the mount is known', r.knows(part['SpecialDragon']['research']), True)
     ok('now the weapon can be built', m.build('SpecialDragon'), True)
