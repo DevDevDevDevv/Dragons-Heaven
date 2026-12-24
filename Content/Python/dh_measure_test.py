@@ -83,3 +83,13 @@ def costs(name='all', preset=3, secs=75):
     at += 3 + secs
     s += [(at, lambda: [say('COST %6.1f ms  %s' % (ms, n)) for n, ms in b.B['out']]), (at + .1, b.stop)]
     w.go(sorted(s + _off(at + .3), key=lambda a: a[0]) + [(at + 1.6, lambda: say('COSTS OVER'))])
+
+
+def passes(name='all', preset=3, at=(3., 8., 13., 40.)):
+    """what the graphics card does in the scene, pass by pass: the engine's own list in the log, taken at several moments"""
+    s, k = _set(name)
+    s += [(k, lambda: g.gfx().apply_preset(preset)), (k + .1, lambda: p.cmd('r.ProfileGPU.ShowUI 0')), (k + .15, lambda: p.cmd('r.ProfileGPU.ThresholdPercent 1'))]
+    for a in at:
+        s += [(k + a - .1, lambda: say('PASSES at %.1f, %.0f ms a frame, %s' % (p.R['t'], 1000 * unreal.GameplayStatics.get_world_delta_seconds(p.world()), c.bands().report()))), (k + a, lambda: p.cmd('ProfileGPU'))]
+    k += at[-1] + 1.5
+    w.go(sorted(s + _off(k), key=lambda a: a[0]) + [(k + 1.2, lambda: say('PASSES OVER'))])

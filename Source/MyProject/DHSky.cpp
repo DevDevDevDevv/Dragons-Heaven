@@ -432,9 +432,10 @@ void UDHSkySubsystem::March(float Dt)
 	Storm = bFront ? FMath::Clamp((In + 40.f) / 400.f, 0.f, 1.f) * FMath::Clamp((Near - BackAt + 120.f) / 600.f, 0.f, 1.f) * Wall : 0.f;
 	Loom = bFront && In < 40.f ? Wall * FMath::SmoothStep(-2300.f, -60.f, In) * (1.f - Storm) : FMath::Min(FMath::Max(Loom - Dt * 0.1f, 0.f), 1.f - Storm);
 	// is the sun behind it? Then no rays come down past its crest
-	const float Over = float(FVector2D(ToSun) | Way), Gap = bFront ? (Over < 0.f ? -In : Near - BackAt) / FMath::Max(FMath::Abs(Over), 0.05f) : -1.f;
-	const bool bHidden = Gap > 0.f && (Over < 0.f ? In < 0.f : Near > BackAt && FrontAt < Near);
-	Covered = FMath::FInterpTo(Covered, FMath::Max(Storm, bHidden ? Wall * FMath::SmoothStep(-120.f, 120.f, 560.f - Gap * float(ToSun.Z)) : 0.f), Dt, 1.2f);
+	const float Over = float(FVector2D(ToSun) | Way), Gap = bFront ? (Over < 0.f ? -In : BackAt - Near) / FMath::Max(FMath::Abs(Over), 0.05f) : -1.f;
+	// and its foremost part still stands before the sun when it has just closed over her
+	const bool bHidden = Gap > 0.f || (bFront && Over < 0.f && Near > BackAt);
+	Covered = FMath::FInterpTo(Covered, FMath::Max(Storm, bHidden ? Wall * FMath::SmoothStep(-120.f, 120.f, 560.f - FMath::Max(Gap, 0.f) * float(ToSun.Z)) : 0.f), Dt, 1.2f);
 	Settled = FMath::Clamp(Settled + Dt * (Storm > 0.3f ? Storm / 70.f : -1.f / (FMath::Max(Book.SandStays, 0.5f) * 60.f)), 0.f, 1.f);
 	Shown(TEXT("Storm"), Storm);
 	Shown(TEXT("TargetStorm"), Storm);

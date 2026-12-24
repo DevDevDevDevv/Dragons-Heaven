@@ -57,12 +57,12 @@ def _look(marks):
         k = t.sky()
         now, storm, loom, front = p.R['t'], k.get_storm(), k.get_loom(), k.get_front()
         if S['last']:
-            dt = max(now - S['last'][0], .02)
+            dt = max(abs(front - S['last'][3]), 1.) / 100.                        # by the way it has come, not by the clock: a slow frame is no jump
             for n, a, b in (('storm', storm, S['last'][1]), ('loom', loom, S['last'][2])):
                 if abs(a - b) / dt > S['worst'][n]:
                     S['worst'][n] = abs(a - b) / dt
                     S['where_' + n] = front
-        S['last'] = (now, storm, loom)
+        S['last'] = (now, storm, loom, front)
         S['most'] = max(S['most'], storm)
         while S['i'] < len(marks) and front <= marks[S['i']]:
             i, S['i'] = S['i'], S['i'] + 1
@@ -88,7 +88,7 @@ def crosses(name='sx', spot='desert', hour=11, preset=None, deep=1500, far=800, 
     s += [(4.2 + .2 * i, _look(marks)) for i in range(int((end - 4.2) / .2))] + list(then)
     s += [(end, lambda: check(S['most'] > .95, 'it was all there: %.2f' % S['most'])),
           (end + .02, lambda: check(t.sky().get_storm() < .02, 'and has gone over: %.2f' % t.sky().get_storm())),
-          (end + .04, lambda: check(max(S['worst'].values()) < .5, 'nothing jumps: the storm changes by at most %.2f a second (front %.0f m), the light before it by %.2f (front %.0f m)' % (S['worst']['storm'], S.get('where_storm', 0), S['worst']['loom'], S.get('where_loom', 0)))),
+          (end + .04, lambda: check(max(S['worst'].values()) < .5, 'nothing jumps: the storm changes by at most %.2f in 100 m (front %.0f m), the light before it by %.2f (front %.0f m)' % (S['worst']['storm'], S.get('where_storm', 0), S['worst']['loom'], S.get('where_loom', 0)))),
           (end + .06, lambda: say(t.sky().report())), (end + .1, lambda: p.cmd('dh.StormSpeed 25')), (end + 9, lambda: check(t.sky().get_front() > 99999, 'its wall has fallen apart behind her: %s' % t.sky().report())),
           (end + 9.1, lambda: p.cmd('dh.StormSpeed 1')), (end + 9.2, g._back), (end + 9.4, lambda: p.cmd('dh.DaySpeed 1')), (end + 9.6, lambda: say('STORM OVER'))]
     w.go(sorted(s, key=lambda a: a[0]))

@@ -144,3 +144,15 @@ def quick():
             s.append((t + .4, p.shot('wq_hand')))
         t += 1.9
     w.go(s + [(t + 2.6, lambda: told(not wh().is_up(), 'left alone it goes away')), (t + 2.8, lambda: say('over'))])
+
+
+def look(name='wn', hour=21.5, spot='square'):
+    """what the wheel looks like: by night in the city, every weapon marked in turn, one taken, and three pictures of a slice springing out"""
+    import dh_sky_test as t
+    s = [(.4, lambda: p.cmd('dh.DaySpeed 0')), (.5, lambda: p.cmd('dh.Hour %s' % hour)), (1, t.stand(spot)), (2.5, t.stand(spot)), (2.6, give()), (3.2, p.key('MouseScrollDown')), (4.0, p.shot(name + '_0'))]
+    at = 4.4
+    for i in range(6):
+        s += [(at, p.key('MouseScrollDown')), (at + .75, p.shot('%s_%d' % (name, i + 1)))]
+        at += 1.2
+    s += [(at, p.key('MouseScrollDown')), (at + .05, p.shot(name + '_m0')), (at + .6, p.key('MouseScrollDown')), (at + .75, p.shot(name + '_m1')), (at + 1.5, p.key('MiddleMouseButton')), (at + 1.65, p.shot(name + '_t')), (at + 2.6, p.key('MouseScrollDown')), (at + 2.9, p.key('MouseScrollUp')), (at + 3.6, p.shot(name + '_h'))]
+    w.go(s + [(at + 4.4, lambda: p.cmd('dh.DaySpeed 1')), (at + 4.6, lambda: say('over'))])

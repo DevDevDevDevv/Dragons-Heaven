@@ -101,7 +101,8 @@
     "nests": 5, "camps": 4, "strongholds": 2, "posts": 3, "depots": 1,
     "near": 950, "far": 2550, "apart": 420, "empireNear": 1700,
     "days": 3,
-    "street": [ "Loafers", "Loafers", "Toughs" ], "streetWait": [ 70, 170 ],
-    "wild": [ "RaiderRiders", "RaiderFew", "RaiderRiders" ], "wildFar": [ "Patrol", "Scouts", "RaiderRiders", "Walker" ], "wildWait": [ 110, 260 ]
+    "street": [ "Loafers", "Loafers", "Toughs" ], "streetWait": [ 420, 900 ],
+    "wild": [ "RaiderRiders", "RaiderFew" ], "wildFar": [ "Patrol", "Scouts", "RaiderRiders", "Walker" ], "wildWait": [ 480, 960 ],
+    "convoys": 1, "armyConvoys": 1, "convoyLeast": 3, "convoyMost": 5, "convoyAgain": 1500
   }
 }

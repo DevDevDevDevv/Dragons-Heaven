@@ -36,14 +36,16 @@ float3 dustLit = DustA.rgb * FxTint.rgb, dustMid = DustB.rgb * FxTint.rgb, dustL
     float gap = sr < 0 ? (front6 - pa) / min(sr, -0.02) : (back6 - pa) / max(sr, 0.02);
     float hh = WP.z * 0.01 + S6.z * gap;
     float rag = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(dot(at6, wq6) / 900.0, 0.4), 0).a * 220.0;
-    underWall = gap > 0 ? (1 - smoothstep(440.0, 600.0, hh + rag - 60.0)) * Wall * smoothstep(0.02, 0.12, S6.z) : 0;
+    // its foremost part, that has just closed over a place, still keeps the sun from it, until the light of the storm itself takes over
+    float within6 = smoothstep(0.0, 300.0, pa - back6) * (sr < 0 ? step(pa, front6) : smoothstep(0.0, 250.0, front6 - pa));
+    underWall = max(gap > 0 ? 1 - smoothstep(440.0, 600.0, hh + rag - 60.0) : 0, within6) * Wall * smoothstep(0.02, 0.12, S6.z) * (1 - smoothstep(0.10, 0.85, Storm));
     // and before its foot low dust spills over the ground
     float spill = pa - front6;
-    [branch] if (spill > -40.0 && spill < 420.0) {
+    [branch] if (spill > -400.0 && spill < 420.0) {
       float2 qs = float2(spill - WindTime * 9.0, dot(at6, wq6));
       float4 sp1 = Texture2DSampleLevel(StreakTex, StreakTexSampler, qs / float2(210.0, 95.0), 0), sp2 = Texture2DSampleLevel(StreakTex, StreakTexSampler, qs / float2(70.0, 38.0) + 0.3, 0);
       float th = sp1.a * 0.6 + sp2.b * 0.4;
-      spillA = smoothstep(0.0, 0.14, th - lerp(0.16, 0.74, saturate(spill / 420.0))) * Wall * 0.92 * smoothstep(6.0, 40.0, d6);
+      spillA = smoothstep(0.0, 0.14, th - lerp(0.16, 0.74, saturate(spill / 420.0))) * Wall * 0.92 * smoothstep(6.0, 40.0, d6) * smoothstep(-400.0, -60.0, spill) * (1 - smoothstep(0.15, 0.7, Storm));
       spillC = lerp(dustLow, lerp(dustMid, dustLit, 0.35), smoothstep(0.44, 0.52, sp2.r * 0.5 + sp1.b * 0.5));
     }
   }
@@ -183,9 +185,11 @@ GROUNDS = r'''
     float sn9 = 1.3 * sin(al9 / 9.0 - WindTime * 1.1 + ac9 * 0.23) + 0.5 * sin(al9 / 3.1 - WindTime * 1.9 + ac9 * 0.6);
     float s9 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(al9 / 40.0 - WindTime * 0.30, (ac9 + sn9) / 6.5), 0).r * 0.75 + Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(al9 / 17.0 - WindTime * 0.55, (ac9 + sn9 * 0.6) / 3.1 + 0.4), 0).g * 0.45;
     float g9 = Texture2DSampleLevel(StreakTex, StreakTexSampler, float2(al9 / 150.0 - WindTime * 0.13, ac9 / 110.0), 0).a;
-    col = lerp(col, lerp(DustColor.rgb, hc, 0.4) * lerp(0.95, 1.12, lit) * (1 - 0.5 * underWall * (1 - Storm)), smoothstep(0.44, 0.66, s9 + (g9 - 0.5) * 0.7) * lay9 * saturate(Storm * 0.75 + Loom * 0.42) * (1 - smoothstep(120.0, 260.0, distM)));
+    col = lerp(col, lerp(DustColor.rgb, hc, 0.4) * lerp(0.95, 1.12, lit), smoothstep(0.44, 0.66, s9 + (g9 - 0.5) * 0.7) * lay9 * saturate(Storm * 0.75 + Loom * 0.42) * (1 - smoothstep(120.0, 260.0, distM)));
   }
 }
+// the shade under the wall, over everything alike, with a little of the storm's red in it
+col *= lerp(float3(1, 1, 1), float3(0.76, 0.67, 0.68), underWall * (1 - glow));
 '''
 
 OVER = r'''
@@ -201,8 +205,10 @@ def paint(s):
     s = _once(s, 'if (length(WP - CamPos) > SkyDist) return scene;', WALL)
     s = _once(s, 'float veil = 0;', 'float veil = underWall;')
     s = _once(s, 'veil = smoothstep(0.535, 0.560, kk) * 0.72 + smoothstep(0.575, 0.60, kk) * 0.28;\n  veil *= ', 'float cl4 = smoothstep(0.535, 0.560, kk) * 0.72 + smoothstep(0.575, 0.60, kk) * 0.28;\n  cl4 *= ')
-    # where the wall stands before the sun nothing throws a shadow of its own any more
-    s = _once(s, 'smoothstep(0.08, 0.2, s4.z);\n}', 'smoothstep(0.08, 0.2, s4.z);\n  veil = max(cl4, underWall);\n}\nlit *= 1 - 0.92 * underWall * (1 - Storm);')
+    s = _once(s, 'smoothstep(0.08, 0.2, s4.z);\n}', 'smoothstep(0.08, 0.2, s4.z);\n  veil = max(cl4, underWall);\n}')
+    # where the wall stands before the sun nothing throws a shadow of its own any more: everything becomes one tone, and GROUNDS darkens it. lit is set to 1,
+    # not 0: the painted bounce light lifts whatever is out of the sun by half again, and made the shade brighter than the day
+    s = _once(s, 'veil * lit * (1 - glow) * lerp(1.0, 0.80, isTerr));', 'max(veil * lit, underWall * 0.92) * (1 - glow) * lerp(1.0, 0.80, isTerr));\nlit = lerp(lit, 1.0, underWall);')
     s = _once(s, 'float lumc = dot(col, float3(0.30, 0.59, 0.11));', GROUNDS + 'float lumc = dot(col, float3(0.30, 0.59, 0.11));')
     i = s.rindex('if (DebugMode > 0.5)')
     return s[:i] + OVER + s[i:]

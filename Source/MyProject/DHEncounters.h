@@ -84,7 +84,7 @@ private:
 
 	TArray<TSharedPtr<FDHSite>> Sites;
 	int32 StreetForce = 0, WildForce = 0, Laid = -1;
-	float StreetIn = 60.f, WildIn = 90.f, SinceTurn = 0.f, SinceSmoke = 0.f, SinceTry = 0.f;
+	float StreetIn = 300.f, WildIn = 360.f, SinceTurn = 0.f, SinceSmoke = 0.f, SinceTry = 0.f;
 	bool bAsked = false;
 	FDelegateHandle ClearedHandle;
 };
