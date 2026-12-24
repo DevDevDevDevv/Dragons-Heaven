@@ -1,0 +1,153 @@
+"""Play tests of the stolen plans and what follows from them, and of searching chests, lockers and drawers. Never with the person's saved game:
+dh_play begins with dh.Save 0. Pictures: Saved/Screenshots/WindowsEditor (lo_*).
+
+    import dh_loot_test as t;  t.plans()    t.chests()    t.pages()"""
+import json
+import math
+import unreal
+import dh_play as p
+from dh_watch_test import say, press, go, books
+from dh_store_test import check
+
+
+def loot():
+    return p.sub(unreal.DHLootSubsystem)
+
+
+def data(n):
+    return json.load(open(unreal.Paths.project_content_dir() + 'DragonsHeaven/Data/%s.json' % n, encoding='utf8'))
+
+
+def judge():
+    bad = []
+
+    def ok(what, is_, want):
+        say('%s %s: %s' % ('ok   ' if is_ == want else 'WRONG', what, is_))
+        if is_ != want:
+            bad.append(what)
+    return bad, ok
+
+
+def plans_():
+    bad, ok = judge()
+    a, m, r, k = books()
+    C = data('catalogue')
+    study = {q['id']: q for q in C['research']}
+    part = {q['id']: q for q in C['parts']}
+    ok('the weapon is not hers', m.has_part('SpecialDragon'), False)
+    a.earn(20000, 0)
+    for i in ('Plate', 'Alloy', 'Gear', 'Lens', 'Notes'):
+        a.give(i, 90)
+    ok('no study before the head engineer is met', r.study('DragonPlans'), False)
+    say('why: %s' % r.why_not_study('DragonPlans'))
+    r.grant_research()
+    ok('no study without the plans, however rich', r.study('DragonPlans'), False)
+    say('why: %s' % r.why_not_study('DragonPlans'))
+    a.give('DragonPlans', 1)
+    ok('the plans are hers', a.count('DragonPlans'), 1)
+    ok('and are not the weapon', m.has_part('SpecialDragon'), False)
+    for n in ('DragonCowl', 'DragonBarrel', 'DragonChamber', 'SpecialDragon'):
+        ok('%s cannot be built yet' % n, m.build(n), False)
+        say('why: %s' % m.why_not_build(n))
+    ok('the barrel is not studied before the plans', r.study('DragonBarrel'), False)
+    for n in ('DragonPlans', 'DragonBarrel', 'DragonChamber'):
+        before = (a.get_marks(), a.count('Notes'))
+        ok('study %s' % n, r.study(n), True)
+        ok('its price', (before[0] - a.get_marks(), before[1] - a.count('Notes')), (study[n]['marks'], study[n]['notes']))
+        ok('not known at once', r.knows(n), False)
+        k.pass_time(study[n]['time'] + 1)
+        ok('known when its time is over', r.knows(n), True)
+    ok('the plans stay hers', a.count('DragonPlans'), 1)
+    ok('the weapon still wants its pieces', m.build('SpecialDragon'), False)
+    say('why: %s' % m.why_not_build('SpecialDragon'))
+    for n in ('DragonCowl', 'DragonBarrel', 'DragonChamber'):
+        ok('build %s' % n, m.build(n), True)
+        k.pass_time(part[n]['build'] + 1)
+        ok('it is there', m.has_part(n), True)
+        ok('a piece is not fitted by itself', m.fit('Castellan', n), False)
+    path = []
+    need = part['SpecialDragon'].get('research')
+    while need and not r.knows(need):
+        path.insert(0, need)
+        rest = [q for q in study[need].get('needs', []) if not r.knows(q)]
+        need = rest[0] if rest else None
+    for n in path * 2:
+        if not r.knows(n) and r.study(n):
+            k.pass_time(study[n]['time'] + 1)
+    say('on the way to the mount: %s' % path)
+    ok('the mount is known', r.knows(part['SpecialDragon']['research']), True)
+    ok('now the weapon can be built', m.build('SpecialDragon'), True)
+    k.pass_time(part['SpecialDragon']['build'] - 5)
+    ok('it takes its time', m.has_part('SpecialDragon'), False)
+    k.pass_time(6)
+    ok('the weapon is hers', m.has_part('SpecialDragon'), True)
+    ok('and can be fitted', m.fit('Castellan', 'SpecialDragon'), True)
+    ok('it is fitted', str(m.fitted('Castellan', 'Special')), 'SpecialDragon')
+    say('PLANS %s' % ('ALL GOOD' if not bad else 'WRONG: %s' % bad))
+
+
+def plans():
+    go([(2.6, plans_)])
+
+
+def chests_():
+    bad, ok = judge()
+    a = books()[0]
+    L = data('loot')
+    known = {q['id'] for q in data('catalogue')['items']} | {'Marks'}
+    ok('every item in the tables is one there is', [r['item'] for t in L['tables'] for r in t['rows'] if 'item' in r and r['item'] not in known], [])
+    at = p.me().get_actor_location() + unreal.Vector(0, 0, -88)
+    for i, t in enumerate(L['tables']):
+        got = 0
+        for j in range(4):
+            n = 'test.%s.%d' % (t['id'], j)
+            loot().test_chest(n, t['id'], at + unreal.Vector(5000 + 300 * i, 300 * j, 0), 0, 'None')
+            before = (a.get_marks(), {q: a.count(q) for q in known})
+            ok('%s opens' % n, loot().open(n), True)
+            new = {q: a.count(q) - before[1][q] for q in known if a.count(q) != before[1][q]}
+            if a.get_marks() != before[0]:
+                new['Marks'] = a.get_marks() - before[0]
+            got += bool(new)
+            allowed = {r['item'] for r in t['rows'] if 'item' in r}
+            ok('and holds only what belongs there %s' % new, set(new) <= allowed, True)
+            ok('it is empty then', (loot().is_empty(n), loot().open(n)), (True, False))
+        ok('%s: something in at least one of four' % t['id'], got > 0, True)
+    for q in L['papers']:
+        ok('paper %s' % q['id'], (loot().give_paper(q['id']), loot().give_paper(q['id'])), (True, False))
+    say(loot().report())
+    say('CHESTS %s' % ('ALL GOOD' if not bad else 'WRONG: %s' % bad))
+
+
+def front(dist=110.):
+    """a chest before her feet, with a paper in it"""
+    def f():
+        a = p.me()
+        q = a.get_actor_location()
+        loot().test_chest('test.hand.1', 'Officer', q + unreal.Vector(0, 0, -88), a.get_actor_rotation().yaw, 'ShipLetter')
+    return f
+
+
+def chests():
+    """by the book, then one by hand: the prompt, the key, the row of pictures, and nothing the second time"""
+    go([(2.6, front()), (4.4, p.shot('lo_prompt')), (4.8, press('F')), (6.0, p.shot('lo_found')), (6.2, check('it is empty now', lambda: loot().is_empty('test.hand.1'))), (9.6, p.shot('lo_after')), (10.0, chests_), (11.4, p.shot('lo_row'))])
+
+
+def rich():
+    a, m, r, k = books()
+    a.earn(6000, 0)
+    for i in ('Plate', 'Alloy', 'Gear', 'Lens', 'Notes'):
+        a.give(i, 60)
+    r.grant_research()
+    a.give('DragonPlans', 1)
+    for q in ('ShipTest', 'ShipOldGun', 'ShipLetter'):
+        loot().give_paper(q)
+
+
+def pages():
+    """the plans and the papers in the inventory; the research page with the new path; the special mount with its three pieces"""
+    s = [(2.6, rich), (3.4, press('I')), (6.0, p.shot('lo_inv')), (6.6, press('E')), (9.4, p.shot('lo_tree'))]
+    t = 10.0
+    for i, q in enumerate(('Down', 'Down', 'Down', 'Down', 'Down', 'Right', 'Down')):
+        s += [(t, press(q)), (t + 1.4, p.shot('lo_tree_%d' % i))]
+        t += 2.0
+    go(s + [(t, press('I'))])

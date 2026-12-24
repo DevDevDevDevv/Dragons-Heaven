@@ -9,6 +9,7 @@
 #include "DHCrowdSubsystem.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
+#include "DHIntroduction.h"
 #include "DHKeys.h"
 #include "DHEncounters.h"
 #include "DHMissions.h"
@@ -397,6 +398,10 @@ void UDHMapSubsystem::Look()
 	if (const UDHMissionSubsystem* Work = UDHMissionSubsystem::Get(this))
 	{
 		Work->AddMarks(Movers);
+	}
+	if (const UDHIntroductionSubsystem* Intro = UDHIntroductionSubsystem::Get(this))
+	{
+		Intro->AddMarks(Movers);
 	}
 	if (const UDHCrowdSubsystem* Crowd = W->GetSubsystem<UDHCrowdSubsystem>())
 	{

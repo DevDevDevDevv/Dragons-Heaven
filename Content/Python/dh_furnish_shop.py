@@ -26,6 +26,17 @@ def pictures(again=False, only=None):
     missing()
 
 
+def more(*names):
+    """pictures by their names, whatever they show: more("T_DH_Part_DragonCowl", ...)"""
+    for name in names:
+        t = dv.task((ART + "UI/Watch/%s.png" % name).replace("\\", "/"), PICS, name)
+        for k, v in dict(srgb=True, compression_settings=unreal.TextureCompressionSettings.TC_EDITOR_ICON, lod_group=unreal.TextureGroup.TEXTUREGROUP_UI,
+                         mip_gen_settings=unreal.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE).items():
+            t.set_editor_property(k, v)
+        dv.eal.save_loaded_asset(t, False)
+        print("brought in", name)
+
+
 def missing():
     """what the shop would show without a picture or without a mesh"""
     D = unreal.Paths.project_content_dir() + 'DragonsHeaven/Data/'

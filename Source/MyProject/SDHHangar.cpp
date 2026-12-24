@@ -1,6 +1,7 @@
 #include "SDHHangar.h"
 
 #include "DHHangar.h"
+#include "DHIntroduction.h"
 #include "DHKeys.h"
 #include "DHPaper.h"
 #include "DHProgress.h"
@@ -690,7 +691,7 @@ TSharedRef<SWidget> SDHHangar::Worn()
 		const bool bOpen = Mine->SlotOpen(*S);
 		const FDHPartDef* P = bOpen ? C.Part(Mine->Fitted(Machine, Id)) : nullptr;
 		const TArray<FName> Fits = PartsOf(Id);
-		const bool bReady = Fits.ContainsByPredicate([&](FName Q) { return !(P && P->Id == Q) && Mine->HasPart(Q) && bOpen; });
+		const bool bReady = Fits.ContainsByPredicate([&](FName Q) { return !(P && P->Id == Q) && Mine->HasPart(Q) && bOpen && !C.Part(Q)->bAssembly; });
 		Grid->AddSlot(I % 2, I / 2)
 		[
 			SNew(SBox).WidthOverride(170).HeightOverride(122)
@@ -778,7 +779,7 @@ TSharedRef<SWidget> SDHHangar::Shelf()
 		const FDHPartDef* P = C.Part(Id);
 		const FDHSlotDef* S = C.Slot(P->Slot);
 		const bool bHave = Mine->HasPart(Id), bOn = bHave && Mine->SlotOpen(*S) && Mine->Fitted(Machine, Slot) == Id, bKnown = World->Knows(P->Research), bWork = Mine->Now().Building == Id;
-		const FText Mark = bOn ? LOCTEXT("TagOn", "FITTED") : bHave ? LOCTEXT("TagHave", "IN STORE") : bWork ? LOCTEXT("TagWork", "BEING BUILT") : bKnown ? LOCTEXT("TagBuild", "CAN BE BUILT") : LOCTEXT("TagStudy", "NEEDS RESEARCH");
+		const FText Mark = bOn ? LOCTEXT("TagOn", "FITTED") : bHave ? (P->bAssembly ? LOCTEXT("TagMade", "BUILT") : LOCTEXT("TagHave", "IN STORE")) : bWork ? LOCTEXT("TagWork", "BEING BUILT") : bKnown && Lacks(*P) ? LOCTEXT("TagPieces", "PIECES MISSING") : bKnown ? LOCTEXT("TagBuild", "CAN BE BUILT") : LOCTEXT("TagStudy", "NEEDS RESEARCH");
 		List->AddSlot().Padding(0, 0, 6, 12)
 		[
 			SNew(SBox).HeightOverride(214)
@@ -918,6 +919,52 @@ TSharedRef<SWidget> SDHHangar::Price(int32 Marks, const TMap<FName, int32>& Need
 	return Row;
 }
 
+/** Not every piece of it is there yet. */
+bool SDHHangar::Lacks(const FDHPartDef& P) const
+{
+	const UDHMechProgress* Mine = UDHMechProgress::Get(Owner.Get());
+	return P.Parts.ContainsByPredicate([Mine](FName N) { return !Mine->HasPart(N); });
+}
+
+/** What a thing is put together from, as pictures; or, on one of the pieces, what it goes into. Each leads to the part. */
+TSharedRef<SWidget> SDHHangar::Pieces(const FDHPartDef& P)
+{
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	const UDHMechProgress* Mine = UDHMechProgress::Get(Owner.Get());
+	const FDHPartDef* Whole = P.bAssembly ? C.Parts.FindByPredicate([&P](const FDHPartDef& Q) { return Q.Parts.Contains(P.Id); }) : &P;
+	TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
+	if (!Whole)
+	{
+		return V;
+	}
+	int32 Made = 0;
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	for (const FName N : Whole->Parts)
+	{
+		const FDHPartDef* Q = C.Part(N);
+		const bool bMade = Mine->HasPart(N);
+		Made += bMade;
+		Row->AddSlot().FillWidth(1.f).Padding(2, 0)
+		[
+			SNew(SBox).HeightOverride(104)
+			[
+				Card([Id = P.Id, N] { return Id == N; }, [this, N] { Lift(N); },
+					SNew(SOverlay)
+					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top)[DHPartPicture(Owner.Get(), N, 104, 56, !bMade)]
+					+ SOverlay::Slot().VAlign(VAlign_Bottom).HAlign(HAlign_Center)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Words(Q ? Q->Name : FText::GetEmpty(), 9, true)]
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Words(bMade ? LOCTEXT("Made", "built") : LOCTEXT("ToMake", "to be built"), 9, false, FSlateColor(bMade ? Green() : Red()))]
+					], FMargin(3, 4))
+			]
+		];
+	}
+	V->AddSlot().AutoHeight().Padding(0, 0, 0, 5)[Words(FText::Format(LOCTEXT("MadeOf", "{0}: {1} OF {2} PIECES BUILT"), Whole->Name.ToUpper(), Made, Whole->Parts.Num()), 12, true, FSlateColor(Red()))];
+	V->AddSlot().AutoHeight()[Row];
+	return V;
+}
+
 TSharedRef<SWidget> SDHHangar::PartSheet()
 {
 	const FDHCatalogue& C = FDHCatalogue::Get();
@@ -933,11 +980,19 @@ TSharedRef<SWidget> SDHHangar::PartSheet()
 	V->AddSlot().AutoHeight().Padding(0, 2, 0, 0)[DHTitle(P->Name, 36)];
 	V->AddSlot().AutoHeight().Padding(0, 4, 0, 8)[Words(P->Text, 12, false, FSlateColor(Soft()), true)];
 	V->AddSlot().AutoHeight()[Rule()];
-	V->AddSlot().AutoHeight().Padding(0, 8, 0, 8)[Effects(*P)];
-	V->AddSlot().AutoHeight()[Rule()];
+	if (P->bAssembly || (P->Parts.Num() && !bHave))
+	{
+		V->AddSlot().AutoHeight().Padding(0, 8, 0, 8)[Pieces(*P)];
+		V->AddSlot().AutoHeight()[Rule()];
+	}
+	if (P->Effects.Num())
+	{
+		V->AddSlot().AutoHeight().Padding(0, 8, 0, 8)[Effects(*P)];
+		V->AddSlot().AutoHeight()[Rule()];
+	}
 	V->AddSlot().FillHeight(1.f).Padding(0, 8, 0, 6)
 	[
-		SNew(SScrollBox).ScrollBarThickness(FVector2D(5, 5)) + SScrollBox::Slot().Padding(0, 0, 8, 0)[Numbers(bOn ? NAME_None : Id)]
+		SNew(SScrollBox).ScrollBarThickness(FVector2D(5, 5)) + SScrollBox::Slot().Padding(0, 0, 8, 0)[Numbers(bOn || P->bAssembly ? NAME_None : Id)]
 	];
 	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
 	FText Why;
@@ -959,6 +1014,15 @@ TSharedRef<SWidget> SDHHangar::PartSheet()
 			Why = Mine->WhyNotBuild(Id);
 			V->AddSlot().AutoHeight().Padding(0, 4)[Price(P->Marks, P->Needs, P->Build)];
 			Buttons->AddSlot().AutoWidth()[Do(LOCTEXT("Build", "Build it"), [this, Mine, Id] { if (Mine->Build(Id)) { Owner->Sound(TEXT("SW_DH_PowerUp"), 0.4f); Say(LOCTEXT("Begun", "The workshop has begun.")); } }, Why.IsEmpty())];
+		}
+	}
+	else if (P->bAssembly)
+	{
+		const FDHPartDef* Whole = C.Parts.FindByPredicate([Id](const FDHPartDef& Q) { return Q.Parts.Contains(Id); });
+		V->AddSlot().AutoHeight().Padding(0, 4)[Words(LOCTEXT("PieceReady", "Built, and waiting for the rest"), 15, true, FSlateColor(Green()))];
+		if (Whole)
+		{
+			Buttons->AddSlot().AutoWidth()[Do(LOCTEXT("ToWhole", "Go to the weapon"), [this, N = Whole->Id] { Lift(N); }, true)];
 		}
 	}
 	else
@@ -1024,19 +1088,20 @@ TSharedRef<SWidget> SDHHangar::Tree()
 		const FName Id = R.Id;
 		const bool bKnown = World->Knows(Id), bAt = World->Now().Project == Id, bCan = World->WhyNotStudy(Id).IsEmpty();
 		const bool bReached = !R.Needs.ContainsByPredicate([World](FName N) { return !World->Knows(N); });
+		const bool bPaper = R.Paper.IsNone() || UDHPlayerProgress::Get(Owner.Get())->Count(R.Paper) > 0;
 		Known += bKnown;
 		const FDHPartDef* P = C.Parts.FindByPredicate([Id](const FDHPartDef& Q) { return Q.Research == Id; });
-		const FText Mark = bKnown ? LOCTEXT("TagKnown", "RESEARCHED") : bAt ? LOCTEXT("TagAt", "AT WORK") : bCan ? LOCTEXT("TagReady", "READY") : bReached ? FText::Format(LOCTEXT("TagCost", "{0} MARKS"), R.Marks) : LOCTEXT("TagLocked", "LOCKED");
+		const FText Mark = bKnown ? LOCTEXT("TagKnown", "RESEARCHED") : bAt ? LOCTEXT("TagAt", "AT WORK") : bCan ? LOCTEXT("TagReady", "READY") : bReached && !bPaper ? LOCTEXT("TagPaper", "PLANS MISSING") : bReached ? FText::Format(LOCTEXT("TagCost", "{0} MARKS"), R.Marks) : LOCTEXT("TagLocked", "LOCKED");
 		Nodes->AddSlot().Position(FVector2D(At)).Size(FVector2D(W, H))
 		[
 			Card([this, Id] { return Project == Id; }, [this, Id] { Study(Id); },
 				SNew(SOverlay)
-				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top)[DHPartPicture(Owner.Get(), P ? P->Id : NAME_None, 122, 66, !bKnown && !bReached)]
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top)[DHPartPicture(Owner.Get(), P ? P->Id : NAME_None, 122, 66, !bKnown && !(bReached && bPaper))]
 				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)[SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(bKnown ? Green() : bAt ? Red() : bCan ? Ink() : Soft()).Padding(FMargin(5, 1))[Words(Mark, 8, true, FSlateColor(Light()))]]
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font("BoldCondensed", R.Name.ToString().Len() > 17 ? 12 : 14)).Text(R.Name.ToUpper()).ColorAndOpacity(bKnown || bReached ? Ink() : Soft())]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Font(Font("BoldCondensed", R.Name.ToString().Len() > 17 ? 12 : 14)).Text(R.Name.ToUpper()).ColorAndOpacity(bKnown || (bReached && bPaper) ? Ink() : Soft())]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)
 					[
 						SNew(SBox).Visibility(bAt ? EVisibility::HitTestInvisible : EVisibility::Collapsed)[Gauge(TAttribute<float>::CreateLambda([World, T = R.Time] { return 1.f - World->Now().ProjectLeft / FMath::Max(T, 1.f); }), {}, 6.f)]
@@ -1068,7 +1133,7 @@ TSharedRef<SWidget> SDHHangar::Tree()
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()
 				[
-					Desk(LOCTEXT("Engineers", "Engineers"), TAttribute<FText>::CreateLambda([World, At] { const FDHResearchDef* R = At(); return !World->Now().bResearch ? LOCTEXT("NoAccess", "no access yet") : R ? FText::Format(LOCTEXT("Timed", "{0}, {1} s"), R->Name, FMath::CeilToInt(World->Now().ProjectLeft)) : LOCTEXT("Idle", "idle"); }),
+					Desk(LOCTEXT("Engineers", "Engineers"), TAttribute<FText>::CreateLambda([World, At] { const FDHResearchDef* R = At(); return !World->Now().bResearch ? LOCTEXT("NoAccess", "meet the head engineer") : R ? FText::Format(LOCTEXT("Timed", "{0}, {1} s"), R->Name, FMath::CeilToInt(World->Now().ProjectLeft)) : LOCTEXT("Idle", "idle"); }),
 						TAttribute<float>::CreateLambda([World, At] { const FDHResearchDef* R = At(); return R ? 1.f - World->Now().ProjectLeft / FMath::Max(R->Time, 1.f) : 0.f; }))
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 7, 0, 0)
@@ -1125,10 +1190,30 @@ TSharedRef<SWidget> SDHHangar::ProjectSheet()
 	else
 	{
 		const FText Why = World->WhyNotStudy(Id);
-		V->AddSlot().AutoHeight().Padding(0, 4)[Price(R->Marks, {{TEXT("Notes"), R->Notes}}, R->Time)];
+		TMap<FName, int32> Cost;
+		if (!R->Paper.IsNone())
+		{
+			Cost.Add(R->Paper, 1);
+		}
+		Cost.Add(TEXT("Notes"), R->Notes);
+		V->AddSlot().AutoHeight().Padding(0, 4)[Price(R->Marks, Cost, R->Time)];
 		if (!Why.IsEmpty())
 		{
 			V->AddSlot().AutoHeight().Padding(0, 4, 0, 0)[Words(Why, 13, true, FSlateColor(Red()), true)];
+		}
+		if (!World->Now().bResearch)
+		{
+			// nothing can be begun before she has met the head engineer: the way there instead of a dead button
+			V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 8, 0, 0)[Do(LOCTEXT("ToHead", "Show me the way"), [this]
+			{
+				if (const UDHIntroductionSubsystem* Intro = UDHIntroductionSubsystem::Get(Owner.Get()))
+				{
+					Intro->Lead();
+					Owner->Sound(TEXT("SW_DH_PenTick"), 0.6f);
+					Say(LOCTEXT("HeadLed", "The head engineer is marked on your map."));
+				}
+			}, true)];
+			return V;
 		}
 		V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 8, 0, 0)[Do(LOCTEXT("Study", "Begin research"), [this, World, Id] { if (World->Study(Id)) { Owner->Sound(TEXT("SW_DH_PaperOpen"), 0.6f); Say(LOCTEXT("StudyBegun", "The engineers have begun.")); } }, Why.IsEmpty())];
 	}

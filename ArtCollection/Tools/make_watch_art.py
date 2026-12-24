@@ -332,6 +332,43 @@ def item_Orders():
     return -22, 54
 
 
+def item_DragonPlans():
+    """the sheet of the great gun, drawn in cream on blue, with the tube it was carried off in"""
+    b, c, t, m, r = paint("#23457E", .95, 0, "#4C6FA8", 1.2, .18, .86), paint("#F0E2BE", .9), paint("#4A4B33", .85), paint("#A07C3C", .4, .95), paint("#A32C20", .45)
+    cube(b, (3.3, 2.1, .06), (0, .25, .03), bevel=.012)
+    z = .068
+    bar = lambda x, y, w, h=.035, a=0: cube(c, (w, h, .014), (x, y, z), (0, 0, a), 0)
+    for x, y, w, h in ((0, 1.2, 3.1, .03), (0, -.7, 3.1, .03), (-1.55, .25, .03, 1.9), (1.55, .25, .03, 1.9)):
+        bar(x, y, w, h)
+    # the gun from the side: cowl, barrel run out, gate, pipes at the back, two grips
+    pts = [(-1.05, .22), (-1.0, .52), (-.70, .70), (-.25, .74), (.15, .66), (.42, .50), (.42, .30), (.10, .12), (-.55, .06), (-.95, .10), (-1.05, .22)]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        bar((x0 + x1) / 2, (y0 + y1) / 2, math.hypot(x1 - x0, y1 - y0) + .03, .045, math.degrees(math.atan2(y1 - y0, x1 - x0)))
+    for y in (.50, .30):
+        bar(.82, y, .82, .04)
+    for x in (.62, .92, 1.22):
+        bar(x, .40, .04, .24)
+    for x0, y0, x1, y1 in ((1.05, .02, 1.36, .14), (1.36, .14, 1.36, .66), (1.36, .66, 1.05, .78), (-1.05, .40, -1.30, .46), (-1.05, .28, -1.30, .28), (-1.02, .16, -1.28, .10), (-.55, .06, -.62, -.12), (-.20, .08, -.27, -.10)):
+        bar((x0 + x1) / 2, (y0 + y1) / 2, math.hypot(x1 - x0, y1 - y0) + .02, .04, math.degrees(math.atan2(y1 - y0, x1 - x0)))
+    # measures under it, a section beside them
+    bar(.05, -.26, 2.5, .02)
+    for x in (-1.2, .42, 1.3):
+        bar(x, -.26, .02, .12)
+    for q in (.17, .09):
+        solid("torus", c, (1.12, -.47, z), bevel=0, major_radius=q, minor_radius=.016, minor_segments=6)
+    for x, y, w in lines(c, 1.9, .26, 2, 11):
+        bar(x - .35, y - .49, w, .03)
+    # the tube, its brass caps, the seal of the Empire
+    cyl(t, .27, 3.1, (-.15, -1.20, .27), (0, 90, 7), 40, .02)
+    a = math.radians(7)
+    for s in (-1, 1):
+        cyl(m, .31, .30, (-.15 + s * 1.5 * math.cos(a), -1.20 + s * 1.5 * math.sin(a), .27), (0, 90, 7), 40, .05)
+    solid("torus", m, (-.15, -1.20, .27), (0, 90, 7), bevel=0, major_radius=.28, minor_radius=.035)
+    cyl(r, .24, .09, (.35, -1.16, .56), n=20, bevel=.04)
+    solid("torus", r, (.35, -1.16, .60), bevel=0, major_radius=.14, minor_radius=.025)
+    return -14, 56
+
+
 def item_Lock():
     b, s, d = paint('#B08B45', .4, .95), paint('#6A6762', .35, .95), paint('#1E1815', .9)
     cube(b, (2.0, .72, 1.6), (0, 0, .85), bevel=.18)

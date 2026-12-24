@@ -309,7 +309,7 @@ void UDHHangarSubsystem::Show(FName Id, FName With)
 	const FDHPartDef* Try = C.Part(With);
 	const FDHSlotDef* Special = C.Slot(TEXT("Special"));
 	const FDHPartDef* On = Try && Try->Slot == TEXT("Special") ? Try : Special && Mine->SlotOpen(*Special) ? C.Part(Mine->Fitted(Id, Special->Id)) : nullptr;
-	const bool bDragon = On && On->bDragon && On->Machine == Id;
+	const bool bDragon = On && (On->bDragon || On->bAssembly) && On->Machine == Id;
 	if (bDragon != (Dragon != nullptr))
 	{
 		if (Dragon)

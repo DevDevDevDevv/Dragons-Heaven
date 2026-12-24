@@ -10,7 +10,8 @@
 
   "hours": [
     { "place": "research_desk", "opens": 6.5, "closes": 22 },
-    { "place": "clothes_desk", "opens": 7.5, "closes": 22 }
+    { "place": "clothes_desk", "opens": 7.5, "closes": 22 },
+    { "place": "furniture_desk", "opens": 8, "closes": 21 }
   ],
 
   "keys": [

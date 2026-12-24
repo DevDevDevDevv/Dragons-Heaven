@@ -7,6 +7,8 @@
 #include "DHGunComponent.h"
 #include "DHHealthComponent.h"
 #include "DHHoverVehicle.h"
+#include "DHFurnishings.h"
+#include "DHFurniture.h"
 #include "DHMech.h"
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
@@ -28,7 +30,7 @@
 DEFINE_LOG_CATEGORY_STATIC(LogDHProgress, Log, All);
 
 static TAutoConsoleVariable<int32> CVarDHSave(TEXT("dh.Save"), 1, TEXT("0 begins with an empty record and writes nothing, for tests."));
-static const TCHAR* DHSaveSlot = TEXT("DragonsHeaven");
+static TAutoConsoleVariable<FString> CVarDHSaveSlot(TEXT("dh.SaveSlot"), TEXT("DragonsHeaven"), TEXT("The file the game is saved in. Tests of saving take another one, so that the player's own is not touched."));
 
 // ---------------------------------------------------------------------------------------------- feats
 FDHFeats::FFelled& FDHFeats::OnFelled()
@@ -60,9 +62,11 @@ void UDHSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	bKeeps = CVarDHSave.GetValueOnGameThread() != 0;
-	if (bKeeps && UGameplayStatics::DoesSaveGameExist(DHSaveSlot, 0))
+	Slot = CVarDHSaveSlot.GetValueOnGameThread();
+	Slot = Slot.IsEmpty() ? FString(TEXT("DragonsHeaven")) : Slot;
+	if (bKeeps && UGameplayStatics::DoesSaveGameExist(Slot, 0))
 	{
-		Save = Cast<UDHSave>(UGameplayStatics::LoadGameFromSlot(DHSaveSlot, 0));
+		Save = Cast<UDHSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
 		bStored = Save != nullptr;
 		if (!bStored)
 		{
@@ -137,7 +141,7 @@ void UDHSaveSubsystem::NewGame()
 	bStored = false;
 	if (bKeeps)
 	{
-		UGameplayStatics::DeleteGameInSlot(DHSaveSlot, 0);
+		UGameplayStatics::DeleteGameInSlot(Slot, 0);
 	}
 	OnNewGame.Broadcast();
 }
@@ -149,7 +153,7 @@ void UDHSaveSubsystem::Write()
 	{
 		return;
 	}
-	if (UGameplayStatics::SaveGameToSlot(Save, DHSaveSlot, 0))
+	if (UGameplayStatics::SaveGameToSlot(Save, Slot, 0))
 	{
 		bStored = true;
 	}
@@ -213,15 +217,19 @@ void UDHPlayerProgress::Changed()
 bool UDHPlayerProgress::Give(FName Item, int32 Number)
 {
 	const FDHItemDef* D = FDHCatalogue::Get().Item(Item);
-	int32& Have = Book->Data().Player.Items.FindOrAdd(Item);
-	if (!D || Have + Number < 0)
+	const int32 Stack = D ? D->Stack : FDHFurnitureList::Find(Item) ? UDHFurnishings::Most : 0, Have = Count(Item);
+	if (!Stack || Have + Number < 0)
 	{
 		return false;
 	}
-	Have = FMath::Min(Have + Number, D->Stack);
-	if (Have == 0)
+	TMap<FName, int32>& Items = Book->Data().Player.Items;
+	if (const int32 Left = FMath::Min(Have + Number, Stack))
 	{
-		Book->Data().Player.Items.Remove(Item);
+		Items.Add(Item, Left);
+	}
+	else
+	{
+		Items.Remove(Item);
 	}
 	Changed();
 	return true;
@@ -573,6 +581,10 @@ FText UDHMechProgress::WhyNotFit(FName Id, FName Part) const
 	{
 		return LOCTEXT("WrongMachine", "It does not fit this machine.");
 	}
+	if (P->bAssembly)
+	{
+		return LOCTEXT("Assembly", "It is a piece of something larger.");
+	}
 	if (!HasPart(Part))
 	{
 		return LOCTEXT("NotBuilt", "Not built yet.");
@@ -605,6 +617,13 @@ FText UDHMechProgress::WhyNotBuild(FName Part) const
 	{
 		const FDHResearchDef* R = C.Project(P->Research);
 		return FText::Format(LOCTEXT("NeedStudy", "Needs research: {0}."), R ? R->Name : FText::GetEmpty());
+	}
+	for (const FName N : P->Parts)
+	{
+		if (!HasPart(N))
+		{
+			return FText::Format(LOCTEXT("NeedPart", "First build: {0}."), C.Part(N) ? C.Part(N)->Name : FText::GetEmpty());
+		}
 	}
 	if (!Now().Building.IsNone())
 	{
@@ -914,6 +933,10 @@ FText UDHWorldProgress::WhyNotStudy(FName Id) const
 	{
 		return LOCTEXT("Known", "Found out.");
 	}
+	if (!Now().bResearch)
+	{
+		return LOCTEXT("NoAccess", "Talk to the head engineer at the House of Design first.");
+	}
 	for (const FName N : D->Needs)
 	{
 		if (!Knows(N))
@@ -921,9 +944,9 @@ FText UDHWorldProgress::WhyNotStudy(FName Id) const
 			return FText::Format(LOCTEXT("First", "First: {0}."), C.Project(N) ? C.Project(N)->Name : FText::GetEmpty());
 		}
 	}
-	if (!Now().bResearch)
+	if (!D->Paper.IsNone() && Me->Count(D->Paper) < 1)
 	{
-		return LOCTEXT("NoAccess", "The engineers do not know you yet. Visit the research house in the city.");
+		return FText::Format(LOCTEXT("NeedPaper", "The engineers cannot begin without this: {0}."), C.Item(D->Paper) ? C.Item(D->Paper)->Name : FText::GetEmpty());
 	}
 	if (!Now().Project.IsNone())
 	{

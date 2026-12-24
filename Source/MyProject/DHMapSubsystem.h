@@ -29,6 +29,8 @@ struct FDHMapMark
 	int32 Place = -1;
 	/** Kept at the small map's edge when it is further away. */
 	bool bAlways = false;
+	/** Somebody or something of its own: drawn larger, and with this name under it on the big sheet. */
+	FText Name;
 };
 
 UCLASS()

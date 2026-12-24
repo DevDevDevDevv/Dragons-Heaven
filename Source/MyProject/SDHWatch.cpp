@@ -431,7 +431,8 @@ TSharedRef<SWidget> SDHWatch::Things()
 			const FSlateBrush* Icon = P ? Owner->Picture(TEXT("T_DH_Part_") + P->Id.ToString(), FVector2D(512, 512)) : bMachine ? Owner->Picture(TEXT("T_DH_Cut_") + B.Id.ToString(), FVector2D(512, 512)) : Shelf == EDHShelf::Items && !FDHCatalogue::Get().Item(B.Id) ? Owner->Icon(TEXT("Orders")) : Owner->Icon(B.Id);
 			const FText Right = Shelf == EDHShelf::Weapons ? (B.bInUse ? LOCTEXT("InHand", "in hand") : FText::GetEmpty())
 				: P ? (B.bInUse ? LOCTEXT("On", "fitted") : LOCTEXT("Have", "in store"))
-				: (Shelf == EDHShelf::Items && FDHCatalogue::Get().Item(B.Id)) || FDHFurnitureList::Find(B.Id) ? FText::AsNumber(B.Count) : FText::GetEmpty();
+				: (Shelf == EDHShelf::Items && FDHCatalogue::Get().Item(B.Id)) || FDHFurnitureList::Find(B.Id) ? FText::AsNumber(B.Count)
+				: Shelf == EDHShelf::Furniture && !B.bInUse ? FText::Format(LOCTEXT("PriceOf", "{0} marks"), B.Count) : FText::GetEmpty();
 			const FDHSlotDef* Slot = P ? FDHCatalogue::Get().Slot(P->Slot) : nullptr;
 			TSharedRef<SVerticalBox> Name = SNew(SVerticalBox);
 			if (Slot)
@@ -868,6 +869,21 @@ TSharedRef<SWidget> SDHWatch::FurnitureDetail(const FDHBelonging& Of)
 		V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(H->Id), 420, 270)];
 		V->AddSlot().AutoHeight().Padding(0, 12, 0, 8)[Words(H->Name, 26, true, FSlateColor(Ink()), true)];
 		V->AddSlot().AutoHeight()[Words(H->Text, 15, false, FSlateColor(Ink()), true)];
+		if (const FDHHomeShell* Shell = FDHHomeList::Shell(H->Shell))
+		{
+			float Ground = 0.f;
+			for (const FDHRoomDef& R : Shell->Rooms)
+			{
+				Ground += R.Round > 0.f ? UE_PI * FMath::Square(R.Round * 0.01f) : 4.f * R.Half.X * R.Half.Y * 0.0001f;
+			}
+			V->AddSlot().AutoHeight().Padding(0, 12, 0, 0)[Words(FText::Format(LOCTEXT("Rooms", "{0} {0}|plural(one=room,other=rooms), {1} square metres"), Shell->Rooms.Num(), FMath::RoundToInt(Ground)), 18, true)];
+		}
+		if (!Of.bInUse)
+		{
+			const int32 Short = H->Price - UDHPlayerProgress::Get(Owner.Get())->GetMarks();
+			V->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[Words(FText::Format(LOCTEXT("PriceOf", "{0} marks"), H->Price), 22, true, FSlateColor(Red()))];
+			V->AddSlot().AutoHeight()[Words(Short > 0 ? FText::Format(LOCTEXT("HomeShort", "You are {0} marks short."), Short) : LOCTEXT("HomeDoor", "It is bought at its own door."), 14, false, FSlateColor(Soft()))];
+		}
 		V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 20, 0, 0)
 		[
 			SNew(SHorizontalBox)

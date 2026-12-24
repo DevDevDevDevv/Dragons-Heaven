@@ -161,7 +161,7 @@ void SDHTalkCard::Offer()
 		Topics.Add({A, S->GetKit()->Asks[A].Text});
 	}
 	// goodbye is not the same to everybody either
-	const FText Bye = P.Job == EDHCivilJob::Guard ? LOCTEXT("ByeGuard", "I'll move along.") : P.Job == EDHCivilJob::Merchant ? LOCTEXT("ByeMerchant", "Just looking. Thank you.")
+	const FText Bye = !P.Title.IsEmpty() ? LOCTEXT("ByeTitle", "Good. I will look at the drawings.") : P.Job == EDHCivilJob::Guard ? LOCTEXT("ByeGuard", "I'll move along.") : P.Job == EDHCivilJob::Merchant ? LOCTEXT("ByeMerchant", "Just looking. Thank you.")
 		: P.Job == EDHCivilJob::Worker ? LOCTEXT("ByeWorker", "I'll let you get back to it.") : P.Job == EDHCivilJob::Porter ? LOCTEXT("ByePorter", "Don't let me hold you up.")
 		: P.Look.bOld ? LOCTEXT("ByeOld", "Take care of yourself.") : LOCTEXT("Bye", "Goodbye.");
 	Topics.Add({-1, Bye});

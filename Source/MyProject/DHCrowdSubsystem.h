@@ -30,6 +30,8 @@ struct FDHResident
 {
 	FDHCivilLook Look;
 	EDHCivilJob Job = EDHCivilJob::Citizen;
+	/** What they are called instead of their trade: somebody the player has to find. */
+	FText Title;
 	EDHQuarter Quarter = EDHQuarter::Core;
 	int32 Goods = 0;
 
@@ -127,6 +129,9 @@ public:
 	/** Seats are shared with the player: whether somebody has this one, and the one the player has now (-1: none). */
 	UFUNCTION(BlueprintPure, Category = "Crowd") bool IsSpotTaken(int32 Spot) const { return Occupied(Spot); }
 	void KeepSpot(int32 Spot) { Kept = Spot; }
+	/** The same for the seats of the tram: Place counts through the carriages, as in ADHTram::Seats. Nobody: no train. */
+	bool IsTramSeatTaken(const ADHTram* Train, int32 Place) const;
+	void KeepTramSeat(const ADHTram* Train, int32 Place);
 	/** For tests: the answers are there to be picked. */
 	UFUNCTION(BlueprintPure, Category = "DH|Crowd") bool IsWaitingForAnswer() const;
 	/** What this person says about a topic; not the same thing twice until they run out. */
@@ -156,6 +161,8 @@ public:
 	/** Who would answer if the player spoke now; -1: nobody. */
 	int32 GetInReach() const { return bAwake && Speaker < 0 ? InReach() : -1; }
 	const UDHCivilKit* GetKit() const { return Kit; }
+	/** The head engineer behind the desk of the House of Design, who opens research; -1: there is none in this city. */
+	int32 GetEngineer() const { return Engineer; }
 	static FText Trade(const FDHResident& P);
 	/** For tests: the trains and who is on them. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Crowd") FString ReportRiders() const;
@@ -169,6 +176,8 @@ private:
 	struct FLink { int32 To = 0, Edge = 0; float Length = 0; };
 
 	void Populate();
+	/** The engineers know the player already. */
+	bool Researches() const;
 	int32 AddPerson(EDHCivilJob Job, int32 Spot, int32 Seed);
 	bool FindWay(int32 From, int32 To, TArray<int32>& Out);
 	void Lay(FDHResident& P, const TArray<int32>& Nodes, const FDHCitySpot* End);
@@ -189,10 +198,16 @@ private:
 	void Use(FDHResident& P, EDHCivilClip Clip, float Rate, bool bAnyMoment = true);
 	void Choose();
 	void Draw(int32 I);
-	void Undraw(int32 I);
+	/** bOverlap: whoever is shown in another way from now on stays as they were for a few frames, until the new picture is surely there. */
+	void Undraw(int32 I, bool bOverlap = false);
 	void SendTracks(FDHResident& P);
-	void Embody(int32 I);
-	void Disembody(int32 I);
+	/** False: no figure is free. */
+	bool Embody(int32 I);
+	void Disembody(int32 I, bool bOverlap = false);
+	/** Puts a figure where its person is, in the pose they are in. */
+	void Place(FDHResident& P, ADHCivilian& F);
+	/** Ends the overlaps whose time is up, or all of them. */
+	void ChangeOver(bool bAll);
 	int32 InReach() const;
 	APlayerController* Player() const;
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
@@ -226,10 +241,15 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UAnimSequenceTransformProviderDataInstance>> Players;
 	UPROPERTY(Transient) TArray<TObjectPtr<ADHCivilian>> Figures;
 	TArray<bool> Small;
+	/** An instance and a figure that somebody is just changing from, and for how many frames more they are seen. */
+	struct FLeaving { int32 Person = -1, Crowd = -1, Track = -1, Left = 0; FPrimitiveInstanceId Id; };
+	struct FParting { int32 Person = -1, Figure = -1, Left = 0; };
+	TArray<FLeaving> Leaving;
+	TArray<FParting> Parting;
 
 	TArray<FDHResident> People;
 	TArray<int32> Owner;
-	int32 Kept = -1;
+	int32 Kept = -1, KeptTrain = -1, KeptPlace = -1;
 	TArray<TArray<int32>> Groups;
 	TArray<TArray<FLink>> Net;
 	TArray<int32> Public, Works, Loads, GuardNodes;
@@ -247,6 +267,7 @@ private:
 	FVector Eye = FVector::ZeroVector;
 	bool bAwake = false;
 	double SpentMs = 0;
+	int32 Engineer = -1;
 	int32 Speaker = -1;
 	float MouthOpen = 0.f, MouthRound = 0.f;
 	bool Suits(const FDHTalkWho& Who, const FDHResident& P, float& Fits) const;

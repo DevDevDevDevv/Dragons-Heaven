@@ -6,6 +6,7 @@
 #include "DHCityCell.h"
 #include "DHCityData.h"
 #include "DHCombatDraw.h"
+#include "DHCrowdSubsystem.h"
 #include "DHKeys.h"
 #include "DHMapSubsystem.h"
 #include "DHSky.h"
@@ -753,8 +754,11 @@ void UDHMissionSubsystem::Reach(const APawn* Me)
 				continue;
 			}
 			const UDHWorldProgress* W = UDHWorldProgress::Get(this);
-			Prompt = W && W->Now().bResearch ? LOCTEXT("Research", "Look at the drawings") : LOCTEXT("ResearchNew", "Introduce yourself to the engineers");
-			About = LOCTEXT("House", "House of Design");
+			const UDHCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UDHCrowdSubsystem>();
+			const int32 Head = Crowd ? Crowd->GetEngineer() : -1;
+			const bool bNew = !(W && W->Now().bResearch);
+			Prompt = !bNew ? LOCTEXT("Research", "Look at the drawings") : Head >= 0 ? FText::Format(LOCTEXT("ResearchTalk", "Talk to {0}"), FText::FromString(Crowd->GetPeople()[Head].Look.Name)) : LOCTEXT("ResearchNew", "Introduce yourself to the engineers");
+			About = bNew && Head >= 0 ? LOCTEXT("HouseHead", "Head engineer, House of Design") : LOCTEXT("House", "House of Design");
 		}
 	}
 }
@@ -803,6 +807,13 @@ bool UDHMissionSubsystem::HandleUseKey()
 		UDHWorldProgress* W = UDHWorldProgress::Get(this);
 		if (!W->Now().bResearch)
 		{
+			// the first time one meets the head engineer; the talk itself opens research when it ends
+			UDHCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UDHCrowdSubsystem>();
+			if (Crowd && Crowd->GetEngineer() >= 0)
+			{
+				Crowd->OpenTalk(Crowd->GetEngineer());
+				return true;
+			}
 			W->GrantResearch();
 		}
 		UDHWatchSubsystem::Get(this)->OpenWatch(int32(EDHWatchPage::Works));

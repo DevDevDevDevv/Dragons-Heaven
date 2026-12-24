@@ -65,6 +65,8 @@ private:
 	/** Everything the machine can do in lines, and beside each what it would be with the part that is looked at. */
 	TSharedRef<SWidget> Numbers(FName With, bool bOnlyMoved = false);
 	TSharedRef<SWidget> Effects(const FDHPartDef& P, bool bLevel = false);
+	TSharedRef<SWidget> Pieces(const FDHPartDef& P);
+	bool Lacks(const FDHPartDef& P) const;
 	TSharedRef<SWidget> Price(int32 Marks, const TMap<FName, int32>& Needs, float Seconds);
 	TSharedRef<SWidget> Pips(FName Part, float Size);
 	TSharedRef<SWidget> Do(const FText& Text, TFunction<void()> Click, bool bCan);

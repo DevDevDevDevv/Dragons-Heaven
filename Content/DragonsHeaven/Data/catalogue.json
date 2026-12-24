@@ -122,8 +122,17 @@
       "text": "Finds them further out and holds them in half the time.",
       "effects": [ { "stat": "LockRange", "mul": 0.35 }, { "stat": "LockTime", "mul": -0.35 }, { "stat": "LockAngle", "mul": 0.2 } ], "level": [ { "stat": "LockRange", "mul": 0.05 }, { "stat": "LockTime", "mul": -0.05 } ] },
 
-    { "id": "SpecialDragon", "slot": "Special", "name": "Dragon's Fire", "research": "SpecialMount", "marks": 900, "needs": { "Plate": 6, "Alloy": 8, "Lens": 4, "Gear": 6 }, "build": 180, "bDragon": true,
-      "text": "The old siege weapon, carried on a saddle behind the shoulder." }
+    { "id": "SpecialDragon", "slot": "Special", "name": "Dragon's Fire", "research": "SpecialMount", "parts": [ "DragonCowl", "DragonBarrel", "DragonChamber" ], "marks": 500, "needs": { "Plate": 4, "Gear": 6 }, "build": 240, "bDragon": true,
+      "text": "The old siege weapon, carried on a saddle behind the shoulder. One shot, and then a long breath." },
+
+    { "id": "DragonCowl", "slot": "Special", "name": "Cowl and firing box", "research": "DragonPlans", "marks": 350, "needs": { "Plate": 10, "Gear": 4 }, "build": 120, "bAssembly": true,
+      "text": "The hood that opens, the ivory shell, two grips and the box with the trigger. The plans give it four pages and one warning." },
+
+    { "id": "DragonBarrel", "slot": "Special", "name": "Sliding barrel and gate", "research": "DragonBarrel", "marks": 400, "needs": { "Alloy": 10, "Gear": 6 }, "build": 150, "bAssembly": true,
+      "text": "Three metres of blue steel that run out before the shot, and the bent pipe that stands guard before the muzzle." },
+
+    { "id": "DragonChamber", "slot": "Special", "name": "Firing chamber", "research": "DragonChamber", "marks": 600, "needs": { "Alloy": 8, "Lens": 6, "Plate": 4 }, "build": 200, "bAssembly": true,
+      "text": "Where it gathers. Fins along the belly let the heat out, five pipes at the back let out the rest." }
   ],
 
   "research": [
@@ -135,7 +144,10 @@
     { "id": "Seekers",      "branch": "Weapons",    "name": "Seeker rockets",       "marks": 240, "notes": 5, "time": 180, "needs": [ "Targeting" ], "text": "An eye in the nose of every rocket.", "x": 1, "y": 4 },
     { "id": "Targeting",    "branch": "Sensors",    "name": "Long-range targeting", "marks": 180, "notes": 3, "time": 120, "text": "Ground lenses and a gyroscope to hold them still.", "x": 0, "y": 4 },
     { "id": "DeepCell",     "branch": "Energy",     "name": "Deep-cell reactor",    "marks": 300, "notes": 6, "time": 210, "needs": [ "Composite" ], "text": "A cell that holds a third more.", "x": 1, "y": 0 },
-    { "id": "SpecialMount", "branch": "Special",    "name": "Special mount",        "marks": 600, "notes": 12, "time": 300, "needs": [ "RamJets", "DeepCell", "Rifling" ], "text": "A saddle behind the shoulder that can bear a siege weapon.", "x": 2, "y": 2 }
+    { "id": "SpecialMount", "branch": "Special",    "name": "Special mount",        "marks": 600, "notes": 12, "time": 300, "needs": [ "RamJets", "DeepCell", "Rifling" ], "text": "A saddle behind the shoulder that can bear a siege weapon.", "x": 2, "y": 2 },
+    { "id": "DragonPlans",   "branch": "Dragon's Fire", "name": "The Imperial plans",  "marks": 300, "notes": 6,  "time": 240, "paper": "DragonPlans", "text": "Forty sheets, Portuguese in the margins, half of the numbers wrong on purpose. The engineers have asked for coffee.", "x": 1, "y": 3 },
+    { "id": "DragonBarrel",  "branch": "Dragon's Fire", "name": "Sliding barrel",      "marks": 450, "notes": 8,  "time": 300, "needs": [ "DragonPlans" ], "text": "How a barrel can run out by itself and still be straight.", "x": 2, "y": 3 },
+    { "id": "DragonChamber", "branch": "Dragon's Fire", "name": "Firing chamber",      "marks": 500, "notes": 10, "time": 360, "needs": [ "DragonPlans" ], "text": "What it burns, and why the city it was tested on is not on the map.", "x": 2, "y": 4 }
   ],
 
   "items": [
@@ -147,7 +159,8 @@
     { "id": "Gear",    "kind": "Parts", "name": "Drive gear", "text": "Teeth unworn. Somebody looked after this machine until recently.", "stack": 999, "start": 2, "value": 18 },
     { "id": "Lens",    "kind": "Parts", "name": "Ground lens", "text": "From the eye of a war machine. It still turns towards the light.", "stack": 999, "start": 0, "value": 40 },
     { "id": "Notes",   "kind": "Papers", "name": "Field notes", "text": "Drawings, readings, a few guesses. Researchers read them like novels.", "stack": 999, "start": 1, "value": 30 },
-    { "id": "Orders",  "kind": "Papers", "name": "Military orders", "text": "Stamped, folded and carried by somebody who no longer needs them.", "stack": 999, "start": 0, "value": 50 }
+    { "id": "Orders",  "kind": "Papers", "name": "Military orders", "text": "Stamped, folded and carried by somebody who no longer needs them.", "stack": 999, "start": 0, "value": 50 },
+    { "id": "DragonPlans", "kind": "Papers", "name": "Dragon Fire plans", "text": "Forty sheets in an oilcloth tube with the Empire's seal. The engineers of the research house can read them, and then the works can build.", "stack": 1, "start": 0, "value": 0 }
   ],
 
   "levelUp": { "marks": 80, "plate": 2, "gear": 1, "most": 3 },

@@ -1,5 +1,5 @@
 """What the people of the city say. Each line: topic, who may say it, text. Who: jobs C citizen, M merchant, W worker, G watch, P porter;
-quarters core terrace gate bazaar south works garrison old; goods 0 jars 1 cloth 2 food 3 parts 4 fruit; old: elders only.
+quarters core terrace gate bazaar south works garrison old; goods 0 jars 1 cloth 2 food 3 parts 4 fruit 5 drawings (the head engineer); old: elders only.
 A line that fits its speaker closely is preferred, so the general ones fill the gaps."""
 
 WOMEN = 'Adela Amira Anwen Basma Calla Celeste Dalia Delphi Edda Elspeth Farah Fenna Hedy Ilse Imani Iona Jasna Kaya Leona Lucia Maren Marisol Mina Naima Nerys Odile Oona Petra Rasha Renske Rosalind Sabine Samira Sanna Selma Sevda Tamsin Tilda Vesna Yara Yusra Zelie Zora'.split()
@@ -28,6 +28,8 @@ greeting | M goods4 | Fresh this morning! Well, fresh for the desert.
 greeting | M goods3 | Need a part? Tell me what broke and how loudly.
 greeting | M goods1 | Feel that weave. Go on. That one keeps the sun off till evening.
 greeting | M goods0 | Careful with the tall ones, they lean. So do I, by evening.
+greeting | M goods5 | There you are. Did you bring notes, or only sand?
+greeting | M goods5 | Mind the models. The small one took two winters.
 greeting | W | Can't stop long, but go on.
 greeting | W | Watch your sleeve, that's wet oil. What do you need?
 greeting | W | Hello! Speak up, my ears still have the hammer in them.
@@ -61,6 +63,7 @@ farewell | M | Come back when your purse is heavier!
 farewell | M | Tell your friends. Tell your enemies too, they also need things.
 farewell | M goods2 | Eat something before you go out there. Anything.
 farewell | M goods3 | If it rattles, come back. If it stops rattling, come back faster.
+farewell | M goods5 | Bring me numbers next time. I like numbers.
 farewell | W | Right. Back to it.
 farewell | W | Good luck. And check your seals.
 farewell | P | Finally. My arms thank you.
@@ -217,6 +220,18 @@ ASKS = '''
 
 @ repair | M goods3 | Can you fix a walker's knee?
 - | I can sell you what fixes it. For the fixing, ask in the Works, and bring something cold to drink.
+
+@ need | M goods5 | What do you need from me?
+- | Marks for the workshop and field notes for us. The notes are worth more. Marks only tell me what something cost.
+- | Field notes. You find them on wrecks, and on people who should have stayed at home. Every page saves us a mistake.
+
+@ drawing < need | M goods5 | What are you drawing now?
+- | Legs, mostly. Everyone asks for guns, and then they walk into a ditch.
+- | Something that fits your walker. The old frames carry more than the books say.
+
+@ frame | M goods5 | What do you think of my walker?
+- | Older than this house, and built by people who expected it to come home. That is rare.
+- | A good frame with tired joints. I could say the same of myself.
 
 @ ripe | M goods4 | How do you grow fruit in a desert?
 - | Under the city, by the cistern. Old glass, old water and a great deal of shouting at beetles.

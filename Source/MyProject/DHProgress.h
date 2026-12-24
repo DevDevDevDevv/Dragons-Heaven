@@ -7,6 +7,8 @@
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
 #include "DHCatalogue.h"
+#include "DHHomeKeep.h"
+#include "DHStoryNotes.h"
 #include "GameFramework/SaveGame.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "DHWardrobeData.h"
@@ -33,6 +35,8 @@ struct FDHPlayerRecord
 	UPROPERTY() TMap<FName, int32> Items;
 	/** Weapons that came to her after the ones she set out with, by the short names of their assets. */
 	UPROPERTY() TArray<FName> Weapons;
+	/** Houses she has bought, by their Id in homes.json. Those she had from the start are not written here. */
+	UPROPERTY() TArray<FName> Homes;
 	/** Deeds by name: People, Mechs, Vehicles, Missions, Failed, Camps, Parries ... A new one needs no new field. */
 	UPROPERTY() TMap<FName, int32> Tally;
 	/** Her clothes: see DHWardrobe.h. */
@@ -99,6 +103,9 @@ struct FDHWorldRecord
 	/** Which papers hang on the guild's board: goes up whenever they are changed. */
 	UPROPERTY() int32 Board = 1;
 	UPROPERTY() TArray<FName> Found;
+	/** Chests she has emptied, and papers she can read again: see DHLoot.h. */
+	UPROPERTY() TArray<FName> Emptied;
+	UPROPERTY() TArray<FName> Papers;
 	UPROPERTY() TMap<FName, FName> Holds;
 	UPROPERTY() float Hour = 9.f;
 	UPROPERTY() int32 Day = 1;
@@ -114,6 +121,10 @@ public:
 	UPROPERTY() FDHPlayerRecord Player;
 	UPROPERTY() FDHMechRecord Mechs;
 	UPROPERTY() FDHWorldRecord World;
+	/** How she has furnished each of her homes: written by UDHHomeKeep. */
+	UPROPERTY() TMap<FName, FDHHomeRecord> Homes;
+	/** The story she is in the middle of: written by UDHStorySubsystem. */
+	UPROPERTY() FDHStoryRecord Story;
 };
 
 // ---------------------------------------------------------------------------------------------- the file
@@ -162,6 +173,8 @@ private:
 	float Dirty = 0.f, Second = 0.f;
 	/** Settled when the game begins: one that began without the saved game must never be written over it. */
 	bool bKeeps = true;
+	/** Which file it is; settled then too. */
+	FString Slot;
 	FTSTicker::FDelegateHandle Ticker;
 };
 

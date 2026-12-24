@@ -22,7 +22,11 @@ ROCKETS = (['pod'], (), -34, 18)
 BLADE = (['shield', 'sword'], (), 58, 6)
 HEAD = (['head', 'eyes', 'neck'], (), -30, 6)
 PARTS = dict(ArmourPlate=ARMOUR, ArmourComposite=ARMOUR, LegsField=LEGS, LegsLong=LEGS, JetsTwin=JETS, JetsRam=JETS, ReactorOld=REACTOR, ReactorDeep=REACTOR, CannonsTwin=CANNONS, CannonsLong=CANNONS,
-             ForearmTwin=FOREARM, ForearmDrum=FOREARM, RocketsEight=ROCKETS, RocketsSeeker=ROCKETS, BladeGarrison=BLADE, SensorsOptic=HEAD, SensorsLong=HEAD, SpecialDragon=None)
+             ForearmTwin=FOREARM, ForearmDrum=FOREARM, RocketsEight=ROCKETS, RocketsSeeker=ROCKETS, BladeGarrison=BLADE, SensorsOptic=HEAD, SensorsLong=HEAD, SpecialDragon=None,
+             DragonCowl=(("Hood", "Body", "Hinge", "Rear", "Side", "Firing_Box", "Sight"), 52, 14), DragonBarrel=(("Barrel", "Gate"), 34, 14),
+             DragonChamber=(("Belly", "Feed", "Pipes", "Tail_Pipes", "Fin_"), 152, -16))
+# pieces of the gun itself: which of its objects, seen from: turned, from above
+GUN = ("DragonCowl", "DragonBarrel", "DragonChamber")
 FIT = json.load(open(os.path.join(ART, 'Mecha', 'Exports', 'Castellan_Parts.json')))
 
 
@@ -121,6 +125,12 @@ def part(pid, size):
         f, az, el, roll, _ = wa.WEAPONS['DragonsFire']
         bpy.ops.wm.open_mainfile(filepath=os.path.join(ART, f))
         obs = [o for o in wa.shown() if o.name.split('.')[0] != 'Backdrop']
+    elif pid in GUN:
+        names, az, el = PARTS[pid]
+        roll = 0
+        bpy.ops.wm.open_mainfile(filepath=os.path.join(ART, wa.WEAPONS["DragonsFire"][0]))
+        obs = [o for o in wa.shown() if o.name.split("_", 1)[-1].startswith(names)]
+        print(pid, [o.name for o in obs], flush=True)
     else:
         bones, no, az, el = PARTS[pid]
         roll = 0

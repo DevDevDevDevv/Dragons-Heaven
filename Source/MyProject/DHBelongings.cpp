@@ -3,6 +3,7 @@
 #include "DHArmsComponent.h"
 #include "DHAvocet.h"
 #include "DHFurnishings.h"
+#include "DHLoot.h"
 #include "DHMissions.h"
 #include "DHProgress.h"
 #include "DHWardrobe.h"
@@ -153,6 +154,16 @@ TArray<FDHBelonging> FDHBelongings::Read(const UObject* Context, EDHShelf Shelf)
 					Add(Groups[Pass], Names[Pass], D.Id, D.Name, D.Text).Count = Me->Count(D.Id);
 				}
 			}
+			if (const UDHWorldProgress* World = Pass == 1 ? UDHWorldProgress::Get(Context) : nullptr)
+			{
+				for (const FName N : World->Now().Papers)
+				{
+					if (const FDHPaperDef* P = FDHLootBook::Get().Paper(N))
+					{
+						Add(TEXT("Papers"), LOCTEXT("Papers", "Papers to read"), N, P->Name, P->Text);
+					}
+				}
+			}
 		}
 	}
 	else if (Shelf == EDHShelf::Furniture)
@@ -175,6 +186,13 @@ TArray<FDHBelonging> FDHBelongings::Read(const UObject* Context, EDHShelf Shelf)
 				{
 					Add(FName(TEXT("Furniture"), K + 1), UDHFurnishings::KindName(EDHFurnishKind(K)), D.Id, D.Name, D.Text).Count = Store->Free(D.Id);
 				}
+			}
+		}
+		for (const FDHHomeDef& H : FDHHomeList::Get().Homes)
+		{
+			if (Store && !Store->OwnsHome(H.Id) && H.Price > 0)
+			{
+				Add(TEXT("ForSale"), LOCTEXT("ForSale", "Houses for sale"), H.Id, H.Name, H.Text).Count = H.Price;
 			}
 		}
 	}

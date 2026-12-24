@@ -156,7 +156,7 @@ public:
 			const FVector2D L = P.To(Q.At);
 			if (Near(L) || Q.bAlways)
 			{
-				P.Icon(Q.Icon, Q.bAlways ? Hold(L, 11.) : L, Q.Icon == EDHMapIcon::Enemy ? 16.f : Q.Icon == EDHMapIcon::Talk ? 17.f : 21.f, Turns(Q.Icon) ? Q.Yaw + 90.f : 0.f);
+				P.Icon(Q.Icon, Q.bAlways ? Hold(L, 11.) : L, Q.Icon == EDHMapIcon::Enemy ? 16.f : !Q.Name.IsEmpty() ? 26.f : Q.Icon == EDHMapIcon::Talk ? 17.f : 21.f, Turns(Q.Icon) ? Q.Yaw + 90.f : 0.f);
 			}
 		}
 		++Layer;
@@ -319,7 +319,15 @@ public:
 		}
 		for (const FDHMapMark& Q : M->GetMovers())
 		{
-			if (Q.Icon != EDHMapIcon::Talk && (bClose || Q.Icon != EDHMapIcon::Car))
+			if (!Q.Name.IsEmpty())
+			{
+				const FVector2D L = P.To(Q.At);
+				const FVector2D S(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Q.Name, Font("Bold", 13, 1)));
+				P.Icon(Q.Icon, L, 44.f);
+				P.Box(L + FVector2D(-S.X * .5 - 7., 24.), S + FVector2D(14., 4.), Red());
+				P.Text(Q.Name, L + FVector2D(0, 26), Font("Bold", 13, 1), Paper());
+			}
+			else if (Q.Icon != EDHMapIcon::Talk && (bClose || Q.Icon != EDHMapIcon::Car))
 			{
 				P.Icon(Q.Icon, P.To(Q.At), Q.Icon == EDHMapIcon::Enemy ? 20.f : 28.f, Turns(Q.Icon) ? Q.Yaw + 90.f : 0.f);
 			}

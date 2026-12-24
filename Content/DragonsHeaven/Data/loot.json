@@ -1,0 +1,47 @@
+{
+  "tables": [
+    { "id": "Medical", "what": "Search the medicine chest", "rows": [
+      { "item": "Bandage", "least": 1, "most": 3 }, { "item": "Water", "least": 1, "most": 2, "chance": 0.5 }, { "item": "Notes", "chance": 0.12 } ] },
+    { "id": "Ammunition", "what": "Open the cartridge box", "rows": [
+      { "item": "Rounds", "least": 1, "most": 2 }, { "item": "Plate", "least": 1, "most": 2, "chance": 0.35 } ] },
+    { "id": "Armoury", "what": "Open the weapon locker", "rows": [
+      { "weapon": "Repeater", "chance": 0.3 }, { "weapon": "DustGun", "chance": 0.25 }, { "weapon": "Reaver", "chance": 0.12 }, { "item": "Rounds", "least": 1, "most": 2 }, { "item": "Gear", "least": 1, "most": 2, "chance": 0.6 }, { "item": "Lens", "chance": 0.3 } ] },
+    { "id": "Workshop", "what": "Go through the tool chest", "rows": [
+      { "item": "Gear", "least": 1, "most": 3 }, { "item": "Plate", "least": 1, "most": 3, "chance": 0.7 }, { "item": "Alloy", "least": 1, "most": 2, "chance": 0.45 }, { "item": "Lens", "chance": 0.2 } ] },
+    { "id": "Galley", "what": "Look in the larder", "rows": [
+      { "item": "Water", "least": 1, "most": 3 }, { "item": "Marks", "least": 3, "most": 14, "chance": 0.4 } ] },
+    { "id": "Crew", "what": "Open the locker", "rows": [
+      { "item": "Marks", "least": 6, "most": 28 }, { "item": "Bandage", "chance": 0.35 }, { "item": "Water", "chance": 0.35 }, { "item": "Rounds", "chance": 0.25 }, { "wear": "FieldCap", "chance": 0.12 } ] },
+    { "id": "Officer", "what": "Go through the desk", "rows": [
+      { "item": "Marks", "least": 40, "most": 110 }, { "item": "Orders", "chance": 0.55 }, { "item": "Notes", "least": 1, "most": 2, "chance": 0.4 }, { "wear": "FieldCoat", "chance": 0.2 } ] },
+    { "id": "Cargo", "what": "Open the crate", "rows": [
+      { "item": "Plate", "least": 2, "most": 5 }, { "item": "Gear", "least": 1, "most": 2, "chance": 0.5 }, { "item": "Alloy", "least": 1, "most": 3, "chance": 0.4 }, { "item": "Water", "least": 1, "most": 2, "chance": 0.3 } ] },
+    { "id": "Command", "what": "Look through the charts", "rows": [
+      { "item": "Orders", "least": 1, "most": 2 }, { "item": "Notes", "least": 1, "most": 2 }, { "item": "Lens", "least": 1, "most": 2, "chance": 0.5 } ] },
+    { "id": "Research", "what": "Take what is on the bench", "rows": [
+      { "item": "Notes", "least": 2, "most": 4 }, { "item": "Lens", "least": 1, "most": 3 }, { "item": "Alloy", "least": 1, "most": 3, "chance": 0.7 } ] },
+    { "id": "Archive", "what": "Search the drawers", "rows": [
+      { "item": "Notes", "least": 2, "most": 5 }, { "item": "Orders", "chance": 0.6 } ] }
+  ],
+
+  "papers": [
+    { "id": "ShipLoading", "name": "Loading list, lower deck", "notes": 0,
+      "text": "Hover tanks, six. Fuel for four. Signed for by Sergeant Prado, who has added in pencil: the other two may push." },
+    { "id": "ShipKitchen", "name": "Notice in the galley", "notes": 0,
+      "text": "Whoever takes the cook\u0027s knife to open crates will eat what comes out of the crates. The Cook." },
+    { "id": "ShipSurgeon", "name": "The surgeon\u0027s day book", "notes": 1,
+      "text": "Eleven burns this week, all from the test bench on the research deck, all of them on the left side. They stand on the right side of it now. I have asked what will be tested next. I was told to order more linen." },
+    { "id": "ShipEngine", "name": "Engine room, night watch", "notes": 1,
+      "text": "Number two pipe sings at half power and stops when you hit it. The new man wrote this down as a repair. Leave it: it has been the repair since the ship was launched." },
+    { "id": "ShipLetter", "name": "A letter not sent", "notes": 0,
+      "text": "Mother, from up here the border is not to be seen. I looked for it all of Tuesday. There is sand, then there are mountains, then there is the sea, and nobody has drawn anything on it. Do not tell Father I wrote that." },
+    { "id": "ShipPatrol", "name": "Standing order for the guard", "notes": 0,
+      "text": "Two men to a round, and one of them awake. The shafts are to be looked into at every change of the watch. It has come to the captain\u0027s ears that they are not." },
+    { "id": "ShipTest", "name": "Report of the first firing", "notes": 3,
+      "text": "Distance eleven hundred metres. Target: a hull of the old kind, forty tons. After the shot no target was found, nor the hill it stood on. The barrel held. The crew asks to stand further back next time. Recommended: one gun, one ship, and one set of plans, kept together under one lock." },
+    { "id": "ShipOldGun", "name": "Where the drawing comes from", "notes": 3,
+      "text": "The Empire did not invent it. The sheets were copied from a gun dug out of the sand near the city, which the people there call Dragon\u0027s Fire and take for a story. The copy has three mistakes. We found the first two." },
+    { "id": "ShipRoute", "name": "Chart with a pencil line", "notes": 1,
+      "text": "From the station over the range to the sea and along the coast. The line ends above open water with a small cross and the word: again." }
+  ]
+}

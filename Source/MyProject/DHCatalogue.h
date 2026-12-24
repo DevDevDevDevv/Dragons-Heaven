@@ -109,6 +109,10 @@ struct FDHPartDef
 	/** Once more for every level it has been raised. */
 	UPROPERTY() TArray<FDHEffect> Level;
 	UPROPERTY() bool bDragon = false;
+	/** Built parts it is put together from, all of which have to be there first. They stay in the list as what they are. */
+	UPROPERTY() TArray<FName> Parts;
+	/** Is only ever a piece of another part, and is not fitted by itself. */
+	UPROPERTY() bool bAssembly = false;
 	UPROPERTY() TArray<FDHPieceDef> Pieces;
 };
 
@@ -122,6 +126,8 @@ struct FDHResearchDef
 	UPROPERTY() FText Name;
 	UPROPERTY() FText Text;
 	UPROPERTY() TArray<FName> Needs;
+	/** An item she must have to show the engineers. It is not used up. */
+	UPROPERTY() FName Paper;
 	UPROPERTY() int32 Marks = 0;
 	UPROPERTY() int32 Notes = 0;
 	UPROPERTY() float Time = 60.f;

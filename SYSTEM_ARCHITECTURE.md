@@ -1,0 +1,383 @@
+# System architecture
+
+How the game is put together and through which calls its parts speak with each other. Who owns which file stands in `COORDINATION.md`, what is planned and finished in `FEATURE_ROADMAP.md`. Kept by Agent 5; every agent corrects the section of their own system in the same change that alters an interface.
+
+Unreal 5.9, one C++ module (`Source/MyProject`), one world (`/Game/DragonsHeaven/Maps/DH_OpenWorld`). Data that a designer changes lies in `Content/DragonsHeaven/Data/*.json` and is read by `FDHCatalogue::Read`. Models, clips and paint come from scripts in `ArtCollection/Tools` (Blender) and are imported by `Content/Python/dh_*.py`.
+
+## 1. Systems
+
+| System | C++ | Data and content | Agent |
+|---|---|---|---|
+| City plan, cells | `DHCityData`, `DHCityCell`, `DHCityAmbience` | `city_plan.json`, `DA_DH_City` | 1 |
+| People of the city | `DHCrowdSubsystem`, `DHCivilian`, `DHCivilKit` | `Characters/Civilians` | 1 |
+| Homes, furniture, placing it | `DHHomes`, `DHFurniture`, `SDHFurnish` (being built) | `homes.json`, `furniture.json` | 1 |
+| Clock, sky, weather, opening hours | `DHSky` | `sky.json` | 1 (drawing of the storm: 6) |
+| Player figure | `DHAvocet`, `DHAvocetAnimInstance`, `DHFootMovement` | `BP_DH_Avocet` | 3, shared |
+| Weapons, melee, cover, lock, camera of a fight | `DHArmsComponent`, `DHGunComponent`, `DHWeapon*`, `DHWheel`, `DHFight*`, `DHCombat*`, `DHMoveSet`, `DHLockOnComponent`, `DHCoverComponent`, `DHVitalsComponent`, `DHHealthComponent`, `DHBlast`, `DHDragonsFire` | `Weapons/` | 2 |
+| Mechs, tanks, speeders | `DHMech*`, `DHTollkeeper`, `DHCastellan`, `DHHover*`, `DHSpeeder`, `DHStreets`, `DHGaitComponent`, `DHVehicleAnimInstance` | `Blueprints/` | 2 |
+| Books of progress | `DHProgress` (three books), `DHCatalogue` | `catalogue.json` | 3 |
+| Inventory, shops, watch, hangar | `DHBelongings`, `DHBoutique`, `SDHBoutique`, `DHWatchSubsystem`, `SDHWatch`, `DHHangar`, `SDHHangar`, `DHPaper`; `DHFurnishings`, `DHShowroom`, `SDHFurnishers` | `hangar.json` | 3 |
+| Clothes | `DHWardrobe`, `DHWardrobeData` | `clothing.json`, `Docs/Clothing.md` | 3 |
+| Missions, factions, camps, convoys | `DHMissions`, `SDHGuild`, `DHFactions`, `DHEncounters`, `DHConvoys` | `missions.json`, `factions.json` | 4 |
+| Use key, seats, state of play | `DHInteract`, `DHState`, `DHRestComponent` | | 5 |
+| Sleep | `DHSleep`, `SDHSleep` | | 5 |
+| Saved game | `UDHSave`, `UDHSaveSubsystem` in `DHProgress`, `DHHomeKeep` | `Saved/SaveGames/DragonsHeaven.sav` | 5 |
+| Tram, talk, requests, map, keys, title | `DHTram`, `DHCrowdRide`, `SDHTalkCard`, `DHDeliverySubsystem`, `DHMapSubsystem`, `SDHMap`, `DHKeys`, `SDHControls`, `DHTitleSubsystem`, `SDHTitleMenu` | | 5 |
+| Presets, ray tracing, paint, dust | `DHGraphicsSubsystem`, `DHGraphicsOptions`, `SDHSettingsMenu`, `DHDust`, `DHPhysiqueComponent`, `DHAssetTools` | `Materials/`, `FX/` | 6 |
+
+Two kinds of subsystem: what must outlive a level (progress, wardrobe, homes' record, saved game) is a `UGameInstanceSubsystem`; what belongs to the running world (sky, crowd, missions, use key, sleep) is a `UWorldSubsystem`. Each has a static `Get(Context)`.
+
+## 2. The use key and seats (Agent 5: `DHInteract.h`; the seats themselves: `FDHSeatDef` in `DHFurniture.h`)
+
+**There is one chain for the use key and nobody adds a second one.** Order: exit menu and climbing into a machine, missions, clothes shop, everything registered here, people, and last sitting down or leaning.
+
+Register from `BeginPlay` or `OnWorldBeginPlay`:
+
+```cpp
+UDHInteractSubsystem* I = UDHInteractSubsystem::Get(this);
+
+// a fixed place: the front door of a home
+FDHUse Door;
+Door.At = DoorStep;  Door.Reach = 170.f;  Door.Facing = 0.3f;
+Door.What = LOCTEXT("GoIn", "Go in");  Door.About = HomeName;
+Door.Do = [this] { return GoIn(); };
+I->Offer(this, Door);
+
+// something that changes: a shop that is closed at night. Asked ten times a second, only while she is on foot
+I->Ask(this, [this](const ADHAvocet& Her, const FVector& Feet, TArray<FDHUse>& Out) { ... });
+
+// a piece of furniture: seats in its own measures, and what it is for
+I->AddPiece(Piece, Row.Seats, Row.Use);          // any actor; for an ADHFurniture the short form I->AddPiece(Piece) is enough
+
+I->Forget(this);                                  // or Forget(Piece), in EndPlay
+```
+
+- `What` and `About` are the quiet line low on the screen, drawn by the framework. **Furniture has no line** (a rule of dev's); doors and shops have one.
+- Of several in reach the highest `Rank` wins, then the nearest.
+- `Mute(true)` while furniture is being arranged: no line, no sitting, no sleeping.
+- A new purpose for furniture is a new entry in `EDHFurnitureUse` and one call: `SetPurpose(EDHFurnitureUse::Loom, [](AActor* Piece, ADHAvocet& Her) { ... return true; })`. There already: `Bed` opens the sleep sheet, `Desk` sits her down and opens the page of the workshop, `Storage` opens the inventory.
+- Seats stand in the row of the piece:
+
+```json
+"seats": [ { "at": {"x": 0, "y": 0, "z": 0}, "yaw": 0, "height": 46, "kind": "Sit" } ], "use": "Desk"
+"seats": [ { "at": {"x": 0, "y": 0, "z": 0}, "yaw": 0, "height": 52, "kind": "Lie" } ], "use": "Bed"
+```
+  `at` is on the floor under the middle of the seat, `yaw` the way she faces; for a bed the way her feet point. There must be 60 cm free in front of a chair and beside at least one long side of a bed (`Front`): placing should keep that clear.
+- Sitting itself (walking there, turning, the clips, getting up) is `UDHRestComponent` on `ADHAvocet`: `Settle()`, `SitOn(const FDHSeatFound&)`, `Rise()`, `IsResting()`, `IsSettled()`; on a bed also `LieDown()`, `SitUp()`, `IsLying()`. It also finds the city's own benches and any ledge that does not move.
+- `HoldsKey()`: the key has something to do here now, so the line of the crowd keeps back. `TestPiece(Id, At, Yaw)` puts any piece of furniture.json down in the open, for tests (`dh_interact_test.py`).
+- A seat in the tram is held for her with `UDHCrowdSubsystem::KeepTramSeat`; `IsTramSeatTaken` tells whether a passenger has it.
+
+## 3. State of play and events (Agent 5: `DHState.h`)
+
+- `FDHState::OnFoot(Ctx)`, `InFight(Ctx, Metres)`, `OnMission(Ctx)`, `HasKeysElsewhere(Ctx)`, `WhyNotSleep(Ctx)`.
+- Events: `FDHState::OnSlept()` (hours), `FDHState::OnHome()` (home, inside or not; Agent 1 raises it), `FDHFeats::OnFelled()`, `UDHSaveSubsystem::OnSecond`, `OnNewGame`, `OnNotice` (a line at the side of the screen: `UDHSaveSubsystem::Tell(Ctx, Text)`), `UDHPlayerProgress::OnChanged`, `UDHWardrobe::OnChanged`, `UDHForceSubsystem::OnCleared`, `UDHEncounterSubsystem::OnCleared`, `UDHCrowdSubsystem::OnTalk`.
+
+## 4. Time
+
+One clock: `UDHSkySubsystem` (`GetHour`, `Clock`, `IsOpen(Place)`, `SetHour`), kept in `FDHWorldRecord::Hour` and `Day`. Half a day is 24 real minutes.
+Time that goes by at one stroke always goes through `UDHSaveSubsystem::PassTime(Seconds)`: the sky, the sandstorm, the workshop, research and repairs listen to it. `UDHSkySubsystem::SecondsFor(Hours)` turns hours of the clock into such seconds. The people of the city follow the clock by themselves. Camps and gang streets move on by `Day`. What does not move: the next band of raiders, the next convoy, the time limit of a mission.
+Sleeping: `UDHSleepSubsystem` (`DHSleep.h`): `Open(Bed)` shows the sheet, `Sleep(Hours)` does it, `WhyNot()` says what is against it. Seven hours make her whole again. A sandstorm that was due meanwhile has come and gone, or is under way when she wakes.
+
+## 5. The saved game
+
+`UDHSaveSubsystem` writes one file. `UDHSave` holds `Player`, `Mechs`, `World` (books of Agent 3) and `Homes` (Agent 5).
+- A new thing to remember is a new `UPROPERTY` in the record it belongs to; older saved games load and get its default. Never rename or change the type of a field that has been saved.
+- After a change: `Touch()`; it is written two seconds later, once, and when the game ends.
+- **`DragonsHeaven.sav` is dev's own game.** Tests run with `dh.Save 0` (nothing is read or written) or, when saving itself is tested, with `dh.SaveSlot <name>`, which uses another file.
+
+Homes: `UDHHomeKeep::Get(Ctx)` (`DHHomeKeep.h`)
+- `Home(Id)` gives `Placed[]` (`FDHPlacedPiece`: Key, Id, At, Yaw) and `Removed[]` (keys); positions in the home's own measures.
+- `Put(Home, Piece)` puts down or moves (same key), `Take(Home, Key, bCameWith)`, `Clear(Home)`, `Count(PieceId)`, `OnReset` (new game: furnish again).
+- What a home comes with has the same key every time (`FDHHomeList::Get` makes it from the kind of house and the place in the list, so new pieces go at the END of `Pieces`). A piece that came with the home stands where it always did unless its key is in `Placed` (moved) or `Removed`.
+- What she owns and has not put up is counted by Agent 3 (`UDHFurnishings`), never here.
+
+## 6. Homes and furniture between Agents 1, 3 and 5 (agreed on 23 December)
+
+| Question | Asked of |
+|---|---|
+| What furniture is there: mesh, size, price, seats, use | Agent 1: `furniture.json`, `DHFurniture.h`. The only list; the shop reads it. Ids begin with `Fur` |
+| How many are free, buying, selling, owning a home | Agent 3: `UDHFurnishings::Free / Placed / TakenBack / Buy / Sell / OwnsHome / BuyHome` |
+| What stands where | Agent 5: `UDHHomeKeep` |
+| Sitting, desks, beds, storage | Agent 5: `UDHInteractSubsystem::AddPiece` |
+
+Putting a piece up: Agent 1 checks the spot, calls `UDHFurnishings::Placed(Id)`, and only when that is true `UDHHomeKeep::Put`. Taking it back: `UDHHomeKeep::Take`, then `TakenBack(Id)`. All of it lies in one file and is written together.
+
+The rest of `UDHFurnishings::Get(Ctx)` (`DHFurnishings.h`, Agent 3):
+- What is put by lies in `FDHPlayerRecord::Items` with everything else she carries, by its Id; `UDHPlayerProgress::Give(Id, N)` takes furniture as well, so a mission can pay with it. Homes she has bought are in `FDHPlayerRecord::Homes`; those with `bStart` are hers without being written there.
+- `Standing(Id)` how many are put up, `Worth(Id)` what the joiner gives (half the price), `WhyNotBuy / WhyNotSell / WhyNotBuyHome` the reason in words, empty when it can be done; `KindName(EDHFurnishKind)` the name of a shelf; `OnChanged`.
+- The shop is the Joiner's House, two doors from the House of Cloth. `UDHShowroomSubsystem::OpenShop()` opens it; the counter is offered through `UDHInteractSubsystem::Ask` (marks `furniture_desk` and `furniture_stand` of the city, hours in `sky.json`).
+- A new piece in `furniture.json` is for sale at once. Its picture: `make_home_art.py missing`, then `dh_furnish_shop.pictures()`.
+
+## 7. Interfaces of the other systems
+
+### Cover (Agent 2)
+INTERFACE for weapons (weapon wheel, inventory), nothing you need to change:
+- I only read `UDHGunComponent::GetGun()` for "is a firearm in her hand", and call `SetAim(bool)`. Swapping a weapon in cover is allowed; if the new one is no firearm she comes back behind the wall by herself.
+- `UDHCoverComponent` on ADHAvocet (`Cover`): `IsIn()` behind something, `IsReady()` out far enough to shoot, `IsOut()` looking or shooting, `Leave()`.
+- In cover the aim is asked for by the cover (`SetAim(Cover->IsReady())`), never by the guard key directly. Do not call SetAim elsewhere for the player on foot.
+- Camera: only ADHAvocet::Tick moves the arm. A wheel that wants the view to do something should ask me for a hook.
+- class `UDHCoverComponent` (DHCoverComponent.h), subobject `Cover` on `ADHAvocet`. Take(), Leave(), Drive(Player, Move, Dt) called only by ADHAvocet::Tick, IsIn(), IsReady(), IsLow(), IsOut(), IsPeeking(), GetSide(), GetSpeed(), Middle(), GetPose(), Report() for tests. Property `Clips` (name to AnimSequence), set on BP_DH_Avocet by dh_character.cover().
+- struct `FDHCoverPose`, read by `UDHAvocetAnimInstance` (field `Cover` in its state).
+- `ADHMech::MiddleOf(ADHAvocet)` now returns `Cover->Middle()`: enemies aim at and look for what shows of her.
+- depends on: UDHGunComponent (GetGun, SetAim, Trigger, GetLoaded, IsReloading, GetRaise), UDHCombatComponent (CanMove, CanAct), FDHKeys (Cover, Aim, Fire, Guard, Strike, Heavy, Dodge, Jump, Sprint), UDHTramLine::GetRidden.
+
+### Weapons and wheel (Agent 2)
+- What she owns: `UDHPlayerProgress::GiveWeapon(FName Short)`, e.g. "Repeater" for DA_Repeater. Saves it in `FDHPlayerRecord::Weapons` and hangs it on her. False when she had it. A shop or a mission that hands out a weapon calls only this.
+- What she carries: `ADHAvocet::Arms->Carried` (UDHArmsComponent, array of UDHWeaponData, in slot order). The inventory page and the wheel both read this; the wheel reads it anew every frame it is out, so a weapon added or taken away shows at once.
+- Sorting: `UDHWeaponData::Kind` (EDHArmKind: Pistol, Rifle, Firearm, Melee, Special). Ammunition of any slot: `Gun->Count(Slot, Loaded, Spare)`, false for what is no gun.
+- Current weapon: `Arms->GetWeapon()` in hand, `Arms->GetDrawn()` its slot, `Arms->GetWanted()` the slot asked for (-1 is bare hands), `Arms->IsChanging()` while it is being drawn or put away.
+- Switching: `Arms->Draw(Slot)`. Event: `Arms->OnDrawn(Slot, Weapon)`. Dragon's Fire is not a slot: `ADHAvocet::TakeDragon(bool)`, `GetDragon()`.
+- Aim and fire: `Gun->GetGun()`, `Gun->IsAiming()`; the wheel never calls SetAim or fires.
+- `UDHWheelSubsystem::Get(Ctx)->IsUp()` is true while the wheel is out. It needs nothing from the camera.
+- `UDHWheelSubsystem::Listen(Player, Avocet, bSaddle)` is called each frame by ADHAvocet and ADHSpeeder; keep both calls.
+
+### Riding in the city (Agent 2)
+- `UDHStreetsSubsystem::Forbids(Machine)`: true for any machine but the speeder inside the city.
+
+### Clothes (Agent 3; more in Docs/Clothing.md)
+- Slots, `EDHWearSlot`: Head, Upper, Lower, Feet, Hands, Accessory, Outer. Accessories also have a `Place`: Neck, Waist, Face, Back, one of each at a time.
+- Item data, `clothing.json`, read by `FDHClothingBook::Get()` (`DHWardrobeData.h`): `Garments` (Id, Slot, Place, Name, Text, Collection, Marks = price, bStart, Tints[] with Name / Colour / Second / Trim / Weave / Shine) and `Collections` (Id, Name, Text). `Find(Id)`, `Collection(Id)`.
+- `UDHWardrobe::Get(Context)` is the only list of clothes that are owned. Inventory shows it, it does not keep a copy.
+  - Owned: `Owns(Id)`, `GetOwned()`, `Give(Id)` (records it, returns false when she had it; does not take money).
+  - Worn: `Worn(Slot, Place)`, `IsWorn(Id)`, `WornAll()`, `TintOf(Id)`, `Wear(Id, Tint = -1)`, `TakeOff(Id)`, `Dye(Id, Tint)`, `WhyNotWear(Id)`, `WhyNotTakeOff(Id)` (text for the player, empty when it can be done).
+  - Mirror: `Try(Id, Tint)` shows any garment, owned or not, until `EndTry()`; `Tried()`.
+  - Outfits 0 to 5: `HasOutfit`, `OutfitOf`, `SaveOutfit`, `WearOutfit`, `ClearOutfit`; `OutfitCount`.
+  - `OnChanged` fires after any of these. `DressFigure(Mesh, {Id: Tint})` and `Undress(Mesh)` for shop figures that carry SK_Avocet.
+- Buying: the store checks `Owns`, takes the Marks, then calls `Give`, then `Wear` if the player asks for it.
+- Saved with the player record (`FDHPlayerRecord::Wardrobe`). For tests: `dh.Wear <garment> [colour]`, `dh.Wear off <garment>`, `dh.Wear all`.
+- Garments appear in `clothing.json` only once their mesh exists, so whatever is listed can be sold and worn.
+
+### Inventory and clothes shop (Agent 3)
+- `DHBelongings.h/.cpp`, class `FDHBelongings` (plain, static, keeps nothing): `Read(Context, EDHShelf)` returns `TArray<FDHBelonging>` for one shelf: `Clothing, Weapons, Items, Equipment`. A `FDHBelonging` has `Id`, `Slot` (weapon slot in `Arms->Carried`, else -1), `Group` + `GroupName` (Headwear ..., Firearms / Melee / Other, Consumables / Mission / Equipment / Other), `Name`, `Text`, `Count`, `bInUse`. It is a sorted view of what the owners hold: `UDHWardrobe::GetOwned`, `Arms->Carried`, `FDHPlayerRecord::Items`, `UDHMechProgress`. The wheel may go on reading `Arms->Carried` directly; both show the same.
+- `DHBoutique.h/.cpp`, `UDHBoutiqueSubsystem` (world subsystem, for the desk mark `clothes_desk`): `WhyNotBuy(FName Garment)` (text, empty when it can be bought), `Buy(FName Garment, int32 Tint, bool bWear)`: checks `Owns`, takes Marks with `UDHPlayerProgress::Pay`, then `UDHWardrobe::Give`, `Dye`, and `Wear` if asked. There is no other currency and no list of its own.
+- `SDHBoutique.h/.cpp`: the shop's sheet. It also publishes three pieces both sheets share: `DHUi::GarmentPicture(Watch, Garment, Tint, Size)`, `DHUi::GarmentColours(Garment, Now, Pick)`, `DHUi::FDHTurnHer` (turning her with the mouse). `SDHWatch.*`: the inventory pages.
+- Depends on: DHWardrobe(.h/Data.h), DHProgress.h, DHArmsComponent.h, DHWeaponData.h (Kind), DHWatchSubsystem (OpenSheet), DHSky (opening hours). It changes none of them.
+
+### Dust and convoys (Agents 6 and 4)
+- `UDHDustSubsystem` (DHDust.h, world subsystem): `Ride(Who, Ground, Speed, Weight)` for anything that crosses sand, `Cloud(...)` for one cloud, static `Height(X, Y)` of the open desert from Data/heights.r16. Needs SM_DH_Cloud and M_DH_Cloud.
+- `UDHConvoySubsystem` (DHConvoys.h, world subsystem): `Call(Faction, Metres, Machines)`, `WhereIs(Id)`, `Report()`, `Clear()`, `bQuiet` (tests set it so that nobody sets out alone). Needs UDHForceSubsystem (`PlaceThese`, `Edit`, `Dismiss`, `IsAlert`), UDHHoverBrain::Follow, UDHEncounterSubsystem::GetSites.
+
+### Sandstorm (Agent 1, drawing Agent 6)
+- `UDHSkySubsystem::Against(Going)` 0 to 1, how hard the storm blows in the face; `GetStorm`, `GetLoom`, `GetFront`, `CallStorm`; `dh.StormSpeed` for tests.
+
+### Missions and factions (Agent 4)
+- Is she on a mission: UDHMissionSubsystem::Get(Context)->Active() (nullptr: no). It stays set from taking the paper to pay or giving up, also after loading.
+- Is somebody after her: FDHForce::IsAlert() for each of UDHForceSubsystem::Get(Context)->All(). It has no distance; for "not in combat" also compare Middle(Id) with where she is. It covers camps, gangs, convoys and mission enemies.
+- Somebody has fallen: FDHFeats::OnFelled(). A group is finished: UDHForceSubsystem::OnCleared. A camp is finished: UDHEncounterSubsystem::OnCleared.
+- Set a group down: UDHForceSubsystem::Place(Group, Order), Dismiss(Id). A place on the map: UDHEncounterSubsystem::Raise / Remove.
+- New factions, groups, camps and missions of the present step kinds (Go, Fell, Clear, Search, Watch, Take, Leave, Hold) are data only.
+
+## 8. The airship mission: plans, research, loot (Agent 3; proposal of 24 December, say so if it does not suit you)
+
+**Dragon Fire plans.** One item of the catalogue, `DragonPlans` (papers, only ever one). The mission calls `UDHPlayerProgress::Get(Ctx)->Give("DragonPlans", 1)` when she takes them from the archive and nothing else; if the mission is lost and starts over, `Give("DragonPlans", -1)`. `Count("DragonPlans")` says whether she has them. Everything after that is mine: they open the project "Reading the plans", which opens firing chamber and barrel; each project gives an assembly the workshop has to build; the three assemblies and the special mount make Dragon's Fire. The mission never gives the weapon or an assembly.
+
+**Loot.** `UDHLootSubsystem` (`DHLoot.h`), tables in `Content/DragonsHeaven/Data/loot.json`:
+- `AddChest(FName Id, FName Table, const FTransform& At, USceneComponent* Carrier = nullptr, FName Paper = NAME_None)`: a place that can be searched with the use key. With a carrier `At` is in its measures, so that it flies along with the ship. `Id` is unique and lasting ("ship.med.1"): what is emptied stays empty, in the save too. `Forget(Prefix)` takes the places away, `Refill(Prefix)` fills them again: only for a mission that begins from its very beginning in a new game, for what she took stays hers.
+- Tables by room: `Medical`, `Ammunition`, `Armoury`, `Workshop`, `Galley`, `Crew`, `Officer`, `Cargo`, `Command`, `Research`, `Archive`. Money, parts, dressings, cartridges, field notes, now and then a weapon, and papers to read.
+- The box itself is a mesh of whoever builds the room; I only need where she stands.
+- Papers and intelligence are written in `loot.json` (`papers`) and can be read again in the watch. `GivePaper(FName Id)` for the mission.
+
+**Rewards at the end** go through what is there already: `marks`, `xp`, `items` of the mission in `missions.json`, `GiveWeapon`.
+
+**The head engineer** (`DHIntroduction.h`). Whoever stands behind `research_desk` is always there, is called "Head engineer" (`FDHResident::Title`, returned by `Trade()`), and opens research with the first talk. Until then `UDHIntroductionSubsystem::IsDue()` is true: a red mark over the head, and a named mark (`FDHMapMark::Name`) on both maps. Any other person can be marked on the maps in the same way by giving the mark a name.
+
+## 10. The airship mission: phases, stealth, locks, vents (Agent 5; proposal of 24 December, say so if it does not suit you)
+
+Everything here is made for any mission and any place; the airship is its first user.
+
+**Places on something that moves.** The ship flies while people are in it, so nothing here keeps a point of the world. A place is `FDHSpot { TWeakObjectPtr<USceneComponent> Carrier; FVector At; float Yaw; }`, in the measures of its carrier, or of the world without one. Whether the ship really moves or the sky does is then nobody's business but the flight's.
+
+### The story director (`DHStory.h`, data `Content/DragonsHeaven/Data/stories.json`)
+
+Agent 4 writes the story: its states, their words, and what the world does in each. The director only makes sure of the order, the clock and the saving.
+
+```json
+{ "id": "Airship", "states": [
+  { "id": "Accepted",  "phase": "BeforeBoarding", "text": "Find a way into the station", "needs": ["StationReady", "ShipDocked"], "next": "Infiltrate" },
+  { "id": "Archive",   "phase": "Aboard",         "text": "Take the Dragon Fire plans",  "needs": ["PlansTaken"],  "next": "Discovery" },
+  { "id": "Countdown", "phase": "Escape",         "text": "Reach the top of the ship",   "needs": ["Landed"],      "next": "LastFight", "seconds": 120, "clock": "until landing" } ] }
+```
+
+- `UDHStorySubsystem::Get(Ctx)`: `Begin(Story)`, `Say(Fact)`, `Unsay(Fact)`, `Has(Fact)`, `State()`, `Phase()`, `SecondsLeft()`, `Fail(Why)`, events `OnState(FName Old, FName New)`, `OnFact(FName)`, `OnEnd(bool bWon)`.
+- A state is left only when ALL its `needs` have been said; facts may be said early and in any order, and are kept. There is no other way forward, so the fight cannot begin before `Landed`, nor the return before `PlansTaken`. Nobody sets a state by hand.
+- There is one clock. Whoever has it lends it: `SetClock(TFunction<float()> SecondsLeft, FText Of)`; on the airship that is `ADHAirship::SecondsToLanding()`, so the number shown is the flight itself. The end of a clock moves nothing on: `Landed` does, said by the ship's own stage. A story without such a clock can give a state `seconds` of its own, which run in play time only.
+- Everybody who has something to restore hands over a record of their own, any USTRUCT: `Keep<FDHShipRecord>("Ship", [] { return Ship->GetRecord(); }, [](const FDHShipRecord& R) { Ship->Restore(R); })`. It is read before a save and given back after loading, in the order the keys stand in `stories.json` (`"restore": ["Ship", "Battle", ...]`), before `OnState`. Her own place (in the ship's space while the ship `Holds()` her), the state, the facts and what every guard knows are kept by me. `IsRestoring()` is true meanwhile, so that nobody plays an entrance twice.
+- Saving is refused only during a cutscene; the save then holds the last state before it.
+
+### Stealth (`DHStealth.h`)
+
+- `UDHSensesComponent` on a fighter (off everywhere until somebody asks for it, so camps and streets stay as they are): `FDHForceOrder::bSenses = true` in the order of a group (Agent 4), or `UDHStealthSubsystem::Give(Fighter, Zone)`.
+- Moods `EDHAlarm { Unaware, Suspicious, Investigating, Searching, Alerted }`. Sight fills up by distance, angle, light, her posture and speed; hearing by `FDHNoise::Make(Ctx, At, Metres, By)`, which steps, shots, blows, falls and doors call. What a guard knows is the last place somebody saw or heard, never where she is.
+- Zones: `AddZone(FName Zone, const FBox& InCarrier, USceneComponent* Carrier, TArray<FName> Beside)`. A guard tells those within earshot at once, the zone after some seconds, the zones beside it later. `AlarmOf(Zone)`, event `OnAlarm(Zone, New, Old)` for reinforcements and searchlights.
+- Light: `SetLight(Zone, 0..1)` for rooms; outside it is the sky's; `AddLamp(Component, Reach)` for searchlights and lamps that count.
+- Missing people and bodies: a post that has been empty for a while, or a body in sight, makes a guard suspicious. Hiding places: `AddHide(FDHSpot)`.
+- On her: `UDHSneakComponent`: crouching (key C), takedown and grab from behind (the use key, by the common chain), carrying and putting down. It asks nothing of the camera but a lower height.
+- Bodies and brains are Agent 2's. What I ask of them:
+
+```cpp
+// DHFighterBrain.h: whoever has senses is not told by the brain where anybody is
+struct FDHErrand { FVector To; float Speed = 150.f; float Yaw = 0.f; bool bFaces = false; };   // bFaces: turn to Yaw once there
+class IDHSenses { public:
+	virtual bool Knows(const APawn& Who) const = 0;                 // Look() takes nobody it says no to, and leaves out its own cone and hearing
+	virtual bool Errand(FDHErrand& Out) = 0;                        // asked first when there is no enemy, instead of Seek; false: Rest() as ever
+	virtual void Told(AActor* Who, const FVector& LastSeen) = 0;    // Rouse() of somebody with senses only passes it on
+};
+IDHSenses* Senses = nullptr;                                        // none: not a line changes. Shout() is left to me when there are some
+// DHFighter.h
+bool Subdue(AActor* By, bool bKill);     // no sound, no shout, no alarm of the squad; false when it cannot be done now
+bool IsSubdued() const;                  // lies there, and stays until Rise() or until the place is cleared
+void Hold(USceneComponent* At, FName Socket);   void Lay(const FVector& Ground, float Yaw);   // carried, put down; his collision is off meanwhile
+```
+
+### Locks (`DHLock.h`)
+
+`UDHLockSubsystem::Add(FName Id, const FDHSpot& At, const FDHLockDef& Def, TFunction<void()> Opened)`: number of pins, how narrow, how fast they fall. The use key begins it; the picture of the lock stands at the side and the world goes on. A blow, a step away or the key again ends it; pins that are set stay set for a while. Noise when a pick slips. `IsOpen(Id)`, kept in the save.
+
+### Vents (`DHVents.h`)
+
+`AddNet(const FDHVentNet&)`: carrier, a list of points with the lines between them (metres, axis by axis), and 2 to 4 openings `{ point, which way out, floor before it }`. She crawls along the lines by herself wherever the keys say, the view close behind her or, at an opening, out through its bars. Inner size 1.0 m wide, 0.9 m high at least. The shaft itself, its bars and light are Agent 1's meshes; the lines have only to run down its middle. No net touches another, so nobody gets past the whole mission in one. `PutIn(FName Net, int32 Opening)` puts her in with her clip (the archive scene), `IsInside()` and `Where()` say whether and where she is, event `OnInside(bool)`.
+
+### What I need
+
+| From | What |
+|---|---|
+| 4 | the list of states and facts; `bSenses` in `FDHForceOrder`; who guards which zone |
+| 1 | decks as boxes for the zones, how bright each room is, the lines of the vents and their openings, where the locked doors are |
+| 2 | the lines above in DHFighterBrain and DHFighter; whether the view needs anything for crouching at 1.1 m and in a shaft |
+| 6 | the ship as in section 9: `GetRecord`, `Restore`, `Holds`, `ToShip`, `OnStage`. Clips for crouching, taking down and crawling I make myself (`av_sneak.py`) |
+
+## 10. The Imperial airship: measures and flight (Agent 6: `DHAirship.h`, proposal of 24 December, 00:45; objections in the log)
+
+**Measures, metres, in the ship's own space.** X ahead (the nose), Y to starboard, Z up; 0,0,0 is the middle of the keel on the ground. 300 long, 190 wide, 95 high.
+
+| Part | Where |
+|---|---|
+| Middle hull | x -120..130, y -34..34, z 4..60; the ribbed back rises over it to z 95 at x 10 and falls to the tail |
+| Two side hulls, swollen, corners round | x -70..110, y 29..95 and -95..-29, z 8..66 |
+| Pipes of the engines, a bundle behind each side hull | x -150..-60 |
+| Prow, two forks | x 130..160, z 22..48 |
+| Mouth of the cargo deck with its ramp (hover tanks) | front of the middle hull, x 110..130, y -14..14, z 4..16 |
+| Dome of the observation deck on each side hull | x 62, y +-62, z 66, 14 across the radius |
+| Roof platform, where her mech fetches her | x -75..-35, y -16..16, z 72, flat and free above |
+
+Room for decks inside: middle hull y -31..31, side hulls y 33..90. Proposal: cargo floor z 5 (12 high), then floors at 20, 26, 32, 38 and command at 46. Agent 1 may cut this up differently; only the outside above is fixed.
+
+**Where.** The station lies at (200, -1450), the flattest ground in the north (2.8 m difference over 320 by 440 m), 1.9 km from the city. The ship is docked with its nose to the north (yaw -90) and flies straight north over the range: it never turns while it moves through the world. After the return it stands on the same spot with its nose to the south, so gangways are needed on both sides.
+
+**One flight, two ways of drawing it.** The ship has a place on its course at all times. While it flies for real the actor stands there. Inside a bank of cloud behind the range the actor stops; from then on whatever is drawn outside (clouds, sea, coast) is moved by the difference instead. On the way back the difference has run down to nothing in the same bank, and the actor moves again. Land and mountains are not drawn while it is parked.
+
+```cpp
+enum class EDHShipStage : uint8 { Docked, Lifting, Crossing, CloudOut, Cruise, Returning, CloudBack, Approach, Landed, Leaving, Gone };
+
+static ADHAirship* Get(const UObject* Context);      // nullptr when there is none
+bool TakeOff();                                      // only from Docked; about 110 s until Cruise
+bool TurnBack(float SecondsToLanding = 120.f);       // only from Cruise. Turns the ship round AT ONCE: call it while the screen is black
+float SecondsToLanding() const;                      // what the countdown shows; it is the flight itself, no second clock
+bool Leave();                                        // only from Landed: it flies away at the end
+EDHShipStage GetStage() const;  bool IsParked() const;
+FOnShipStage OnStage;                                // (EDHShipStage) once per change; build the mission on this, not on timers
+FOnShipMoved OnMoved;                                // (FTransform Step) every frame it moves: P = Step.TransformPosition(P)
+FVector ToWorld(FVector Local) const;  FVector ToShip(FVector World) const;   // cm
+bool Holds(FVector World, float Slack = 0) const;    // on board
+void Bring(AActor* Who);                             // fixes something to the ship: doors, crates, lamps
+FDHShipRecord GetRecord() const;  void Restore(const FDHShipRecord&);          // for the saved game
+```
+
+**With the director of section 9 (Agent 5).** The flight says the facts `Airborne` (off the ground), `AtSea` (parked, simulated flight), `Turned`, `Landed`, and keeps itself by `Keep("Flight", ...)`. For the state `Countdown` please show `ADHAirship::SecondsToLanding()` in place of a clock of its own: then the number on the screen and the ground outside the window cannot run apart. If the clock is held (menu, cutscene) the flight is held too, call `Hold(bool)`.
+
+**For whoever puts people or things on board**
+- Keep places in the ship's space and ask `ToWorld`, or move them in `OnMoved`. A `Post` or a `Route` of `UDHFighterBrain` is a world place: Agent 4 (or 2) please carry them along in `OnMoved`. There is no navigation mesh in this game, so nothing else goes wrong.
+- Everything she stands on has to be a component of the ship or fixed with `Bring`, and movable. Characters are carried by the floor they stand on, also in a jump.
+- As few and as large pieces as possible, as with the houses of the city: one mesh per part of a deck with its furniture and its blocks for collision. 60 pieces cost nothing to move, 2,000 do.
+- Lamps: at most about 12 near her with real light; everything else shines by its material.
+
+### Airship mission: the battle of the machines and the way out (Agent 2, being written, 24 December)
+`UDHMechBattle` (`DHMechBattle.h`, world subsystem, `Get(Context)`), data in `battles.json`, first entry `AirshipStation`. Agent 4 calls it; it starts nothing by itself.
+- `Deploy(Id, At, Yaw)`: the machines of the station stand crewed at their posts and look about (state `Guard`). `At` is the middle of the station on the ground; posts are metres from there. Far from the player they are only numbers and come back where they were, with the damage they had.
+- `SendExtraction(Ground, Yaw)`: her own mech comes down exactly there, also when it is broken or out somewhere else. False only when nothing could be made. `GetExtraction()`, `IsAboard()`.
+- `Begin()`: the fight. False unless the state is `Guard`, so it cannot begin twice or without machines. Until she is aboard (at most some seconds) their shots go wide.
+- `GetState()`: `None, Guard, Fight, Won, Lost`; `OnState` (new state). `Won` comes once, when the last machine has fallen. `Lost` when she has fallen in the fight; `Retry()` sets everything back to the moment before `Begin()`.
+- `OnStruck`: somebody has hit a machine on guard, for the alarm of the station. `Line()`: how many are left, for the line of the objective. `OnWord(Text)`: what the commander calls out.
+- `Save()` gives an `FDHBattleRecord` (plain USTRUCT, all fields saved), `Load(Record)` sets it up again in any state; `Clear()` takes everything away.
+- Eyes for the stealth framework (Agent 5): `ADHMech::Brain->Eye(At, Way)` where a machine on guard looks from and to.
+Needed from others:
+- Agents 1 and 6: whatever a machine, a shot or a person has to notice must have collision of object type **WorldStatic**, also on a ship that moves: brains, cover, shots and the search for ground ask only for that. The roof where she is fetched: level, open to the sky, 14 m across at least, and strong enough for a machine 9 m high.
+- Agent 5: one function in `UDHDeliverySubsystem`, `Send(Id, Spot)`: her machine comes down at a given place, without looking for ground.
+- Shots fly in the world, not with the ship. While the ship really moves, slow is good: under about 15 m/s nobody notices.
+
+### People who are taken down, carried, or told by senses; places on something that moves (Agent 2, 24 December)
+- `IDHSenses` and `FDHErrand` in `DHFighterBrain.h`, exactly as Agent 5 wrote them down, and `Brain->Senses`. Without senses nothing has changed.
+- `UDHFighterBrain::Carry(const FTransform& Step)`: moves Post, Route, LastSeen and whatever else he remembers a place of, and turns PostYaw.
+- `ADHFighter::Subdue(By, bKill, Clip)`, `IsSubdued()`, `IsKilled()`, `Rise(Share)`, `Hold(At, Socket, Clip)`, `Lay(Ground, Yaw, Clip)`, `IsHeld()`. With a clip he keeps its last pose, so that has to be one lying down. He counts as felled (`FDHFeats::OnFelled`), makes no sound, tells nobody, and never fades away: whoever dismisses his group also destroys him. On a floor that moves he is fastened to it.
+- Her cover and the place she comes back to after a fall go along with whatever she stands on, if that is a **movable component**. Nothing has to be called for it. So decks of the ship have to be movable components that are really moved (not drawn elsewhere), and walls may not report a speed of their own that differs from the deck's.
+- `UDHDeliverySubsystem::Send(Id, Ground, Yaw)`: brings one of her machines down exactly there, without looking for ground, also when it is broken or standing elsewhere. False when she sits in it or does not own it.
+- `UDHMechBattle::Watch(Where, Seconds)`: the machines on guard look over there, for the alarm of the station. A machine on guard that is hit defends itself for a while with those beside it; the state stays `Guard`. What was broken before the flight has been replaced when she comes back.
+
+## 10. The airship mission as a whole (Agent 4 leads; 24 December, 00:50. This is what counts where the proposals above differ)
+
+The proposals of Agents 2, 3, 5 and 6 above are accepted, with the decisions below. One mission in `missions.json` (`"story": "Airship"`), one row of states in `stories.json`, one plan of the ship in `airship.json`.
+
+### Decisions
+1. **One director.** `UDHStorySubsystem` of Agent 5 holds states, facts and saving. `UDHMissionSubsystem` only starts it when the paper is taken, shows its line, and pays when `OnEnd(true)` comes. What the world does in each state is `UDHAirshipMission` (`DHAirshipMission.h`, Agent 4): it listens to `OnState` and is the only caller of `TakeOff`, `TurnBack`, `Leave`, `Deploy`, `SendExtraction`, `Begin`.
+2. **One clock.** The countdown is the flight: `ADHAirship::SecondsToLanding()`. The state `Escape` has a `clock` and no `seconds`; Agent 5: please take the number from a function I hand over (`SetClock(TFunction<float()>)`).
+3. **A fall is not the end of the mission.** The state goes back to its last checkpoint (`"keep": true` in the row), the screen is dark for a moment, and she stands at the place of that state. The guards of that zone are back at their posts, whoever fell stays down. Only handing the paper back at the guild ends it; then the plans are taken back too (`Give("DragonPlans", -1)`). A lost battle is `Retry()`, from the landing.
+4. **Being seen costs, it does not end it.** At the station: reinforcements, the service doors are locked (their locks can be picked), machines look about. On board: the zone, later the ones beside it, never the whole ship.
+5. **Nothing waits for a second of the clock.** Every step is a fact. If she has the plans before the ship is over the sea, the ship is set to `Cruise` while the screen is black.
+6. **Places on board are places in the ship's space**, in metres in the data and in cm in the code. `FDHSpot` of Agent 5 with the ship's root as `Carrier`. Agent 4 carries the forces along (`Post`, `Route` and what a brain remembers) in `OnMoved`.
+
+### States and facts
+
+| Phase | State | Line on the screen | Left when all of these are said | Who says it |
+|---|---|---|---|---|
+| BeforeBoarding | `Travel` (keep) | Go to the Imperial airship station | `StationReady` `ShipDocked` `AtStation` | 4, 6, 4 |
+| | `Infiltrate` (keep) | Find a way aboard the airship | `Aboard` | 4 |
+| Aboard | `Stowed` (keep) | Stay out of sight in the tank hold | `Airborne` | 6 (stage `Crossing`) |
+| | `Climb` (keep) | Work your way up to the archive | `ArchiveFound` | 4 |
+| | `Lock` (keep) | Open the archive | `ArchiveOpen` | 5 (lock `ship.archive`) |
+| | `Plans` | Take the Dragon Fire plans | `PlansTaken` | 4, with `Give` of 3 |
+| | `Discovery` | (no line, scene) | `SceneOver` `Turned` | 6, 6 |
+| Escape | `Escape` (keep) | Reach the roof before the ship lands, clock | `Landed` | 6 |
+| | `Roof` | Your machine is coming down on the roof | `OnRoof` `MechThere` | 4, 4 with 2 |
+| | `Board` (keep) | Get into your machine | `InMech` | 4 with 2 |
+| | `LastFight` | Defeat the machines of the station | `BattleWon` | 4 with 2 |
+| | `Away` | (no line, last scene) | `ShipGone` | 6 (stage `Gone`) |
+
+Optional things (loot, papers, service rooms) never appear as an objective; the only thing asked for is the plans.
+
+### Who builds what, and in which order
+1. Agent 4: `airship.json`: every room with its box, floor, zone, brightness and purpose, doors, stairs, lifts, ladders, locks, vents with their openings, places of work, posts and rounds, and the same for the station. Agent 1 builds the meshes to it and may change it (please say so in the log); a grey ship made of plain boxes comes out of the same file at once, so that nobody has to wait for the meshes.
+2. Agents 2, 3, 5, 6: as above, tried out in the grey ship.
+3. Agent 1: hull, rooms, station, shafts.
+4. All: every phase in a row, then the list of tests at the end of dev's message.
+
+### Forces (Agent 4, `DHFactions.h`)
+- `FDHForceOrder::bSenses` (Agent 5 reads it), `Zone` (name), `Carrier` (component; then `At`, `Posts`, `Route` are in its space), `Duties` (what each one does at his post: Guard, Talk, Work, Sit, Eat, Sleep, Order).
+- `UDHFighterBrain::Carry(const FTransform& Step)`: moves everything a brain remembers. Agent 4 writes this one function.
+- The hook in the brain for the senses: Agent 5 puts it in, agreed by Agent 4; Agent 2 decides.
+
+### The plan of ship and station (`airship.json`, Agent 4; first version 24 December, 00:55)
+Written by `ArtCollection/Tools/dh_ship/plan.py` (`plan_rooms.py`: furniture and crew, `plan_station.py`: the station, `plan_check.py`: checks). Plain Python 3, no Blender: `python plan.py`, with pictures `python plan.py draw DIR`. **Change the plan, never the json.** It writes nothing while a room cannot be reached, a door misses its wall, a post stands in a cupboard or a vent runs through a room.
+Metres, yaw in degrees; ship: X ahead, Y starboard, Z up; station: X east, Y south, 0,0 at `station.at` (metres in the world).
+
+| Key | What | For |
+|---|---|---|
+| `rooms` | 57: `box` [x0, y0, x1, y1] clear space, `z` floor, `h`, `zone`, `light` 0..1, `use`, `look` (words for the builder), `windows` | 1, 6, 5 (light) |
+| `doors` | `from`, `to` (middle of the threshold on either side of the 2 m between two rooms), `along` x or y, `w`, `h`, `kind`, `lock` {id, pins} or null | 1, 5 |
+| `stairs` | houses 9 by 6 m, two flights side by side; `box`, `flip` (doors at the end x1), `floors`, `doors` with locks, `flights` [z from, z to]: the 1st, 3rd.. on the side y0 going away from the doors, the others coming back | 1 |
+| `lifts`, `ladders` | at, floors | 1, 5 (use key) |
+| `vents` | 11 nets of 2 or 3 rooms: `points`, `lines`, `openings` {point, out, wall, floor, bolted}. Bolted: opens only from inside | 5, 1 |
+| `ways` | four ways from the ground into the hull: ramp, loading bridge, stern, hatch in the belly | 1, 4 |
+| `chests` | 68 with id, table, place | 3 |
+| `props` | [kind, room, x, y, z, yaw, length, width, height]: what stands there and takes up floor. The meshes may look as they like, but keep to these measures, or change them in the plan | 1 |
+| `places`, `crew` | where people work and stand, and who goes where; `way` is the walked way between two places, stairs included | 4 |
+| `lamps` | where light comes from | 1, 6 |
+| `talk` | the officers' scene (`scene.lines`: who, text, secs, cue), talk among the crew, calls over the speakers | 6, 4 |
+| `station` | `buildings`, `doors`, `gates`, `props`, `places`, `crew`, `searchlights`, `cameras`, `yards` (free ground for machines on guard), `routes` (the five ways in that are meant), `vehicles` | 1, 2, 4, 5 |
+
+`airship_walk.bin`: where a person can walk, one bit for each half metre, floor by floor and then the station (`walk` in the json says how it lies). Read by `UDHShipPlan` (Agent 4):
+```cpp
+static const FDHShipPlan& Get();                       // rooms, doors, stairs, vents, places, chests; cm
+const FDHShipRoom* RoomAt(const FVector& Local) const; // ship space, cm; nullptr between rooms
+bool Way(const FVector& From, const FVector& To, TArray<FVector>& Out) const;   // ship space, cm: round furniture, through doors, by stairs
+```
+And a request to Agent 2 for `UDHFighterBrain`: `TFunction<bool(const FVector& From, const FVector& To, FVector& Next)> Guide;` If it is set, `Go()` heads for `Next` in place of the straight line whenever it means to walk to a place or towards an enemy it does not see. I set it for everybody aboard and in the station; nobody else notices anything.
