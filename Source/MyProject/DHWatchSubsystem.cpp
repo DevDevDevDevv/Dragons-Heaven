@@ -119,6 +119,12 @@ bool UDHWatchSubsystem::Free() const
 		&& !(Mechs && Mechs->IsExitMenuOpen());
 }
 
+bool UDHWatchSubsystem::Closes(const FKey& Key)
+{
+	const bool bMoves = Key == EKeys::Gamepad_DPad_Up || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Gamepad_DPad_Left || Key == EKeys::Gamepad_DPad_Right;
+	return !bMoves && FDHKeys::Is(EDHAct::Watch, Key);
+}
+
 bool UDHWatchSubsystem::HandleKey(const FKey& Key)
 {
 	if (Controls.IsValid() || Other.IsValid())
@@ -127,7 +133,7 @@ bool UDHWatchSubsystem::HandleKey(const FKey& Key)
 	}
 	if (Watch.IsValid())
 	{
-		if (FDHKeys::Is(EDHAct::Watch, Key))
+		if (Closes(Key))
 		{
 			CloseWatch();
 			return true;

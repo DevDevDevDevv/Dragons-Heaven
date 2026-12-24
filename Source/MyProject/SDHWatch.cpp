@@ -1164,11 +1164,11 @@ FReply SDHWatch::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 		}
 	};
 	const auto Move = [this, N](int32 Step) { Choose((Cursor + Step + N) % N); };
-	if (AtHangar() && !FDHKeys::Is(EDHAct::Watch, K) && Bay->Key(K))
+	if (AtHangar() && !UDHWatchSubsystem::Closes(K) && Bay->Key(K))
 	{
 		// one step of its own
 	}
-	else if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || FDHKeys::Is(EDHAct::Watch, K))
+	else if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || UDHWatchSubsystem::Closes(K))
 	{
 		Owner->CloseWatch();
 	}

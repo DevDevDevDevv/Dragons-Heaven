@@ -44,6 +44,8 @@ public:
 	bool IsSheetOpen() const { return Other.IsValid(); }
 	bool IsWatchOpen() const { return Watch.IsValid(); }
 	bool IsControlsOpen() const { return Controls.IsValid(); }
+	/** Whether this key shuts an open watch. On the gamepad the watch hangs on the D-pad, which moves within it: B closes there. */
+	static bool Closes(const FKey& Key);
 	bool HandleKey(const FKey& Key);
 
 	/** A short line at the side of the screen, for a few seconds. */

@@ -91,7 +91,7 @@ public:
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
 	{
 		const FVector2f S = Geo.GetLocalSize(), M = S * 0.5f;
-		const float R = FMath::Min(S.X * 0.5f - 74.f, S.Y * 0.5f - 34.f);
+		const float R = FMath::Min(S.X * 0.5f - 86.f, S.Y * 0.5f - 34.f);
 		const int32 N = Spokes.Num();
 		if (N < 3 || R < 10.f || Grown.Num() < N)
 		{
@@ -706,7 +706,7 @@ TSharedRef<SWidget> SDHHangar::Worn()
 						[
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().FillWidth(1.f)[Words(S->Name, 10, false, FSlateColor(Soft()))]
-							+ SHorizontalBox::Slot().AutoWidth()[P ? Pips(P->Id, 11) : SNullWidget::NullWidget]
+							+ SHorizontalBox::Slot().AutoWidth()[P ? Pips(P->Id, 9) : SNullWidget::NullWidget]
 						]
 						+ SVerticalBox::Slot().AutoHeight()[Words(P ? P->Name : bOpen ? LOCTEXT("Empty", "Empty") : LOCTEXT("Shut", "Not mounted"), 12, true, FSlateColor(P ? Ink() : Soft()))]
 					], FMargin(7, 4, 7, 5))
