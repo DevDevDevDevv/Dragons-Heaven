@@ -1,0 +1,249 @@
+"""The airship mission in one go, as somebody would play it: nothing is jumped over but the long ride to the station and the picking of pins.
+
+    import dh_whole_test as w
+    w.first()       # the paper taken, over the bridge aboard, she casts off by herself, half of the main way on foot; written down
+    w.second()      # taken up again from there: the rest of the way, lock, plans, the scene, up to the roof while the clock runs, landing, her machine,
+                    # the last fight, off the ship, the mission is over
+Every step waits for what has to happen and names what did not. Uses the tests' own file for the saved game, never the person's.
+Pictures: Saved/Screenshots/WindowsEditor/wh_*.png"""
+import math
+import os
+import unreal
+import dh_play as p
+import dh_interact_test as i
+import dh_airship_test as t
+from dh_watch_test import say
+from dh_interact_test import check
+
+V = unreal.Vector
+S = {}
+ROUTE = {r['id']: r for r in t.PLAN['routes'] + t.PLAN['station']['routes']}
+
+
+def drive(play, saved, longest):
+    """runs a generator: it yields nothing for one frame, a number for so many seconds, or (what, test, seconds) to wait for something"""
+    S.clear()
+    S.update(wait=0.0, until=None, g=None, ok=True)
+
+    def frame(dt):
+        if not p.world() or not p.me():
+            return
+        try:
+            if S['until']:
+                what, test, left = S['until']
+                if test():
+                    say('ok %s, after %.0f s' % (what, S['took'])), S.update(until=None)
+                else:
+                    S['took'] += dt
+                    S['until'] = (what, test, left - dt)
+                    if left < dt:
+                        check(False, '%s: not within %.0f s | %s | %s' % (what, S['took'], t.tale().report(), t.am().report()))
+                        S['until'] = None
+                return
+            if S['wait'] > 0:
+                S['wait'] -= dt
+                return
+            n = next(S['g'])
+            if isinstance(n, tuple):
+                S.update(until=n, took=0.0)
+            elif n:
+                S['wait'] = n
+        except StopIteration:
+            over()
+        except Exception as e:
+            check(False, 'broke off: %s' % str(e)[:300])
+            over()
+
+    def over():
+        if S.get('h'):
+            unreal.unregister_slate_post_tick_callback(S.pop('h'))
+        p.cmd('slomo 1')
+        p.R['steps'] = [q for q in p.R['steps'][p.R['i']:] if q[0] > longest]          # nothing left to wait for
+        p.R['i'], p.R['steps'] = 0, [(0, f) for _, f in p.R['steps']]
+
+    def begin():
+        S['g'] = play()
+        S['h'] = unreal.register_slate_post_tick_callback(frame)
+
+    def late():
+        if S.get('h'):
+            unreal.unregister_slate_post_tick_callback(S.pop('h'))
+            check(False, 'the whole took longer than %d s: %s' % (longest, t.tale().report()))
+    saved([(2.4, begin), (longest, late), (longest + .1, lambda: None)])
+
+
+def local(on):
+    q = unreal.MathLibrary.inverse_transform_location(on.get_actor_transform(), p.me().get_actor_location())
+    return q.x / 100, q.y / 100, q.z / 100 - .96
+
+
+def far(on, *q):
+    """to a place given in the ship's or the station's metres"""
+    return unreal.MathLibrary.transform_location(on.get_actor_transform(), V(q[0] * 100, q[1] * 100, (q[2] if len(q) > 2 else 0) * 100))
+
+
+def walk(on, points, name, stop=lambda: False, speed=620):
+    """on foot along the points; at a ladder or lift she is set to its other end, and where she sticks past the place, which is told"""
+    at, stuck, last, sticks, gone, secs = 1, 0.0, None, [], 0.0, 0.0
+    lifts = t.PLAN.get('lifts', ())
+    n = p.R['t']
+    while at < len(points) and not stop():
+        x, y, z = local(on())
+        b = (list(points[at]) + [z])[:3]
+        if math.dist((x, y), b[:2]) < .55 and (len(points[at]) < 3 or abs(z - b[2]) < 1.2):
+            at += 1
+            continue
+        a = (list(points[at - 1]) + [z])[:3]
+        dt, n = p.R['t'] - n, p.R['t']
+        secs += dt
+        me = p.me()
+        if math.dist(a[:2], b[:2]) < .3 and abs(a[2] - b[2]) > 1:
+            if any(math.dist(b[:2], q['at']) < 1 for q in lifts) and at + 1 < len(points):
+                at += 1
+                b = (list(points[at]) + [b[2]])[:3]
+            me.set_actor_location(far(on(), b[0], b[1], b[2] + 1.0), False, True)
+            at, last = at + 1, None
+            yield 1.2                                    # what a ladder takes at the least
+            n = p.R['t']
+            continue
+        d = far(on(), *b) - me.get_actor_location()
+        k = math.hypot(d.x, d.y) or 1
+        me.add_movement_input(V(d.x / k, d.y / k, 0), 1.0, True)
+        me.get_movement_component().set_editor_property('max_walk_speed', speed)
+        r = p.pc().get_control_rotation()
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=r.yaw + max(-6, min(6, (math.degrees(math.atan2(d.y, d.x)) - r.yaw + 180) % 360 - 180))))
+        if last:
+            m = math.dist((x, y, z), last)
+            gone += m
+            stuck = stuck + dt if m < .012 else max(0.0, stuck - dt)
+        last = (x, y, z)
+        if stuck > 1.5:
+            sticks.append('%.1f %.1f %.1f' % (x, y, z))
+            me.set_actor_location(far(on(), b[0], b[1], b[2] + 1.0), False, True)
+            at, stuck, last = at + 1, 0.0, None
+        yield
+    say('way %s: %d of %d points, %.0f m in %.0f s%s' % (name, at, len(points), gone, secs, ', stuck at ' + ' / '.join(sticks) if sticks else ''))
+
+
+def pic(name):
+    p.shot('wh_' + name)()
+
+
+def state(*want):
+    return lambda: t.now() in want
+
+
+def first():
+    def play():
+        check(t.jobs().take('DragonFire'), 'the paper is taken: ' + t.jobs().report()[:160])
+        t.safe()()
+        yield ('ship and station stand there', lambda: t.ship() and t.station() and t.now() == 'Travel', 10)
+        w = ROUTE['cargo']['walk']
+        t.to(w[0][0], w[0][1], 0, -90, True)()           # the ride through the desert is left out
+        yield ('at the station', state('Infiltrate'), 12)
+        pic('station')
+        for n in walk(t.station, w, 'cargo'):
+            yield n
+        pic('bridge')
+        q = next(k for k in t.PLAN['ways'] if k['id'] == 'bridge')
+        for n in walk(t.ship, [q['out'], q['at'], [q['at'][0], -20, 5]], 'bridge', state('Stowed')):
+            yield n
+        yield ('aboard', lambda: t.tale().has('Aboard'), 4)
+        t.put('hold.start')()
+        pic('hold')
+        yield ('the ship casts off by herself', lambda: t.ship().is_flying(), 60)
+        yield ('in the air', state('Climb'), 90)
+        pic('air')
+        way = ROUTE['main']['walk']
+        for n in walk(t.ship, way[:len(way) // 2], 'main, first half'):
+            yield n
+        check(t.ship().holds(i.feet()) and t.now() == 'Climb', 'half way up: %s' % t.am().report()[:200])
+        pic('half')
+        x = local(t.ship())
+        t.N['half'] = x
+        check(t.tale().note(), 'written down at %.0f %.0f %.0f' % x)
+        yield 3.0
+    os.path.isfile(i._file()) and os.remove(i._file())            # the tests' own file: she begins with nothing
+    drive(play, i._saved, 420)
+first.long = 480
+
+
+def second():
+    def play():
+        yield ('taken up again', lambda: t.ship() and t.station() and t.now() == 'Climb', 12)
+        yield 3.0
+        x = local(t.ship())
+        say('she stands at %.0f %.0f %.0f, written at %s' % (x + (str(t.N.get('half')),)))
+        check(t.ship().holds(i.feet()), 'aboard after loading')
+        t.safe()()
+        way = ROUTE['main']['walk']
+        k = min(range(len(way)), key=lambda n: math.dist(x, way[n]))
+        check(math.dist(x, way[k]) < 40, 'the way goes on %.0f m from where she stands' % math.dist(x, way[k]))
+        t.to(*way[k])()
+        yield .5
+        for n in walk(t.ship, way[k:], 'main, the rest', state('Lock')):
+            yield n
+        yield ('before the archive', state('Lock'), 8)
+        t.put('anteroom.lock')()
+        yield 1.0
+        t.locks().test_hand(1.0)
+        i.press('F')()
+        yield ('the archive is open', state('Plans'), 45)
+        pic('open')
+        yield 1.5
+        t.put('archive.plans')()
+        yield 1.0
+        i.press('F')()
+        yield ('the plans are hers', state('Discovery'), 8)
+        yield ('the officers have gone and the ship turns', state('Escape'), 90)
+        yield ('the picture is hers again', lambda: t.vents().is_inside(), 15)
+        s = t.ship().seconds_to_landing()
+        check(100 < s < 122, '%.0f s to the landing' % s)
+        pic('shaft')
+        i.press('F')()
+        yield ('out of the shaft', lambda: not t.vents().is_inside(), 10)
+        way = ROUTE['escape']['walk']
+        x = local(t.ship())
+        k = min(range(len(way)), key=lambda n: math.dist(x, way[n]))
+        for n in walk(t.ship, [list(x)] + way[k:], 'escape', lambda: t.tale().has('Landed'), 700):
+            yield n
+        check(t.tale().has('OnRoof'), 'on the roof with %.0f s left' % t.ship().seconds_to_landing())
+        pic('roof')
+        yield ('landed', lambda: t.tale().has('Landed'), 130)
+        yield ('her machine stands there', state('Board'), 40)
+        m = t.fight().get_extraction()
+        check(m is not None, 'the machine: ' + t.fight().report()[:160])
+        yield 2.0
+        p.me().set_actor_location(m.get_actor_location() + V(260, 0, 40), False, True)
+        yield .6
+        i.press('F')()
+        yield ('she sits in it, the fight begins', state('LastFight'), 12)
+        yield 12.0
+        pic('fight')
+        S['down'] = 0
+        while t.now() == 'LastFight' and S['down'] < 12:
+            for q in list(t.fight().get_machines()):
+                if q and q.health.health > 0:
+                    unreal.GameplayStatics.apply_damage(q, q.health.max_health * 2, p.pc(), p.me(), unreal.DamageType)
+            S['down'] += 1
+            yield 5.0
+        yield ('the fight is won', state('Away'), 5)
+        yield 8.0
+        pic('won')
+        p.me().set_actor_location(far(t.station(), 0, 260, 15), False, True)
+        yield ('the ship casts off', lambda: t.ship() is None or t.ship().is_flying(), 20)
+        yield 6.0
+        pic('leaves')
+        yield ('the mission is over', lambda: str(t.tale().story()) == 'None', 80)
+        say('the guild: ' + t.jobs().report()[:300])
+        gi = unreal.GameplayStatics.get_game_instance(p.world())
+        b = next((o for o in unreal.ObjectIterator(unreal.DHPlayerProgress) if o.get_outer() == gi), None)
+        check(b is not None and b.count('DragonPlans') == 1, 'the plans are among her things, once')
+        yield 4.0
+        check(p.me() is not None and not t.vents().is_inside(), 'she can go on playing: %s' % p.state())
+        pic('after')
+        yield 1.0
+    drive(play, i._saved, 640)
+second.long = 720
+
+TESTS = [first, second]

@@ -267,8 +267,13 @@ def last():
         gi = unreal.GameplayStatics.get_game_instance(p.world())
         b = next((o for o in unreal.ObjectIterator(unreal.DHPlayerProgress) if o.get_outer() == gi), None)
         check(b is not None and b.count('DragonPlans') == 1, 'the plans are among her things')
+    def off():
+        """down from the ship in her machine, onto the yard: before that it does not cast off"""
+        say('she waits for her: %s' % am().report()[:300])
+        me = p.me()
+        me.set_actor_location(unreal.MathLibrary.transform_location(station().get_actor_transform(), V(0, 26000, 1500)), False, True)
     go([(2.4, at('Roof')), (2.8, safe()), (6.0, lambda: told('roof')), (30.0, seat), (31.0, p.shot('am_board_machine')), (31.4, i.press('F')), (36.0, climb), (40.0, st('LastFight')), (40.4, p.shot('am_last')), (41.0, words), (52.0, p.shot('am_last2')), (54.0, strike(.6)), (58.0, strike(2.)),
-        (60.0, strike(2.)), (66.0, strike(2.)), (72.0, strike(2.)), (78.0, strike(2.)), (84.0, has('BattleWon')), (86.0, p.shot('am_away')), (100.0, p.shot('am_away2')), (130.0, lambda: told('away')), (150.0, paid), (150.4, p.shot('am_over'))])
+        (60.0, strike(2.)), (66.0, strike(2.)), (72.0, strike(2.)), (78.0, strike(2.)), (84.0, has('BattleWon')), (86.0, p.shot('am_away')), (100.0, off), (108.0, lambda: told('she is off')), (116.0, p.shot('am_away2')), (130.0, lambda: told('away')), (150.0, p.shot('am_away3')), (190.0, paid), (190.4, p.shot('am_over'))])
 last.long = 330
 
 
@@ -386,6 +391,92 @@ def cost():
         s += [(t, to(*q)), (t + 4.0, begin(n)), (t + 9.0, end(n)), (t + 9.1, p.shot('am_cost_' + n))]
         t += 10.0
     go(s)
+
+
+def load(rooms=('mess', 'research')):
+    """what a full room costs: every line leaves one thing out, and what it saves is what that thing costs"""
+    men = lambda: [m for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter) if m]
+
+    def think(on, parts):
+        def f():
+            for m in men():
+                m.set_actor_tick_enabled(on)
+                for c in m.get_components_by_class(unreal.ActorComponent) if parts else ():
+                    c.set_component_tick_enabled(on)
+        return f
+    flag = lambda k, v: lambda: p.cmd('%s %s' % (k, v))
+    half = unreal.SystemLibrary.get_console_variable_float_value('r.ScreenPercentage')
+    rows = [('all', None, None), ('people not drawn', flag('ShowFlag.SkeletalMeshes', 0), flag('ShowFlag.SkeletalMeshes', 2)), ('people without thoughts', think(False, False), think(True, False)),
+            ('people wholly still', think(False, True), think(True, True)), ('no shadows', flag('ShowFlag.DynamicShadows', 0), flag('ShowFlag.DynamicShadows', 2)),
+            ('half the pixels each way', flag('r.ScreenPercentage', 50), flag('r.ScreenPercentage', half)), ('all again', None, None)]
+    got = {}
+
+    def begin():
+        got['a'] = (p.R['t'], p.R['frames'])
+
+    def end(room, name, off):
+        def f():
+            a, b = got['a']
+            say('load %s: %5.1f ms  %s, %d people' % (room, 1000 * (p.R['t'] - a) / max(p.R['frames'] - b, 1), name, len(men())))
+            off and off()
+        return f
+    s, t = [(2.4, at('Climb')), (2.8, safe())], 4.0
+    for r in rooms:
+        s += [(t, to(*dict(SPOTS)[r]))]
+        t += 8.0
+        for name, on, off in rows:
+            s += ([(t, on)] if on else []) + [(t + 1.2, begin), (t + 3.7, end(r, name, off))]
+            t += 4.0
+    go(s)
+load.long = 130
+
+
+def parts(room='research'):
+    """which part of the people costs the time: one kind of component after the other stands still; in between everything runs, against drift"""
+    men = lambda: [m for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter) if m]
+    S = {'all': []}
+
+    def kinds():
+        K = {}
+        for m in men():
+            for c in m.get_components_by_class(unreal.ActorComponent):
+                if c.is_component_tick_enabled():
+                    K.setdefault(c.get_class().get_name(), []).append(c)
+        S['k'] = sorted(K.items(), key=lambda q: -len(q[1]))
+        say('ticking: ' + ', '.join('%s %d' % (n, len(c)) for n, c in S['k']))
+
+    def step(i):
+        def f():
+            t, n = p.R['t'], p.R['frames']
+            if i:
+                say_ = 1000 * (t - S['t']) / max(n - S['n'], 1)
+                if i % 2:
+                    S['all'].append(say_)
+                elif i // 2 - 1 < len(S['k']):
+                    S.setdefault('out', []).append((S['k'][i // 2 - 1][0], len(S['k'][i // 2 - 1][1]), say_, S['all'][-1]))
+                    for c in S['k'][i // 2 - 1][1]:
+                        if unreal.SystemLibrary.is_valid(c):
+                            c.set_component_tick_enabled(True)
+            if i % 2 and i // 2 < len(S['k']):
+                for c in S['k'][i // 2][1]:
+                    if unreal.SystemLibrary.is_valid(c):
+                        c.set_component_tick_enabled(False)
+        return f
+
+    def mark():
+        S['t'], S['n'] = p.R['t'], p.R['frames']
+
+    def out():
+        for n, k, ms, al in sorted(S.get('out', ()), key=lambda q: q[2] - q[3]):
+            say('part %-34s %2d of them: %5.1f ms without, %5.1f with, saves %5.1f' % (n, k, ms, al, al - ms))
+        say('the crew: ' + str(ship().get_component_by_class(unreal.DHShipCrew).report()))
+    s = [(2.4, at('Climb')), (2.8, safe()), (4.0, to(*dict(SPOTS)[room])), (14.0, kinds), (14.2, step(0))]
+    t = 14.2
+    for i in range(1, 27):
+        s += [(t + .5, mark), (t + 2.2, step(i))]
+        t += 2.2
+    go(s + [(t + .5, out)])
+parts.long = 100
 
 
 KEEPS = ['Infiltrate', 'Climb', 'Escape']

@@ -154,7 +154,7 @@ def walk(which, crew=False, pace=1.5):
             check(False, '%s sticks in %s' % (which, q))
         check(W['done'], '%s: %d of %d points, %.0f m of %.0f in %.0f s, %d ladders or lifts' % (which, W['at'], len(P), W['far'], route['length'], W['t'], W['jumps']))
         told()
-    secs = route['length'] / (4.6 * pace) + 12
+    secs = route['length'] / (3.5 * pace) + 14
     a = (list(P[0]) + [0])[:3]
     s = build('ship' if on == ship else 'station') + [(2.05, alone), (3.4, put(*a, on=on)), (4.6, begin)]
     s += [(4.6 + k * secs / 7, p.shot('ship_walk_%s_%d' % (which, k))) for k in range(1, 7)]
@@ -163,7 +163,7 @@ def walk(which, crew=False, pace=1.5):
 
 def _named(which):
     f = lambda: walk(which)
-    f.long = 220 if any(r['id'] == which for r in PLAN['routes']) else 110
+    f.long = 260 if any(r['id'] == which for r in PLAN['routes']) else 110
     return f
 
 
