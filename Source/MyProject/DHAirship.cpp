@@ -434,7 +434,18 @@ void ADHAirship::Gear(float DeltaTime)
 	{
 		if (Legs[I] && (Was != Open || DeltaTime <= 0.f))
 		{
-			Legs[I]->SetRelativeLocation(LegAt[I] + FVector(0, 0, 500. * In));
+			if (FMath::Abs(LegAt[I].Y) > 3000.)
+			{
+				Legs[I]->SetRelativeLocation(LegAt[I] + FVector(0, 0, 500. * In));
+				continue;
+			}
+			// four stand under the hold and the engine room, whose floor lies at 5 m: there is no room above them to be drawn up into.
+			// They end below that floor and fold together against the hull; a foot nine metres high once stood on the crates of the hold
+			constexpr double Under = 460., High = 900.;
+			Legs[I]->SetRelativeLocation(FVector(LegAt[I].X, LegAt[I].Y, Under));
+			Legs[I]->SetRelativeScale3D(FVector(1., 1., Under / High * FMath::Max(1. - In, 0.02)));
+			Legs[I]->SetVisibility(In < 0.98f);
+			Legs[I]->SetCollisionEnabled(In < 0.98f ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		}
 	}
 	const float Mouth = Door ? FMath::Clamp(float((Door->GetRelativeLocation().Z - DoorAt.Z) / 1280.), 0.f, 1.f) : 0.f;
