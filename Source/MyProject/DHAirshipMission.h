@@ -65,6 +65,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "DH|Ship") FString Report() const;
 	/** For tests: takes the mission on if need be and makes everything as it is at the beginning of this state, with her in the right place. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Ship") bool TestAt(FName State);
+	/** The same for a mission that has just been taken on. */
+	bool StartAt(FName State);
+	/** She has done all this before: the plans she has are hers, whatever happens this time. */
+	bool HadBefore() const;
 	/** For tests: sets her down there, metres in the ship or in the station. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Ship") void TestPut(FVector Metres, float Yaw, bool bStation);
 

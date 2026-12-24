@@ -1,5 +1,6 @@
 #include "DHMissions.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
 #include "DHAirshipMission.h"
 #include "DHAvocet.h"
@@ -8,10 +9,18 @@
 #include "DHCityData.h"
 #include "DHCombatDraw.h"
 #include "DHCrowdSubsystem.h"
+#include "DHFurnish.h"
+#include "DHHoverVehicle.h"
 #include "DHKeys.h"
 #include "DHMapSubsystem.h"
+#include "DHMech.h"
+#include "DHMechSubsystem.h"
+#include "DHRestComponent.h"
 #include "DHShipPlan.h"
 #include "DHSky.h"
+#include "DHShipScene.h"
+#include "DHSleep.h"
+#include "DHState.h"
 #include "DHStory.h"
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
@@ -354,7 +363,7 @@ FText UDHMissionSubsystem::Lacks(const FDHMissionDef& D) const
 	}
 	if (Raised < D.AskRaised)
 	{
-		Out.Add(FText::Format(LOCTEXT("AskRaised", "{0} improvements to your machines (you have {1})"), D.AskRaised, Raised));
+		Out.Add(FText::Format(LOCTEXT("AskRaised", "{0} upgrades on your machines (you have {1})"), D.AskRaised, Raised));
 	}
 	return FText::Join(INVTEXT(", "), Out);
 }
@@ -414,6 +423,97 @@ bool UDHMissionSubsystem::Take(FName Id)
 	FDHOffer O;
 	O.Def = D;
 	return D && Choose(*D, UDHWorldProgress::Get(this)->Now().Board, O.As) && TakeOn(O);
+}
+
+FText UDHMissionSubsystem::WhyNotStart() const
+{
+	const UWorld* W = GetWorld();
+	const UDHMapSubsystem* Map = UDHMapSubsystem::Get(W);
+	const UDHStorySubsystem* Tale = UDHStorySubsystem::Get(this);
+	const UDHSleepSubsystem* Sleep = UDHSleepSubsystem::Get(this);
+	const UDHFurnishSubsystem* Furnish = UDHFurnishSubsystem::Get(this);
+	const APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+	const UDHVitalsComponent* V = PC && PC->GetPawn() ? UDHVitalsComponent::Of(PC->GetPawn()) : nullptr;
+	if (!Map || !Map->GetCity() || !Tale || !UDHWorldProgress::Get(this) || !PC || !PC->GetPawn())
+	{
+		return LOCTEXT("NoWorld", "Not in this place.");
+	}
+	if (V && !V->IsAlive())
+	{
+		return LOCTEXT("Fallen", "Not before she is on her feet again.");
+	}
+	if (Tale->IsScene() || Tale->IsRestoring() || UDHShipScene::IsPlaying(W))
+	{
+		return LOCTEXT("InScene", "Not in the middle of a scene.");
+	}
+	if (Sleep && Sleep->IsAsleep())
+	{
+		return LOCTEXT("Asleep", "Not while she sleeps.");
+	}
+	if (Furnish && Furnish->IsUp())
+	{
+		return LOCTEXT("Furnishing", "Not while furnishing.");
+	}
+	return FText::GetEmpty();
+}
+
+bool UDHMissionSubsystem::StartAt(FName Id, FName State)
+{
+	const FDHMissionDef* D = FDHMissionBook::Get().Mission(Id);
+	const FDHStoryDef* Plot = D ? FDHStoryBook::Get().Story(D->Story) : nullptr;
+	if (!Plot || (!State.IsNone() && Plot->Find(State) == INDEX_NONE) || !WhyNotStart().IsEmpty())
+	{
+		return false;
+	}
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!FDHState::OnFoot(this))
+	{
+		if (ADHMech* M = Cast<ADHMech>(PC->GetPawn()))
+		{
+			M->Leave();
+		}
+		else if (UDHMechSubsystem* W = GetWorld()->GetSubsystem<UDHMechSubsystem>())
+		{
+			W->ClimbOut();
+		}
+		if (ADHHoverVehicle* V = Cast<ADHHoverVehicle>(PC->GetPawn()))
+		{
+			V->Leave();
+		}
+	}
+	ADHAvocet* Her = FDHState::OnFoot(this);
+	if (!Her)
+	{
+		return false;
+	}
+	if (Her->Rest)
+	{
+		Her->Rest->Rise(true);
+	}
+	UDHStorySubsystem* Tale = UDHStorySubsystem::Get(this);
+	{
+		TGuardValue<bool> Room(bMakesRoom, true);
+		if (Active())
+		{
+			GiveUp();
+		}
+		if (!Tale->Story().IsNone())
+		{
+			Tale->Abandon();		// one that was begun without a paper
+		}
+	}
+	if (!Take(Id) || Active() != D || !Tale->IsLive())
+	{
+		return false;
+	}
+	const bool bMiddle = !State.IsNone() && Plot->Find(State) > 0;
+	if (bMiddle && PC->PlayerCameraManager)
+	{
+		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, 3.5f, FLinearColor::Black, false, false);		// the rooms around her are put up meanwhile
+	}
+	const bool bDone = !bMiddle || Tale->StartAt(State);
+	UE_LOG(LogDHMissions, Log, TEXT("%s begun at %s: %s"), *Id.ToString(), *State.ToString(), bDone ? TEXT("yes") : TEXT("no"));
+	return bDone;
 }
 
 // ---------------------------------------------------------------------------------------------- setting it up
@@ -688,11 +788,14 @@ void UDHMissionSubsystem::Fail(const FText& Why)
 	{
 		return;
 	}
-	Banner = FText::Format(LOCTEXT("Lost", "{0}: failed"), D->Name);
-	BannerTwo = Why;
-	BannerAt = GetWorld()->GetRealTimeSeconds();
-	UE_LOG(LogDHMissions, Log, TEXT("%s has failed: %s"), *D->Id.ToString(), *Why.ToString());
-	UDHPlayerProgress::Get(this)->Note(TEXT("Failed"));
+	if (!bMakesRoom)
+	{
+		Banner = FText::Format(LOCTEXT("Lost", "{0}: failed"), D->Name);
+		BannerTwo = Why;
+		BannerAt = GetWorld()->GetRealTimeSeconds();
+		UE_LOG(LogDHMissions, Log, TEXT("%s has failed: %s"), *D->Id.ToString(), *Why.ToString());
+		UDHPlayerProgress::Get(this)->Note(TEXT("Failed"));
+	}
 	if (const TSharedPtr<FDHSite> S = UDHEncounterSubsystem::Get(this)->Find(W->Now().Mission.Site))
 	{
 		S->bMission = false;

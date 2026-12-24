@@ -333,6 +333,38 @@ def read(state='Climb'):
     i._saved([(6.0, st(state)), (6.4, again), (6.6, p.shot('am_read_' + state.lower())), (7.0, words), (12.0, lambda: told(state)), (12.4, st(state, 'Stowed', 'Climb'))])
 
 
+# ------------------------------------------------------------------ the missions page of the F6 menu
+def bench():
+    """by key: F6, E for the page, S to a line, D to change it, Enter; then over a running mission, out of a mech, off a bench, over a guild job"""
+    from dh_watch_test import press
+
+    def keys(t, names, gap=.35):
+        return [(t + gap * n, press(k)) for n, k in enumerate(names)]
+
+    def shut(on=False):
+        return lambda: check(p.bench().is_menu_open() == on, 'menu open: %s' % p.bench().is_menu_open())
+
+    def on(job='DragonFire'):
+        return lambda: check(job in jobs().report() if job else str(tale().story()) == 'None', 'job: ' + jobs().report()[:160])
+
+    def start(state, job='DragonFire'):
+        return lambda: check(jobs().start_at(job, state), 'started at ' + state)
+
+    def aboard(want=True):
+        return lambda: check(ship() is not None and ship().holds(i.feet()) == want, 'aboard: %s' % am().report()[:200])
+    go(keys(2.4, ['F6']) + [(3.0, p.shot('am_f6_combat')), (3.2, shut(True))] + keys(3.6, ['E']) + [(4.4, p.shot('am_f6_missions'))] + keys(5.0, ['S', 'S', 'Enter'])
+        + [(7.6, shut()), (7.8, on()), (8.0, st('Travel')), (8.4, p.shot('am_f6_begun'))]
+        # at the station, over the one that is running
+        + keys(9.0, ['F6', 'E', 'S', 'D', 'S', 'Enter']) + [(15.0, shut()), (15.2, st('Infiltrate')), (15.4, on()), (15.6, safe()), (16.0, p.shot('am_f6_station'))]
+        # out of a mech, into the air
+        + [(17.0, p.board(1)), (20.0, lambda: check(isinstance(p.me(), unreal.DHMech), 'she sits in the machine')), (20.4, start('Climb')), (24.0, st('Climb')), (24.2, aboard()), (24.4, lambda: check(isinstance(p.me(), unreal.DHAvocet), 'on foot again')), (24.6, p.shot('am_f6_air'))]
+        # aboard already: the same again, and the escape
+        + [(25.0, start('Escape')), (29.0, lambda: told('escape')), (29.2, st('Escape')), (29.4, aboard()), (30.0, p.shot('am_f6_escape'))]
+        # the end of it by key, then over a job of the guild
+        + keys(33.0, ['F6', 'E', 'S', 'S', 'S', 'Enter', 'F6']) + [(37.0, on(None)), (37.2, lambda: check(held() == 0, 'no plans left with her: %d' % held())), (37.4, shut()), (38.0, lambda: check(jobs().take('Loiterers'), 'a job of the guild')),
+           (40.0, start('Stowed')), (44.0, st('Stowed')), (44.2, on()), (44.4, aboard()), (45.0, p.shot('am_f6_hold')), (45.4, lambda: say('failed twice or not at all: ' + jobs().report()[:200]))])
+
+
 # ------------------------------------------------------------------ what it costs
 SPOTS = [('station', (0, 190, 0, -90, True)), ('yard', (40, 60, 0, 90, True)), ('hold', (66, -6, 5, 0)), ('engine', (-40, -22, 5, 160)), ('mess', (-26, -24, 20, 40)), ('research', (-8, 0, 38, 90)), ('roof', (-70, 0, 72, 0))]
 

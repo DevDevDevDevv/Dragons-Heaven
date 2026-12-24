@@ -17,6 +17,7 @@
 #include "DHLoot.h"
 #include "DHMech.h"
 #include "DHMechBattle.h"
+#include "DHMissions.h"
 #include "DHProgress.h"
 #include "DHShipCrew.h"
 #include "DHShipFrame.h"
@@ -113,6 +114,7 @@ void UDHAirshipMission::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		return;
 	}
+	S->LendParts(DHAirshipLocal::Tale, [this](FName State) { return StartAt(State); });
 	S->OnState.AddUObject(this, &UDHAirshipMission::Entered);
 	S->OnEnd.AddUObject(this, &UDHAirshipMission::Ended);
 	// the first page of all: with it everything the others belong to is put up again
@@ -157,7 +159,7 @@ void UDHAirshipMission::Read(const FDHAirshipPage& P)
 {
 	const FDHAirshipPage Copy = P;
 	// back to before the theft: what she took goes back into the safe with it
-	if (UDHPlayerProgress* Hers = bUp && Page.bPlans && !Copy.bPlans ? UDHPlayerProgress::Get(this) : nullptr)
+	if (UDHPlayerProgress* Hers = bUp && Page.bPlans && !Copy.bPlans && !HadBefore() ? UDHPlayerProgress::Get(this) : nullptr)
 	{
 		Hers->Give(DHAirshipLocal::Plans, -1);
 	}
@@ -729,7 +731,7 @@ void UDHAirshipMission::Ended(bool bWon)
 	{
 		return;
 	}
-	if (!bWon && Page.bPlans)
+	if (!bWon && Page.bPlans && !HadBefore())
 	{
 		if (UDHPlayerProgress* P = UDHPlayerProgress::Get(this))
 		{
@@ -1435,13 +1437,19 @@ void UDHAirshipMission::TestPut(FVector Metres, float Yaw, bool bStation)
 	}
 }
 
+bool UDHAirshipMission::HadBefore() const
+{
+	const UDHWorldProgress* W = UDHWorldProgress::Get(this);
+	const FDHMissionDef* M = FDHMissionBook::Get().Missions.FindByPredicate([](const FDHMissionDef& X) { return X.Story == DHAirshipLocal::Tale; });
+	return W && M && W->Now().Missions.Contains(M->Id);
+}
+
 bool UDHAirshipMission::TestAt(FName To)
 {
 	using namespace DHAirshipLocal;
 	UDHStorySubsystem* S = Story();
 	const FDHStoryDef* D = FDHStoryBook::Get().Story(Tale);
-	const int32 I = D ? D->Find(To) : INDEX_NONE;
-	if (!S || I == INDEX_NONE)
+	if (!S || !D || D->Find(To) == INDEX_NONE)
 	{
 		return false;
 	}
@@ -1451,6 +1459,19 @@ bool UDHAirshipMission::TestAt(FName To)
 	}
 	TakeDown(true);
 	S->Begin(Tale);
+	return StartAt(To);
+}
+
+bool UDHAirshipMission::StartAt(FName To)
+{
+	using namespace DHAirshipLocal;
+	UDHStorySubsystem* S = Story();
+	const FDHStoryDef* D = FDHStoryBook::Get().Story(Tale);
+	const int32 I = D ? D->Find(To) : INDEX_NONE;
+	if (!S || I == INDEX_NONE)
+	{
+		return false;
+	}
 	const auto After = [D, I](const TCHAR* Id) { return I >= D->Find(Id); };
 	const auto Put = [this](const TCHAR* Place)
 	{
@@ -1484,7 +1505,10 @@ bool UDHAirshipMission::TestAt(FName To)
 		if (After(TEXT("Discovery")))
 		{
 			Page.bPlans = true;
-			UDHPlayerProgress::Get(this)->Give(Plans, 1);
+			if (UDHPlayerProgress* P = UDHPlayerProgress::Get(this); P->Count(Plans) < 1)
+			{
+				P->Give(Plans, 1);
+			}
 		}
 		if (After(TEXT("Escape")))
 		{

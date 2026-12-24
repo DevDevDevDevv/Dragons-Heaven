@@ -143,6 +143,10 @@ public:
 	bool HandleUseKey();
 	void AddMarks(TArray<struct FDHMapMark>& Out) const;
 
+	/** Begins a main mission at once, whatever the guild thinks of it, and whether or not it has been done before; at this state of its story, or from the beginning. What she was on is ended first, and she is got out of seat and machine. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Missions") bool StartAt(FName Id, FName State);
+	/** Why that cannot be done at this moment, for the player to read; empty when it can. */
+	FText WhyNotStart() const;
 	/** For tests: takes one on by its name; where it is; what is going on; opens the board. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Missions") bool Take(FName Id);
 	UFUNCTION(BlueprintCallable, Category = "DH|Missions") FVector WhereNow() const { return bGrounded ? Ground : FVector(Record().At, 0.f); }
@@ -175,6 +179,8 @@ private:
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 	void Died(AActor* Victim, AActor* Causer, AController* By);
 
+	/** One mission makes room for another: nobody has failed. */
+	bool bMakesRoom = false;
 	bool bLive = false, bGrounded = false, bStaged = false, bCity = false;
 	FVector Ground = FVector::ZeroVector;
 	TArray<int32> Forces;
