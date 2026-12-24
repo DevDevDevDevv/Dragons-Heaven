@@ -218,3 +218,18 @@ def opening():
     s += [(9.8, crate('test.box.2', 'Command', turn=120)), (10.4, press('F')), (12.6, p.shot('ch_b')), (12.7, tell), (12.9, press('F')), (14.8, count('2'))]
     s += [(15.0, crate('test.drawer', 'Workshop', box=False, turn=-120)), (15.4, press('F')), (17.4, p.shot('ch_c')), (17.5, tell), (20.6, count('3')), (20.8, hers)]
     go(s)
+
+
+def aboard(ids=('ship.supply.1', 'ship.armoury.1', 'ship.cargo.2', 'ship.chart.1')):
+    """crates where they stand on the ship, in flight: the box is there, once, and she opens it"""
+    import dh_airship_test as t
+    at = {q['id']: q for q in data('airship')['chests']}
+    s, c = [(2.4, t.at('Climb')), (3.0, t.safe())], 7.0
+    for n in ids:
+        q, k = at[n], n.split('.')[1]
+        s += [(c, t.to(*q['at'], q['yaw'])), (c + 1.6, p.shot('cs_%s0' % k)), (c + 1.9, press('F')), (c + 3.0, p.shot('cs_%s1' % k)), (c + 3.9, p.shot('cs_%s2' % k)), (c + 4.0, lambda: say(boxes().report())), (c + 7.4, check('%s is empty' % n, lambda n=n: loot().is_empty(n)))]
+        c += 7.8
+    go(s + [(c, p.shot('cs_last'))])
+
+
+aboard.long = 120

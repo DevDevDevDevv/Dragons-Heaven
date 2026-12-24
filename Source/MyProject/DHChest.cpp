@@ -271,7 +271,7 @@ void UDHChestSubsystem::Lay(const TArray<FDHShownFind>& Finds)
 			Sum += Wide1.Last();
 		}
 		// the first beside her head, not behind it: from there on to her right, where the view looks past her
-		float At = FMath::Min(Sum * 0.5f, 9.f);
+		float At = FMath::Min(Sum * 0.5f, bBoxed ? 9.f : -5.f);
 		for (int32 I = 0; I < Many; ++I)
 		{
 			FThing& T = Things[First + I];
