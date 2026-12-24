@@ -144,3 +144,67 @@ def aboard():
         s += [(t, put(r)), (t + 1.2, lambda r=r: OK(r['id'], 'room %s,' % r['id'] in deck().report() and 'on 1' in deck().report(), True)), (t + 1.3, p.shot('dm_on_' + r['id']))]
         t += 2.0
     go(s + [(t, press('N')), (t + 2.5, p.shot('dm_on_map')), (t + 3, press('N')), (t + 4, over('ABOARD'))])
+
+
+def ride(on=True):
+    """goes along with somebody else's play tests on the real ship and costs no time of its own: it begins no play and touches nothing.
+    Says what the map says whenever the part of the story, the goal or the room changes, and WRONG when she stands in one room of the
+    plan and the map shows another. Write it at the top of a list in Saved/Team/turn:  import dh_deckmap_test; dh_deckmap_test.ride()"""
+    import re
+    import time
+    if getattr(p, 'RIDE', None):                                                     # kept there, because this file is loaded anew by every run
+        unreal.unregister_slate_post_tick_callback(p.RIDE)
+        p.RIDE = None
+    if not on:
+        return
+    R = [(r['id'], r['z'], r.get('outline') or [[r['box'][0], r['box'][1]], [r['box'][2], r['box'][1]], [r['box'][2], r['box'][3]], [r['box'][0], r['box'][3]]]) for r in ship()['rooms']]
+    H = dict(next=0., last=None, room=None, since=0., told=set(), seen=0)
+
+    def well_in(o, x, y, clear=.8):
+        c = False
+        for i in range(len(o)):
+            (ax, ay), (bx, by) = o[i], o[i - 1]
+            if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                c = not c
+            k = max(0., min(1., ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / max((bx - ax) ** 2 + (by - ay) ** 2, 1e-6)))
+            if (ax + k * (bx - ax) - x) ** 2 + (ay + k * (by - ay) - y) ** 2 < clear * clear:
+                return False
+        return c
+
+    def tick(dt):
+        if time.time() < H['next']:
+            return
+        H['next'] = time.time() + .5
+        try:
+            w, me = p.world(), p.me()
+            if not w or not me:
+                H.update(last=None, room=None)
+                return
+            s = str(deck().report())
+            state = str(p.sub(unreal.DHStorySubsystem).state())
+            goal = s.split(', way')[0]
+            on_, room = 'on 1' in s, (re.search(r'room ([^,]+),', s) or [0, '-'])[1]
+            if (state, goal, on_) != H['last']:
+                H['last'] = (state, goal, on_)
+                say('MAP in %s: %s' % (state, s.split('; decks')[0]))
+            a = unreal.GameplayStatics.get_actor_of_class(w, unreal.DHAirship) if on_ else None
+            if not a:
+                H['room'] = None
+                return
+            q = a.get_actor_transform().inverse_transform_position(me.get_actor_location())
+            x, y, z = q.x / 100, q.y / 100, q.z / 100 - .9
+            there = [i for i, f, o in R if -.5 < z - f < .8 and well_in(o, x, y)]
+            if len(there) != 1:
+                H['room'] = None
+            elif there[0] != H['room']:
+                H.update(room=there[0], since=time.time())
+            elif time.time() - H['since'] > 1.4 and (there[0], room) not in H['told']:       # long enough in it for the map to know
+                H['told'].add((there[0], room))
+                H['seen'] += there[0] == room
+                say('%s MAP in %s: she stands in %s, the map shows %s (%d rooms right so far)' % ('ok   ' if there[0] == room else 'WRONG', state, there[0], room, H['seen']))
+        except Exception as e:
+            if str(e) not in H['told']:
+                H['told'].add(str(e))
+                say('MAP, could not look: %s' % str(e)[:200])
+    p.RIDE = unreal.register_slate_post_tick_callback(tick)
+    print('MAP rides along')
