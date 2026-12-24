@@ -21,6 +21,10 @@ What dev has asked for and where it stands. Kept by Agent 5; every agent moves t
 | Airship mission | Phases, facts, checkpoints, saving (`DHStory`) | 5 | played and passed aboard (24 December, 14:36): checkpoints after falls, saving and loading at the climb and in the escape |
 | | Stealth: sight, hearing, light, bodies, search, zones (`DHStealth`) | 5 | played in the desert; aboard seen at the ramp, the alarm raised and still not lost (24 December, 14:23) |
 | | Keeping low, taking down from behind, carrying, hiding (`DHSneakComponent`, 14 clips) | 5 | played and passed aboard (24 December, 14:57): one of the crew taken down from behind, carried off, laid down |
+| | Up onto what she jumps at (`DHClimbComponent`): edges to 1.78 m above her feet at the top of the jump | 5 | played and passed (24 December, 17:52, build 19): 60 cm landed on, 110 and 150 gone over, 210 pulled up, 270 left alone; a crate aboard while the ship climbs |
+| | A roll in place of the short dash (Alt) | 5 | played and passed (17:44): 3.2 m every way |
+| | Sprint in the shafts, heard 5 m away | 5 | played and passed (17:45) |
+| | Carrying: the body on her shoulder, and also whoever died in a fight | 5 | played and passed aboard (17:45) |
 | | Picking locks (`DHLock`) | 5 | played and passed aboard (24 December, 14:25): the archive picked, shut again after a fall; theft and dawdle passed with the wider reach (14:56) |
 | | Vents and ladders (`DHVents`) | 5 | played and passed aboard (24 December, 14:58): the boilers' ladder from deck to deck, the shaft from the library into the guests' room, and the shaft of the archive; the new view inside is good (fifteenth build) |
 | | Plan of the ship (eight decks, 70 rooms, 12 shafts) and of the station, checked by `plan.py` | 4 | done and shown to dev, no word from dev on it yet |

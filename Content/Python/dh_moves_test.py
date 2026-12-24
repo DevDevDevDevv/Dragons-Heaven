@@ -41,11 +41,15 @@ def block(high, deep=300, top=None):
         w = p.world()
         B['all'] = []
         for h, x, s in ((high / 2, 150 + deep / 2, (deep, 400, high)), (-10, 0, (900, 900, 20))) + (((top, 150 + deep / 2, (deep, 400, 20)),) if top else ()):
-            o = unreal.GameplayStatics.begin_deferred_actor_spawn_from_class(w, unreal.StaticMeshActor, unreal.Transform(location=at + V(x, 0, h + 20)), unreal.SpawnActorCollisionHandlingMethod.ALWAYS_SPAWN)
+            was = set(unreal.GameplayStatics.get_all_actors_of_class(w, unreal.StaticMeshActor))
+            p.cmd('summon /Script/Engine.StaticMeshActor')
+            o = next(q for q in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.StaticMeshActor) if q not in was)
             c = o.static_mesh_component
             c.set_mobility(unreal.ComponentMobility.MOVABLE)
             c.set_static_mesh(unreal.load_asset(CUBE))
-            o.finish_spawning(unreal.Transform(location=at + V(x, 0, h + 20), scale=V(s[0] / 100, s[1] / 100, s[2] / 100)))
+            c.set_collision_profile_name('BlockAll')
+            o.set_actor_scale3d(V(s[0] / 100, s[1] / 100, s[2] / 100))
+            o.set_actor_location_and_rotation(at + V(x, 0, h + 20), unreal.Rotator(0, 0, 0), False, True)
             B['all'].append(o)
         face(0)
     return f
@@ -64,7 +68,7 @@ def climb():
     S, t = [(1.0, p.on_foot)], 4.0
     for i, (h, what, up) in enumerate(R):
         S += [(t, block(h)), (t + 1.4, p.key('W', 1.9)), (t + 1.62, press('SpaceBar'))]
-        S += [(t + 1.62 + k, p.note(lambda: '%s | %s' % (climber().report(), sneak().report()[:90]))) for k in (.3, .5, .7, .9, 1.2)]
+        S += [(t + 1.62 + k, lambda: say('%s | %s | %.0f up' % (climber().report(), sneak().report()[:90], feet().z - B['at'].z - 20))) for k in (.3, .5, .7, .9, 1.2)]
         if i in (1, 3):
             S += [(t + 1.62 + k, p.shot('mv_climb%d_%s' % (i, n))) for k, n in ((.45, 'a'), (.75, 'b'), (1.05, 'c'), (1.4, 'd'))]
         S += [(t + 4.4, stands(h, what, up))]
@@ -144,7 +148,7 @@ def aboard():
     def went():
         d = math.dist(B['x'], inside())
         check(d > 2.6, 'in the shaft %.1f m in two seconds | %s' % (d, vents().report()[:120]))
-    go([(2.4, a.at('Climb')), (2.8, a.safe()), (6.0, crate), (7.2, p.key('W', 1.6)), (7.35, press('SpaceBar')), (7.8, p.shot('mv_crate_a')), (8.1, p.shot('mv_crate_b')), (10.0, up), (10.1, p.shot('mv_crate_c')),
+    go([(2.4, a.at('Climb')), (2.8, a.safe()), (6.0, crate), (7.2, p.key('W', .95)), (7.35, press('SpaceBar')), (7.75, p.shot('mv_crate_a')), (8.0, p.shot('mv_crate_b')), (10.0, up), (10.1, p.shot('mv_crate_c')),
         (11.0, victim), (12.0, dies), (17.5, beside), (18.2, press('F')), (19.0, p.shot('mv_dead_a')), (21.5, carried), (21.6, p.shot('mv_dead_b')), (22.0, p.key('W', 1.5)), (22.9, p.shot('mv_dead_c')), (23.0, carried),
         (24.0, press('F')), (26.4, p.shot('mv_dead_d')), (26.5, lambda: check(sneak().get_mode() == E.NONE, 'laid down')),
         (28.0, a.to(54, -57.1, 38, -90)), (30.6, press('F')), (33.8, view(0)), (34.0, p.key('W+LeftShift', 4.0)), (35.0, hurry), (36.0, p.shot('mv_hurry')), (37.0, went), (38.5, p.note('end'))])

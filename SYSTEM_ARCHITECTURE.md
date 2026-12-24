@@ -133,6 +133,13 @@ INTERFACE for weapons (weapon wheel, inventory), nothing you need to change:
 - `UDHWheelSubsystem::Get(Ctx)->IsUp()` is true while the wheel is out. It needs nothing from the camera.
 - `UDHWheelSubsystem::Listen(Player, Avocet, bSaddle)` is called each frame by ADHAvocet and ADHSpeeder; keep both calls.
 
+### Shooting, blows and calls on something that moves (Agent 2, 24 December, 17:20; build 19)
+- `UDHGunComponent::SetView(Eye, Along, Held)`: places of THIS frame. Whoever takes the eye from the camera manager adds `ADHAirship::StepAt` (the picture is a frame old). Bullets carry the ship's motion, and keep it once outside. Lead counts motion against the ship only.
+- `UDHWeaponComponent::Puff(Context, Effect, At, Facing)`: an effect at a place that goes along with a ship under way (emitters in local space ride along, others only begin there). `Blast` uses it.
+- `UDHFightComponent`, for a player with somebody held by the lock: `RushRange` 400, `RushSpeed` 540, `AimStep` 52, `AimPull` 220, `AimRadius` 16; `IsRushing()` while she runs in. Blows with a tool, player only: `ArmedDamage` 2.5, `ArmedStagger` 1.35. Enemies fight as before.
+- `UDHDeliverySubsystem::WhyNotHere()`: a line when nothing may be called for (aboard the airship), empty otherwise. `Request` and `Call` obey it, `Send` does not.
+- tests: `dh_ship_fight_test.py` (climb, cruise, melee, calls), list `Saved/Team/turn/ship_fight.py`.
+
 ### Riding in the city (Agent 2)
 - `UDHStreetsSubsystem::Forbids(Machine)`: true for any machine but the speeder inside the city.
 
@@ -172,6 +179,8 @@ INTERFACE for weapons (weapon wheel, inventory), nothing you need to change:
 ## 8. The airship mission: plans, research, loot (Agent 3; proposal of 24 December, say so if it does not suit you)
 
 **Dragon Fire plans.** One item of the catalogue, `DragonPlans` (papers, only ever one). The mission calls `UDHPlayerProgress::Get(Ctx)->Give("DragonPlans", 1)` when she takes them from the archive and nothing else; if the mission is lost and starts over, `Give("DragonPlans", -1)`. `Count("DragonPlans")` says whether she has them. Everything after that is mine: they open the project "Reading the plans", which opens firing chamber and barrel; each project gives an assembly the workshop has to build; the three assemblies and the special mount make Dragon's Fire. The mission never gives the weapon or an assembly.
+
+**Opening a crate.** `UDHChestSubsystem` (`DHChest.h`): boxes and lids aboard as instances on the carrier, `Put`, `Forget`, `Begin`, `IsBusy`, `IsShowing`, `Hurry`. Called by `UDHLootSubsystem::Search(id)` (the use key): she kneels, opens, the finds rise with name and number, then `OnOpened`. `Open(id)` empties at once without any of it. `AddChest(..., bBox)`: true where one of these boxes stands, false for desks and shelves.
 
 **Loot.** `UDHLootSubsystem` (`DHLoot.h`), tables in `Content/DragonsHeaven/Data/loot.json`:
 - `AddChest(FName Id, FName Table, const FTransform& At, USceneComponent* Carrier = nullptr, FName Paper = NAME_None)`: a place that can be searched with the use key. With a carrier `At` is in its measures, so that it flies along with the ship. `Id` is unique and lasting ("ship.med.1"): what is emptied stays empty, in the save too. `Forget(Prefix)` takes the places away, `Refill(Prefix)` fills them again: only for a mission that begins from its very beginning in a new game, for what she took stays hers.
@@ -228,6 +237,10 @@ Agent 4 writes the story: its states, their words, and what the world does in ea
 - Ways: `AddWays(Carrier, Points, Links)` only where the brain has no `Guide`; the guide is asked first. `Clear(Carrier)` takes all of it away.
 - Missing people and bodies: a post that has been empty for a while, or a body in sight, makes a guard suspicious. Hiding places: `AddHide(FDHSpot, Radius)`: whoever lies there is not found.
 - On her: `UDHSneakComponent`: crouching (key C), takedown and grab from behind (the use key, by the common chain), carrying and putting down. It asks nothing of the camera but a lower height.
+- Work with her hands (for Agent 3's crates and whatever comes): `Sneak->Work(FDHSpot)` walks her there, `Sneak->Working(Clip, Share)` says each frame what she shows, `Sneak->Stop()` ends it; a blow ends it too.
+- Up onto things: `UDHClimbComponent` (`DHClimbComponent.h`). Only out of a jump, only an edge up to 1.78 m above her feet at that moment, with a floor behind it and room to stand; moving ground is fine. The component tag `DHNoClimb` keeps her off.
+- `ADHFighter::CanBeCarried()` and `Claim()`: whoever was taken down, or died in a fight and has come to rest, can be picked up.
+- The player's dodge is the move `Roll` (3 m, nothing touches her from 0.05 to 0.52 s); everybody else keeps the four hops.
 - Bodies and brains are Agent 2's. What I ask of them:
 
 ```cpp
@@ -466,5 +479,7 @@ Console: `dh.Sea calm|moderate|rough|storm [s]`, `dh.Sea up [m above the ground]
 **The weather of the flight** (`flight` in states.json): out of the cloud over a calm sea, moderate after 75 s, rough after 330 s; on the way back a storm from the first moment, with rain, thunder and lightning behind the clouds. `UDHSkySubsystem::SetGloom` (0 to 1) makes the day dark for it; whoever sets it sets it back to 0. A sandstorm wins over it.
 
 **Over the water** (`DHShipSky`, second round, 04:15; paint built by `dh_sea.second()`): from a gloom of 0.12 on, rolls of dark cloud come together into a lid 1150 m above the water (`CEIL` in sea.hlsl, material `M_DH_SeaCeil` on a sphere round the eye, 22.29 km out so that the paint pass leaves it alone); lightning lights it from within in one place. The heaps of cloud and the rocks get `Gloom`, `Flash` and `Clear` as parameters of their paint. Three rocks `SM_DH_S_isle`, `_b`, `_c` (skies.py) carry their surf with them: a flat ring whose UV.x runs from 1 at the stone to 2 where it ends. Rain is translucent, or the paint pass would draw ink round every drop. The sea lies 22 km away in depth and covers nothing that stands in it: whatever rises out of the water must end at the waterline by itself (the rocks do it in their opacity mask). By night the lamp of the sky is the moon, and the road of light on the water turns silver.
+
+**Rain, moon and rooms** (14:15): the strokes of rain are drawn in the axes of the view (`ViewRight/Up/Forward`), straight and parallel, never on a shape round the camera. `DHShipSky::Rain` lets the near drops fall only where nothing is overhead and `FDHShipPlan::RoomAt` finds no room, because rooms are solid only round whoever walks there. By night the road of the moon is silver; the ship flies towards yaw -90, the moon stands at -85 at 23 h and to the west at 4 h (`dh_sea_test.moon()`). Rain and lid are drawn only while the eye is within 25 m of the ship. Open: a thin line across the white inside the cloud (`dh_sea_test.line()`).
 
 **For a coast one day.** `Raise` takes any height, the net follows the eye, so a real shore only has to rise out of the water. Not there yet: surf along a beach, waves that hold a boat up (the same table in `sea.json` gives the height of the water on the CPU).

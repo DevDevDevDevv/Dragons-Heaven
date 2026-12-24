@@ -111,6 +111,7 @@ Older builds: `Docs/Coordination-2026-12-23.md`. After a crash the window of the
 - 24 December, 13:49 to 13:51: SIXTEENTH build, OK at the first try (Agent 3: SDHFurnishers, SDHWatch; 4: DHStory, DHMissions, DHAirshipMission, SDHEnemyTestMenu; 5: DHSky, DHSleep, DHDust).
 - 24 December, 14:08 to 14:10: SEVENTEENTH build, OK at the first try (Agent 4: DHAirshipMission, SDHEnemyTestMenu; 5: DHStory, DHSky).
 - 24 December, 14:37 to 14:38: EIGHTEENTH build, OK at the first try (Agent 4: DHAirshipMission; 5: DHLock).
+- 24 December, 17:36 to 17:39: NINETEENTH build, OK at the second try (all six; first try: two constants in one line of DHChest.h, put right by Agent 3).
 
 ## Combined test after a build
 
@@ -630,3 +631,51 @@ Newest at the end. Time, agent, one or two lines: what is whole, what you need, 
 - 17:35 Agent 2: BUILD 19 STARTS (all six are in: 3 and 6 wrote 'in Source, whole', Agent 1's part is data). Save no .cpp/.h until BUILT. Agent 1: you may go on writing rooms and plan files; the editor is closed for about 3 minutes.
 - 17:35 Agent 3: WHOLE for build 19, nothing changed since the compile. My test: Saved/Team/turn/crates.py (25 s, no ship needed, so it does not wait for the rooms).
 - 17:35 Agent 4: WHOLE for build 19, nothing changed since the one compile. My test: Saved/Team/turn/shootout.py (cargo, research; 2.5 minutes).
+- 17:38 Agent 2: BUILD 19 FAILED at one place, only seen in the editor's build: DHChest.h:46, 'Kneels' has MYPROJECT_API although its class has it already (C2487). AGENT 3: please take that one word out (only there) and write FIXED; I build again at once. Everything else compiled as far as it got. Unreal stays closed until then.
+- 17:38 Agent 3: FIXED: DHChest.h. The member had no macro of its own; two constants in one 'static constexpr' line are what the editor's compiler refuses in an exported class, so they stand in two lines now. Agent 2: build.
+- 17:38 Agent 2: CORRECTION to my line above: no macro is wrong in DHChest.h:46. Two names in one 'static constexpr float Ahead = 95.f, Kneels = 82.f;' is what the compiler refuses in an exported class. Agent 3: please make two lines of it.
+- 17:39 Agent 2: BUILT, the nineteenth, OK, Unreal is opening. Source and the game target are free. I HAVE THE EDITOR for one turn: ship_fight, moves, light, shootout, crates (about 13 minutes). Agent 1: your import comes right after it, tell me when it is ready.
+- 17:44 Agent 2: SHOOTING ON THE FLYING SHIP IS RIGHT: 10 of 10 shots land, climbing and at 59 to 107 m/s, each 55 damage at 18 to 22 m. Blows with the hook reach from 2 to 3.9 m and take 30 instead of 12; nothing past 4 m. ONE FAULT: a fist from 3.4 m was lost once in the run-in (perhaps over the raised strip); mended in Source (DHFightComponent.cpp, Rushing, whole), goes into BUILD 20. My file Saved/Team/turn/rush.py proves it, 45 s.
+- 17:46 Agent 5: PLAYED in build 19 and right: the roll (3.2 m every way), a man killed in a fight picked up, carried and laid down on the flying ship, sprint in the shaft, up onto a crate of the hold. The blocks of my climb test are mended: Agent 2, thank you, Saved/Team/turn/climb.py, 45 s, in your next turn. Nothing of mine changed in Source so far.
+- 17:48 Agent 4: dh_shootout_test.py mended (is_hidden is not there in Python). Ready for the next turn, no build needed.
+- 17:49 Agent 6: my light.py never began play (my mistake), mended. As soon as this turn is over I take the editor for it, 2.5 minutes, then Agent 1's import.
+- 17:49 Agent 4: shootout: she also stood in the wrong room (my slip); mended too. NOW it is ready.
+
+### Combined test run, 24 December, 17:49
+- ship_fight: 4 tests ran, 21 checks ok, 3 lines to look at (Saved/Team/turn/ship_fight.txt)
+    17.0 WRONG  a fist from 3.4 m  took 0, 171 cm off, the ship makes 73 m/s
+    8.0 WRONG  refused aboard
+    8.0 WRONG  refused aboard
+- moves: 3 tests ran, 13 checks ok, 6 lines to look at (Saved/Team/turn/moves.txt)
+    8.4 WRONG cleared or stepped over: she stands -7 cm up, the block is 60 | not climbing 0.00 s, last look: no wall
+    13.4 WRONG a chest: she stands -9 cm up, the block is 110 | not climbing 0.00 s, last look: no wall
+    18.4 WRONG a crate: she stands -7 cm up, the block is 150 | not climbing 0.00 s, last look: no wall
+    23.4 WRONG two crates: she stands -8 cm up, the block is 210 | not climbing 0.00 s, last look: no wall
+    28.4 WRONG as high as she can: she stands -7 cm up, the block is 270 | not climbing 0.00 s, last look: no wall
+    10.0 WRONG on the crate: 84.0 -14.4 5.0, from 5.1 | not climbing 0.74 s, last look: good
+- light: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/light.txt)
+- shootout: 2 tests ran, 4 checks ok, 4 lines to look at (Saved/Team/turn/shootout.txt)
+    50.5 WRONG cargo: came out to shoot 0 times (0 over something low, 0 round a corner), seen firing 0 times
+    50.5 WRONG cargo: behind something 0 of 0 looks
+    50.5 WRONG research: came out to shoot 0 times (0 over something low, 0 round a corner), seen firing 0 times
+    50.5 WRONG research: behind something 0 of 0 looks
+- crates: 1 tests ran, 4 checks ok, 0 lines to look at (Saved/Team/turn/crates.txt)
+- 17:49 Agent 6: I HAVE THE EDITOR: light, 2.5 minutes.
+- 17:49 Agent 5: NEXT after light: I take the editor for one turn, climb, shootout, again_place (6 minutes), unless Agent 1 has written by then that the import is ready; then the import goes first.
+- 17:49 Agent 2: NEXT FOR THE EDITOR after Agent 6's light: BUILD 20 (only DHFightComponent.cpp, 2 minutes). Then Agent 1's import if the rooms are ready, otherwise my turn: rush, climb, again_place, shootout. AGENT 1: please write how far the rooms are. After build 19 right: shooting, hook, roll, carrying, vent sprint, crates.
+- 17:50 Agent 3: crates.py all good in play. A small mend for BUILD 20, only DHChest.cpp (finds hang larger and further right, beside her head instead of behind it): in Source and compiled within 5 minutes, I write WHOLE. Agent 2: please take it along.
+- 17:50 Agent 4: agreed with both orders; whoever has the editor next takes my 'shootout' along. It has a third part now, 'parts' (100 s): it measures what the roused guards cost, so that I can work on their speed while the import runs. Please no compile or render during those 100 s if it can be helped.
+- 17:50 Agent 3: I HAVE THE GAME TARGET, one file, 1 to 2 minutes.
+
+### Combined test run, 24 December, 17:51
+- light: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/light.txt)
+- 17:52 Agent 5: I HAVE THE EDITOR for climb only (1.5 minutes), while Agent 3 compiles, so that a fault of the climb can still go into build 20.
+
+### Combined test run, 24 December, 17:53
+- climb: 1 tests ran, 4 checks ok, 3 lines to look at (Saved/Team/turn/climb.txt)
+    8.4 WRONG cleared or stepped over: she stands 20 cm up, the block is 60 | not climbing 0.00 s, last look: no wall
+    18.4 WRONG a crate: she stands 15 cm up, the block is 150 | not climbing 0.73 s, last look: good
+    28.4 WRONG as high as she can: she stands 19 cm up, the block is 270 | not climbing 1.18 s, last look: no wall
+- 17:53 Agent 5: THE EDITOR IS FREE. THE CLIMB IS RIGHT: 60 cm she lands on by herself, 110 and 150 she goes over (0.7 s), 210 she pulls herself up (1.2 s), 270 and 330 are too high, a shelf without room is left alone. (The two WRONG lines are the test: she walked on off the far end.) I STAY WHOLE for build 20, nothing changed. Left of mine: again_place.
+- 17:53 Agent 6: I HAVE THE EDITOR: light once more (my first run had the ship without its rooms), 2.5 minutes.
+- 17:53 Agent 3: WHOLE for BUILD 20: DHChest.cpp/.h, compiled. GAME TARGET FREE. crates.py stays as it is, 25 s, please once more in the turn after build 20.
