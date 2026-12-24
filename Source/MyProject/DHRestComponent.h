@@ -7,6 +7,8 @@
 class ACharacter;
 class APlayerController;
 class UAnimSequence;
+class USceneComponent;
+struct FDHSeatFound;
 
 /** What she leans or sits on. */
 enum class EDHRest : uint8 { None, Seat, Wall, Rail, Stand };
@@ -24,6 +26,8 @@ struct FDHRestPose
 	float Arms = 0.f;
 	/** How much of Hips and Arms counts at this moment of sitting down: 0 to 1. */
 	float Seated = 0.f;
+	/** How far she has gone over from sitting to lying: her feet no longer keep to the floor but go where her hips go. */
+	float Lying = 0.f;
 	/** She steps on the spot while she turns round: 0 to 1. */
 	float Shuffle = 0.f;
 };
@@ -32,7 +36,8 @@ struct FDHRestPose
  * Sitting down on what the city offers, leaning on railings and walls, and standing about. The use key asks for it; nothing is written on the
  * screen. The seats the city knows (UDHCityData) are tried first; then the ground around her is felt for a ledge of the right height, a
  * railing or a flat wall, so new furniture needs no marks of its own. She walks up to it, turns round and settles, and any wish to move
- * gets her up again.
+ * gets her up again. On what others have put up (UDHInteractSubsystem) and in the tram she sits the same way; there the seat may carry her
+ * along. On a bed she sits down at its side first, and lies down from there.
  */
 UCLASS(ClassGroup = (DragonsHeaven), meta = (BlueprintSpawnableComponent))
 class MYPROJECT_API UDHRestComponent : public UActorComponent
@@ -51,6 +56,15 @@ public:
 	bool Drive(APlayerController* Player, float Ahead, float Side, float DeltaTime);
 	/** Looks for something and goes there; false when nothing suits. bStand: failing all else she folds her arms where she is. */
 	UFUNCTION(BlueprintCallable, Category = "Rest") bool Settle(bool bStand = true);
+	/** Goes to this seat and no other, and sits down; on a bed at its side. False when there is no way to it or no room. */
+	bool SitOn(const FDHSeatFound& Seat);
+	/** From sitting on a bed to lying in it, and back. */
+	UFUNCTION(BlueprintCallable, Category = "Rest") bool LieDown();
+	UFUNCTION(BlueprintCallable, Category = "Rest") void SitUp();
+	UFUNCTION(BlueprintPure, Category = "Rest") bool IsLying() const { return Phase == EPhase::Lie; }
+	UFUNCTION(BlueprintPure, Category = "Rest") bool IsOnBed() const { return Phase != EPhase::None && Place.bBed; }
+	/** While she sleeps no key gets her up; a blow does. */
+	void SetAsleep(bool bOn) { bAsleep = bOn; }
 	/** Up again; at once when something hits her. */
 	UFUNCTION(BlueprintCallable, Category = "Rest") void Rise(bool bAtOnce = false);
 	UFUNCTION(BlueprintCallable, Category = "Rest") void ChangePose(int32 Way);
@@ -67,7 +81,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
-	enum class EPhase : uint8 { None, Go, Turn, In, Hold, Back, Out };
+	enum class EPhase : uint8 { None, Go, Turn, In, Hold, Back, Out, Down, Lie, Up };
 	struct FPlace
 	{
 		EDHRest Kind = EDHRest::None;
@@ -84,9 +98,22 @@ private:
 		/** A point on the way, when the straight way is blocked. */
 		bool bVia = false;
 		FVector Via = FVector::ZeroVector;
+		/** What carries the seat, when it can move, and where it was when the places above were true. */
+		TWeakObjectPtr<USceneComponent> Base;
+		FTransform Was = FTransform::Identity;
+		int32 Tram = -1;
+		/** A bed: how much further in she lies than she sits, cm, and whether the pillow is on her left while she sits at its side. */
+		bool bBed = false, bHeadLeft = false;
+		float Deeper = 0.f;
 	};
 	bool FindSeat(FPlace& Out) const;
+	/** A place before this seat where she can stand and get to. */
+	bool Before(const FVector& At, float Yaw, float Height, TArrayView<const float> Turns, bool bStool, FPlace& Out) const;
+	bool Before(const FDHSeatFound& Seat, FPlace& Out) const;
 	bool FindShape(FPlace& Out) const;
+	void Take(const FPlace& P);
+	/** Goes along with whatever carries the seat. */
+	void Carry(APlayerController* Player);
 	/** Ground under a point, and whether she could stand there. */
 	bool Fits(FVector& Feet) const;
 	bool Way(FPlace& P) const;
@@ -104,7 +131,7 @@ private:
 	EPhase Phase = EPhase::None;
 	float Clock = 0.f, CrossSpeed = 3.f, Share = 0.f, Turned = 0.f, FirstYaw = 0.f, NextPose = 30.f, LastHealth = 0.f, Speed[2] = {1.f, 1.f};
 	int32 Which = 0;
-	bool bPassed = false;
+	bool bPassed = false, bAsleep = false;
 	/** The view is brought round to the open side while she leans back on a wall, unless the player turns it. */
 	float ViewYaw = 0.f, ViewGoal = 0.f;
 	bool bView = false;

@@ -65,6 +65,8 @@ public:
 	static constexpr int32 NumCars = 2;
 	/** Where a carriage is; its nose is at +Y. */
 	const FTransform& GetCar(int32 I) const { return Place[I]; }
+	/** Whatever is to ride along can hold on to this. */
+	USceneComponent* GetCarBody(int32 I) const;
 	/** What the train did since the last frame. */
 	FTransform GetStep() const { return Before.Inverse() * Place[0]; }
 	/** In a carriage, or between the two. */

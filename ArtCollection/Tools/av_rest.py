@@ -270,9 +270,93 @@ def stand_b(t):
     return p
 
 
+# ---------------------------------------------------------------- on a bed
+# She sits at its long side (the way sit_a does), turns her feet up onto it and lies back. L: the pillow is on her left while she sits, R: on her
+# right, which is the same in a mirror. The game carries the hips on to the middle of the bed.
+LIE_HIGH = SEAT_HIGH + .112
+
+
+def mirror(p):
+    M = np.diag([-1., 1., 1.])
+    sw = lambda n: n[:-2] + ('_r' if n.endswith('_l') else '_l') if n[-2:] in ('_l', '_r') else n.replace('_l_', '_#_').replace('_r_', '_l_').replace('_#_', '_r_')
+    r = Pose()
+    r.Q = {sw(n): M @ q @ M for n, q in p.Q.items()}
+    r.off = {sw(n): np.asarray(o, float) * (-1, 1, 1) for n, o in p.off.items()}
+    return r
+
+
+def lie_body(p, turn, lean, fl, kn, open_=(4., 9.)):
+    """hips turned towards the foot of the bed and leaned back; thighs bent by fl and knees by kn (left, right)"""
+    p.off['pelvis'] = v3(0, SEAT_BACK, LIE_HIGH) - PEL
+    p.turn('pelvis', Z(-turn) @ X(-lean))
+    for i, (S, s) in enumerate((('l', 1), ('r', -1))):
+        p.turn('thigh_' + S, X(-fl[i]) @ Y(s * -open_[i]) @ Z(s * 8))
+        p.turn('calf_' + S, X(kn[i]))
+        p.turn('foot_' + S, X(24))
+
+
+def above_bed(p):
+    """a hand or an elbow that would sink into the mattress is laid on it"""
+    for S in 'lr':
+        a, e, h = (p.world(n + S)[1] for n in ('upperarm_', 'lowerarm_', 'hand_'))
+        G = p.world('hand_' + S)[0]
+        low = SEAT_HIGH + .050 + .10 * max(0., -(G @ (HX * side(S)[1]))[2])      # fingers that point down need room
+        if h[2] < low:
+            p.ik('upperarm_' + S, 'lowerarm_' + S, 'hand_' + S, v3(h[0], h[1], low), e - (a + h) * .5, G)
+    return p
+
+
+def lie(t):
+    """on her back, a hand on her belly, one knee a little out"""
+    p = Pose()
+    br = wave(t, 3)
+    lie_body(p, 90, 88, (5, 15), (7, 27), (3., 10.))
+    p.turn('spine_01', X(1)), p.turn('spine_02', X(3 - .5 * br)), p.turn('spine_03', X(4 - 1.1 * br))
+    p.turn('neck_01', X(13 + .4 * br)), p.turn('head', X(3 + .3 * br) @ Z(-9) @ Y(-3))
+    A.arms(p, 27, out=(9, 0), swing=(3, -4), bend=(16, 20), curl=24)
+    for n in [n for n in p.Q if n.endswith('_r') and any(w in n for w in ('clavicle', 'arm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb'))]:
+        del p.Q[n]
+    G, o = p.world('spine_01')
+    hand(p, 'r', o + G @ (v3(-.045, -.155 - .004 * br, 1.075) - J['spine_01']), G @ v3(.86, .02, .30), G @ v3(.02, 1, .02), G @ v3(-.90, .25, -.30), 20, 14)
+    return above_bed(p)
+
+
+ARMS = ('clavicle', 'arm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb')
+
+
+def lie_in(t):
+    a, b = sit_a(0.), lie(0.)
+    p = Pose()
+    c = sm(.10, .60, t)
+    lean = 11 + 27 * sm(.05, .42, t) + 50 * sm(.48, .97, t)
+    up, out = sm(0, .34, t), sm(.52, 1., t)
+    fl = [84 + 10 * up - (94 - e) * out for e in (5, 15)]
+    kn = [78 - 26 * up - (52 - e) * out for e in (7, 27)]
+    lie_body(p, 90 * c, lean, fl, kn, (4., 9.))
+    # the first moment is that of sitting: legs, trunk and arms leave it one after the other
+    q = sm(0, .20, t)
+    for n in ('thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r', 'ball_l', 'ball_r'):
+        p.Q[n] = A.slerp(a.Q.get(n, np.eye(3)), p.Q.get(n, np.eye(3)), sm(.02, .24, t) if n.endswith('_r') else q)
+    p.off['pelvis'] = np.asarray(a.off['pelvis']) * (1 - q) + np.asarray(p.off['pelvis']) * q
+    # bent forward a little while she is propped up, then down vertebra by vertebra
+    curl = bump(t, .10, .45, .60, 1.)
+    for n in set(a.Q) | set(b.Q):
+        if any(w in n for w in ('spine', 'neck', 'head')):
+            p.Q[n] = X({'spine_01': 9, 'spine_02': 10, 'spine_03': 6, 'head': 6}.get(n, 0) * curl) @ A.slerp(a.Q.get(n, np.eye(3)), b.Q.get(n, np.eye(3)), sm(.2, .95, t))
+        elif any(w in n for w in ARMS):
+            p.Q[n] = A.slerp(a.Q.get(n, np.eye(3)), b.Q.get(n, np.eye(3)), sm(.25, .9, t) if n.endswith('_l') else sm(.45, 1., t))
+        elif 'tail' in n or 'tabard' in n:
+            p.Q[n] = A.slerp(a.Q.get(n, np.eye(3)), b.Q.get(n, np.eye(3)), sm(.1, .9, t))
+    # the arm on the pillow's side goes back and takes her weight on the way down
+    prop = bump(t, .14, .42, .60, .92)
+    p.Q['upperarm_l'] = X(38 * prop) @ p.Q['upperarm_l']
+    return above_bed(p)
+
+
 # how long each lasts, and whether it goes round
 REST = dict(Rest_Sit_In=(sit_in, 1.25, 0), Rest_Sit_A=(sit_a, 7., 1), Rest_Sit_B=(sit_b, 6., 1), Rest_Sit_C=(sit_c, 8., 1), Rest_Sit_D=(sit_d, 7., 1), Rest_Wall_In=(wall_in, 1.15, 0), Rest_Wall_A=(wall_a, 7., 1), Rest_Wall_B=(wall_b, 7., 1),
-            Rest_Rail_In=(rail_in, 1.1, 0), Rest_Rail_A=(rail_a, 7., 1), Rest_Rail_B=(rail_b, 7., 1), Rest_Stand_A=(stand_a, 6., 1), Rest_Stand_B=(stand_b, 6., 1))
+            Rest_Rail_In=(rail_in, 1.1, 0), Rest_Rail_A=(rail_a, 7., 1), Rest_Rail_B=(rail_b, 7., 1), Rest_Stand_A=(stand_a, 6., 1), Rest_Stand_B=(stand_b, 6., 1),
+            Rest_Sit_LieInL=(lie_in, 2.6, 0), Rest_Sit_LieL=(lie, 9., 1), Rest_Sit_LieInR=(lambda t: mirror(lie_in(t)), 2.6, 0), Rest_Sit_LieR=(lambda t: mirror(lie(t)), 9., 1))
 A.CLIPS.update(REST)
 
 
@@ -283,7 +367,9 @@ def stage(clip):
         bpy.ops.mesh.primitive_cube_add(size=1, location=c)
         o = bpy.context.object
         o.scale = s
-    if 'Sit' in clip:
+    if 'Lie' in clip:
+        box((0, SEAT_BACK - .23 + .50, SEAT_HIGH - .12), (2.0, 1.0, .24)), box((.80 if clip[-1] == 'L' else -.80, SEAT_BACK + .27, SEAT_HIGH + .04), (.36, .6, .09))
+    elif 'Sit' in clip:
         box((0, SEAT_BACK, SEAT_HIGH - .04), (1.6, .5, .08)), box((0, SEAT_BACK + .30, .78), (1.6, .05, .44))
     elif 'Wall' in clip:
         box((0, WALL_BACK + .05, 1.), (1.6, .10, 2.))

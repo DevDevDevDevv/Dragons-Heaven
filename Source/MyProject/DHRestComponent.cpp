@@ -8,6 +8,7 @@
 #include "DHCombatComponent.h"
 #include "DHCrowdSubsystem.h"
 #include "DHHoverVehicle.h"
+#include "DHInteract.h"
 #include "DHKeys.h"
 #include "DHMech.h"
 #include "DHTram.h"
@@ -25,6 +26,9 @@ namespace DHRest
 	/** How far back from a seat's front edge she sits. */
 	constexpr float Deep = 23.f;
 	constexpr float Pace = 165.f;
+	/** Lying, her hips are this much nearer to the pillow than the middle of the bed. */
+	constexpr float Pillow = 13.f;
+	static const float Bench[] = {0.f, 20.f, -20.f}, Stool[] = {0.f, 40.f, -40.f, 75.f, -75.f, 105.f, -105.f, 140.f, -140.f, 180.f};
 }
 
 UDHRestComponent::UDHRestComponent()
@@ -137,19 +141,95 @@ bool UDHRestComponent::Way(FPlace& P) const
 	return false;
 }
 
+bool UDHRestComponent::Before(const FVector& At, float Yaw, float Height, TArrayView<const float> Turns, bool bStool, FPlace& Out) const
+{
+	for (const float Off : Turns)
+	{
+		for (const float Back : {DHRest::SeatBack, DHRest::SeatBack + 7.f, DHRest::SeatBack - 7.f})
+		{
+			FPlace P;
+			P.Kind = EDHRest::Seat;
+			P.Yaw = Yaw + Off;
+			P.Seat = At;
+			P.Stand = At + FRotator(0, P.Yaw, 0).Vector() * Back;
+			if (!Fits(P.Stand) || FMath::Abs(P.Stand.Z - At.Z) > 25. || !Way(P))
+			{
+				continue;
+			}
+			P.Swivel = bStool ? -Off : 0.f;
+			P.Hips = FVector(DHRest::SeatBack - Back, 0., At.Z + Height - P.Stand.Z - DHRest::SeatHigh);
+			Out = P;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UDHRestComponent::Before(const FDHSeatFound& S, FPlace& Out) const
+{
+	bool bFound = false;
+	if (S.Kind == EDHSeatKind::Lie)
+	{
+		// at the long side that is nearer to her, unless there is no room there
+		const FVector Feet = GetOwner()->GetActorLocation(), Head = -FRotator(0, S.Yaw, 0).Vector();
+		int32 First = 0;
+		double Near = MAX_dbl;
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const double D = FVector::DistSquared2D(S.At + FRotator(0, S.Yaw + (K ? -90.f : 90.f), 0).Vector() * S.Side[K], Feet);
+			if (D < Near)
+			{
+				Near = D;
+				First = K;
+			}
+		}
+		for (int32 N = 0; N < 2 && !bFound; ++N)
+		{
+			const int32 K = N ? 1 - First : First;
+			const float Out90 = S.Yaw + (K ? -90.f : 90.f), In = FMath::Max(S.Side[K] - DHRest::Deep, 0.f);
+			const FVector Edge = S.At + FRotator(0, Out90, 0).Vector() * In + Head * DHRest::Pillow;
+			const float Straight[] = {0.f};
+			if (Before(Edge, Out90, S.Height, Straight, false, Out))
+			{
+				bFound = Out.bBed = true;
+				Out.Deeper = In;
+				Out.bHeadLeft = K == 0 ? false : true;
+			}
+		}
+	}
+	else if (S.Kind == EDHSeatKind::Stool)
+	{
+		bFound = Before(S.At, S.Yaw, S.Height, DHRest::Stool, true, Out);
+	}
+	else
+	{
+		// from the front; a chair pushed up to a table is got onto from the side
+		bFound = Before(S.At, S.Yaw, S.Height, DHRest::Bench, false, Out) || (!S.Base.IsValid() && Before(S.At, S.Yaw, S.Height, TArrayView<const float>(DHRest::Stool).Slice(3, 4), true, Out));
+	}
+	if (bFound && S.Base.IsValid())
+	{
+		Out.Base = S.Base;
+		Out.Was = S.Base->GetComponentTransform();
+		Out.Tram = S.Index;
+	}
+	return bFound;
+}
+
 bool UDHRestComponent::FindSeat(FPlace& Out) const
 {
 	const UDHCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UDHCrowdSubsystem>();
 	const UDHCityData* City = Crowd ? Crowd->GetCity() : nullptr;
 	const ACharacter* C = Body();
-	if (!City || !C)
+	if (!C)
 	{
 		return false;
 	}
 	const FVector Feet = C->GetActorLocation() - FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 	const FVector Look = C->GetActorForwardVector();
+	const auto Score = [&](const FVector& At) { return float(FVector::Dist2D(At, Feet) * (1.7 - 0.7 * ((At - Feet).GetSafeNormal2D() | Look))); };
+	// the city's own benches count from 0 up, what has been put up since and the seats of the tram from -1 down
 	TArray<TPair<float, int32>, TInlineAllocator<16>> Found;
-	for (int32 I = 0; I < City->Spots.Num(); ++I)
+	for (int32 I = 0; City && I < City->Spots.Num(); ++I)
 	{
 		const FDHCitySpot& S = City->Spots[I];
 		if ((S.Kind != EDHSpot::Sit && S.Kind != EDHSpot::Stool) || FMath::Abs(S.At.Z - Feet.Z) > 90. || FVector::DistSquared2D(S.At, Feet) > FMath::Square(Reach))
@@ -158,35 +238,38 @@ bool UDHRestComponent::FindSeat(FPlace& Out) const
 		}
 		if (!Crowd->IsSpotTaken(I))
 		{
-			const FVector To = (S.At - Feet).GetSafeNormal2D();
-			Found.Add({float(FVector::Dist2D(S.At, Feet) * (1.7 - 0.7 * (To | Look))), I});
+			Found.Add({Score(S.At), I});
+		}
+	}
+	TArray<FDHSeatFound> Others;
+	if (const UDHInteractSubsystem* Things = UDHInteractSubsystem::Get(this))
+	{
+		Things->FindSeats(Feet, Reach, Others);
+	}
+	for (int32 I = 0; I < Others.Num(); ++I)
+	{
+		if (Others[I].Kind != EDHSeatKind::Lie)
+		{
+			Found.Add({Score(Others[I].At), -1 - I});
 		}
 	}
 	Found.Sort();
 	for (const TPair<float, int32>& F : Found)
 	{
-		const FDHCitySpot& S = City->Spots[F.Value];
-		static const float Bench[] = {0.f, 20.f, -20.f}, Stool[] = {0.f, 40.f, -40.f, 75.f, -75.f, 105.f, -105.f, 140.f, -140.f, 180.f};
-		const bool bStool = S.Kind == EDHSpot::Stool;
-		for (const float Off : bStool ? TArrayView<const float>(Stool) : TArrayView<const float>(Bench))
+		if (F.Value < 0)
 		{
-			for (const float Back : {DHRest::SeatBack, DHRest::SeatBack + 7.f, DHRest::SeatBack - 7.f})
+			if (Before(Others[-1 - F.Value], Out))
 			{
-				FPlace P;
-				P.Kind = EDHRest::Seat;
-				P.Spot = F.Value;
-				P.Yaw = S.Yaw + Off;
-				P.Seat = S.At;
-				P.Stand = S.At + FRotator(0, P.Yaw, 0).Vector() * Back;
-				if (!Fits(P.Stand) || FMath::Abs(P.Stand.Z - S.At.Z) > 25. || !Way(P))
-				{
-					continue;
-				}
-				P.Swivel = bStool ? -Off : 0.f;
-				P.Hips = FVector(DHRest::SeatBack - Back, 0., S.At.Z + S.Seat - P.Stand.Z - DHRest::SeatHigh);
-				Out = P;
 				return true;
 			}
+			continue;
+		}
+		const FDHCitySpot& S = City->Spots[F.Value];
+		const bool bStool = S.Kind == EDHSpot::Stool;
+		if (Before(S.At, S.Yaw, S.Seat, bStool ? TArrayView<const float>(DHRest::Stool) : TArrayView<const float>(DHRest::Bench), bStool, Out))
+		{
+			Out.Spot = F.Value;
+			return true;
 		}
 	}
 	return false;
@@ -308,14 +391,12 @@ bool UDHRestComponent::Settle(bool bStand)
 		return false;
 	}
 	const UDHTramLine* Trams = GetWorld()->GetSubsystem<UDHTramLine>();
-	if (Trams && Trams->GetRidden())
-	{
-		return false;
-	}
+	// in a carriage there are its seats and nothing else: walls and rails there do not stand still
+	const bool bAboard = Trams && Trams->GetRidden();
 	FPlace P;
-	if (!FindSeat(P) && !FindShape(P))
+	if (!FindSeat(P) && (bAboard || !FindShape(P)))
 	{
-		if (!bStand || C->GetVelocity().SizeSquared2D() > 900.f)
+		if (bAboard || !bStand || C->GetVelocity().SizeSquared2D() > 900.f)
 		{
 			return false;
 		}
@@ -323,7 +404,27 @@ bool UDHRestComponent::Settle(bool bStand)
 		P.Stand = C->GetActorLocation() - FVector(0, 0, C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 		P.Yaw = C->GetActorRotation().Yaw;
 	}
+	Take(P);
+	return true;
+}
+
+bool UDHRestComponent::SitOn(const FDHSeatFound& Seat)
+{
+	const ACharacter* C = Body();
+	FPlace P;
+	if (Phase != EPhase::None || !C || !C->GetCharacterMovement()->IsMovingOnGround() || !Clips.Num() || !Before(Seat, P))
+	{
+		return false;
+	}
+	Take(P);
+	return true;
+}
+
+/** From here on she is on her way there. */
+void UDHRestComponent::Take(const FPlace& P)
+{
 	Place = P;
+	bAsleep = false;
 	Pose = FDHRestPose();
 	Pose.Hips = P.Hips;
 	Pose.Arms = P.Arms;
@@ -333,6 +434,15 @@ bool UDHRestComponent::Settle(bool bStand)
 	if (UDHCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UDHCrowdSubsystem>())
 	{
 		Crowd->KeepSpot(P.Spot);
+		if (P.Base.IsValid())
+		{
+			Crowd->KeepTramSeat(Cast<ADHTram>(P.Base->GetOwner()), P.Tram);
+		}
+	}
+	if (P.Base.IsValid())
+	{
+		// first the carriage moves, then she with it
+		GetOwner()->AddTickPrerequisiteActor(P.Base->GetOwner());
 	}
 	if (UDHArmsComponent* Arms = GetOwner()->FindComponentByClass<UDHArmsComponent>(); Arms && Arms->GetDrawn() != INDEX_NONE)
 	{
@@ -350,7 +460,6 @@ bool UDHRestComponent::Settle(bool bStand)
 	{
 		Begin(EPhase::Go);
 	}
-	return true;
 }
 
 // ---------------------------------------------------------------------------------------------- settling and getting up
@@ -374,6 +483,11 @@ void UDHRestComponent::Begin(EPhase Next)
 	{
 		// from here on she is where the furniture has her: nothing pushes her about and she pushes nothing
 		Mv->SetMovementMode(MOVE_None);
+		if (Place.Base.IsValid())
+		{
+			// it is Carry that takes her along now, and the floor must not do it a second time when she gets up
+			C->SetBase(static_cast<FMovementBaseInterfaceData*>(nullptr));
+		}
 		Play(TEXT("In"), false, 0.f);
 	}
 	else if (Next == EPhase::Hold)
@@ -390,9 +504,16 @@ void UDHRestComponent::Finish()
 	}
 	Phase = EPhase::None;
 	Pose.Shuffle = 0.f;
+	bAsleep = false;
+	if (AActor* Carrier = Place.Base.IsValid() ? Place.Base->GetOwner() : nullptr)
+	{
+		GetOwner()->RemoveTickPrerequisiteActor(Carrier);
+	}
+	Place.Base = nullptr;
 	if (UDHCrowdSubsystem* Crowd = GetWorld() ? GetWorld()->GetSubsystem<UDHCrowdSubsystem>() : nullptr)
 	{
 		Crowd->KeepSpot(-1);
+		Crowd->KeepTramSeat(nullptr, -1);
 	}
 	if (ACharacter* C = Body())
 	{
@@ -436,8 +557,14 @@ void UDHRestComponent::Rise(bool bAtOnce)
 		Finish();
 		return;
 	}
-	if (Phase == EPhase::Back || Phase == EPhase::Out)
+	if (Phase == EPhase::Back || Phase == EPhase::Out || Phase == EPhase::Up)
 	{
+		return;
+	}
+	if (Phase == EPhase::Lie || Phase == EPhase::Down)
+	{
+		// from lying she sits up first
+		SitUp();
 		return;
 	}
 	if (Phase == EPhase::In)
@@ -454,6 +581,66 @@ void UDHRestComponent::Rise(bool bAtOnce)
 		const TObjectPtr<UAnimSequence>* In = Clips.Find(FName(*FString::Printf(TEXT("%s_In"), Family())));
 		Play(TEXT("In"), false, Which == 0 ? 0.15f : 0.38f, In && *In ? (*In)->GetPlayLength() : 1.f);
 		Speed[0] = -1.3f;
+	}
+}
+
+bool UDHRestComponent::LieDown()
+{
+	const TCHAR* Name = Place.bHeadLeft ? TEXT("LieInL") : TEXT("LieInR");
+	if (Phase != EPhase::Hold || !Place.bBed || !Clips.Contains(FName(*FString::Printf(TEXT("Sit_%s"), Name))))
+	{
+		return false;
+	}
+	Play(Name, false, 0.35f);
+	Begin(EPhase::Down);
+	return true;
+}
+
+void UDHRestComponent::SitUp()
+{
+	if (Phase != EPhase::Lie && Phase != EPhase::Down)
+	{
+		return;
+	}
+	if (Phase == EPhase::Lie)
+	{
+		const TCHAR* Name = Place.bHeadLeft ? TEXT("LieInL") : TEXT("LieInR");
+		const TObjectPtr<UAnimSequence>* In = Clips.Find(FName(*FString::Printf(TEXT("Sit_%s"), Name)));
+		Play(Name, false, 0.4f, In && *In ? (*In)->GetPlayLength() : 1.f);
+	}
+	Speed[0] = -1.1f;
+	Begin(EPhase::Up);
+}
+
+/** The places she keeps to are the world's; when the carriage has moved on, they and she move with it, and the view turns with it. */
+void UDHRestComponent::Carry(APlayerController* Player)
+{
+	const USceneComponent* B = Place.Base.Get();
+	ACharacter* C = Body();
+	if (!B || Phase == EPhase::None)
+	{
+		return;
+	}
+	const FTransform Now = B->GetComponentTransform(), Was = Place.Was;
+	Place.Was = Now;
+	const float Turn = FRotator::NormalizeAxis(float(Now.Rotator().Yaw - Was.Rotator().Yaw));
+	const auto Moved = [&](const FVector& P) { return Now.TransformPosition(Was.InverseTransformPosition(P)); };
+	Place.Stand = Moved(Place.Stand);
+	Place.Seat = Moved(Place.Seat);
+	Place.Via = Moved(Place.Via);
+	Place.Yaw += Turn;
+	FirstYaw += Turn;
+	ViewYaw += Turn;
+	ViewGoal += Turn;
+	if (Phase != EPhase::Go && Phase != EPhase::Turn)
+	{
+		C->SetActorLocationAndRotation(Moved(C->GetActorLocation()), FRotator(0, C->GetActorRotation().Yaw + Turn, 0));
+		if (FMath::Abs(Turn) > 1e-5f)
+		{
+			FRotator R = Player->GetControlRotation();
+			R.Yaw += Turn;
+			Player->SetControlRotation(R);
+		}
 	}
 }
 
@@ -487,11 +674,24 @@ bool UDHRestComponent::Drive(APlayerController* Player, float Ahead, float Side,
 		}
 	}
 	Pose.Cross = FMath::Min(Pose.Cross + Dt * CrossSpeed, 1.f);
-	const bool bShown = Phase == EPhase::In || Phase == EPhase::Hold || Phase == EPhase::Back || Phase == EPhase::Out;
+	Carry(Player);
+	const bool bShown = Phase != EPhase::None && Phase != EPhase::Go && Phase != EPhase::Turn;
 	Pose.Weight = FMath::FInterpConstantTo(Pose.Weight, bShown ? 1.f : 0.f, Dt, Place.Kind == EDHRest::Stand ? 2.4f : bShown ? 6.f : 4.5f);
 
 	Pose.Seated = Phase == EPhase::In || Phase == EPhase::Out ? FMath::SmoothStep(0.12f, 0.9f, Pose.Clip[0] ? Pose.Time[0] / Pose.Clip[0]->GetPlayLength() : 1.f) : Phase == EPhase::None ? FMath::Min(Pose.Seated, 0.4f * Pose.Weight) : 1.f;
 
+	if (Phase == EPhase::Down || Phase == EPhase::Lie || Phase == EPhase::Up)
+	{
+		// further in, onto the middle of the bed, while the legs come up
+		const float K = Phase == EPhase::Lie || !Pose.Clip[0] ? 1.f : Pose.Time[0] / Pose.Clip[0]->GetPlayLength();
+		Pose.Lying = FMath::SmoothStep(0.10f, 0.35f, K);
+		Pose.Hips.X = -Place.Deeper * FMath::SmoothStep(0.25f, 0.9f, K);
+	}
+	else if (Phase != EPhase::None)
+	{
+		Pose.Lying = 0.f;
+		Pose.Hips.X = Place.Hips.X;
+	}
 	if (UDHArmsComponent* Arms = C->FindComponentByClass<UDHArmsComponent>())
 	{
 		Arms->SetSeated(Place.Kind == EDHRest::Seat ? Pose.Seated * Pose.Weight : 0.f);
@@ -535,7 +735,11 @@ bool UDHRestComponent::Drive(APlayerController* Player, float Ahead, float Side,
 	// right after the key she may still be running: only a key pressed anew turns her away
 	const bool bSteps = FDHKeys::Hit(Player, EDHAct::Forward) || FDHKeys::Hit(Player, EDHAct::Back) || (Clock > 0.6f && FMath::Abs(Ahead) > 0.5f);
 	const bool bSides = FDHKeys::Hit(Player, EDHAct::Left) || FDHKeys::Hit(Player, EDHAct::Right);
-	if (Phase == EPhase::Hold && Place.Kind != EDHRest::Stand && bSides)
+	if (bAsleep)
+	{
+		// nothing the keys say reaches her
+	}
+	else if (Phase == EPhase::Hold && Place.Kind != EDHRest::Stand && bSides)
 	{
 		ChangePose(FDHKeys::Hit(Player, EDHAct::Right) ? 1 : -1);
 	}
@@ -548,12 +752,14 @@ bool UDHRestComponent::Drive(APlayerController* Player, float Ahead, float Side,
 		}
 	}
 
-	if (Phase == EPhase::Turn && Place.Kind == EDHRest::Wall && Clock <= Dt * 1.5f)
+	if (Phase == EPhase::Turn && (Place.Kind == EDHRest::Wall || Place.Base.IsValid()) && Clock <= Dt * 1.5f)
 	{
+		// with her back to a wall or to a window there is no room for the view behind her
 		const float Off = FMath::FindDeltaAngleDegrees(Place.Yaw, static_cast<float>(Player->GetControlRotation().Yaw));
 		bView = FMath::Abs(Off) < 125.f;
 		ViewYaw = Player->GetControlRotation().Yaw;
-		ViewGoal = Place.Yaw + (Off < 0.f ? -146.f : 146.f);
+		const float Round = Place.Base.IsValid() ? 116.f : 146.f;
+		ViewGoal = Place.Yaw + (Off < 0.f ? -Round : Round);
 	}
 	if (bView)
 	{
@@ -661,6 +867,21 @@ bool UDHRestComponent::Drive(APlayerController* Player, float Ahead, float Side,
 		}
 		break;
 	}
+	case EPhase::Down:
+		if (!Pose.Clip[0] || Pose.Time[0] >= Pose.Clip[0]->GetPlayLength() * 0.999f)
+		{
+			Play(Place.bHeadLeft ? TEXT("LieL") : TEXT("LieR"), true, 0.3f);
+			Begin(EPhase::Lie);
+		}
+		break;
+	case EPhase::Up:
+		if (!Pose.Clip[0] || Pose.Time[0] <= 0.02f)
+		{
+			Which = 0;
+			Play(TEXT("A"), true, 0.3f);
+			Begin(EPhase::Hold);
+		}
+		break;
 	default:
 		break;
 	}
@@ -669,9 +890,9 @@ bool UDHRestComponent::Drive(APlayerController* Player, float Ahead, float Side,
 
 FString UDHRestComponent::Report() const
 {
-	static const TCHAR* Phases[] = {TEXT("none"), TEXT("going"), TEXT("turning"), TEXT("settling"), TEXT("settled"), TEXT("turning back"), TEXT("rising")};
+	static const TCHAR* Phases[] = {TEXT("none"), TEXT("going"), TEXT("turning"), TEXT("settling"), TEXT("settled"), TEXT("turning back"), TEXT("rising"), TEXT("lying down"), TEXT("lying"), TEXT("sitting up")};
 	static const TCHAR* Kinds[] = {TEXT("nothing"), TEXT("seat"), TEXT("wall"), TEXT("rail"), TEXT("standing")};
 	const FVector At = GetOwner()->GetActorLocation();
-	return FString::Printf(TEXT("%s on %s, pose %d, spot %d, hips %.0f %.0f, arms %.0f, swivel %.0f, off by %.1f cm and %.1f deg"), Phases[int32(Phase)], Kinds[int32(Place.Kind)], Which, Place.Spot, Place.Hips.X, Place.Hips.Z, Place.Arms, Place.Swivel,
+	return FString::Printf(TEXT("%s on %s, pose %d, spot %d, tram %d, bed %d, hips %.0f %.0f, arms %.0f, swivel %.0f, off by %.1f cm and %.1f deg"), Phases[int32(Phase)], Kinds[int32(Place.Kind)], Which, Place.Spot, Place.Base.IsValid() ? Place.Tram : -1, Place.bBed ? 1 : 0, Pose.Hips.X, Pose.Hips.Z, Place.Arms, Place.Swivel,
 		FVector::Dist2D(At, Place.Stand), FMath::FindDeltaAngleDegrees(static_cast<float>(GetOwner()->GetActorRotation().Yaw), Place.Yaw));
 }

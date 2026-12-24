@@ -63,6 +63,18 @@ ADHTram* UDHCrowdSubsystem::TrainOf(const FDHResident& P) const
 	return Line && Line->GetTrains().IsValidIndex(P.Train) ? Line->GetTrains()[P.Train].Get() : nullptr;
 }
 
+bool UDHCrowdSubsystem::IsTramSeatTaken(const ADHTram* Train, int32 Place) const
+{
+	const int32 T = Line ? Line->GetTrains().IndexOfByPredicate([Train](const TObjectPtr<ADHTram>& X) { return X.Get() == Train; }) : -1;
+	return Seated.IsValidIndex(T) && Seated[T].IsValidIndex(Place) && Seated[T][Place] >= 0;
+}
+
+void UDHCrowdSubsystem::KeepTramSeat(const ADHTram* Train, int32 Place)
+{
+	KeptTrain = Line && Train ? Line->GetTrains().IndexOfByPredicate([Train](const TObjectPtr<ADHTram>& X) { return X.Get() == Train; }) : -1;
+	KeptPlace = KeptTrain >= 0 ? Place : -1;
+}
+
 /** Leaves everything they had to do in the street. */
 void UDHCrowdSubsystem::Release(int32 I)
 {
@@ -194,7 +206,7 @@ bool UDHCrowdSubsystem::Enter(int32 I, int32 TrainIndex, float Delay)
 	const float Y0 = ADHTram::Doorway[Way];
 	for (int32 K = 0; K < DHRide::PerCar; ++K)
 	{
-		if (Mine[Car * DHRide::PerCar + K] >= 0)
+		if (Mine[Car * DHRide::PerCar + K] >= 0 || (TrainIndex == KeptTrain && Car * DHRide::PerCar + K == KeptPlace))
 		{
 			++Taken;
 			continue;
@@ -474,7 +486,7 @@ void UDHCrowdSubsystem::SeedRiders()
 			{
 				Taken += Seated[T][Q] >= 0;
 			}
-			if (I < 0 || Seated[T][K] >= 0 || Taken >= DHRide::Load - 3)
+			if (I < 0 || Seated[T][K] >= 0 || (T == KeptTrain && K == KeptPlace) || Taken >= DHRide::Load - 3)
 			{
 				continue;
 			}

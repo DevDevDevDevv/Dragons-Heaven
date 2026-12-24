@@ -74,6 +74,11 @@ ADHTram::ADHTram()
 	Bellows = Make(TEXT("Bellows"), RootComponent);
 }
 
+USceneComponent* ADHTram::GetCarBody(int32 I) const
+{
+	return Cars.IsValidIndex(I) ? Cars[I].Get() : nullptr;
+}
+
 const TArray<FDHTramSeat>& ADHTram::Seats()
 {
 	static TArray<FDHTramSeat> All;
