@@ -4,6 +4,7 @@ Never with the person's saved game: dh_play begins with dh.Save 0.
     import dh_sneak_aboard_test as t
     t.take()        # one of the crew of the hold is taken down from behind, carried off and laid down
     t.ways()        # up a ladder of the ship from deck to deck, then through a shaft from one room into another
+    t.again()       # in the open near the guards when the ship casts off, as in dev's play of 24 December, then a fall: where and how she begins again
 Pictures: Saved/Screenshots/WindowsEditor/ab_*.png"""
 import math
 import unreal
@@ -89,3 +90,73 @@ def ways():
         (9.4, p.key('W', 8.0)), (12.0, p.shot('ab_ladder_a')), (15.0, p.shot('ab_ladder_b')), (18.6, stands(26, 'a deck higher')), (18.8, p.shot('ab_ladder_c')),
         (20.0, a.to(54, -57.1, 38, -90)), (22.6, press('F')), (25.6, shaft(True)), (25.7, p.shot('ab_shaft_a')), (25.8, view(0)), (26.0, p.key('W', 18.0)), (33.0, p.shot('ab_shaft_b')), (33.1, said(vents, 'half way')),
         (44.4, said(vents, 'at the end')), (44.6, press('F')), (47.6, shaft(False)), (47.8, stands(38, 'in the next room')), (48.0, p.shot('ab_shaft_c'))])
+
+
+def again():
+    """the state changes while she stands before the guards of the cargo bay: the checkpoint must not put her back there"""
+    def die():
+        a.safe(False)()
+        unreal.GameplayStatics.apply_damage(p.me(), 9999, None, None, unreal.DamageType)
+
+    def begins():
+        x, y, z = inside()
+        check(math.dist((x, y), (81.5, 25.2)) < 3 and abs(z - 5) < .5, 'back in the hiding place, not in the open: %.1f %.1f %.1f' % (x, y, z))
+
+    def calm(when):
+        return lambda: check(stealth().after() == 0, 'nobody is after her %s: %d, sure %.2f | %s' % (when, stealth().after(), stealth().most_sure(), stealth().report().replace('\n', ' | ')[:300]))
+    go([(2.4, a.at('Stowed')), (2.8, a.safe()), (12.0, a.to(57.1, 21.6, 5, 180)), (40.0, a.st('Climb')), (41.0, die), (47.5, begins), (47.6, calm('at first')), (47.8, p.shot('ab_again')), (56.0, a.st('Climb')), (56.1, calm('nine seconds on')),
+        (56.6, p.note('end'))])
+
+
+again.long = 90
+
+
+def limp():
+    """two of the crew die while the ship flies: where their limbs lie, in the measures of the ship, ten times a second"""
+    T = {}
+
+    def fell(i):
+        def f():
+            all_ = []
+            for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter):
+                q = unreal.MathLibrary.inverse_transform_location(a.ship().get_actor_transform(), m.get_actor_location())
+                if not m.is_subdued() and m.get_editor_property('vitals').is_alive() and 4 < q.z / 100 < 8:
+                    all_.append((math.dist((q.x / 100, q.y / 100), (81.5, 25.2)), m.get_name(), m))
+            all_.sort()
+            if not all_:
+                check(False, 'somebody is there')
+                return
+            m = T[i] = all_[0][2]
+            back = m.get_actor_location() - m.get_actor_forward_vector() * 320.0
+            p.me().set_actor_location(back + V(0, 0, 6), False, True)
+            p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-14, yaw=m.get_actor_rotation().yaw))
+            say('%s falls, ship: %s' % (m.get_name(), a.ship().report()[:160]))
+        return f
+
+    def kill(i):
+        def f():
+            if i in T:
+                unreal.GameplayStatics.apply_damage(T[i], 9999, None, p.me(), unreal.DamageType)
+        return f
+
+    def where(i, t):
+        def f():
+            m = T.get(i)
+            if not m:
+                return
+            at = lambda w: unreal.MathLibrary.inverse_transform_location(a.ship().get_actor_transform(), w)
+            s = []
+            for b in ('pelvis', 'head', 'foot_l', 'foot_r', 'hand_l'):
+                q = at(m.mesh.get_socket_location(b))
+                s.append('%s %.0f %.0f %.0f' % (b, q.x, q.y, q.z))
+            q = at(m.get_actor_location())
+            say('limp %d %.1f | %s | walker %.0f %.0f %.0f' % (i, t, ' | '.join(s), q.x, q.y, q.z))
+        return f
+    steps = [(2.4, a.at('Climb')), (2.8, a.safe())]
+    for i, t0 in enumerate((7.0, 20.0)):
+        steps += [(t0 - 1.0, fell(i)), (t0, kill(i))] + [(t0 + .1 * k, where(i, .1 * k)) for k in range(1, 31)] + [(t0 + 4 + k, where(i, 4 + k)) for k in range(3)]
+        steps += [(t0 + d, p.shot('ab_limp%d_%s' % (i, n))) for n, d in (('a', .35), ('b', .85), ('c', 1.9), ('d', 5.5))]
+    go(sorted(steps, key=lambda s: s[0]))
+
+
+limp.long = 45
