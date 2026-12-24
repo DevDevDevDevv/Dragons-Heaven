@@ -92,7 +92,7 @@ void UDHLockSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 				}
 				FDHUse& U = Out.AddDefaulted_GetRef();
 				U.At = L.At.World();
-				U.Reach = 130.f;
+				U.Reach = 160.f;
 				U.Rank = 40;
 				if (L.Def.HasKey && L.Def.HasKey())
 				{

@@ -12,17 +12,17 @@ What dev has asked for and where it stands. Kept by Agent 5; every agent moves t
 | | Furniture shop in the city | 3 | in the game, played twice, layout good (24 December, 13:42) |
 | | The head engineer marked, named and on the map until the first talk | 3 | in the game, played (24 December, 13:17) |
 | | Dragon Fire plans: research path, three pieces, weapon; loot by room; papers to read | 3 | in the game, played by its rules (24 December, 13:18); open: the chests in the real mission |
-| | Map of the airship: decks in 3D, what she has seen and emptied, locks, shafts, way out | 3 | in the game, signs and names good (24 December, 13:21); open: on the real ship through all three parts of the mission |
+| | Map of the airship: decks in 3D, what she has seen and emptied, locks, shafts, way out | 3 | in the game, played on the flying ship through the parts of the mission (24 December, 14:42 to 14:58): rooms and goals all right |
 | | Sitting on chairs and sofas, desks, storage, beds | 5 | played and passed on test furniture (24 December, 00:50); still to be played in a home |
 | | Rest for chosen hours, through the existing clock | 5 | played and passed: hours, lying, getting up, refused with enemies near |
 | | The city while the hours race past, as dev asked on 24 December | 5 | played and passed in the fifteenth build (13:33); four small mends wait for the sixteenth, then once more from a real bed |
 | | What stands where, saved for each home | 5 | written and read back in a file of its own, passed; still to be played with a real home |
 | Train | Sitting on the seats of the tram | 5 | played and passed (24 December, 13:35): a whole ride; what got her up once was very likely a key pressed by hand |
-| Airship mission | Phases, facts, checkpoints, saving (`DHStory`) | 5 | played alone in the desert (24 Dec), not yet aboard |
-| | Stealth: sight, hearing, light, bodies, search, zones (`DHStealth`) | 5 | played alone in the desert (24 Dec), not yet aboard |
-| | Keeping low, taking down from behind, carrying, hiding (`DHSneakComponent`, 14 clips) | 5 | played alone in the desert (24 Dec), not yet aboard |
-| | Picking locks (`DHLock`) | 5 | played alone in the desert (24 Dec), not yet aboard |
-| | Vents and ladders (`DHVents`) | 5 | played alone in the desert (24 Dec), not yet aboard; the new view inside is good (fifteenth build) |
+| Airship mission | Phases, facts, checkpoints, saving (`DHStory`) | 5 | played and passed aboard (24 December, 14:36): checkpoints after falls, saving and loading at the climb and in the escape |
+| | Stealth: sight, hearing, light, bodies, search, zones (`DHStealth`) | 5 | played in the desert; aboard seen at the ramp, the alarm raised and still not lost (24 December, 14:23) |
+| | Keeping low, taking down from behind, carrying, hiding (`DHSneakComponent`, 14 clips) | 5 | played and passed aboard (24 December, 14:57): one of the crew taken down from behind, carried off, laid down |
+| | Picking locks (`DHLock`) | 5 | played and passed aboard (24 December, 14:25): the archive picked, shut again after a fall; theft and dawdle passed with the wider reach (14:56) |
+| | Vents and ladders (`DHVents`) | 5 | played and passed aboard (24 December, 14:58): the boilers' ladder from deck to deck, the shaft from the library into the guests' room, and the shaft of the archive; the new view inside is good (fifteenth build) |
 | | Plan of the ship (eight decks, 70 rooms, 12 shafts) and of the station, checked by `plan.py` | 4 | done and shown to dev, no word from dev on it yet |
 | | Ship and station one can walk in, doors, lifts, vent covers (`DHShipFrame`) | 4 | in the build with plain boxes; with the finished meshes compiled, not played |
 | | People aboard and at the station, rounds and duties (`DHShipCrew`, 160 and 43) | 4 | compiled, not played; twelve figures and fifteen movements drawn, not yet in the game |
