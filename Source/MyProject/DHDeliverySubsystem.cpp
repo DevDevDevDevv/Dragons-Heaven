@@ -6,6 +6,7 @@
 #include "DHHealthComponent.h"
 #include "DHHoverVehicle.h"
 #include "DHMapSubsystem.h"
+#include "DHStreets.h"
 #include "DHMech.h"
 #include "DHProgress.h"
 #include "Engine/OverlapResult.h"
@@ -266,7 +267,9 @@ FText UDHDeliverySubsystem::Request(FName Id, bool& bDone)
 	case EDHMachineState::Out:
 		if (APawn* Old = Live(Id))
 		{
-			if (FVector::DistSquared(Old->GetActorLocation(), P->GetPawn()->GetActorLocation()) < DHHere * DHHere)
+			// one that stands in the city, where it cannot be ridden, is brought to her as soon as she calls from outside
+			const bool bStuck = UDHStreetsSubsystem::Forbids(Old) && !UDHStreetsSubsystem::ForbidsAt(this, Old->GetClass(), P->GetPawn()->GetActorLocation());
+			if (!bStuck && FVector::DistSquared(Old->GetActorLocation(), P->GetPawn()->GetActorLocation()) < DHHere * DHHere)
 			{
 				if (Map)
 				{
@@ -306,6 +309,10 @@ FText UDHDeliverySubsystem::Request(FName Id, bool& bDone)
 	if (Map)
 	{
 		Map->SetGoal(FVector2D(C.Spot), D->Name);
+	}
+	if (UDHStreetsSubsystem::ForbidsAt(this, Class, C.Spot))
+	{
+		return FText::Format(LOCTEXT("OnItsWayCity", "The {0} will stand {1} metres away, marked on your map. In the city it stays parked: call it again outside the gate to ride it."), D->Name, FMath::RoundToInt(FVector::Dist2D(C.Spot, P->GetPawn()->GetActorLocation()) / 100.0));
 	}
 	return bFar ? FText::Format(LOCTEXT("OnItsWayFar", "The streets are too narrow here. The {0} will land {1} metres away; it is marked on your map."), D->Name, FMath::RoundToInt(FVector::Dist2D(C.Spot, P->GetPawn()->GetActorLocation()) / 100.0))
 		: FText::Format(LOCTEXT("OnItsWay", "The {0} is on its way."), D->Name);

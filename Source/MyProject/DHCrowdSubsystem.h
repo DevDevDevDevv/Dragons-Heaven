@@ -189,10 +189,16 @@ private:
 	void Use(FDHResident& P, EDHCivilClip Clip, float Rate, bool bAnyMoment = true);
 	void Choose();
 	void Draw(int32 I);
-	void Undraw(int32 I);
+	/** bOverlap: whoever is shown in another way from now on stays as they were for a few frames, until the new picture is surely there. */
+	void Undraw(int32 I, bool bOverlap = false);
 	void SendTracks(FDHResident& P);
-	void Embody(int32 I);
-	void Disembody(int32 I);
+	/** False: no figure is free. */
+	bool Embody(int32 I);
+	void Disembody(int32 I, bool bOverlap = false);
+	/** Puts a figure where its person is, in the pose they are in. */
+	void Place(FDHResident& P, ADHCivilian& F);
+	/** Ends the overlaps whose time is up, or all of them. */
+	void ChangeOver(bool bAll);
 	int32 InReach() const;
 	APlayerController* Player() const;
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
@@ -226,6 +232,11 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UAnimSequenceTransformProviderDataInstance>> Players;
 	UPROPERTY(Transient) TArray<TObjectPtr<ADHCivilian>> Figures;
 	TArray<bool> Small;
+	/** An instance and a figure that somebody is just changing from, and for how many frames more they are seen. */
+	struct FLeaving { int32 Person = -1, Crowd = -1, Track = -1, Left = 0; FPrimitiveInstanceId Id; };
+	struct FParting { int32 Person = -1, Figure = -1, Left = 0; };
+	TArray<FLeaving> Leaving;
+	TArray<FParting> Parting;
 
 	TArray<FDHResident> People;
 	TArray<int32> Owner;

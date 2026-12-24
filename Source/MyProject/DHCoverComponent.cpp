@@ -100,9 +100,9 @@ bool UDHCoverComponent::Feel(const FVector& From, const FVector& Into, float Far
 		return Top;
 	};
 	float Top = Height(On), Deep = 0.f;
-	if (Top < LeastTop && Line(Other, On + N * 45.f + Up(120.f), On - N * 55.f + Up(120.f)) && (Other.ImpactNormal | N) > 0.75)
+	if (Top < LeastTop && Line(Other, On + N * 45.f + Up(120.f), On - N * 75.f + Up(120.f)) && (Other.ImpactNormal | N) > 0.75)
 	{
-		// the plinth of a house: the wall itself stands a step further back
+		// the plinth of a house: the wall stands a step further back. Any deeper and she would stand in the open
 		Deep = FMath::Max(static_cast<float>((On - Other.ImpactPoint) | N), 0.f);
 		Top = Height(On - N * Deep);
 	}

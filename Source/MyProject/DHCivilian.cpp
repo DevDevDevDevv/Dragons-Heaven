@@ -152,8 +152,23 @@ void ADHCivilian::Wear(const UDHCivilKit& Kit, const FDHCivilLook& Look, int32 I
 		}
 		Parts[I]->SetComponentTickEnabled(I == 0);          // the face leads; clothes and hair only follow, and need no tick of their own
 	}
-	SetActorHiddenInGame(false);
+	// not seen before it stands as they stand: the pose is worked out while it is still hidden
+	Fresh = 0;
+	Parts[0]->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	Parts[0]->bEnableUpdateRateOptimizations = false;
+	SetActorHiddenInGame(true);
 	Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+}
+
+bool ADHCivilian::GetReady()
+{
+	if (Fresh < 8 && ++Fresh == 8)
+	{
+		// seen for a few frames by now: from here on it may save its work again
+		Parts[0]->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		Parts[0]->bEnableUpdateRateOptimizations = true;
+	}
+	return Fresh >= 2;
 }
 
 void ADHCivilian::Release()

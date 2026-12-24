@@ -56,6 +56,9 @@ public:
 	/** Puts these clothes on. */
 	void Wear(const UDHCivilKit& Kit, const FDHCivilLook& Look, int32 InPerson);
 	void Release();
+	/** Once a frame: whether the pose of whoever it is now has been worked out, so that it can be seen. Until then it works while hidden. */
+	bool GetReady();
+	bool IsReady() const { return Fresh >= 2; }
 	/** Somebody on foot cannot walk through them; machines are never stopped by them. */
 	void SetSolid(bool bSolid);
 	/** How finely all of their pieces are drawn: 0 the finest, 3 the coarsest. */
@@ -79,4 +82,6 @@ private:
 	/** Which parts have a face or a beard to move, one bit each; and what the face shows now, so that nothing is sent twice. */
 	uint32 Faces = 0;
 	float Shape[6] = {};
+	/** Frames since it was given to somebody. */
+	int32 Fresh = 0;
 };

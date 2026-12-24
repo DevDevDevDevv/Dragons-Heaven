@@ -7,6 +7,7 @@
 #include "DHCombatTestSubsystem.h"
 #include "DHGraphicsSubsystem.h"
 #include "DHHoverVehicle.h"
+#include "DHStreets.h"
 #include "DHKeys.h"
 #include "DHMech.h"
 #include "DHMissions.h"
@@ -168,7 +169,7 @@ APawn* UDHMechSubsystem::MechInReach() const
 	for (TActorIterator<APawn> It(GetWorld(), MechType); It; ++It)
 	{
 		const float D = FVector::Dist2D(It->GetActorLocation(), At);
-		if (!It->GetController() && D < HalfWidth(*It) + BoardReach && D < BestDistance)
+		if (!It->GetController() && D < HalfWidth(*It) + BoardReach && D < BestDistance && !UDHStreetsSubsystem::Forbids(*It))
 		{
 			Best = *It;
 			BestDistance = D;
@@ -182,7 +183,7 @@ APawn* UDHMechSubsystem::MechInReach() const
 	for (TActorIterator<ADHHoverVehicle> It(GetWorld()); It; ++It)
 	{
 		const float D = FVector::Dist2D(It->GetActorLocation(), At);
-		if (!It->IsWrecked() && !It->GetController() && D < It->BoardDistance && D < BestDistance)
+		if (!It->IsWrecked() && !It->GetController() && D < It->BoardDistance && D < BestDistance && !UDHStreetsSubsystem::Forbids(*It))
 		{
 			return nullptr;
 		}
@@ -191,7 +192,7 @@ APawn* UDHMechSubsystem::MechInReach() const
 	for (TActorIterator<ADHMech> It(GetWorld()); It; ++It)
 	{
 		const float D = FVector::Dist2D(It->GetActorLocation(), At);
-		if (!It->IsWrecked() && !It->GetController() && !It->bAIEnabled && D < It->BoardDistance && D < BestDistance)
+		if (!It->IsWrecked() && !It->GetController() && !It->bAIEnabled && D < It->BoardDistance && D < BestDistance && !UDHStreetsSubsystem::Forbids(*It))
 		{
 			return nullptr;
 		}

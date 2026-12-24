@@ -18,6 +18,7 @@
 #include "DHKeys.h"
 #include "DHMechBrain.h"
 #include "DHMechWeapon.h"
+#include "DHStreets.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHVitalsComponent.h"
 #include "DHTitleSubsystem.h"
@@ -1191,7 +1192,7 @@ bool ADHMech::Claims(const APawn* Who, const FVector& Other)
 	for (TActorIterator<ADHMech> It(Who->GetWorld()); It; ++It)
 	{
 		const float Mine = FVector::DistSquared2D(Who->GetActorLocation(), It->GetActorLocation());
-		if (!It->bWrecked && !It->bAIEnabled && !It->bArriving && !It->GetController() && Mine < D && Mine < FMath::Square(It->BoardDistance))
+		if (!It->bWrecked && !It->bAIEnabled && !It->bArriving && !It->GetController() && Mine < D && Mine < FMath::Square(It->BoardDistance) && !UDHStreetsSubsystem::Forbids(*It))
 		{
 			return true;
 		}
@@ -1206,13 +1207,13 @@ bool ADHMech::NearestToPlayer(const APawn* Me) const
 		return false;
 	}
 	const float D = FVector::DistSquared2D(Me->GetActorLocation(), GetActorLocation());
-	if (D > FMath::Square(BoardDistance))
+	if (D > FMath::Square(BoardDistance) || UDHStreetsSubsystem::Forbids(this))
 	{
 		return false;
 	}
 	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
 	{
-		if (*It != this && *It != Me && !It->GetController() && (It->IsA<ADHMech>() || It->IsA<ADHHoverVehicle>()) && FVector::DistSquared2D(Me->GetActorLocation(), It->GetActorLocation()) < D)
+		if (*It != this && *It != Me && !It->GetController() && (It->IsA<ADHMech>() || It->IsA<ADHHoverVehicle>()) && FVector::DistSquared2D(Me->GetActorLocation(), It->GetActorLocation()) < D && !UDHStreetsSubsystem::Forbids(*It))
 		{
 			return false;
 		}
@@ -1222,7 +1223,7 @@ bool ADHMech::NearestToPlayer(const APawn* Me) const
 
 void ADHMech::Board(APlayerController* Player)
 {
-	if (!Player || bWrecked)
+	if (!Player || bWrecked || UDHStreetsSubsystem::Forbids(this))
 	{
 		return;
 	}

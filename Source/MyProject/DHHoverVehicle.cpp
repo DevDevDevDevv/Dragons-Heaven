@@ -13,6 +13,7 @@
 #include "DHHoverBrain.h"
 #include "DHHoverMovementComponent.h"
 #include "DHKeys.h"
+#include "DHStreets.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHTitleSubsystem.h"
 #include "Engine/Canvas.h"
@@ -255,7 +256,7 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 	{
 		APlayerController* P = GetWorld()->GetFirstPlayerController();
 		if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance)
-			&& FDHKeys::Hit(P, EDHAct::Use))
+			&& FDHKeys::Hit(P, EDHAct::Use) && !UDHStreetsSubsystem::Forbids(this))
 		{
 			Board(P);
 		}
@@ -331,7 +332,7 @@ void ADHHoverVehicle::Drive(APlayerController* Player, float DeltaTime)
 
 void ADHHoverVehicle::Board(APlayerController* Player)
 {
-	if (!Player || bWrecked || Arriving > 0.f || bAIEnabled)
+	if (!Player || bWrecked || Arriving > 0.f || bAIEnabled || UDHStreetsSubsystem::Forbids(this))
 	{
 		return;
 	}
@@ -533,7 +534,7 @@ void ADHHoverVehicle::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		DrawSight(Hud, Canvas, Scale);
 	}
-	else if (P && Arriving <= 0.f && !bAIEnabled && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
+	else if (P && Arriving <= 0.f && !bAIEnabled && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance) && !UDHStreetsSubsystem::Forbids(this))
 	{
 		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::Format(NSLOCTEXT("DH", "BoardVehicle", "{0}   Board the {1}"), FDHKeys::Label(EDHAct::Use), DisplayName), GEngine->GetMediumFont(), HudCream);
 		T.Scale = FVector2D(1.6f * Scale);
