@@ -621,7 +621,7 @@ def room(r, export=True):
         shell(k, r)
     carpets(k, r)
     for i, (kind, rm, x, y, zz, yaw, l, w, h) in enumerate(P['props']):
-        if rm != r['id']:
+        if rm != r['id'] or kind == 'chest':                                  # chests are things of their own in the game: their lids open
             continue
         with k.push((x, y, zz), yaw):
             T.put(k, 'books_both' if kind == 'shelf' and r['id'] in PAPER else 'prep_table' if kind == 'workbench' and r['id'] in ('galley', 'pantry') else kind, l, w, h, i * 13 + 5)
@@ -684,7 +684,7 @@ def lamps():
                     mid[i] = [sum(q[0] for q in S_) / len(S_), sum(q[1] for q in S_) / len(S_)]
         for i, m in enumerate(mid):
             l = min(want, key=lambda l: math.dist(l['at'][:2], m))
-            zz = top if h < 9 or i % 3 else z + h - 2.0                        # in the high halls every third one hangs far up
+            zz = z + h - 2.0 if r['id'] in ('cargo', 'engine', 'hold') else top if h < 9 or i % 3 else z + h - 2.0          # in the high halls every third one hangs far up; where one walks on galleries, all of them: from below they would leave whoever stands there dark
             best = min((q for q in have if math.dist(q[:2], m) < 3.2 and abs(q[2] - zz) < 2.2 and all(math.dist(q[:2], u[:2]) > 3 for u in used)), key=lambda q: math.dist(q[:2], m), default=None)
             at = [round(float(e), 2) for e in ((best[0], best[1], best[2] - .35) if best else (m[0], m[1], zz))]
             used.append(at)
@@ -768,6 +768,11 @@ def carpets(k, r):
         for j in range(15):
             y = -6.4 + j * .92
             k.add([(105.6, y, z + .012), (107.4, y + .9, z + .012), (107.4, y + 1.3, z + .012), (105.6, y + .4, z + .012)], [(0, 1, 2, 3)], '#D9A93A')
+        k.box((110.2, 0, z - .12), (4.1, 13.3, .24), '#5D6A6C', 'metal')       # and the deck goes on to the hinge of the ramp, under the great door
+        for x in (108.6, 109.2, 111.2, 111.8):
+            k.box((x, 0, z + .006), (.1, 12.9, .012), '#3E4A50', 'metal')
+        for y in np.arange(-6.2, 6.3, .8):
+            k.box((109.55, y, z + .007), (.22, .4, .014), '#D9A93A'), k.box((110.85, y, z + .007), (.22, .4, .014), '#D9A93A')
         for a, b in ((92, -14), (92, 4)):
             for p, q in (((a, b), (a + 10, b)), ((a, b + 10), (a + 10, b + 10)), ((a, b), (a, b + 10)), ((a + 10, b), (a + 10, b + 10))):
                 yellow(*p, *q, paint='cream')

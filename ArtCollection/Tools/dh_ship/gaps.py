@@ -15,6 +15,8 @@ A = json.load(open(PLAN, encoding='utf-8'))
 B = json.load(open(os.path.join(os.path.dirname(PLAN), 'airship_solid.json'), encoding='utf-8'))
 arg = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 C = float(arg[0]) if arg else .2
+if not arg:
+    arg = ['.2']
 LO, HI = np.array([-112., -72., 2.]), np.array([136., 72., 82.])
 N = np.ceil((HI - LO) / C).astype(int)
 R = .32                                                                  # her capsule: 32 cm wide on each side, 1.74 m high, steps of 42 cm
@@ -71,8 +73,42 @@ for w in A['ways']:
         ax = abs(w['out'][0] - x) > abs(w['out'][1] - y)
         s = .12 * np.sign((w['out'][0] - x) if ax else (w['out'][1] - y))
         fill([x + s * ax, y + s * (not ax), z + w['h'] / 2, .14 if ax else w['w'], w['w'] if ax else .14, w['h'], 0, 0], 0)
-if os.environ.get('DH_DOOR', '1') == '1':                                # the great door in the nose, drawn by ship.py
-    fill([float(os.environ.get('DH_DOORX', 133)), 0, 10, .6, 20, 14, 0, 0], 0)
+def skin(name, at=(0, 0, 0)):
+    """the hull is solid as it is drawn: its triangles, as points closer than a cell"""
+    import bpy
+    old = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=os.path.join(HERE, '..', '..', 'Environment', 'Ship', 'Exports', 'SM_DH_S_%s.fbx' % name))
+    for o in set(bpy.data.objects) - old:
+        if o.type != 'MESH':
+            continue
+        m = o.data
+        m.calc_loop_triangles()
+        V = np.empty(len(m.vertices) * 3)
+        m.vertices.foreach_get('co', V)
+        M = np.array(o.matrix_world)
+        V = V.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+        V = V * [1, -1, 1] + np.array(at)
+        F = np.empty(len(m.loop_triangles) * 3, int)
+        m.loop_triangles.foreach_get('vertices', F)
+        P3 = V[F.reshape(-1, 3)]
+        L = np.max([np.linalg.norm(P3[:, i] - P3[:, i - 1], axis=1) for i in range(3)], axis=0)
+        for n in np.unique(np.ceil(L / (C * .45)).astype(int)):
+            T3 = P3[np.ceil(L / (C * .45)).astype(int) == n]
+            for i in range(n + 1):
+                for j in range(n + 1 - i):
+                    q = ((T3[:, 0] * (i / n) + T3[:, 1] * (j / n) + T3[:, 2] * (1 - (i + j) / n) - LO) / C).astype(int) if n else ((T3[:, 0] - LO) / C).astype(int)
+                    q = q[((q >= 0) & (q < N)).all(1)]
+                    S[q[:, 0], q[:, 1], q[:, 2]] = True
+
+
+if '--' in sys.argv:                                                     # in Blender: with the hull, and the great door shut
+    sj = json.load(open(os.path.join(DATA, 'ship.json'), encoding='utf-8'))
+    for q in sj['pieces']:
+        if q['solid']:
+            skin(q['mesh'][8:], q['at'])
+    skin('door', sj['door'])
+    r_ = sj['ramp']
+    skin('ramp', (r_[0] - 27, 0, r_[2] - .9))
 for l in A['lifts']:
     fill([l['at'][0], l['at'][1], l['floors'][0] - .08, l['l'] - .06, l['w'] - .06, .18, 0, 0], 1)
     for z in l['floors']:
@@ -94,7 +130,8 @@ def shift(M, i, j):
 W = np.zeros_like(S)
 for i, j in disc:
     W |= shift(S, i, j)
-hi = int(round(1.74 / C))
+TALL = float(arg[1]) if len(arg) > 1 else 1.74                            # .95: crouching
+hi = int(round(TALL / C))
 Bad = np.zeros_like(S)
 for k in range(0, hi):
     Bad[:, :, :N[2] - k] |= W[:, :, k:]
@@ -200,7 +237,78 @@ def where(p):
     return ' '.join(n)
 
 
+STEP3 = np.array([N[1] * N[2], N[2], 1])
+MARK = np.zeros(int(np.prod(N)), np.int32)
+
+
+def once(f):
+    """every place once, without sorting"""
+    MARK[f] = np.arange(len(f), dtype=np.int32)
+    return f[MARK[f] == np.arange(len(f), dtype=np.int32)]
+
+
+def spread(start):
+    """how many steps from here to everywhere, until it is below the ship"""
+    D = np.full(MARK.shape, -1, np.int16)
+    F = Free.reshape(-1)
+    q = once(np.asarray(start) @ STEP3)
+    D[q] = 0
+    n = 0
+    while len(q) and n < 900:
+        n += 1
+        nx = []
+        for s in STEP3:
+            for w in (s, -s):
+                p = q + w                                               # the rim of the grid is never free
+                p = p[F[p] & (D[p] < 0)]
+                D[p] = n
+                nx.append(p)
+        q = once(np.concatenate(nx))
+        if len(q) and (q % N[2] <= 2).any():
+            break
+    return D.reshape(N)
+
+
+for ax in range(3):                                                      # the rim
+    s = [slice(None)] * 3
+    for e in (0, -1):
+        s[ax] = e
+        Free[tuple(s)] = False
 res = dict(out=[], edge=[])
+roof = [q for q in A['rooms'] if q['use'] == 'open'][0]
+# from the first cells outside the rooms on: does one come under the ship from there?
+for it in range(12 if Out else 0):
+    X = np.concatenate(Out)
+    P_ = X * C + LO
+    rb = roof['box']
+    X = X[~((P_[:, 0] > rb[0] - 2) & (P_[:, 0] < rb[2] + 2) & (P_[:, 2] > roof['z'] - 1))]
+    if not len(X):
+        break
+    D = spread(X)
+    low = np.argwhere(D[:, :, 2] >= 0)
+    if not len(low):
+        print('CLOSED: no way under the ship', flush=True)
+        break
+    v = low[np.argmin(D[low[:, 0], low[:, 1], 2])]
+    p = np.array([v[0], v[1], 2])
+    way = [p.copy()]
+    while D[tuple(p)] > 0:
+        for ax, s in ((2, 1), (0, 1), (0, -1), (1, 1), (1, -1), (2, -1)):
+            q = p.copy()
+            q[ax] += s
+            if (q >= 0).all() and (q < N).all() and D[tuple(q)] == D[tuple(p)] - 1:
+                p = q
+                break
+        way.append(p.copy())
+    way = np.array(way[::-1]) * C + LO + C / 2
+    tight = way[:max(3, int(3 / C))]
+    print('WAY OUT  ' + '  '.join('(%.1f %.1f %.1f)' % tuple(w) for w in way[::max(1, len(way) // 9)]), where(way[0]), flush=True)
+    a = cell(way[0])
+    s3 = tuple(slice(max(v - int(1.2 / C), 0), v + int(1.2 / C) + 1) for v in a)
+    Free[s3] = False                                                     # shut, and look for the next one
+    Out = [o[Free[o[:, 0], o[:, 1], o[:, 2]]] for o in Out]
+    Out = [o for o in Out if len(o)]
+
 for q in clusters(np.concatenate(Out), 1.0) if Out else []:
     a, b = q.min(0), q.max(0)
     print('OUT   x %.1f..%.1f y %.1f..%.1f z %.1f..%.1f  %d  %s' % (a[0], b[0], a[1], b[1], a[2], b[2], len(q), where(q.mean(0))), flush=True)
@@ -211,10 +319,15 @@ deep = int(2.5 / C)
 Any = np.zeros_like(S)                                                   # something to land on within 2.5 m below
 for k in range(1, deep + 1):
     Any[:, :, k:] |= Stand[:, :, :N[2] - k]
+Deck = np.zeros_like(S)                                                  # she stands on a floor or a stair, not on a piece of furniture
+for i, j in disc:
+    Deck[:, :, 1:] |= shift((K == 1) | (K == 2), i, j)[:, :, :-1]
+for i, j in disc:
+    Deck[:, :, 1:] &= ~shift(K == 4, i, j)[:, :, :-1]
 Drop = Free & Seen & ~Any & ~Stand
 E = np.zeros_like(S)
 for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-    E |= shift(Stand & Seen, i, j) & Drop
+    E |= shift(Stand & Seen & Deck, i, j) & Drop
 for q in clusters(np.argwhere(E), .8):
     if len(q) * C < .4:
         continue
