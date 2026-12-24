@@ -58,7 +58,8 @@ public:
 	bool IsShowing() const { return Phase == EPhase::Look; }
 	/** She takes them now. */
 	void Hurry();
-	FString Report() const;
+	/** For tests. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Loot") FString Report() const;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override { return WorldType == EWorldType::Game || WorldType == EWorldType::PIE; }

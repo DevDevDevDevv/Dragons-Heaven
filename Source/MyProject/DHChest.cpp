@@ -246,7 +246,7 @@ void UDHChestSubsystem::Lay(const TArray<FDHShownFind>& Finds)
 		const float Long = FMath::Max(2. * E.GetMax(), 1.);
 		T.Middle = B.Origin;
 		T.bFlat = E.Z < 0.42 * FMath::Max(E.X, E.Y);
-		T.Size = F.Mesh.IsValid() ? FMath::Min(58.f / Long, 1.f) : FMath::Clamp(25.f / Long, 0.85f, 1.45f);
+		T.Size = F.Mesh.IsValid() ? FMath::Min(58.f / Long, 1.f) : FMath::Clamp(32.f / Long, 0.95f, 1.85f);
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner, NAME_None, RF_Transient);
 		Dress(C);
 		C->SetStaticMesh(M);
@@ -267,17 +267,18 @@ void UDHChestSubsystem::Lay(const TArray<FDHShownFind>& Finds)
 		float Sum = 0.f;
 		for (int32 I = 0; I < Many; ++I)
 		{
-			Wide1.Add(Things[First + I].Find.Mesh.IsValid() ? 58.f : 29.f);
+			Wide1.Add(Things[First + I].Find.Mesh.IsValid() ? 62.f : 36.f);
 			Sum += Wide1.Last();
 		}
-		float At = Sum * 0.5f - 14.f;
+		// the first beside her head, not behind it: from there on to her right, where the view looks past her
+		float At = FMath::Min(Sum * 0.5f, 9.f);
 		for (int32 I = 0; I < Many; ++I)
 		{
 			FThing& T = Things[First + I];
 			const float Y = At - Wide1[I] * 0.5f, Off1 = Many > 1 ? (I / float(Many - 1) - 0.5f) * 2.f : 0.f;
 			At -= Wide1[I];
 			T.Row = Row;
-			T.Hangs = FVector(Row ? -12. : 6., Y, (Row ? 112. : 80.) - 5. * Off1 * Off1);
+			T.Hangs = FVector(Row ? -12. : 6., Y, (Row ? 126. : 84.) - 5. * Off1 * Off1);
 			const float Low = T.Body.IsValid() ? T.Body->GetStaticMesh()->GetBounds().BoxExtent.Z : 5.f;
 			T.Lies = FVector(Rows == 1 ? (I & 1 ? -9. : 8.) : Row ? -13. : 11., FMath::Clamp(Many > 1 ? -Off1 * 30.f : 0.f, -32.f, 32.f), Tray + Low);
 			T.Yaw = (I * 47 + Row * 71) % 70 - 35.f;
@@ -533,7 +534,7 @@ void UDHChestSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 			{
 				continue;
 			}
-			const FVector P = Canvas->Project(W.TransformPosition(T.Hangs - FVector(0, 0, 15.5)));
+			const FVector P = Canvas->Project(W.TransformPosition(T.Hangs - FVector(0, 0, 19.)));
 			if (P.Z <= 0.)
 			{
 				continue;
