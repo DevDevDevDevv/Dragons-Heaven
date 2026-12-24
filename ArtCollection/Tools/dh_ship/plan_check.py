@@ -578,6 +578,9 @@ for p in S['places'].values():
         bad('station: %s stands in something' % p['id'])
 
 
+for c in S['chests']:
+    if not nearest(sgrid, c['at'], SX0, SY0, SNX, SNY, 2):
+        bad('station: %s cannot be got at' % c['id'])
 for x in S['switches']:
     q = nearest(sgrid, x['at'], SX0, SY0, SNX, SNY, 2)
     if not q or not search(sgrid, SX0, SY0, SNX, SNY, x['at'], S['places']['post.map']['at']):

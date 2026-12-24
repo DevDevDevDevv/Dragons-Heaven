@@ -677,8 +677,3 @@ man('tower.guard', 'Trooper', 'Command', [('towerfoot.door', None, *G), ('towerf
 man('dome.watch', 'TrooperShot', 'Roof', [('dome.look1', None, 40, 80), ('dome.look2', None, 40, 80)])
 man('roof.one', 'Trooper', 'Roof', [('roof.guard1', None, *G)])
 man('roof.two', 'TrooperShot', 'Roof', [('roof.guard2', None, 30, 60), ('roof.guard3', None, 30, 60)])
-
-PAPERS = {'cargo': 'ShipLoading', 'galley': 'ShipKitchen', 'surgery': 'ShipSurgeon', 'enginecontrol': 'ShipEngine', 'crewhall': 'ShipLetter', 'checkpoint': 'ShipPatrol', 'testroom': 'ShipTest', 'gallery': 'ShipOldGun', 'chart': 'ShipRoute'}
-for c in chests:
-    if c['room'] in PAPERS and c['id'].endswith('.1'):
-        c['paper'] = PAPERS[c['room']]

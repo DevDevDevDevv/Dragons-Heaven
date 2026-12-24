@@ -1,5 +1,6 @@
 {
   "categories": [
+    { "id": "Story",  "name": "A matter of the guild" },
     { "id": "Street", "name": "City streets" },
     { "id": "Hunt",   "name": "Bounties" },
     { "id": "Search", "name": "Searches" },
@@ -10,6 +11,7 @@
   ],
 
   "missions": [
+    {"id": "DragonFire", "category": "Story", "faction": "Empire", "level": 4, "name": "The Dragon Fire plans", "story": "Airship", "text": "The Brazilian Empire has an airship at its station in the north, and in the archive of that airship lie the drawings of a weapon called Dragon Fire. We want them read here, not there. Go in quietly, take the plans and come back. Your machine stays near: you will need it at the end.", "marks": 1500, "xp": 1400, "items": {"Alloy": 4, "Orders": 2}, "standing": 12},
     { "id": "Loiterers", "category": "Street", "faction": "Gangs", "level": 1, "name": "Company at the counter", "place": "Street",
       "text": "A few young men have been standing outside the same shop since Tuesday, and nobody buys anything any more. Ask them to stand somewhere else.",
       "steps": [ { "kind": "Go", "text": "Go to {place}", "radius": 45 }, { "kind": "Fell", "text": "Drive off the gang", "group": "Toughs" } ],

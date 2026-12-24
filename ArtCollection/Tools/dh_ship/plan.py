@@ -427,4 +427,5 @@ if os.path.exists(os.path.join(HERE, 'plan_yard.py')):                    # Agen
     exec(open(os.path.join(HERE, 'plan_yard.py'), encoding='utf-8').read())
 stand_up(S['places'].values(), S['crew'], S['props'])
 heard()
+search_yard()
 exec(open(os.path.join(HERE, 'plan_check.py'), encoding='utf-8').read())

@@ -117,6 +117,8 @@ struct FDHShipChest
 	FName Id, Table, Paper, Room;
 	FVector At = FVector::ZeroVector;
 	float Yaw = 0.f;
+	/** In one of the station's houses, in its measures. */
+	bool bStation = false;
 };
 
 /** A way into the ship while it stands at its dock. */

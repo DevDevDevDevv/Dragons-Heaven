@@ -208,4 +208,23 @@ def heard():
     with open(os.path.join(os.path.dirname(OUT), 'ship_sounds.json'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('{\n "note": "Written by plan.py (plan_tale.py, HEARD): what is heard in which room; at in metres, far in metres, loop is SW_DH_<loop>",\n "sounds": [\n  %s\n ]\n}\n' % ',\n  '.join(json.dumps(q) for q in rows))
 
+# ---- what lies in the first chest of a room to be read (the words stand in loot.json)
+PAPERS = {'cargo': 'ShipLoading', 'galley': 'ShipKitchen', 'surgery': 'ShipSurgeon', 'enginecontrol': 'ShipEngine', 'crewhall': 'ShipLetter', 'checkpoint': 'ShipPatrol', 'testroom': 'ShipTest', 'gallery': 'ShipOldGun', 'chart': 'ShipRoute',
+          'chapel': 'ShipChapel', 'listening': 'ShipListening', 'trophy': 'ShipTrophy', 'guests': 'ShipGuests', 'towerfoot': 'ShipHatch', 'wardroom': 'ShipKeys', 'supply': 'ShipStores', 'pantry': 'ShipTrays', 'garden': 'ShipGarden', 'cabins': 'ShipColonel'}
+for c in chests:
+    if c['room'] in PAPERS and c['id'].endswith('.1'):
+        c['paper'] = PAPERS[c['room']]
+for r in PAPERS:
+    if not any(c.get('paper') == PAPERS[r] for c in chests):
+        bad('no chest in %s for the paper %s' % (r, PAPERS[r]))
 
+
+def search_yard():
+    """what can be searched at the station: (house, table, x, y where she stands, yaw towards the piece of furniture, paper)"""
+    S['chests'] = []
+    for house, table, x, y, yaw, paper in (
+            ('gatehouse', 'Crew', -22.4, 207.5, 180, 'StationGap'), ('barracks', 'Crew', -113.6, 164.5, 0, None), ('barracks', 'Galley', -132, 204.1, 90, None), ('barracks', 'Armoury', -127, 159.8, 270, None),
+            ('post', 'Command', 96.0, 180.5, 0, 'StationWatch'), ('post', 'Officer', 89.6, 176, 180, None), ('works', 'Workshop', -27.7, 178.6, 180, 'StationLamps'), ('works', 'Workshop', -4.5, 167.8, 270, None),
+            ('store', 'Cargo', -129.9, -70.8, 270, 'StationCrates'), ('store', 'Cargo', -124.6, -18.2, 270, None), ('pumps', 'Workshop', 139, 114.1, 270, None), ('pumps', 'Crew', 133, 138.4, 90, None)):
+        n = sum(c['room'] == house for c in S['chests']) + 1
+        S['chests'].append(dict(id='ship.%s.%d' % (house, n), table=table, room=house, at=r2((x, y, 0)), yaw=yaw, **({'paper': paper} if paper else {})))

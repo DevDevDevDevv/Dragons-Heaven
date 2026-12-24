@@ -365,7 +365,50 @@ MORE = dict(
     ribwalk=[(wall_, 'crates rope_coils barrels', 12, 1), (rows_, 'crates', 3)],
     roof=[],
 )
+# A second round for the rooms whose middle was still bare floor. It runs after the first, so nothing that stood already moves.
+ISLES.update(
+    ring=lambda i: ([('boxing_ring', 0, 0, 0, 5.4, 5.4, .95), ('stool', -2.95, 2.0, 0, .4, .4, .5)], 6.4, 5.4, .95),
+    horse=lambda i: ([('vault_horse', 0, 0, 0, 1.8, .6, 1.3)], 2.6, .8, 1.3),
+    anvil=lambda i: ([('anvil', 0, 0, 0, 1.0, .7, .95), ('barrels', .1, 1.05, 0, .9, .7, .95)], 1.4, 2.2, .95),
+    draw=lambda i: ([('drawing_table', 0, 0, 0, 1.0, 2.0, 1.2), ('stool', -.85, 0, 0, .4, .4, .5)], 1.9, 2.0, 1.2),
+    ward=lambda i: ([('bed', 0, 0, 0, 2.0, 1.0, .55), ('drawers', -.75, .85, 90, .5, .5, .6), ('curtain', 0, -.95, 0, 2.6, .1, 2.0)], 2.6, 2.6, 2.0),
+    office=lambda i: ([('files', 0, 1.55, 180, 4.4, .7, 2.2), ('desk', -1.0, 0, 90, .8, 1.7, .78), ('chair', -1.0, -1.0, 90, .5, .5, .46), ('desk', 1.1, 0, 90, .8, 1.7, .78), ('chair', 1.1, -1.0, 90, .5, .5, .46)], 4.4, 3.8, 2.2),
+    radio=lambda i: ([('console', .5, 0, 0, .8, 3.0, 1.25), ('stool', -.6, -.7, 0, .4, .4, .5), ('stool', -.6, .7, 0, .4, .4, .5)], 2.1, 3.0, 1.25),
+    globe=lambda i: ([('globe', 0, 0, 0, 1.4, 1.4, 1.6)], 1.4, 1.4, 1.6), winch=lambda i: ([('winch', 0, 0, 0, 3.0, 2.4, 1.3)], 3.0, 2.4, 1.3))
+FULLER = dict(
+    towerfoot=[(rows_, 'winch', 2), (rows_, 'cable', 2), (rows_, 'generator', 2), (rows_, 'bench_lab', 2), (rows_, 'crates', 3)],
+    drillP=[(rows_, 'ring', 1), (rows_, 'horse', 4), (rows_, 'dummy', 4), (rows_, 'benches', 5), (rows_, 'rack', 1)],
+    command=[(rows_, 'radio', 6, 0, 1.6, 1.6, (62, -20, 84, 20)), (rows_, 'desks', 3, 0, 1.6, 1.6, (62, -20, 84, 20)), (rows_, 'map', 1, 90, 1.6, 1.6, (62, -20, 84, 20))],
+    inner=[(rows_, 'case', 2, 90), (rows_, 'statue', 4)],
+    anteroom=[(wall_, 'armour bench', 4, 1), (rows_, 'desk', 1), (rows_, 'lamp', 2)],
+    hold=[(rows_, 'winch', 1), (rows_, 'crates', 4), (rows_, 'sandbags', 3), (rows_, 'speeder', 1)],
+    testroom=[(rows_, 'radio', 2), (rows_, 'trolley', 2)],
+    listening=[(rows_, 'radio', 6), (rows_, 'office', 3), (rows_, 'map', 1), (rows_, 'chairs', 2), (rows_, 'lamp', 4)],
+    engine=[(rows_, 'pump', 6), (rows_, 'bench_lab', 5), (rows_, 'crates', 4), (rows_, 'drum', 4), (rows_, 'trolley', 4)],
+    research=[(rows_, 'lab', 5), (rows_, 'office', 3), (rows_, 'bench_lab', 3), (rows_, 'pump', 1)],
+    sickbay=[(rows_, 'ward', 8), (rows_, 'desk', 2), (rows_, 'eat_short', 1), (rows_, 'trolley', 3)],
+    gallery=[(rows_, 'case', 5), (rows_, 'statue', 4), (rows_, 'palm', 4), (rows_, 'benches', 4)],
+    enginecontrol=[(rows_, 'radio', 5), (rows_, 'office', 2), (rows_, 'map', 1)],
+    comms=[(rows_, 'radio', 4), (rows_, 'office', 3), (rows_, 'lamp', 3)],
+    guests=[(rows_, 'lounge', 3), (rows_, 'cards', 2), (rows_, 'planter', 3)],
+    drawing=[(rows_, 'draw', 8), (rows_, 'map', 1), (rows_, 'office', 1)],
+    chart=[(rows_, 'globe', 2), (rows_, 'draw', 3), (rows_, 'office', 1), (rows_, 'chairs', 2)],
+    smithy=[(rows_, 'anvil', 5), (rows_, 'bench_lab', 2), (rows_, 'drum', 1), (rows_, 'trolley', 2)],
+    trophy=[(rows_, 'case', 5), (rows_, 'chairs', 3), (rows_, 'palm', 4)],
+    machines=[(rows_, 'bench_lab', 2), (rows_, 'trolley', 2)],
+    intel=[(rows_, 'office', 3), (rows_, 'lamp', 3)],
+    crewhall=[(rows_, 'lounge', 3), (rows_, 'cards', 3), (rows_, 'benches', 4)],
+    cabins=[(rows_, 'lounge', 3), (rows_, 'desk', 3), (rows_, 'palm', 2)],
+    laboratory=[(rows_, 'lab', 3), (rows_, 'office', 1), (rows_, 'trolley', 2)],
+    workshop=[(rows_, 'bench_lab', 3), (rows_, 'crates', 2)],
+    spares=[(rows_, 'shelf', 5), (rows_, 'trolley', 3)],
+    barracksS=[(rows_, 'cards', 3), (rows_, 'benches', 5)],
+    dome=[(rows_, 'palm', 3), (rows_, 'globe', 1)],
+    pantry=[(rows_, 'eat_short', 1), (rows_, 'trolley', 1)],
+)
 m_said = {}
 for m_room, m_todo in MORE.items():
     m_said[m_room] = [f(m_room, *a) for f, *a in m_todo]
+for m_room, m_todo in FULLER.items():
+    m_said[m_room] = m_said.get(m_room, []) + ['+'] + [f(m_room, *a) for f, *a in m_todo]
 print('more furniture: %d pieces; %s' % (len(props), ' '.join('%s %s' % (k, '/'.join(map(str, v))) for k, v in m_said.items() if v)))

@@ -510,7 +510,7 @@ void UDHAirshipMission::Register()
 	// ---- what can be found
 	for (const FDHShipChest& C : Plan.Chests)
 	{
-		Loot->AddChest(C.Id, C.Table, FTransform(FRotator(0, C.Yaw, 0), C.At), Aboard, C.Paper);
+		Loot->AddChest(C.Id, C.Table, FTransform(FRotator(0, C.Yaw, 0), C.At), C.bStation ? Ground : Aboard, C.Paper);
 	}
 	Use->Ask(this, [this](const ADHAvocet& Her, const FVector& HerFeet, TArray<FDHUse>& Out)
 	{

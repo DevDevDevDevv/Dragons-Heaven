@@ -357,9 +357,8 @@ bool FDHShipPlan::Read()
 			D.bBolted = E->GetBoolField(TEXT("bolted"));
 		}
 	}
-	for (const auto& V : Row(O, TEXT("chests")))
+	const auto Chest = [this](const FJson& P, bool bStation)
 	{
-		const FJson P = V->AsObject();
 		FDHShipChest& C = Chests.AddDefaulted_GetRef();
 		C.Id = Name(P, TEXT("id"));
 		C.Table = Name(P, TEXT("table"));
@@ -367,6 +366,11 @@ bool FDHShipPlan::Read()
 		C.Room = Name(P, TEXT("room"));
 		C.At = Point(Row(P, TEXT("at")));
 		C.Yaw = Num(P, TEXT("yaw"));
+		C.bStation = bStation;
+	};
+	for (const auto& V : Row(O, TEXT("chests")))
+	{
+		Chest(V->AsObject(), false);
 	}
 	for (const auto& V : Row(O, TEXT("ways")))
 	{
@@ -431,6 +435,10 @@ bool FDHShipPlan::Read()
 		const FJson P = V->AsObject();
 		const FJsonRow& B = Row(P, TEXT("box"));
 		Houses.Emplace(FBox(FVector(At(B, 0), At(B, 1), -1.) * 100., FVector(At(B, 2), At(B, 3), Num(P, TEXT("h"), 5.)) * 100.), float(Num(P, TEXT("light"), 0.5)));
+	}
+	for (const auto& V : Row(S, TEXT("chests")))
+	{
+		Chest(V->AsObject(), true);
 	}
 	for (const auto& V : Row(S, TEXT("switches")))
 	{
