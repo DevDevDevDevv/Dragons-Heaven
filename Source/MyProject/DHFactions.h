@@ -36,6 +36,7 @@ struct FDHUnitDef
 	UPROPERTY() FName Faction;
 	UPROPERTY() FText Name;
 	/** The folder and the mesh under Characters, and what is carried, by their folders under Weapons. */
+	/** Name of the body, or several with commas between them: the faces of this kind. */
 	UPROPERTY() FString Body;
 	UPROPERTY() TArray<FString> Weapons;
 	UPROPERTY() float Health = 80.f;
@@ -272,14 +273,14 @@ public:
 	DECLARE_MULTICAST_DELEGATE_OneParam(FForce, int32);
 	FForce OnCleared;
 
-	/** One person of a kind, at once. */
-	ADHFighter* Spawn(FName Unit, const FVector& Feet, float Yaw);
+	/** One person of a kind, at once. Who: a number of his own, by which he has always the same one of the faces of his kind. */
+	ADHFighter* Spawn(FName Unit, const FVector& Feet, float Yaw, int32 Who = 0);
 	/** One machine with somebody in it. */
 	APawn* SpawnMachine(FName Machine, FName Crew, uint8 Team, const FVector& Ground, float Yaw, float Health);
 	static UClass* MachineClass(FName Id);
 	/** Whose skeleton and clips everybody has, and the body a kind of person wears. */
 	static const ACharacter* ModelOf(const UWorld* W);
-	static USkeletalMesh* BodyOf(const FDHUnitDef& U);
+	static USkeletalMesh* BodyOf(const FDHUnitDef& U, int32 Who = 0);
 
 	/** For tests: sets a group down before the player, this many metres off, and says what there is. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Factions") int32 Test(FName Group, float Away = 30.f, bool bHunts = false);

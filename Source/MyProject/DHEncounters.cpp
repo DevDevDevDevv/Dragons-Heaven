@@ -8,6 +8,7 @@
 #include "DHDeliverySubsystem.h"
 #include "DHMapSubsystem.h"
 #include "DHProgress.h"
+#include "DHShipPlan.h"
 #include "DHTitleSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -69,6 +70,11 @@ FVector2D UDHEncounterSubsystem::OpenDesert(FRandomStream& Dice, float Near, flo
 		const double A = Dice.FRandRange(0.f, UE_TWO_PI), R = FMath::Sqrt(FMath::Lerp(double(Near) * Near, double(Far) * Far, double(Dice.FRand()))) * 100.0;
 		const FVector2D P = Middle + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R;
 		if (FMath::Abs(P.X) > Edge || FMath::Abs(P.Y) > Edge)
+		{
+			continue;
+		}
+		// the Empire's airship station keeps its own ground
+		if (FVector2D::Distance(FVector2D(FDHShipPlan::Get().StationAt), P) < 60000.0)
 		{
 			continue;
 		}
@@ -652,7 +658,7 @@ void UDHEncounterSubsystem::Tick(float DeltaSeconds)
 		Force->Dismiss(WildForce, true);
 		WildForce = 0;
 	}
-	if (bQuiet)
+	if (bQuiet || bHushed)
 	{
 		return;
 	}

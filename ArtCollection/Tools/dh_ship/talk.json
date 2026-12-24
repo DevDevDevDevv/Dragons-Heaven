@@ -1,0 +1,66 @@
+{
+ "scene": {
+  "note": "Discovery, in the archive, seen through the slats of the vent. Colonel: old, dry, tired of everybody. Captain: young, eager, frightened.",
+  "speakers": {
+   "Colonel": {"name": "Colonel Amaral", "unit": "Colonel", "from": "archive.officer1"},
+   "Captain": {"name": "Captain Vidal", "unit": "Captain", "from": "archive.officer2"}
+  },
+  "lines": [
+   {"who": "", "text": "Footsteps outside. Two voices, coming closer.", "secs": 2.6, "cue": "Steps"},
+   {"who": "Captain", "text": "The guards swear that nobody came through, Colonel.", "secs": 3.0, "cue": "Enter"},
+   {"who": "Colonel", "text": "Guards swear a great deal. Open it.", "secs": 2.6, "cue": "Look"},
+   {"who": "Captain", "text": "The lock has been worked. Look at the scratches.", "secs": 2.9, "cue": "Case"},
+   {"who": "Colonel", "text": "The case is empty.", "secs": 2.2, "cue": "Empty"},
+   {"who": "Captain", "text": "Dragon Fire... somebody has taken Dragon Fire.", "secs": 3.0},
+   {"who": "Colonel", "text": "Somebody who is still on this ship. There is nothing out there but the sea.", "secs": 3.8, "cue": "Turn"},
+   {"who": "Captain", "text": "Shall I have every deck searched?", "secs": 2.3},
+   {"who": "Colonel", "text": "Every deck. And tell the bridge to turn round. At the station there are machines, and room to use them.", "secs": 5.0},
+   {"who": "Captain", "text": "Back to the station. At once, Colonel!", "secs": 2.4, "cue": "Leave"}
+  ]
+ },
+ "chat": {
+  "Guard": [
+   ["Anything?", "Sand. And after that, sand."],
+   ["They say we sail over the mountains today.", "They say that every day."],
+   ["My boots have more holes than the hull.", "Go to the quartermaster. Bring a gift."]
+  ],
+  "Mess": [
+   ["What is in this?", "Do not ask the cook. He might answer."],
+   ["Second company got oranges.", "Second company got the oranges we loaded."],
+   ["I dreamt of my mother's beans again.", "Eat your soup and dream louder."]
+  ],
+  "Hold": [
+   ["Is the third tank tied down?", "Twice. I slept under it once, I tie it down twice."],
+   ["Two go down first, two cover them.", "And who covers the two that cover?"],
+   ["The left cradle sings when we climb.", "Everything on this ship sings when we climb."]
+  ],
+  "Works": [
+   ["It draws too much current.", "It is a weapon. It draws as much as it likes."],
+   ["Who changed this drawing?", "The colonel. In ink."],
+   ["The archive wants the last sheet back.", "The archive can wait until it is right."]
+  ],
+  "Officers": [
+   ["They keep the red drawing under glass now.", "As if glass had ever stopped anybody."],
+   ["Two guards before one door. For paper!", "For that paper I would put four."],
+   ["The colonel does not sleep.", "The colonel does not trust those who do."]
+  ],
+  "Station": [
+   ["She leaves as soon as the last crates are in.", "Then carry slower. I like the quiet here."],
+   ["Somebody saw tracks at the water pipe.", "Foxes."],
+   ["The gate guard asks everybody for papers.", "And who asks the crates?"]
+  ]
+ },
+ "calls": {
+  "Boarding": "Last crates on board! All hands to their stations!",
+  "TakeOff": "Cast off. Engines, slow ahead.",
+  "Sea": "We are over the sea. Course held.",
+  "Search": "This is the bridge. There is a stranger on board. Search every deck.",
+  "Returning": "We are going back to the station. Close the gangways, nobody leaves the ship.",
+  "Minute": "One minute to the station. Machines, stand ready.",
+  "Landing": "Landing. Men of the station, surround the ship!",
+  "Seen": "Movement on the {zone}. Go and look.",
+  "ShipAlarm": "Guards to the {zone}! There is a stranger there.",
+  "Farewell": "Leave the station. Leave everything. Up, up!",
+  "StationAlarm": "Alarm! Somebody is in the yard! Close the doors!"
+ }
+}

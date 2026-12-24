@@ -1,0 +1,34 @@
+{
+  "stories": [
+    {
+      "id": "Airship",
+      "name": "The Imperial airship",
+      "restore": ["Mission", "Ship", "Battle", "ShipCrew", "StationCrew", "Watch", "Locks", "Vents", "Senses"],
+      "states": [
+        { "id": "Travel", "phase": "BeforeBoarding", "text": "Go to the Imperial airship station", "needs": ["StationReady", "ShipDocked", "AtStation"], "keep": true },
+        { "id": "Infiltrate", "phase": "BeforeBoarding", "text": "Find a way aboard the airship", "hint": "The ramp is guarded. There are other ways in", "needs": ["Aboard"], "keep": true },
+        { "id": "Stowed", "phase": "Aboard", "text": "Stay out of sight in the tank hold", "hint": "She casts off as soon as she is loaded", "needs": ["Airborne"], "keep": true },
+        { "id": "Climb", "phase": "Aboard", "text": "Work your way up to the archive", "hint": "It lies high up in the ship, beyond the research rooms", "needs": ["ArchiveFound"], "keep": true },
+        { "id": "Lock", "phase": "Aboard", "text": "Open the archive", "hint": "Six pins. There is another way in, from above", "needs": ["ArchiveOpen"], "keep": true },
+        { "id": "Plans", "phase": "Aboard", "text": "Take the Dragon Fire plans", "needs": ["PlansTaken"] },
+        { "id": "Discovery", "phase": "Aboard", "needs": ["SceneOver", "Turned"] },
+        { "id": "Escape", "phase": "Escape", "text": "Reach the roof before the ship lands", "hint": "They know that somebody is aboard", "clock": "until landing", "needs": ["Landed"], "keep": true },
+        { "id": "Roof", "phase": "Escape", "text": "Your machine is coming down on the roof", "hint": "Keep the ring in the middle of the roof clear", "needs": ["OnRoof", "MechThere"] },
+        { "id": "Board", "phase": "Escape", "text": "Get into your machine", "needs": ["InMech"], "keep": true },
+        { "id": "LastFight", "phase": "Escape", "text": "Defeat the machines of the station", "needs": ["BattleWon"] },
+        { "id": "Away", "phase": "Escape", "needs": ["ShipGone"] }
+      ]
+    },
+    {
+      "id": "TestStory",
+      "name": "For tests",
+      "restore": ["Second", "First"],
+      "states": [
+        { "id": "One", "phase": "A", "text": "The first thing", "needs": ["Alpha", "Beta"] },
+        { "id": "Two", "phase": "A", "text": "The second thing", "clock": "until it is over", "seconds": 6, "needs": ["TimeUp"], "keep": true },
+        { "id": "Three", "phase": "B", "text": "The third thing", "clock": "until landing", "needs": ["Gamma"], "keep": true },
+        { "id": "Four", "phase": "B", "text": "The last thing", "needs": ["Delta"] }
+      ]
+    }
+  ]
+}

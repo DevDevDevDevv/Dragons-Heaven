@@ -12,6 +12,7 @@
 #include "DHHoverMovementComponent.h"
 #include "DHHoverVehicle.h"
 #include "DHMapSubsystem.h"
+#include "DHShipPlan.h"
 #include "DHSky.h"
 #include "DHTitleSubsystem.h"
 #include "Engine/SkeletalMesh.h"
@@ -106,7 +107,7 @@ bool UDHConvoySubsystem::Somewhere(FVector2D& Out, float Near, float Far) const
 	for (int32 I = 0; I < 40; ++I)
 	{
 		const FVector2D P = Me + FVector2D(FRotator(0, Dice.FRandRange(-180.f, 180.f), 0).Vector()) * Dice.FRandRange(Near, Far);
-		if (P.GetAbsMax() > DHConvoyLocal::Edge || FVector2D::Distance(P, City) < DHConvoyLocal::City + 90.)
+		if (P.GetAbsMax() > DHConvoyLocal::Edge || FVector2D::Distance(P, City) < DHConvoyLocal::City + 90. || FVector2D::Distance(P, FVector2D(FDHShipPlan::Get().StationAt) * 0.01) < 550.)
 		{
 			continue;
 		}
@@ -576,7 +577,7 @@ void UDHConvoySubsystem::Tick(float DeltaSeconds)
 	}
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
 	Me = FVector2D(P->GetActorLocation()) * 0.01;
-	if (!bQuiet && (Wait -= Dt) <= 0.f)
+	if (!bQuiet && !bHushed && (Wait -= Dt) <= 0.f)
 	{
 		if (Next == 1)
 		{

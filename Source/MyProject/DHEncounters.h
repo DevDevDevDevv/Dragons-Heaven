@@ -68,6 +68,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "DH|Encounters") void Hurry() { StreetIn = WildIn = 0.f; }
 	/** Nobody comes along by himself. */
 	UPROPERTY(BlueprintReadWrite, Category = "DH|Encounters") bool bQuiet = false;
+	/** Set by a mission whose ground is not to be crossed: nobody new comes along as long as it holds. */
+	bool bHushed = false;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override { return WorldType == EWorldType::Game || WorldType == EWorldType::PIE; }

@@ -70,6 +70,8 @@ struct FDHMissionDef
 	UPROPERTY() int32 Xp = 0;
 	UPROPERTY() TMap<FName, int32> Items;
 	UPROPERTY() int32 Standing = 1;
+	/** A story of stories.json: then there are no steps here; it begins when the paper is taken, and the pay comes when it has ended well. Once only. */
+	UPROPERTY() FName Story;
 	/** Missions that must have been done before. */
 	UPROPERTY() TArray<FName> Needs;
 };
@@ -182,5 +184,7 @@ private:
 	FText Banner, BannerTwo;
 	double BannerAt = -100.0;
 	double StepAt = 0.0;
+	/** The story this paper is about has come to its end, or she has given it up. */
+	void StoryOver(bool bWon);
 	FDelegateHandle HudHandle, SiteHandle, FelledHandle, NewHandle;
 };

@@ -865,6 +865,42 @@ def TramBell():
     return room(x, 1.0, .25, 6000)
 
 
+def hinge(d, seed, high=1.):
+    """dry wood on an iron pin: small slips, close together, that ring in the leaf"""
+    r = np.random.default_rng(seed)
+    x, t = np.zeros(int(d * R)), .03
+    while t < d - .05:
+        u = t / d
+        f = high * (420 + 260 * np.sin(np.pi * u)) * r.uniform(.97, 1.03)
+        n = T(.03)
+        put(x, (np.sin(2 * np.pi * f * n) + .5 * np.sin(2 * np.pi * f * 2.31 * n)) * np.exp(-n / .006) * (.35 + .65 * np.sin(np.pi * u)), t, r.uniform(.5, 1.))
+        t += 1 / (34 + 46 * np.sin(np.pi * u)) * r.uniform(.8, 1.25)
+    return band(x, 250, 3600)
+
+
+@snd
+def DoorOpen():
+    """the latch is lifted, and a heavy wooden leaf swings in"""
+    global rng
+    rng = np.random.default_rng(71)
+    x = np.zeros(int(1.0 * R))
+    put(x, clank(.12, 900, .02, 72, .6), .0, .30), put(x, thump(.12, 210, 120, .03, .4, .6, 73), .05, .35)
+    put(x, hinge(.62, 74), .12, .26), put(x, band(noise(.6), 120, 700) * np.sin(np.pi * T(.6) / .6) ** 2, .12, .10)
+    return x
+
+
+@snd
+def DoorShut():
+    """it swings back, meets the frame, and the latch falls"""
+    global rng
+    rng = np.random.default_rng(75)
+    x = np.zeros(int(1.1 * R))
+    put(x, hinge(.42, 76, .9), .0, .20), put(x, band(noise(.5), 120, 700) * np.sin(np.pi * T(.5) / .5) ** 2, .0, .10)
+    put(x, thump(.35, 130, 62, .06, .5, .7, 77), .50, .95), put(x, band(noise(.08), 300, 2400) * decay(.08, .02, .001), .50, .4)
+    put(x, clank(.12, 1050, .02, 78, .6), .60, .28)
+    return x
+
+
 @snd
 def TramDoor():
     """a breath of air, the leaves run in their groove, and meet"""
@@ -926,6 +962,185 @@ def FootRepeater():
     x = shot(.5, 240, .9, .035, .10, 10500)
     put(x, metal(.16, [1510, 2240, 3380], .025, 5), .03, .16)
     return room(drive(x, 2.4), .5, .16)
+
+
+@loop
+def LoopShip():
+    """the airship from outside: forty old engines that do not agree, deep enough to be felt before it is heard"""
+    global rng
+    rng = np.random.default_rng(61)
+    s = 12.
+    t = np.arange(int(s * R)) / R
+    lock = lambda f: round(f * s) / s
+    x = np.zeros(len(t))
+    for i, f in enumerate((27.5, 27.75, 28.1, 36.7, 41.2, 41.6, 55.1)):
+        w = np.sin(2 * np.pi * lock(f) * t + i * 1.7 + .5 * np.sin(2 * np.pi * lock(.17 + .08 * i) * t))
+        x += np.tanh(w * 2.6) * .16 + .07 * np.sin(2 * np.pi * lock(f * 4) * t + i)
+    air = band(noise(s), 70, 700)
+    x += air * (.30 + .10 * np.sin(2 * np.pi * lock(.25) * t) + .06 * np.sin(2 * np.pi * lock(13.7) * t))
+    x += band(noise(s), 700, 3200) * (.035 + .02 * np.sin(2 * np.pi * lock(.42) * t + 1))
+    for i in range(24):                                                       # one cylinder that misses, now and then
+        if i % 7 in (2, 5):
+            turn(x, thump(.4, 90, 45, .06, .3, .4, 90 + i % 4), i * .5 + .08, .35)
+    return x
+
+
+@loop
+def LoopShipIn():
+    """the same inside: the walls hum, plates tick, somewhere a pump; quiet enough to talk over"""
+    global rng
+    rng = np.random.default_rng(62)
+    s = 14.
+    t = np.arange(int(s * R)) / R
+    lock = lambda f: round(f * s) / s
+    x = np.zeros(len(t))
+    for i, (f, g) in enumerate(((55, .30), (55.5, .22), (82.4, .15), (110.3, .10), (164.9, .05), (220.6, .028))):
+        x += g * np.sin(2 * np.pi * lock(f) * t + i * 1.3) * (1 + .22 * np.sin(2 * np.pi * lock(.21 + .07 * i) * t + i))
+    x += band(noise(s), 90, 420) * .16 * (1 + .25 * np.sin(2 * np.pi * lock(.14) * t))
+    x += band(noise(s), 900, 2600) * .012
+    r = np.random.default_rng(63)
+    for i in range(9):                                                        # rivets and pipes that work
+        turn(x, metal(.6, [420 * q * r.uniform(.8, 1.3) for q in (1, 1.6, 2.4)], .10, i) * .5 + 0, r.uniform(0, s), r.uniform(.02, .055))
+    for i in range(14):                                                       # the pump
+        turn(x, band(noise(.32), 160, 900) * decay(.32, .07, .03), i * 1.0 + .3, .055)
+    return x
+
+
+@snd
+def ShipLift():
+    """it lets go of the ground: the horn twice, the engines run up, the hull groans, sand is torn away"""
+    global rng
+    rng = np.random.default_rng(64)
+    s = 15.
+    t = T(s)
+    x = np.zeros(len(t))
+    for at in (0., 2.2):
+        h = sum(np.tanh(2. * tone(1.7, f, i)) / (1 + .5 * i) for i, f in enumerate((73.4, 92.5, 110.2, 147.1))) * .30
+        put(x, h * np.minimum(T(1.7) / .12, 1) * np.minimum((1.7 - T(1.7)) / .35, 1), at)
+    up = np.clip(t / 7., 0, 1) ** 1.5 * np.clip((s - t) / 5., 0, 1)
+    f = 24 + 26 * np.clip(t / 9., 0, 1) ** 1.4
+    x += (np.tanh(2.6 * tone(s, f)) * .40 + np.tanh(2. * tone(s, f * 1.507, 1)) * .22 + tone(s, f * 4.02) * .10) * up
+    x += band(noise(s), 40, 900) * up * .75 * rough(s, 9, .4)
+    x += band(noise(s), 1200, 6000) * np.exp(-((t - 6.5) / 2.6) ** 2) * .22
+    for i, at in enumerate((3.6, 4.5, 5.9, 7.4)):
+        put(x, sum(tone(1.4, drop(1.4, q * 1.25, q, .5), i) for q in (96 + 11 * i, 143 + 9 * i)) * decay(1.4, .5, .12), at, .17)
+        put(x, clank(.8, 130 + 26 * i, .25, 20 + i, .8), at + .3, .30)
+    return room(drive(x * .8, 1.7), 2.6, .32, 2500)
+
+
+@snd
+def ShipLand():
+    """eight feet take the weight one after the other, valves blow off, the engines run down"""
+    global rng
+    rng = np.random.default_rng(65)
+    s = 11.
+    t = T(s)
+    x = np.zeros(len(t))
+    for i, at in enumerate((.0, .16, .30, .55, .72, .81, 1.12, 1.25)):
+        put(x, tone(1.6, drop(1.6, 82, 27, .10)) * decay(1.6, .34, .004), at, .75 * (1 - .05 * i))
+        put(x, clank(1.1, 92 + 13 * (i % 4), .3, 40 + i, 1.), at + .02, .36)
+    f = 21 + 27 * np.exp(-t / 3.6)
+    down = np.exp(-t / 3.8) * np.minimum(t / .05, 1)
+    x += (np.tanh(2.2 * tone(s, f)) * .34 + tone(s, f * 3.01) * .10 + band(noise(s), 50, 700) * .35) * down
+    for i, at in enumerate((1.7, 2.6, 4.3)):
+        put(x, band(noise(1.5), 1500, 7500) * decay(1.5, .4, .05), at, .16 - .03 * i)
+    for i, at in enumerate((2.2, 3.4, 5.6)):
+        put(x, tone(1.6, drop(1.6, 150 + 20 * i, 118 + 12 * i, .6)) * decay(1.6, .5, .15), at, .10)
+    return room(drive(x * .8, 1.8), 2.6, .32, 2500)
+
+
+@snd
+def ShipHorn():
+    """last crates aboard"""
+    x = sum(np.tanh(2.2 * tone(3.2, f * (1 - .012 * np.exp(-T(3.2) / .15)), i)) / (1 + .45 * i) for i, f in enumerate((73.4, 92.5, 110.2, 147.1, 220.6))) * .3
+    x *= np.minimum(T(3.2) / .15, 1) * np.minimum((3.2 - T(3.2)) / .5, 1)
+    return room(drive(x, 1.5), 3.0, .5, 2200)
+
+
+@snd
+def Radio():
+    """a loudspeaker wakes: the click of the switch, its hum, two notes of a gong, then a voice in a tin horn, no word to be made out"""
+    global rng
+    rng = np.random.default_rng(66)
+    s = 5.4
+    t = T(s)
+    x = np.zeros(len(t))
+    put(x, band(noise(.05), 800, 9000) * decay(.05, .007, .0004), .0, .7)
+    x += (tone(s, 100.) * .5 + np.tanh(3 * tone(s, 200.)) * .16 + band(noise(s), 500, 3600) * .05) * np.minimum(t / .05, 1) * np.minimum((s - t) / .12, 1) * .12
+    for at, q in ((.12, 587.3), (.52, 440.)):
+        put(x, metal(1.4, [q, q * 2.0, q * 3.01, q * 4.2], .42, 70) * .55, at)
+    v = _murmur(77, 118, 1.0, s=4.6, rate=5.4)
+    v = band(np.tanh(v / (np.max(np.abs(v)) + 1e-9) * 3.2), 480, 2900, .2)
+    put(x, v[:int(3.7 * R)] * np.minimum(np.arange(int(3.7 * R)) / (.05 * R), 1), 1.35, .85)
+    put(x, band(noise(.04), 700, 7000) * decay(.04, .006, .0004), s - .1, .5)
+    return room(band(x, 220, 4200, .3), 1.1, .30, 2600, .05)
+
+
+@snd
+def Siren():
+    """a hand siren is cranked up, howls, sinks and is cranked up again: three times over the whole yard"""
+    global rng
+    rng = np.random.default_rng(67)
+    s = 13.
+    t = T(s)
+    turn_ = np.zeros(len(t))                                                 # how fast the drum goes
+    for at, top in ((.0, 1.), (3.9, .96), (7.8, .9)):
+        k = np.clip((t - at) / 1.5, 0, 1)
+        fall = np.exp(-np.clip(t - at - 2.4, 0, None) / 1.9)
+        turn_ = np.maximum(turn_, top * (1 - (1 - k) ** 2.2) * fall)
+    f = 95 + 385 * turn_
+    x = np.tanh(2.4 * tone(s, f)) * .5 + np.tanh(2. * tone(s, f * 1.2, 1)) * .34 + tone(s, f * 2.41) * .12
+    x += band(noise(s), 300, 2600) * .10 * turn_
+    x *= turn_ ** 1.3 * (1 + .05 * np.sin(2 * np.pi * 11 * t)) * np.minimum((s - t) / 1.2, 1)
+    return room(band(x, 90, 5200), 2.4, .42, 2600, .06)
+
+
+def _murmur(seed, pitch, tract, s=9., rate=4.6):
+    """the melody of somebody speaking, and none of the words: a buzzing throat behind vowels that slide into each other"""
+    r = np.random.default_rng(seed)
+    n = int(s * R)
+    x = np.zeros(n)
+    vowels = np.array([(730, 1090, 2440), (530, 1840, 2480), (390, 1990, 2550), (570, 840, 2410), (440, 1020, 2240), (640, 1190, 2390)]) * tract
+    at = .05
+    while at < s - .55:
+        words = r.integers(3, 9)                                              # a breath's worth of syllables, falling at its end
+        for i in range(words):
+            d = r.uniform(.75, 1.45) / rate * (1.5 if i == words - 1 else 1)
+            m = int(d * R)
+            t = np.arange(m) / R
+            p = pitch * (1.16 - .30 * i / words + r.uniform(-.07, .10)) * (1 + .05 * np.sin(np.pi * t / d + r.uniform(0, 2))) * (1 + .012 * np.sin(2 * np.pi * 5.3 * t))
+            ph = np.cumsum(p) / R
+            buzz = 2 * (ph % 1) - 1
+            buzz = buzz - np.convolve(buzz, np.ones(9) / 9, 'same') * .3 + r.standard_normal(m) * .05
+            a, b = vowels[r.integers(6)], vowels[r.integers(6)]
+            y = np.zeros(m)
+            w = np.linspace(0, 1, m)
+            for v, g in ((a, 1 - w), (b, w)):
+                for q, (f, k) in enumerate(zip(v, (1., .55, .22))):
+                    y += band(buzz, f / 1.12, f * 1.12, .12) * g * k
+            env = np.minimum(t / .035, 1) * np.minimum((d - t) / .07, 1)
+            k0 = int(at * R)
+            m = min(m, n - k0)
+            x[k0:k0 + m] += (y * env)[:m] * r.uniform(.7, 1.1)
+            if r.random() < .45:                                              # a consonant hisses
+                h = band(r.standard_normal(int(.07 * R)), 2500, 6500) * np.hanning(int(.07 * R)) * .10
+                put(x, h, max(at - .04, 0))
+            at += d * .93
+            if at > s - .4:
+                break
+        at += r.uniform(.16, .42)
+    x = band(x, 90, 3000)                                                     # heard through a wall of shelves
+    return x + np.roll(x, int(.031 * R)) * .22 + np.roll(x, int(.067 * R)) * .12
+
+
+@loop
+def VoiceOld():
+    return _murmur(71, 92, .94, rate=3.9)
+
+
+@loop
+def VoiceYoung():
+    return _murmur(75, 138, 1.05, rate=5.3)
 
 
 def save(name, x):

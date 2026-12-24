@@ -325,9 +325,16 @@ UClass* UDHForceSubsystem::MachineClass(FName Id)
 	return LoadClass<ADHMech>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Mecha/%s/BP_DH_%s.BP_DH_%s_C"), *N, *N, *N));
 }
 
-USkeletalMesh* UDHForceSubsystem::BodyOf(const FDHUnitDef& U)
+USkeletalMesh* UDHForceSubsystem::BodyOf(const FDHUnitDef& U, int32 Who)
 {
-	return LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Characters/%s/SK_%s.SK_%s"), *U.Body, *U.Body, *U.Body));
+	TArray<FString> Bodies;
+	U.Body.ParseIntoArray(Bodies, TEXT(","));
+	if (Bodies.IsEmpty())
+	{
+		return nullptr;
+	}
+	const FString& N = Bodies[(Who & MAX_int32) % Bodies.Num()];
+	return LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Characters/%s/SK_%s.SK_%s"), *N, *N, *N));
 }
 
 const ACharacter* UDHForceSubsystem::ModelOf(const UWorld* W)
@@ -337,7 +344,7 @@ const ACharacter* UDHForceSubsystem::ModelOf(const UWorld* W)
 	return Pilot ? Cast<ACharacter>(Pilot->GetDefaultObject()) : nullptr;
 }
 
-ADHFighter* UDHForceSubsystem::Spawn(FName Unit, const FVector& Ground, float Yaw)
+ADHFighter* UDHForceSubsystem::Spawn(FName Unit, const FVector& Ground, float Yaw, int32 Who)
 {
 	UWorld* W = GetWorld();
 	const FDHFactionBook& Book = FDHFactionBook::Get();
@@ -354,7 +361,7 @@ ADHFighter* UDHForceSubsystem::Spawn(FName Unit, const FVector& Ground, float Ya
 		return nullptr;
 	}
 	// everybody is built on the Avocet's skeleton: they take her clips and wear a body of their own
-	F->DressAs(ModelOf(W), BodyOf(*U));
+	F->DressAs(ModelOf(W), BodyOf(*U, Who));
 	F->DisplayName = U->Name;
 	F->Unit = Unit;
 	F->Marks = U->Marks;

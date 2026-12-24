@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Imperial airship floor plan</title>
+<meta name="claude:search" content="Deck-by-deck floor plan of a fictional military airship for a game: a stack of eight decks one can turn in 3D, a drawing of every deck with rooms, stairs, lifts, locks, checkpoints and vents, a side cut, the routes in and out with their lengths, and the keys and short cuts. Teal ship's drawing with coloured rooms. Also: level design map, blueprint.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#12363d;--deep:#0c272d;--line:#5f9299;--ink:#f3eee0;--soft:#b9d0cf;--red:#ff6b57;--gold:#ffc65c;--hull:#1d4a52}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Saira,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Saira Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,54px);font-weight:700}h2{font-size:clamp(27px,3.4vw,38px);font-weight:600}h3{font-size:20px;font-weight:600}
+p{margin:.5em 0;max-width:66ch}
+.band{padding:clamp(24px,3.5vw,52px) max(4vw,16px)}.in{max-width:1320px;margin:auto}
+.deep{background:var(--deep)}
+.facts{display:flex;flex-wrap:wrap;gap:6px 26px;margin:14px 0 0;color:var(--soft)}.facts b{color:var(--ink);font:600 24px "Saira Condensed";margin-right:6px}
+#stack{display:block;width:100%;height:min(74vh,760px);touch-action:pan-y;cursor:grab}#stack:active{cursor:grabbing}
+.tools{position:sticky;top:0;z-index:3;background:var(--deep);border-block:1px solid var(--line);padding:8px max(4vw,16px)}
+.tools div{max-width:1320px;margin:auto;display:flex;gap:8px;overflow-x:auto}
+button,.jump a{flex:none;min-height:44px;border:1px solid var(--line);background:none;color:var(--ink);font:500 15px Saira,"Segoe UI",sans-serif;padding:0 14px;border-radius:3px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+button[aria-pressed=true]{background:var(--ink);color:var(--deep);border-color:var(--ink)}
+button i{width:22px;height:5px;border-radius:2px;background:var(--c)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+label{display:inline-flex;align-items:center;gap:10px;min-height:44px;color:var(--soft)}input[type=range]{accent-color:var(--gold);width:180px}
+.scroll{overflow-x:auto}.plan{display:block;width:100%;min-width:980px;height:auto;margin-top:12px}
+.jump{display:flex;gap:8px;overflow-x:auto;margin-top:18px}
+.rooms{columns:3 300px;column-gap:34px;margin:16px 0 0;padding:0;list-style:none}
+.rooms li{break-inside:avoid;padding:9px 0;border-top:1px solid #2f626b}
+.rooms b{font-weight:600}.rooms span{display:block;color:var(--soft);font-size:15px}.rooms em{display:block;font-style:normal;color:var(--gold);font-size:15px}
+table{border-collapse:collapse;width:100%;margin-top:14px}th{text-align:left;font-weight:600;color:var(--soft);padding:8px 14px 8px 0;border-bottom:1px solid var(--line)}td{padding:10px 14px 10px 0;border-bottom:1px solid #2f626b;vertical-align:top}
+td i.dot{display:inline-block;width:26px;height:6px;border-radius:3px;margin-right:10px;vertical-align:middle}
+svg text{font-family:"Saira Condensed","Arial Narrow",sans-serif}
+.key{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:14px;color:var(--soft);font-size:15px}.key span{display:inline-flex;gap:8px;align-items:center}.key svg{width:26px;height:26px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #2f626b}.stack td{border:0;padding:2px 0}}
+.poster .tools,.poster .jump,.poster label,.poster .hint{display:none}.poster #decks{display:grid;grid-template-columns:1fr 1fr;gap:26px 40px;padding:0 60px}.poster #decks .rooms{display:none}.poster .in{max-width:none}.poster .plan{min-width:0}.poster #decks .band{padding:0}.poster #stack{height:1150px}
+</style></head><body>
+<header class="band deep"><div class="in">
+<h1>Imperial airship, deck by deck</h1>
+<div class="facts" id="facts"></div>
+<svg id="stack" role="img" aria-label="All eight decks above each other in three dimensions"></svg>
+<div class="hint" style="display:flex;flex-wrap:wrap;gap:4px 28px"><label>Space between decks <input id="gap" type="range" min="1" max="6" step=".1" value="2.6"></label><label>Turn <input id="turn" type="range" min="-180" max="180" value="-24"></label><label>Tilt <input id="tilt" type="range" min="12" max="85" value="38"></label></div>
+<nav class="jump" id="jump"></nav>
+</div></header>
+<div class="tools"><div id="tools"></div></div>
+<section class="band"><div class="in"><div class="key" id="key"></div></div></section>
+<div id="decks"></div>
+<section class="band deep"><div class="in"><h2>Cut from tail to nose</h2><p>Bright rooms go up through more than one deck. Behind them, in outline, everything else.</p><div class="scroll"><svg class="plan" id="cut" viewBox="-114 -80 232 84"></svg></div></div></section>
+<section class="band"><div class="in"><h2>Ways to the plans and ways out</h2><p>Lengths follow the real floor, around furniture and up the stairs. Times are at a run with nobody in the way. The clock of the escape gives 120 seconds.</p><table class="stack" id="ways"><thead><tr><th>Way</th><th>Through</th><th>Length</th><th>At a run</th></tr></thead><tbody></tbody></table></div></section>
+<section class="band deep"><div class="in"><h2>Locks, keys and short cuts</h2><p>Every lock can be picked. A key opens it at once and without a sound. A short cut is bolted on one side: opened once, it stays open.</p><table class="stack" id="locks"><thead><tr><th>Where</th><th>What</th><th>How one opens it</th></tr></thead><tbody></tbody></table></div></section>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>{
+const P=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const poster=location.hash==='#poster';if(poster)document.body.classList.add('poster');
+const Z=P.decks.map(d=>d.z),R=Object.fromEntries(P.rooms.map(r=>[r.id,r]));
+const tint={Hold:'#d9bd84',Engines:'#dd8f5c',Service:'#bcc58a',Crew:'#8fc2ae',Works:'#9db7d6',Officers:'#e3b47c',Research:'#e88f7c',Command:'#c9aede',Roof:'#e6dcb4'};
+const col={main:'#b3140c',engineers:'#0b4f9c',starboard:'#0d6b46',above:'#7a1c93',escape:'#e2570a',escapeport:'#e2570a',escapeladder:'#e2570a'};
+const bright={main:'#ff5a48',engineers:'#69b4ff',starboard:'#5fe0a4',above:'#dd93f5',escape:'#ffb03b',escapeport:'#ffb03b',escapeladder:'#ffb03b'};
+const on={main:1,other:poster?1:0,out:poster?1:0,vents:1,locks:1,names:1};
+const deckOf=z=>{let k=0;Z.forEach((q,i)=>{if(z>=q-.05)k=i});return k};
+const shown=r=>r.kind==='escape'?on.out:r.id==='main'?on.main:on.other;
+const pts=l=>l.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' ');
+const rect=b=>[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]];
+const path=ls=>ls.map(l=>'M'+l.map(p=>p[0]+' '+p[1]).join('L')+'Z').join('');
+function lobe(q){const o=[];for(let i=0;i<72;i++){const a=i/72*Math.PI*2,e=2/4.2,c=Math.cos(a),s=Math.sin(a);o.push([20+90*Math.sign(c)*Math.abs(c)**e,q*62+28.2*Math.sign(s)*Math.abs(s)**e])}return o}
+const mid=[[-109,-28],[-90,-32.5],[80,-34],[100,-32],[112,-29],[112,29],[100,32],[80,34],[-90,32.5],[-109,28]];
+const hull=z=>z<14?[mid]:z<60?[mid,lobe(-1),lobe(1)]:z<70?[lobe(1)]:[[[-80,-22],[-30,-22],[-30,22],[-80,22]]];
+/* parts of rooms further down that stand open here */
+const voids=P.decks.map((d,i)=>P.rooms.flatMap(r=>{if(r.z>d.z-.5)return[];const o=[];(r.up||[]).forEach(u=>{if(u[4]>d.z+2)o.push([r,rect(u)])});if(r.z+r.h>d.z+2)o.push([r,r.outline]);return o}));
+const lv=P.decks.map((d,i)=>P.rooms.flatMap(r=>(r.levels||[]).filter(k=>deckOf(k.z)===i).map(k=>[r,k])));
+function name(t,x,y,w,h,star,fill){let fs=Math.min(3.3,h/2.6),ws=t.split(' '),ls=[];for(;fs>1.7;fs-=.1){ls=[];let c='';for(const q of ws){if(((c?c+' ':'')+q).length*fs*.44>w-1&&c){ls.push(c);c=q}else c=c?c+' '+q:q}ls.push(c);if(ls.every(l=>l.length*fs*.44<=w-.6)&&ls.length*fs*1.05<h-.6)break}
+ return `<text text-anchor="middle" font-weight="700" font-size="${fs.toFixed(2)}" fill="${fill||'#1c1712'}" stroke="${fill?'none':'#ffffff88'}" stroke-width=".5" paint-order="stroke">`+ls.map((l,i)=>`<tspan x="${x}" y="${(y+(i-(ls.length-1)/2)*fs*1.05+fs*.34).toFixed(2)}">${esc(l)}${star&&i===ls.length-1?' ★':''}</tspan>`).join('')+'</text>'}
+const lockG=(x,y,c)=>`<g transform="translate(${x} ${y})"><circle r="1.75" fill="${c}" stroke="#fff" stroke-width=".35"/><rect x="-.85" y="-.25" width="1.7" height="1.25" fill="#fff"/><path d="M-.5-.2v-.5a.5.5 0 0 1 1 0v.5" fill="none" stroke="#fff" stroke-width=".32"/></g>`;
+const boltG=(x,y,a)=>`<g transform="translate(${x} ${y}) rotate(${a})"><circle r="1.75" fill="#7a4b00" stroke="#fff" stroke-width=".35"/><path d="M-1 0H.6M.1-.7L.9 0 .1.7" fill="none" stroke="#ffd98a" stroke-width=".45"/></g>`;
+const guard=(x,y)=>`<g transform="translate(${x} ${y})"><path d="M0-2.3L2-1.5V.3Q2 1.7 0 2.5Q-2 1.7-2 .3V-1.5Z" fill="#b3140c" stroke="#fff" stroke-width=".4"/><path d="M-.9 0L-.2.8 1-.8" fill="none" stroke="#fff" stroke-width=".5"/></g>`;
+const steps=(b,al,n,fill)=>{let s=`<rect x="${b[0]}" y="${b[1]}" width="${b[2]-b[0]}" height="${b[3]-b[1]}" fill="${fill}" stroke="#1c1712" stroke-width=".3"/>`;const q=al==='x'?b[2]-b[0]:b[3]-b[1];for(let t=.7;t<q;t+=.8)s+=al==='x'?`<path d="M${b[0]+t} ${b[1]}V${b[3]}" stroke="#1c1712" stroke-width=".16"/>`:`<path d="M${b[0]} ${b[1]+t}H${b[2]}" stroke="#1c1712" stroke-width=".16"/>`;return s};
+const tag=(t,x,y,c)=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="2.1" font-weight="700" fill="${c||'#1c1712'}" stroke="#ffffffcc" stroke-width=".55" paint-order="stroke">${esc(t)}</text>`;
+function deck(i){
+ const z=Z[i];let s=`<defs><pattern id="h${i}" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="1.6" fill="#0c272d"/><path d="M0 0V1.6" stroke="#4f868e" stroke-width=".35"/></pattern></defs>`;
+ s+=hull(z).map(l=>`<path d="${path([l])}" fill="var(--hull)" stroke="#33707a" stroke-width=".4"/>`).join('');
+ for(const[r,l]of voids[i])s+=`<path d="${path([l])}" fill="url(#h${i})" stroke="${tint[r.zone]}" stroke-width=".55" stroke-dasharray="1.6 1"/>`;
+ const here=P.rooms.filter(r=>r.z===z);
+ const all=[...P.doors.filter(d=>deckOf(d.from[2])===i&&Math.abs(d.from[2]-Z[i])<.1),...P.stairs.flatMap(q=>q.doors.map(d=>({...d,a:q.id,stair:1}))).filter(d=>d.from[2]===z)];
+ for(const d of all){const[a,b]=[d.from,d.to],w=Math.max(d.w,1.6)/2,q=d.along==='x'?[Math.min(a[0],b[0]),a[1]-w,Math.max(a[0],b[0]),a[1]+w]:[a[0]-w,Math.min(a[1],b[1]),a[0]+w,Math.max(a[1],b[1])];s+=`<rect x="${q[0]-.3}" y="${q[1]}" width="${q[2]-q[0]+.6}" height="${q[3]-q[1]}" fill="#f6efdc" stroke="#1c1712" stroke-width=".25"/>`}
+ for(const r of here){s+=`<path d="${path([r.outline])}" fill="${tint[r.zone]}" stroke="#1c1712" stroke-width=".7"/>`;for(const w of r.wells||[])s+=`<rect x="${w[0]}" y="${w[1]}" width="${w[2]-w[0]}" height="${w[3]-w[1]}" fill="url(#h${i})" stroke="#1c1712" stroke-width=".4"/>`}
+ for(const d of all){const[a,b]=[d.from,d.to],w=Math.max(d.w,1.6)/2;for(const e of[a,b])s+=d.along==='x'?`<path d="M${e[0]} ${e[1]-w}V${e[1]+w}" stroke="#f6efdc" stroke-width=".9"/>`:`<path d="M${e[0]-w} ${e[1]}H${e[0]+w}" stroke="#f6efdc" stroke-width=".9"/>`}
+ for(const[r,k]of lv[i])s+=`<path d="${path([k.outline,...k.holes])}" fill-rule="evenodd" fill="${k.z===z?tint[r.zone]:'#fff6df'}" fill-opacity="${k.z===z?1:.62}" stroke="#1c1712" stroke-width=".35"/>`;
+ for(const q of P.stairs){const ds=q.floors.filter(f=>Z.includes(f)),k=q.floors.indexOf(z);if(k<0)continue;const b=q.box,ns=q.floors.map((f,j)=>j===k?'':(f>z?'▲':'▼')+(deckOf(f)+1)).filter(Boolean).join(' ');s+=steps(b,'x',0,'#fffaf0')+tag(ns,(b[0]+b[2])/2,(b[1]+b[3])/2+.8)}
+ for(const f of P.flights){const p=f.from,e=f.to,al=p[1]===e[1]?'x':'y',b=al==='x'?[Math.min(p[0],e[0]),p[1]-f.w/2,Math.max(p[0],e[0]),p[1]+f.w/2]:[p[0]-f.w/2,Math.min(p[1],e[1]),p[0]+f.w/2,Math.max(p[1],e[1])];const a=deckOf(p[2]),c=deckOf(e[2]);if(a!==i&&c!==i)continue;
+  s+=steps(b,al,0,'#ffe9b8');const m=[(p[0]+e[0])/2,(p[1]+e[1])/2];s+=tag(a===i?(c>a?'▲'+(c+1):'▲'):'▼'+(a+1),m[0],m[1]+.75)}
+ for(const l of P.lifts){if(!l.floors.includes(z))continue;const x=l.at[0]-l.l/2,y=l.at[1]-l.w/2;s+=`<rect x="${x}" y="${y}" width="${l.l}" height="${l.w}" fill="#1c1712"/><path d="M${x} ${y}l${l.l} ${l.w}M${x+l.l} ${y}l${-l.l} ${l.w}" stroke="#fff" stroke-width=".25"/>`+tag('Lift '+l.floors.filter(f=>f!==z).map(f=>(f>z?'▲':'▼')+(deckOf(f)+1)).join(' '),l.at[0],y+l.w+2.1)}
+ for(const l of P.ladders){const zs=[l.z[0],...l.stops,l.z[1]].map(deckOf);if(!zs.includes(i))continue;const[x,y]=l.at;s+=`<g transform="translate(${x} ${y})"><circle r="1.35" fill="#1c1712" stroke="#fff" stroke-width=".3"/><path d="M-.45-.9V.9M.45-.9V.9M-.45-.5H.45M-.45 0H.45M-.45.5H.45" stroke="#fff" stroke-width=".22"/></g>`+tag([...new Set(zs)].filter(q=>q!==i).map(q=>(q>i?'▲':'▼')+(q+1)).join(' '),x+3.2,y+.8)}
+ if(on.vents)for(const v of P.vents){if(deckOf(v.points[0][2])!==i)continue;s+=`<polyline points="${pts(v.points)}" fill="none" stroke="#1c1712" stroke-width="1.9" stroke-linejoin="round"/><polyline points="${pts(v.points)}" fill="none" stroke="#ff8ad0" stroke-width="1.2" stroke-linejoin="round"/>`;for(const o of v.openings){s+=`<path d="M${v.points[o.point][0]} ${v.points[o.point][1]}L${o.wall[0]} ${o.wall[1]}" stroke="#ff8ad0" stroke-width=".8"/><rect x="${o.wall[0]-.8}" y="${o.wall[1]-.8}" width="1.6" height="1.6" fill="#ff8ad0" stroke="#1c1712" stroke-width=".3"/>`}}
+ for(const c of P.chests)if(deckOf(c.at[2])===i)s+=`<rect x="${c.at[0]-.7}" y="${c.at[1]-.55}" width="1.4" height="1.1" fill="#ffc21a" stroke="#1c1712" stroke-width=".25"/>`;
+ for(const r of P.routes){if(!shown(r))continue;let run=[];const out=[];for(const p of r.points){if(deckOf(p[2])===i)run.push(p);else{if(run.length>1)out.push(run);run=[]}}if(run.length>1)out.push(run);const off={engineers:.9,starboard:-.9,above:1.6,escape:0,escapeport:1.1,escapeladder:-1.1}[r.id]||0;for(const q of out){const l=pts(q.map(p=>[p[0]+off,p[1]+off]));s+=`<polyline points="${l}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="${r.id==='main'?2.1:1.5}" stroke-linejoin="round"/><polyline points="${l}" fill="none" stroke="${col[r.id]}" stroke-width="${r.id==='main'?1.25:.8}" stroke-linejoin="round" ${r.kind==='escape'?'stroke-dasharray="2 1"':''}/>`;
+   const a=q[q.length-2],b=q[q.length-1],t=Math.atan2(b[1]-a[1],b[0]-a[0])*57.3;s+=`<path transform="translate(${b[0]+off} ${b[1]+off}) rotate(${t})" d="M1.6 0L-1.1-1.5V1.5Z" fill="${col[r.id]}" stroke="#fff" stroke-width=".3"/>`}}
+ for(const r of here){const b=r.label||r.box;s+=name(r.name,(b[0]+b[2])/2,(b[1]+b[3])/2,b[2]-b[0],b[3]-b[1],r.optional)}
+ for(const[r,l]of voids[i]){const xs=l.map(p=>p[0]),ys=l.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),full=r.up?.length?0:1;s+=name(r.name+(r.id==='trophy'?', gallery':', open below'),r.id==='hold'?103.6:(x0+x1)/2,full?(y0+y1)/2:r.id==='hold'?(i===3?-18:i===1?0:17):y0+(y1-y0)*.28,r.id==='hold'?10:x1-x0-8,13,0,'#f3eee0')}
+ if(on.locks){for(const d of all){if(!d.lock)continue;const x=(d.from[0]+d.to[0])/2,y=(d.from[1]+d.to[1])/2;if(d.lock.bolt&&!d.lock.pins){const A=d.stair?null:R[d.a],from=d.stair?1:d.lock.bolt===d.a;const dx=(d.to[0]-d.from[0]||0)*(from?1:-1)*(d.stair?-1:1),dy=(d.to[1]-d.from[1]||0)*(from?1:-1)*(d.stair?-1:1);s+=boltG(x,y,Math.atan2(dy,dx)*57.3)}else s+=lockG(x,y,'#b3140c')}
+  for(const l of P.ladders)if(l.lock&&deckOf(l.z[1])===i)s+=l.lock.pins?lockG(l.at[0]-3,l.at[1],'#b3140c'):boltG(l.at[0]-3,l.at[1],180);
+  for(const k of P.keys)if(deckOf(k.at[2])===i)s+=`<g transform="translate(${k.at[0]} ${k.at[1]})"><circle r="1.9" fill="#ffc65c" stroke="#1c1712" stroke-width=".35"/><path d="M-1 0a.55.55 0 1 0 .01 0M-.1 0H1.2M.7 0v.6M1.1 0v.5" fill="none" stroke="#1c1712" stroke-width=".36" transform="translate(0 .1)"/></g>`;
+  for(const c of P.checkpoints)if(R[c.room].z===z)s+=guard(c.at[0],c.at[1])}
+ if(i===0)s+=P.ways.map(w=>{const x=w.kind==='ladder'?w.at[0]:w.at[0]+Math.sign(w.out[0]-w.at[0])*0,y=w.at[1];return`<g transform="translate(${x} ${y})"><circle r="2" fill="#0b4f9c" stroke="#fff" stroke-width=".4"/><path d="M-1 0H.9M.2-.8L1 0 .2.8" fill="none" stroke="#fff" stroke-width=".45" transform="rotate(${w.kind==='bridge'?90:w.kind==='gantry'?0:180})"/></g>`+tag(w.name,w.kind==='ramp'?x-9:x+(w.kind==='gantry'?9:0),y+(w.kind==='bridge'?-3:4.4))}).join('');
+ return s}
+const box=i=>i===6?'14 30 96 64':i===7?'-90 -26 72 52':i===0?'-112 -36 226 72':'-112 -92 226 184';
+const secs=i=>P.rooms.filter(r=>r.z===Z[i]);
+$('decks').innerHTML=P.decks.map((d,i)=>`<section class="band ${i%2&&!poster?'deep':''}" id="deck-${i+1}"><div class="in"><h2>Deck ${i+1}: ${esc(d.name)}</h2><div class="scroll"><svg class="plan" id="s${i}" viewBox="${box(i)}" ${i>5?'style="max-height:620px"':''}></svg></div><ul class="rooms">${secs(i).map(r=>`<li><b>${esc(r.name)}</b><span>${esc(r.landmark.what)}.</span>${r.story?`<span>${esc(r.story)}</span>`:''}${r.optional?`<em>★ ${esc(r.optional)}</em>`:''}</li>`).join('')}</ul></div></section>`).join('');
+/* the stack */
+const S=$('stack');
+function stack(){
+ const W=S.clientWidth||900,H=S.clientHeight||600,a=$('turn').value/57.3,t=$('tilt').value/57.3,g=+$('gap').value,ca=Math.cos(a),sa=Math.sin(a),st=Math.sin(t),ct=Math.cos(t);
+ const base=[0,1,2,3,4,5,6,7].map(i=>i*15*g/2),up=z=>{const i=deckOf(z),n=Z[i+1]??Z[i]+14,q=base[i+1]??base[i]+15*g/2;return base[i]+(q-base[i])*(z-Z[i])/(n-Z[i])};
+ const pr=(x,y,z)=>{const u=x*ca-y*sa,v=x*sa+y*ca;return[u,v*st-up(z)*ct]};
+ let q=[];[...mid,...lobe(1),...lobe(-1)].forEach(p=>{q.push(pr(...p,20),pr(...p,46))});mid.forEach(p=>q.push(pr(...p,5)));q.push(pr(-60,0,72));
+ const x0=Math.min(...q.map(p=>p[0])),x1=Math.max(...q.map(p=>p[0])),y0=Math.min(...q.map(p=>p[1])),y1=Math.max(...q.map(p=>p[1])),k=Math.min((W-20)/(x1-x0),(H-20)/(y1-y0)),ox=(W-k*(x1+x0))/2,oy=(H-k*(y1+y0))/2;
+ const f=(x,y,z)=>{const p=pr(x,y,z);return(ox+p[0]*k).toFixed(1)+' '+(oy+p[1]*k).toFixed(1)},poly=(l,z)=>'M'+l.map(p=>f(p[0],p[1],z)).join('L')+'Z';
+ let s='';
+ P.decks.forEach((d,i)=>{const z=d.z;s+=hull(z).map(l=>`<path d="${poly(l,z)}" fill="#5f9299" fill-opacity=".09" stroke="#5f9299" stroke-opacity=".75" stroke-width="1"/>`).join('');
+  for(const r of P.rooms){if(r.z!==z)continue;s+=`<path d="${poly(r.outline,z)}" fill="${tint[r.zone]}" fill-opacity=".93" stroke="#0c272d" stroke-width="1"/>`;for(const w of r.wells||[])s+=`<path d="${poly(rect(w),z)}" fill="#0c272d" stroke="#fff" stroke-width=".8"/>`}
+  for(const[r,k2]of lv[i])s+=`<path fill-rule="evenodd" d="${[k2.outline,...k2.holes].map(l=>poly(l,k2.z)).join('')}" fill="${tint[r.zone]}" fill-opacity=".85" stroke="#fff" stroke-width=".7"/>`;
+  for(const r of P.rooms){const vs=[];(r.up||[]).forEach(u=>vs.push([rect(u),u[4]]));if(!r.up&&r.h>8.5&&r.id!=='promenade'&&r.use!=='open')vs.push([r.outline,r.z+r.h]);for(const[l,top]of vs)if(r.z===z)s+=l.map(p=>`<path d="M${f(p[0],p[1],r.z)}L${f(p[0],p[1],top)}" stroke="${tint[r.zone]}" stroke-width="1.3" stroke-dasharray="5 4"/>`).join('')+`<path d="${poly(l,top)}" fill="${tint[r.zone]}" fill-opacity=".10" stroke="${tint[r.zone]}" stroke-width="1.2" stroke-dasharray="5 4"/>`}});
+ for(const q2 of P.stairs){const b=q2.box,x=(b[0]+b[2])/2,y=(b[1]+b[3])/2;s+=`<path d="M${f(x,y,q2.floors[0])}L${f(x,y,q2.floors.at(-1))}" stroke="#fff" stroke-width="3" stroke-opacity=".75"/>`+q2.floors.map(z=>{const p=f(x,y,z).split(' ');return`<circle cx="${p[0]}" cy="${p[1]}" r="3.4" fill="#fff"/>`}).join('')}
+ for(const l of P.lifts)s+=`<path d="M${f(...l.at,l.floors[0])}L${f(...l.at,l.floors.at(-1))}" stroke="#0c272d" stroke-width="6"/><path d="M${f(...l.at,l.floors[0])}L${f(...l.at,l.floors.at(-1))}" stroke="#ffc65c" stroke-width="3"/>`;
+ for(const l of P.ladders)s+=`<path d="M${f(...l.at,l.z[0])}L${f(...l.at,l.z[1])}" stroke="#fff" stroke-width="1.8" stroke-dasharray="2 3"/>`;
+ for(const r of P.routes)if(shown(r)){const l='M'+r.points.map(p=>f(p[0],p[1],p[2]+.2)).join('L');s+=`<path d="${l}" fill="none" stroke="#0c272d" stroke-width="5" stroke-linejoin="round" stroke-opacity=".6"/><path d="${l}" fill="none" stroke="${bright[r.id]}" stroke-width="${r.id==='main'?3.2:2.2}" stroke-linejoin="round" ${r.kind==='escape'?'stroke-dasharray="7 4"':''}/>`}
+ P.decks.forEach((d,i)=>{const p=f(...(i<6?[-112,i?34:30]:i===6?[48,48]:[-78,18]),d.z).split(' ');s+=`<text x="${Math.max(+p[0],8)}" y="${+p[1]+4}" font-size="16" font-weight="700" fill="#f3eee0" stroke="#0c272d" stroke-width="4" paint-order="stroke">${i+1}</text>`});
+ const ar=R.archive.box,ap=f((ar[0]+ar[2])/2,0,R.archive.z).split(' ');s+=`<circle cx="${ap[0]}" cy="${ap[1]}" r="8" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="${ap[0]}" cy="${ap[1]}" r="3.5" fill="#ff5a48"/><text x="${+ap[0]+13}" y="${+ap[1]-7}" font-size="17" font-weight="700" fill="#fff" stroke="#0c272d" stroke-width="4" paint-order="stroke">Archive</text>`;
+ S.innerHTML=s}
+/* the cut */
+{let s='';const y=z=>-z;s+=`<path d="M-109 -4H112V-57L104-60 80-67 48-79 24-79H-26L-34-71-84-69-98-62-109-54Z" fill="#1d4a52" stroke="#3f7f89" stroke-width=".4"/>`;
+ for(const r of P.rooms)s+=`<rect x="${r.box[0]}" y="${y(r.z+Math.min(r.h,r.use==='open'?1:99))}" width="${r.box[2]-r.box[0]}" height="${Math.min(r.h,r.use==='open'?1:99)}" fill="${tint[r.zone]}" fill-opacity=".10" stroke="${tint[r.zone]}" stroke-opacity=".5" stroke-width=".25"/>`;
+ for(const q of P.stairs)s+=`<rect x="${q.box[0]}" y="${y(q.top)}" width="${q.box[2]-q.box[0]}" height="${q.top-q.floors[0]}" fill="#fff" fill-opacity=".12" stroke="#fff" stroke-width=".25"/>`;
+ const T=[['hold',[[62,108,5,17],[86,108,17,44]],97,30],['engine',[[-104,-32,5,17],[-104,-62,17,37]],-83,28],['cargo',[[14,60,5,17]],37,11],['trophy',[[-10,34,32,45]],12,39],['mess',[[-30,18,20,25],[-15,-3.9,25,31]],-6,22.4],['archive',[[-42,-22,38,45]],-32,41.5],['command',[[62,108,46,52],[62,84,52,56]],84,49],['garden',[[-10,34,46,55]],12,50.5],['promenade',[[36,74,38,48]],55,42.4],['dome',[[50,74,66,72]],62,69]];
+ for(const[id,bs]of T)s+=bs.map(b=>`<rect x="${b[0]}" y="${y(b[3])}" width="${b[1]-b[0]}" height="${b[3]-b[2]}" fill="${tint[R[id].zone]}" stroke="#0c272d" stroke-width=".35"/>`).join('');
+ for(const[id]of T)for(const k of R[id].levels||[]){const xs=k.boxes.flatMap(b=>[b[0],b[2]]);s+=`<path d="M${Math.min(...xs)} ${y(k.z)}H${Math.max(...xs)}" stroke="#0c272d" stroke-width=".6"/>`}
+ for(const[id,,x,z]of T)s+=name(R[id].name,x,y(z),id==='mess'?26:24,7,0);
+ s+=P.decks.map((d,i)=>`<text x="-113" y="${y(d.z)-.6}" font-size="3" font-weight="700" fill="#b9d0cf">${i+1}</text><path d="M-110 ${y(d.z)}H113" stroke="#5f9299" stroke-width=".12"/>`).join('');$('cut').innerHTML=s}
+const lcks=[...P.doors.filter(d=>d.lock).map(d=>[R[d.a].name+' / '+R[d.b].name,d.lock,d.kind]),...P.stairs.flatMap(q=>q.doors.filter(d=>d.lock).map(d=>['Stair house / '+R[d.room].name,d.lock,''])),...P.ladders.filter(l=>l.lock).map(l=>[l.a===l.b?R[l.a].name+', ladder from deck 2 to 3':'Ladder '+R[l.b].name+' / '+R[l.a].name,l.lock,'ladder'])];
+$('locks').tBodies[0].innerHTML=lcks.map(([w,l,k])=>{const key=P.keys.find(q=>q.id===l.key),h=[];if(l.bolt)h.push(l.bolt==='above'?'let down from above, then stays':'bolt on the side of: '+R[l.bolt].name);if(l.pins)h.push('pick it, '+l.pins+' pins');if(key)h.push(key.name+', '+key.where);return`<tr><td><b>${esc(w)}</b></td><td>${l.bolt&&!l.pins?'Short cut'+(k==='panel'?' behind a panel':''):'Lock'}</td><td>${esc(h.join('; '))}</td></tr>`}).join('');
+$('ways').tBodies[0].innerHTML=P.routes.map(r=>`<tr><td><i class="dot" style="background:${bright[r.id]}"></i><b>${esc(r.name)}</b></td><td>${esc([...new Set(r.stops.map(s=>s.split('.')[0]))].map(q=>R[q]?.name||q).join(', '))}</td><td>${r.length} m</td><td>${Math.round(r.length/5.2)} s</td></tr>`).join('');
+$('facts').innerHTML=[[P.rooms.length,'rooms on 8 decks'],['300 × 190 × 95 m','outside'],[P.stairs.length,'stair houses'],[P.flights.length,'open stairs'],[P.lifts.length,'lifts'],[P.ladders.length,'ladders'],[P.vents.length,'separate vents'],[P.loops,'loops'],[P.checkpoints.length,'checkpoints']].map(([a,b])=>`<span><b>${a}</b>${b}</span>`).join('');
+$('jump').innerHTML=P.decks.map((d,i)=>`<a href="#deck-${i+1}">${i+1} ${esc(d.name)}</a>`).join('');
+const K=(g,t)=>`<span><svg viewBox="-3 -3 6 6">${g}</svg>${t}</span>`;
+$('key').innerHTML=[[lockG(0,0,'#b3140c'),'Locked, can be picked'],[boltG(0,0,0),'Bolted: opens in the direction of the arrow'],[`<circle r="2" fill="#ffc65c" stroke="#1c1712" stroke-width=".35"/><path d="M-1 0a.55.55 0 1 0 .01 0M-.1 0H1.2M.7 0v.6M1.1 0v.5" fill="none" stroke="#1c1712" stroke-width=".36"/>`,'A key lies here'],[guard(0,0),'Security checkpoint'],['<path d="M-3 0H3" stroke="#ff8ad0" stroke-width="1.6"/><rect x="-.9" y="-.9" width="1.8" height="1.8" fill="#ff8ad0" stroke="#1c1712" stroke-width=".3"/>','Vent with its openings'],[steps([-2.6,-1.7,2.6,1.7],'x',0,'#fffaf0'),'Stair house, with the decks it leads to'],[steps([-2.6,-1.4,2.6,1.4],'x',0,'#ffe9b8'),'Open stairs in a room'],['<circle r="1.8" fill="#1c1712" stroke="#fff" stroke-width=".3"/><path d="M-.6-1.2V1.2M.6-1.2V1.2M-.6-.6H.6M-.6 0H.6M-.6.6H.6" stroke="#fff" stroke-width=".3"/>','Ladder'],['<rect x="-2.6" y="-2" width="5.2" height="4" fill="#0c272d" stroke="#d9bd84" stroke-width=".4" stroke-dasharray="1 .6"/><path d="M-2 2L2-2M-2.6 0L-.6-2M.6 2L2.6 0" stroke="#4f868e" stroke-width=".35"/>','Open to the deck below'],['<rect x="-1.4" y="-1" width="2.8" height="2" fill="#ffc21a" stroke="#1c1712" stroke-width=".3"/>','Chest'],['<text x="0" y="1.6" text-anchor="middle" font-size="5" fill="#ffc65c">★</text>','Room nobody has to enter']].map(q=>K(...q)).join('');
+const T=[['main','Main way','#ff5a48'],['other','Other ways in','#69b4ff'],['out','Ways out','#ffb03b'],['vents','Vents','#ff8ad0'],['locks','Locks, keys, checkpoints','#fff']];
+function draw(){P.decks.forEach((_,i)=>$('s'+i).innerHTML=deck(i));stack()}
+$('tools').innerHTML=T.map(([k,t,c])=>`<button id="t-${k}" aria-pressed="${!!on[k]}"><i style="--c:${c}"></i>${t}</button>`).join('');
+$('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.id.slice(2);on[k]=on[k]?0:1;b.setAttribute('aria-pressed',!!on[k]);draw()});
+for(const i of['gap','turn','tilt'])$(i).addEventListener('input',stack);
+let g0=null;S.addEventListener('pointerdown',e=>{g0=[e.clientX,e.clientY,+$('turn').value,+$('tilt').value];S.setPointerCapture(e.pointerId)});S.addEventListener('pointermove',e=>{if(!g0)return;let a=g0[2]-(e.clientX-g0[0])*.35;a=((a+180)%360+360)%360-180;$('turn').value=a;if(e.pointerType==='mouse')$('tilt').value=g0[3]+(e.clientY-g0[1])*.25;stack()});for(const n of['pointerup','pointercancel'])S.addEventListener(n,()=>g0=null);
+const ro=new ResizeObserver(stack);ro.observe(S);draw()}
+</script></body></html>

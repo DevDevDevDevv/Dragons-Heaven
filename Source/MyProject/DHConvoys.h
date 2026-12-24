@@ -83,6 +83,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "DH|Convoys") void Clear();
 	/** Nobody sets out by himself. */
 	UPROPERTY(BlueprintReadWrite, Category = "DH|Convoys") bool bQuiet = false;
+	/** Set by a mission whose ground is not to be crossed: nobody new sets out as long as it holds. */
+	bool bHushed = false;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override { return WorldType == EWorldType::Game || WorldType == EWorldType::PIE; }

@@ -1,14 +1,18 @@
 #include "DHMissions.h"
 
 #include "CanvasItem.h"
+#include "DHAirshipMission.h"
 #include "DHAvocet.h"
 #include "DHBlast.h"
 #include "DHCityCell.h"
 #include "DHCityData.h"
 #include "DHCombatDraw.h"
+#include "DHCrowdSubsystem.h"
 #include "DHKeys.h"
 #include "DHMapSubsystem.h"
+#include "DHShipPlan.h"
 #include "DHSky.h"
+#include "DHStory.h"
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
 #include "DHWatchSubsystem.h"
@@ -100,6 +104,11 @@ void UDHMissionSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		NewHandle = S->OnNewGame.AddWeakLambda(this, [this] { Clean(); bLive = false; });
 	}
+	if (UDHStorySubsystem* S = UDHStorySubsystem::Get(this))
+	{
+		S->OnEnd.AddUObject(this, &UDHMissionSubsystem::StoryOver);
+		S->OnState.AddWeakLambda(this, [this](FName, FName) { StepAt = GetWorld()->GetTimeSeconds(); });
+	}
 }
 
 void UDHMissionSubsystem::Deinitialize()
@@ -147,7 +156,8 @@ bool UDHMissionSubsystem::MayHave(const FDHMissionDef& D) const
 			return false;
 		}
 	}
-	return true;
+	// a story is told once
+	return D.Story.IsNone() || !W->Now().Missions.Contains(D.Id);
 }
 
 int32 UDHMissionSubsystem::Withheld() const
@@ -174,6 +184,13 @@ bool UDHMissionSubsystem::Choose(const FDHMissionDef& D, int32 Seed, FDHMissionR
 	Out.Id = D.Id;
 	Out.Seed = Dice.RandRange(1, MAX_int32 - 1);
 	Out.Yaw = Dice.FRandRange(-180.f, 180.f);
+	if (!D.Story.IsNone())
+	{
+		// a story has a place of its own
+		Out.At = FVector2D(FDHShipPlan::Get().StationAt);
+		Out.Place = LOCTEXT("AirshipStation", "Imperial airship station");
+		return FDHShipPlan::Get().IsThere();
+	}
 	if (D.Place == TEXT("Street"))
 	{
 		// before a shop or on a square, not among soldiers and not where a gang already sits
@@ -285,7 +302,7 @@ TArray<FDHOffer> UDHMissionSubsystem::Offers() const
 		{
 			// what has not been done yet hangs on top, and the harder of it first
 			const int32 Done = W->Now().Missions.FindRef(D.Id);
-			Cards.Add({&D, (Done ? 0.f : 10.f) + D.Level * 0.4f + Dice.FRand() * 2.f - Done * 0.3f});
+			Cards.Add({&D, (D.Story.IsNone() ? 0.f : 100.f) + (Done ? 0.f : 10.f) + D.Level * 0.4f + Dice.FRand() * 2.f - Done * 0.3f});
 		}
 	}
 	Cards.Sort([](const FCard& X, const FCard& Y) { return X.Weight > Y.Weight; });
@@ -307,7 +324,7 @@ TArray<FDHOffer> UDHMissionSubsystem::Offers() const
 			}
 		}
 	}
-	Out.Sort([](const FDHOffer& X, const FDHOffer& Y) { return X.Def->Level != Y.Def->Level ? X.Def->Level < Y.Def->Level : X.Def->Id.LexicalLess(Y.Def->Id); });
+	Out.Sort([](const FDHOffer& X, const FDHOffer& Y) { return X.Def->Story.IsNone() != Y.Def->Story.IsNone() ? !X.Def->Story.IsNone() : X.Def->Level != Y.Def->Level ? X.Def->Level < Y.Def->Level : X.Def->Id.LexicalLess(Y.Def->Id); });
 	return Out;
 }
 
@@ -373,6 +390,21 @@ void UDHMissionSubsystem::Resume()
 	}
 	Clean();
 	bLive = true;
+	if (!D->Story.IsNone())
+	{
+		// out of the save the story takes itself up again
+		UDHStorySubsystem* S = UDHStorySubsystem::Get(this);
+		if (S && S->Story().IsNone() && !S->Begin(D->Story))
+		{
+			Fail(LOCTEXT("NoStory", "There is nothing more to be done about it."));
+			return;
+		}
+		if (UDHMapSubsystem* M = UDHMapSubsystem::Get(GetWorld()))
+		{
+			M->SetGoal(Record().At, Record().Place);
+		}
+		return;
+	}
 	const FDHMissionRecord& R = Record();
 	bCity = Map->InCity(R.At);
 	if (D->Place == TEXT("Camp"))
@@ -638,8 +670,34 @@ void UDHMissionSubsystem::Fail(const FText& Why)
 	}
 }
 
+void UDHMissionSubsystem::StoryOver(bool bWon)
+{
+	const FDHMissionDef* D = Active();
+	if (!D || D->Story.IsNone())
+	{
+		return;
+	}
+	if (bWon)
+	{
+		Complete();
+	}
+	else
+	{
+		Fail(LOCTEXT("StoryLost", "The paper goes back on the board."));
+	}
+}
+
 void UDHMissionSubsystem::GiveUp()
 {
+	if (const FDHMissionDef* D = Active(); D && !D->Story.IsNone())
+	{
+		UDHStorySubsystem* S = UDHStorySubsystem::Get(this);
+		if (S && S->Story() == D->Story)
+		{
+			S->Abandon();		// and from there to StoryOver
+			return;
+		}
+	}
 	Fail(LOCTEXT("GaveUp", "You handed the paper back. Somebody else will take it."));
 }
 
@@ -753,8 +811,11 @@ void UDHMissionSubsystem::Reach(const APawn* Me)
 				continue;
 			}
 			const UDHWorldProgress* W = UDHWorldProgress::Get(this);
-			Prompt = W && W->Now().bResearch ? LOCTEXT("Research", "Look at the drawings") : LOCTEXT("ResearchNew", "Introduce yourself to the engineers");
-			About = LOCTEXT("House", "House of Design");
+			const UDHCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UDHCrowdSubsystem>();
+			const int32 Head = Crowd ? Crowd->GetEngineer() : -1;
+			const bool bNew = !(W && W->Now().bResearch);
+			Prompt = !bNew ? LOCTEXT("Research", "Look at the drawings") : Head >= 0 ? FText::Format(LOCTEXT("ResearchTalk", "Talk to {0}"), FText::FromString(Crowd->GetPeople()[Head].Look.Name)) : LOCTEXT("ResearchNew", "Introduce yourself to the engineers");
+			About = bNew && Head >= 0 ? LOCTEXT("HouseHead", "Head engineer, House of Design") : LOCTEXT("House", "House of Design");
 		}
 	}
 }
@@ -803,6 +864,13 @@ bool UDHMissionSubsystem::HandleUseKey()
 		UDHWorldProgress* W = UDHWorldProgress::Get(this);
 		if (!W->Now().bResearch)
 		{
+			// the first time one meets the head engineer; the talk itself opens research when it ends
+			UDHCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UDHCrowdSubsystem>();
+			if (Crowd && Crowd->GetEngineer() >= 0)
+			{
+				Crowd->OpenTalk(Crowd->GetEngineer());
+				return true;
+			}
 			W->GrantResearch();
 		}
 		UDHWatchSubsystem::Get(this)->OpenWatch(int32(EDHWatchPage::Works));
@@ -1004,6 +1072,14 @@ FText UDHMissionSubsystem::Task(FText& Second) const
 	const FDHMissionDef* D = Active();
 	const FDHStepDef* S = Step();
 	Second = FText::GetEmpty();
+	if (D && !D->Story.IsNone())
+	{
+		const UDHStorySubsystem* Tale = UDHStorySubsystem::Get(this);
+		const FDHStoryState* Row = Tale && Tale->Story() == D->Story ? Tale->Row() : nullptr;
+		const UDHAirshipMission* Ship = UDHAirshipMission::Get(this);
+		Second = Ship && Ship->IsUp() ? Ship->Second() : Row ? Row->Hint : FText::GetEmpty();
+		return Row ? Row->Text : FText::GetEmpty();
+	}
 	if (!D || !S)
 	{
 		return FText::GetEmpty();
@@ -1062,7 +1138,8 @@ FText UDHMissionSubsystem::Task(FText& Second) const
 
 void UDHMissionSubsystem::AddMarks(TArray<FDHMapMark>& Out) const
 {
-	if (bLive && Step())
+	const FDHMissionDef* D = Active();
+	if (bLive && (Step() || (D && !D->Story.IsNone())))
 	{
 		FDHMapMark& M = Out.AddDefaulted_GetRef();
 		M.At = bGrounded ? FVector2D(Ground) : Record().At;
@@ -1084,7 +1161,8 @@ void UDHMissionSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 		DHCombatDraw::Prompt(Canvas, FDHKeys::Label(EDHAct::Use), Prompt, About);
 	}
 	const FDHMissionDef* D = Active();
-	if (D && bLive)
+	FText Hint;
+	if (D && bLive && (D->Story.IsNone() || !Task(Hint).IsEmpty() || !Hint.IsEmpty()))
 	{
 		// a strip of paper in the upper right corner: whose work it is, what comes next, how far it has got
 		FText Second;
