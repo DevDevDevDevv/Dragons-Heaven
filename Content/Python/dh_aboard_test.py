@@ -4,6 +4,8 @@
     a.look()            # pictures of the station and of the great rooms, and what is there
     a.walk('main')      # she goes the whole main way to the archive, in the pace of a run; every place where she sticks is named
     a.walk('escape')    # and so for each route of airship.json: engineers, starboard, above, escape, escapeport, escapeladder
+    a.walk('cargo')     # and the ways into the station: cargo, pipe, gap, gate, front
+    a.ways(), a.inways()    # all of them, one test each, for the shared run
     a.lifts()           # up and down on both lifts
     a.people()          # who is there, who walks, who is stuck, for a minute in the busiest rooms
 Pictures: Saved/Screenshots/WindowsEditor/ship_*.png"""
@@ -90,29 +92,30 @@ def look():
 
 def walk(which):
     """she runs along the points of a route; a ladder or a lift on the way is taken for granted"""
-    route = next(r for r in PLAN['routes'] if r['id'] == which)
-    P = route['points']
+    route = next((r for r in PLAN['routes'] if r['id'] == which), None)
+    on = ship if route else station
+    route = route or next(r for r in PLAN['station']['routes'] if r['id'] == which)
+    P = route.get('walk') or route['points']            # the station's have no heights: she stands on what is there
     W.update(at=1, stuck=0.0, last=None, sticks=[], jumps=0, done=False, t=0.0, far=0.0)
-    p.cmd('dh.Aboard ship')
 
     def step(dt):
-        if W['done'] or not p.world() or not ship():
+        if W['done'] or not p.world() or not on():
             return
         me = p.me()
-        x, y, z = local()
-        while W['at'] < len(P) and math.dist((x, y), P[W['at']][:2]) < .55 and abs(z - P[W['at']][2]) < 1.2:
+        x, y, z = local(on())
+        while W['at'] < len(P) and math.dist((x, y), P[W['at']][:2]) < .55 and (len(P[W['at']]) < 3 or abs(z - P[W['at']][2]) < 1.2):
             W['at'] += 1
         if W['at'] >= len(P):
             W['done'] = True
             return
-        a, b = P[W['at'] - 1], P[W['at']]
+        a, b = [(list(q) + [z])[:3] for q in (P[W['at'] - 1], P[W['at']])]
         W['t'] += dt
         if math.dist(a[:2], b[:2]) < .3 and abs(a[2] - b[2]) > 1:                                # straight up or down: a ladder, a lift
             W['jumps'] += 1
-            me.set_actor_location(world(b[0], b[1], b[2] + 1.0), False, True)
+            me.set_actor_location(world(b[0], b[1], b[2] + 1.0, on()), False, True)
             W['at'] += 1
             return
-        d = world(*b) - me.get_actor_location()
+        d = world(*b, on()) - me.get_actor_location()
         n = math.hypot(d.x, d.y) or 1
         me.add_movement_input(V(d.x / n, d.y / n, 0), 1.0, True)
         me.get_movement_component().set_editor_property('max_walk_speed', 620)
@@ -129,7 +132,7 @@ def walk(which):
             r = next((q['id'] for q in PLAN['rooms'] if q['box'][0] <= x <= q['box'][2] and q['box'][1] <= y <= q['box'][3] and q['z'] - 1 < z < q['z'] + q['h']), 'between rooms')
             W['sticks'].append('%s at %.1f %.1f %.1f on the way to %.1f %.1f %.1f' % (r, x, y, z, *b))
             W['stuck'] = 0.0
-            me.set_actor_location(world(b[0], b[1], b[2] + 1.0), False, True)
+            me.set_actor_location(world(b[0], b[1], b[2] + 1.0, on()), False, True)
             W['at'] += 1
 
     def begin():
@@ -142,9 +145,24 @@ def walk(which):
         check(W['done'], '%s: %d of %d points, %.0f m of %.0f in %.0f s, %d ladders or lifts' % (which, W['at'], len(P), W['far'], route['length'], W['t'], W['jumps']))
         told()
     secs = route['length'] / 4.6 + 22
-    s = build('ship') + [(3.4, put(P[0][0], P[0][1], P[0][2])), (4.6, begin)]
+    a = (list(P[0]) + [0])[:3]
+    s = build('ship' if on == ship else 'station') + [(3.4, put(*a, on=on)), (4.6, begin)]
     s += [(4.6 + k * secs / 7, p.shot('ship_walk_%s_%d' % (which, k))) for k in range(1, 7)]
     go(s + [(4.6 + secs, end), (5.0 + secs, p.note('end'))])
+
+
+def _named(which):
+    f = lambda: walk(which)
+    f.long = 220 if any(r['id'] == which for r in PLAN['routes']) else 110
+    return f
+
+
+def ways():
+    return [_named(r['id']) for r in PLAN['routes']]
+
+
+def inways():
+    return [_named(r['id']) for r in PLAN['station']['routes']]
 
 
 def lifts():

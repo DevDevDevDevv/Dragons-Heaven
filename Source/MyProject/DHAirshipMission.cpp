@@ -28,6 +28,7 @@
 #include "DHStory.h"
 #include "DHTitleSubsystem.h"
 #include "DHVents.h"
+#include "DHVitalsComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
@@ -155,6 +156,11 @@ void UDHAirshipMission::Deinitialize()
 void UDHAirshipMission::Read(const FDHAirshipPage& P)
 {
 	const FDHAirshipPage Copy = P;
+	// back to before the theft: what she took goes back into the safe with it
+	if (UDHPlayerProgress* Hers = bUp && Page.bPlans && !Copy.bPlans ? UDHPlayerProgress::Get(this) : nullptr)
+	{
+		Hers->Give(DHAirshipLocal::Plans, -1);
+	}
 	SetUp(false);
 	Page = Copy;
 	Scene = EScene::None;
@@ -900,8 +906,16 @@ void UDHAirshipMission::Stowed(float Dt)
 bool UDHAirshipMission::TakePlans(ADHAvocet& Her)
 {
 	using namespace DHAirshipLocal;
+	// only who is close enough to be a danger counts: somebody still searching the station, or three decks below, must never keep the plans from her
+	bool bHunted = false;
 	const UDHStealthSubsystem* S = UDHStealthSubsystem::Get(this);
-	if (S && S->After() > 0)
+	for (const TWeakObjectPtr<UDHSensesComponent>& G : S ? S->All() : TArray<TWeakObjectPtr<UDHSensesComponent>>())
+	{
+		const ADHFighter* F = G.IsValid() && G->GetMood() >= EDHAlarm::Searching ? G->Me() : nullptr;
+		const FVector D = F ? F->GetActorLocation() - Her.GetActorLocation() : FVector::ZeroVector;
+		bHunted |= F && F->Vitals->IsAlive() && !F->IsSubdued() && FMath::Abs(D.Z) < 450. && D.Size2D() < 2200.;
+	}
+	if (bHunted)
 	{
 		UDHSaveSubsystem::Tell(this, LOCTEXT("NotNow", "Not while they are after you."));
 		return true;
@@ -912,7 +926,10 @@ bool UDHAirshipMission::TakePlans(ADHAvocet& Her)
 		return false;
 	}
 	Page.bPlans = true;
-	P->Give(Plans, 1);
+	if (P->Count(Plans) < 1)		// a game that was left during the officers' scene may have them already
+	{
+		P->Give(Plans, 1);
+	}
 	FDHStock::Play(this, TEXT("SW_DH_PaperOpen"), Her.GetActorLocation(), 1.f, 1.f, 2000.f);
 	Say(TEXT("ArchiveFound"));
 	Say(TEXT("ArchiveOpen"));

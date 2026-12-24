@@ -11,6 +11,7 @@ use a file of their own.
     t.last()         # in the machine, the machines of the station beaten, the ship flies away, the mission is over and paid
     t.seen()         # seen at the ramp: alarm, more men, doors locked, and still not lost
     t.fall()         # she dies aboard: back to the last checkpoint
+    t.robbed()       # she falls right after the theft: the plans are back in the safe, and she can take them again, once
     t.write('Climb'), then t.read('Climb')      # saved and taken up again; for each state that keeps
     t.cost()         # how long a frame takes in the station, in the hold, in the hall of the machines, on the roof
 Pictures: Saved/Screenshots/WindowsEditor/am_*.png"""
@@ -257,6 +258,22 @@ def fall():
     go([(2.4, at('Climb')), (6.0, st('Climb')), (6.4, put('anteroom.lock')), (9.0, die), (11.0, p.shot('am_fallen')), (16.0, back), (16.2, st('Climb', 'Lock')), (16.4, p.shot('am_again')), (17.0, lambda: told('again'))])
 
 
+def held():
+    gi = unreal.GameplayStatics.get_game_instance(p.world())
+    b = next((o for o in unreal.ObjectIterator(unreal.DHPlayerProgress) if o.get_outer() == gi), None)
+    return b.count('DragonPlans') if b else -1
+
+
+def robbed():
+    def die():
+        safe(False)()
+        unreal.GameplayStatics.apply_damage(p.me(), 9999, None, None, unreal.DamageType)
+    s = [q for q in plans('_r', False)] + [(29.6, lambda: check(held() == 1, 'plans with her: %d' % held())), (30.6, die), (40.0, lambda: told('after the fall')), (40.2, st('Lock', 'Climb')),
+         (40.4, lambda: check(held() == 0, 'back in the safe: %d' % held())), (41.0, safe()), (41.4, lambda: locks().test_hand(1.0)), (42.0, put('anteroom.lock')), (44.0, i.press('F')), (62.0, put('archive.plans')), (64.0, i.press('F')),
+         (67.0, lambda: check(held() == 1, 'taken again, once: %d' % held())), (67.4, st('Discovery', 'Escape')), (67.6, lambda: told('again'))]
+    go(s)
+
+
 def write(state='Climb', place=None):
     def note():
         tale().note()
@@ -303,4 +320,4 @@ def cost():
 
 
 KEEPS = ['Infiltrate', 'Climb', 'Escape']
-TESTS = [board, states, stow, theft, dawdle, escape, last, seen, fall] + [f for k in KEEPS for f in ((lambda k=k: write(k)), (lambda k=k: read(k)))] + [cost]
+TESTS = [board, states, stow, theft, dawdle, escape, last, seen, fall, robbed] + [f for k in KEEPS for f in ((lambda k=k: write(k)), (lambda k=k: read(k)))] + [cost]

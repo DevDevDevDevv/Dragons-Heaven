@@ -1,0 +1,73 @@
+# Feature roadmap
+
+What dev has asked for and where it stands. Kept by Agent 5; every agent moves the lines of their own features. A feature is "completed and tested" only when somebody has seen it work in play. Who does what: `COORDINATION.md`. How it is built: `SYSTEM_ARCHITECTURE.md`.
+
+## In development
+
+| Feature | Part | Agent | State on 24 December, 01:20 |
+|---|---|---|---|
+| Player homes | Houses one can enter, hollow interiors, several layouts, door | 1 | furniture list and actor written, meshes next |
+| | Placement mode: preview, turn, snap, valid or not, take back | 1 | not begun |
+| | Owning and buying furniture and homes | 3 | in the game, rules tested (26 of 26); the play test with the homes follows the new city |
+| | Furniture shop in the city | 3 | in the build; stands in the city as soon as Agent 1 has rebuilt it, then the play test |
+| | The head engineer marked, named and on the map until the first talk | 3 | written, in the twelfth build, not yet tested |
+| | Dragon Fire plans: research path, three pieces, weapon; loot by room; papers to read | 3 | written, in the twelfth build, not yet tested |
+| | Map of the airship: decks in 3D, what she has seen and emptied, locks, shafts, way out | 3 | in the game, seen in play (24 December, 04:00); signs and names mended for the fourteenth build; open: on the real ship through all three parts of the mission |
+| | Sitting on chairs and sofas, desks, storage, beds | 5 | played and passed on test furniture (24 December, 00:50); still to be played in a home |
+| | Rest for chosen hours, through the existing clock | 5 | played and passed: hours, lying, getting up, refused with enemies near |
+| | What stands where, saved for each home | 5 | written and read back in a file of its own, passed; still to be played with a real home |
+| Train | Sitting on the seats of the tram | 5 | she sits and rides; a fault got her up during the ride, cause not found yet, the next run writes it down |
+| Airship mission | Phases, facts, checkpoints, saving (`DHStory`) | 5 | compiled, not played |
+| | Stealth: sight, hearing, light, bodies, search, zones (`DHStealth`) | 5 | compiled, not played |
+| | Keeping low, taking down from behind, carrying, hiding (`DHSneakComponent`, 14 clips) | 5 | compiled, clips drawn and looked at, not played |
+| | Picking locks (`DHLock`) | 5 | compiled, not played |
+| | Vents and ladders (`DHVents`) | 5 | compiled, not played |
+| | Plan of the ship (eight decks, 70 rooms, 12 shafts) and of the station, checked by `plan.py` | 4 | done and shown to dev, no word from dev on it yet |
+| | Ship and station one can walk in, doors, lifts, vent covers (`DHShipFrame`) | 4 | in the build with plain boxes; with the finished meshes compiled, not played |
+| | People aboard and at the station, rounds and duties (`DHShipCrew`, 160 and 43) | 4 | compiled, not played; twelve figures and fifteen movements drawn, not yet in the game |
+| | Searchlights, cameras and their switches (`DHStationWatch`) | 4 | compiled, not played |
+| | The mission from the job board to the last fight (`DHAirshipMission`) | 4 | in the game since the thirteenth build, not played yet; tests ready (dh_airship_test), ways checked on paper (dh_ship/ways.py) |
+| Desert | Thickets of scrub, two or three kinds growing in clumps; green oases | 1 | in work |
+| Guild hall | Orange light in the doorway, colours of the rug, wear on the floor, stools, crates and small rugs by the left tables | 6 | in work |
+| Grass | Seed heads of the tall grass | 6 | in work |
+
+## Implemented but untested
+
+- Nothing outside the table above.
+
+## Completed and tested
+
+| Feature | Agent now |
+|---|---|
+| Title screen, controls menu, saved game with three separate progressions (player, mechs, world) | 5, 3 |
+| Avocet: walking, running, jumping, sitting in the city, faces, modular clothing with 27 garments, colours, outfits | 3 |
+| Swords, firearms, lock, melee, Dragon's Fire, cover, fight camera with several enemies, weapon wheel | 2 |
+| Mechs, tanks and speeders; only the speeder is ridden in the city | 2 |
+| Factions, camps, raiders, gangs, army, convoys that can be seen from far away, missions of the guild | 4 |
+| City with districts, tram, people with hours and talk, shops | 1 |
+| Day and night with opening hours, rare sandstorms seen coming from far away | 1, 6 |
+| Inventory, House of Cloth, watch pages, hangar for machines and research | 3 |
+| Graphics presets, ray tracing, painted look, desert plants | 6 |
+
+dev has not yet said anything about: cover, fight camera, the city rule for vehicles, the new weapon wheel, how often raiders come.
+
+## Known bugs
+
+| Bug | Agent |
+|---|---|
+| A house on a ledge can fail as cover when its wall stands too far back | 2 |
+| The camera can end inside a speeder that stops right beside her | 2 |
+| Switching to Maximum during play is slow for 4 to 30 seconds (8 GB card) | 6 |
+| Low land can hide the foot of a far dust trail | 6 |
+| The trousers under the duster coat can show in the low peek of cover | 3 |
+
+## Planned
+
+- Homes: more kinds of houses, buying a second home (the data allows both from the start). Agents 1 and 3
+- Uses for desk and storage beyond opening their pages. Agents 5 and 3
+- Factions that answer to what the player does, more kinds of missions, mechs of the factions. Agent 4
+- Furniture as a reward of missions (plain items, needs no code). Agent 4
+
+## Remaining work of the team
+
+- The work of 23 December lies on several branches that are not merged with each other; only the working folder holds all of it. One commit of everything, agreed by all six, once the homes are in and tested.
