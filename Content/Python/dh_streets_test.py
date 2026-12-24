@@ -94,6 +94,7 @@ def gate():
     T = {}
 
     def tank():
+        p.bench().set_ai(False)                                  # hers: one the computer drives lets nobody in
         T['v'] = p.bench().spawn_vehicle(0)
         T['v'].board(p.pc()) if T['v'] else check(False, 'no tank has come')
 
@@ -102,6 +103,7 @@ def gate():
         put(T['v'], 900, 30, 250, 0)
         put(p.me(), 893, 30, 100, 0)
         check(unreal.DHStreetsSubsystem.forbids(T['v']), 'a tank in the city is not to be ridden')
+        check(not T['v'].get_editor_property('ai_enabled'), 'nobody else drives it')
         T['v'].board(p.pc())
     w = p.key
     c._go([(4.0, lambda: put(p.me(), 760, 30, 100, 180)), (5.0, tank), (6.5, lambda: check('Tank' in kind(), 'aboard the tank (%s)' % kind())), (7.0, start(800)), (8.5, w('W', 11.5)), (20.0, held('the tank')), (20.1, p.shot('st_gate_tank')),
