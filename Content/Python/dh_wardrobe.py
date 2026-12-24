@@ -113,6 +113,78 @@ def base():
     print('materials', [mel.get_statistics(x).num_pixel_shader_instructions for x in (m, o)], sk)
 
 
+GLASS = r'''
+// tinted glass that is seen through: what lies behind it is multiplied by its colour, so eyes stay eyes by day and by night. Deeper where the glass
+// turns away, and one slanted streak where the light slides over it
+float3 n = normalize(N), v = normalize(V), r = reflect(-v, n);
+float f = pow(1 - saturate(dot(n, v)), 2);
+float s = r.z * 1.3 + dot(r, normalize(cross(v, float3(0, 0, 1)))) * .8;
+float streak = smoothstep(.02, 0, abs(s - .62) - .10) + .7 * smoothstep(.02, 0, abs(s - .90) - .035);
+return lerp(lerp(Glass.rgb, Glass.rgb * .55, f), Shine.rgb, saturate(streak) * .5);
+'''
+
+
+def glass():
+    """the visor's glass. Drawn after the painting pass, which would paint the skin behind it anew and lose the tint"""
+    m = new_material('M_DH_Glass', DIR)
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MODULATE)
+    m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property('translucency_pass', unreal.MaterialTranslucencyPass.MTP_AFTER_DOF)
+    g = dm.M(m)
+    g.out(g.custom(GLASS, [('N', g.node(unreal.MaterialExpressionVertexNormalWS)), ('V', g.node(unreal.MaterialExpressionCameraVectorWS)), ('Glass', g.vp('Glass', (1.0, .60, .26, 1))), ('Shine', g.vp('Shine', (1.5, 1.35, 1.1, 1)))],
+                   desc='DH Glass'), MP.MP_EMISSIVE_COLOR)
+    mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+    return g.done()
+
+
+LINES = r'''
+// the mouth and the shadow under the nose, drawn once more over the painted ones. Both are finer than a dot of the picture as soon as she stands a few
+// steps away, and a face without them is an empty mask: so they never get thinner than Reach dots, up to a limit
+float3 c = Base.rgb;
+if (Amount <= 0) return c;
+float2 p = (UV - Mouth.xy) / Mouth.zw;                          // metres from the middle of the mouth, across and up
+float d = length(float2(ddx(p.y), ddy(p.y)));                   // metres in one dot of the picture
+float e = sqrt(saturate(1 - p.x * p.x / (.0112 * .0112)));
+float h = clamp(d * Reach, .00062, .0021);
+float k = smoothstep(.6, -.6, (abs(p.y) - h * e) / max(d, .0002)) * step(.05, e);
+c = lerp(c, Ink.rgb, k * Amount);
+float2 q = (UV - Nose.xy) / Nose.zw;
+float far = saturate((d - .0008) / .0016);                      // close by the painted mark does
+float2 r = float2(clamp(d * 1.1, .0024, .0042), clamp(d * Reach * .8, .0007, .0017));
+q = (q - float2(.0030, -.0010)) / r;
+c = lerp(c, c * Shadow.rgb, smoothstep(1.25, .75, length(q)) * far * Amount);
+return c;
+'''
+# where the mouth and the nose lie on her painted sheet: place, and units of the sheet in a metre across and up (ArtCollection/Tools/dh_wear/wr_face.py)
+FACE = dict(Mouth=(.32621, .82746, .7081, -1.2866), Nose=(.32621, .79498, .6009, -1.5234))
+
+
+def face():
+    """her own skin only: M_DH_Face draws mouth and nose so that they hold at the distance she is played from"""
+    b = load(ROOT + '/Materials/M_DH_Face')
+    colour = [x for x in mel.get_inputs_for_material_expression(b, mel.get_material_property_input_node(b, MP.MP_BASE_COLOR)) if isinstance(x, unreal.MaterialExpressionCustom)][0]
+    old = mel.get_inputs_for_material_expression(b, colour)[0]
+    g = dm.M(b)
+    if isinstance(old, unreal.MaterialExpressionCustom):
+        old.set_editor_property('code', LINES)
+        for x in mel.get_inputs_for_material_expression(b, old):
+            if isinstance(x, unreal.MaterialExpressionVectorParameter) and str(x.get_editor_property('parameter_name')) in FACE:
+                g.link(x, old, str(x.get_editor_property('parameter_name')), 'RGBA')          # all four numbers, not the colour alone
+    else:
+        n = g.custom(LINES, [('Base', old), ('UV', g.uv(0)), ('Mouth', (g.vp('Mouth', (0, 0, 1, 1)), 'RGBA')), ('Nose', (g.vp('Nose', (0, 0, 1, 1)), 'RGBA')), ('Ink', g.vp('Ink', (.050, .014, .012, 1))),
+                             ('Shadow', g.vp('NoseShadow', (.50, .30, .25, 1))), ('Reach', g.sp('Reach', .8)), ('Amount', g.sp('Lines', 0.0))], desc='DH Face Lines')
+        print('joined', mel.connect_material_expressions(n, '', colour, 'Base'))
+    mel.recompile_material(b)
+    eal.save_loaded_asset(b, False)
+    i = load(dc.DIR + '/MI_DH_Avocet_Skin')
+    for k, v in FACE.items():
+        mel.set_material_instance_vector_parameter_value(i, k, unreal.LinearColor(*v))
+    mel.set_material_instance_scalar_parameter_value(i, 'Lines', 1.0)
+    mel.update_material_instance(i)
+    eal.save_loaded_asset(i, False)
+    print('FACE', [mel.get_statistics(x).num_pixel_shader_instructions for x in (b, i)])
+
+
 def material(g):
     t = {k: picture(g, k) for k in (('A', 'ORM', 'N') if g == 'Skin' else ('A', 'B', 'ORM', 'N'))}
     if g == 'Skin':
@@ -139,7 +211,7 @@ def mesh(g, m=None):
     m, hair = m or load(DIR + '/MI_Wear_' + g), load(dc.DIR + '/MI_DH_Avocet_Hair')
     out = []
     for x in s.get_editor_property('materials'):
-        x.set_editor_property('material_interface', hair if str(x.material_slot_name).startswith('W_Hair') else m)
+        x.set_editor_property('material_interface', hair if str(x.material_slot_name).startswith('W_Hair') else load(DIR + '/M_DH_Glass') if str(x.material_slot_name).startswith('W_Glass') else m)
         out.append(x)
     s.set_editor_property('materials', out)
     sub = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)

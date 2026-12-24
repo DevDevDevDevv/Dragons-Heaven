@@ -102,6 +102,7 @@ def material():
     g.out((e, 'Own'), MP.MP_EMISSIVE_COLOR)
     g.flat_pbr()
     mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+    mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_MORPH_TARGETS)          # faces that speak and blink: without it they are drawn in plain grey
     for u in ('MATUSAGE_INSTANCED_SKINNED_MESH', 'MATUSAGE_INSTANCED_STATIC_MESHES'):
         if hasattr(unreal.MaterialUsage, u):
             print(u, mel.set_material_usage(m, getattr(unreal.MaterialUsage, u)))

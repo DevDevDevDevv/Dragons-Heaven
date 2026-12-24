@@ -3,6 +3,7 @@
     import dh_wear_test as t
     t.sheet(t.OUTFITS, t.MOVES)       a picture of every outfit in every pose, from the side the light is on
     t.tints()                         every garment in every colour
+    t.quick()                         after a build: the rules, and three outfits in four poses; 25 seconds
     t.rules()                         owning, wearing, colours, outfits, trying on: one line each that says ok or WRONG
 
 Pictures go to Saved/Pics/wear_<outfit>_<pose>.png; Saved/Pics is not in the repository. Nothing is written to her saved game."""
@@ -79,7 +80,8 @@ def stage(yaw=200.):
 
 
 def go(steps):
-    f._go([(3.0, stage()), (4.0, stage())] + steps + [(steps[-1][0] + 1.0, lambda: p.throttle(True)), (steps[-1][0] + 1.2, lambda: print('WEAR DONE', p.LOG))], game=False)
+    p.R['follow'] = None                                          # a camera that another test left behind
+    f._go([(3.0, stage()), (4.0, stage())] + steps + [(steps[-1][0] + 1.0, lambda: p.throttle(True)), (steps[-1][0] + 1.2, lambda: print('WEAR DONE', p.LOG, 'TEST OVER')), (steps[-1][0] + 1.4, p.end)], game=False)
 
 
 def sheet(outfits, poses, dt=.45, w=420, h=600, **cam):
@@ -117,7 +119,7 @@ def ward():
             return o
 
 
-def rules():
+def rules(alone=True):
     def g():
         w, A, S, N = ward(), [], unreal.DHWearSlot, None
 
@@ -144,10 +146,12 @@ def rules():
         ok('outfit back on', w.wear_outfit(0) and w.is_worn('DusterCoat'))
         w.clear_outfit(0)
         ok('outfit forgotten', not w.has_outfit(0))
+        print('RULES')
         for x in A:
-            p.LOG.append(x)
-        print('RULES\n' + '\n'.join(A))
-    go([(5.0, g)])
+            print(x)
+    if alone:
+        go([(5.0, g)])
+    return g
 
 
 def ride(outfits=('first', 'evening', 'rider', 'nomad')):
@@ -181,4 +185,98 @@ def cost():
         s += [(t, wear(o)), (t, eye(25, dist=d)), (t + 2, lambda n=n: n.update(a=p.R['frames'], t=p.R['t'])),
               (t + 6, lambda n=n, o=o, d=d: p.LOG.append('%s at %d cm: %.1f fps' % (o, d, (p.R['frames'] - n['a']) / (p.R['t'] - n['t'])))), (t + 6.1, p.pic('wear_%s_at%d' % (o, d), 640, 460))]
         t += 7
+    go(s)
+
+
+def portraits(outfits=OUTFITS, w=620, h=900):
+    """one good picture of each outfit; then her left wrist, and the two coarser meshes of three outfits"""
+    s, t = [], 5.0
+
+    def wrist():
+        c = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.CameraActor)[0]
+        c.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+        at = her().get_socket_location('hand_l')
+        d = p.me().get_actor_forward_vector() * 45 - p.me().get_actor_right_vector() * 60 + unreal.Vector(0, 0, 25)
+        c.set_actor_location_and_rotation(at + d, unreal.MathLibrary.find_look_at_rotation(at + d, at), False, True)
+        c.camera_component.set_editor_property('constrain_aspect_ratio', False)
+        c.camera_component.set_editor_property('field_of_view', 32)
+        p.pc().set_view_target_with_blend(c)
+    for o in outfits:
+        s += [(t, wear(o)), (t + .1, pose('Idle', .3)), (t + 1.0, eye(25, dist=500)), (t + 1.25, p.pic("wear_%s_port" % o, w, h))]
+        t += 1.6
+    for o in ('first', 'city', 'evening', 'works'):
+        s += [(t, wear(o)), (t + .1, pose('Idle', 0)), (t + 1.0, wrist), (t + 1.2, p.pic('wear_%s_wrist' % o, 420, 420))]
+        t += 1.6
+    for o in ('first', 'rider', 'works'):
+        s += [(t, wear(o)), (t + .1, pose('Run', .3))]
+        for i in (1, 2):
+            s += [(t + i * .8 - .5, lambda i=i: p.cmd('r.SkeletalMeshLODBias %d' % i)), (t + i * .8, eye(40)), (t + i * .8 + .2, p.pic('wear_%s_lod%d' % (o, i), 420, 600))]
+        t += 2.2
+    s += [(t, lambda: p.cmd('r.SkeletalMeshLODBias 0'))]
+    go(s)
+
+
+def quick():
+    """after a build, about 25 seconds: every rule, then three outfits standing, running, in a kick and in low cover. The log says RULES and WEAR DONE; WRONG in it is a failure"""
+    s, t = [(5.0, rules(False))], 6.5
+    P = {'front': STAND['front'], 'run': MOVES['run'], 'kick': FIGHT['kick'], 'low': COVER['low']}
+    for o in ('first', 'market', 'rider'):
+        s.append((t, wear(o)))
+        t += 1.2
+        for n, (a, share, turn) in P.items():
+            s += [(t, pose(a, share)), (t, eye(turn)), (t + .35, p.pic('wear_%s_%s' % (o, n), 420, 600))]
+            t += .5
+    go(s)
+
+
+FACES = {'bare': 'LinenShirt+StraightTrousers+LowShoes', 'visor': OUTFITS['works'], 'round': OUTFITS['mixed'], 'mask': OUTFITS['rider']}
+
+
+def faces(tag='', outfits=FACES, hours=(12, 22), turns=(8, 40)):
+    """her face as it is met in play: close by, and from the player's own distance at the size of the player's window, at noon and at night"""
+    s, t = [(4.2, lambda: p.cmd('dh.DaySpeed 0'))], 5.0
+    for h in hours:
+        s.append((t, lambda h=h: p.cmd('dh.Hour %s' % h)))
+        t += 1.2
+        for o, q in outfits.items():
+            s += [(t, wear(q)), (t + .6, pose('Idle', .3))]
+            t += 1.0
+            for n, cam, w, k in (('near', dict(dist=95, up=70, high=74, fov=32), 700, 700), ('play', dict(dist=430, up=20, high=70, fov=80), 2740, 1264)):
+                for a in turns:
+                    s += [(t, pose('Idle', .3)), (t, eye(a, **cam)), (t + .35, p.pic('face%s_%s_%s_%s_%d' % (tag, o, h, n, a), w, k))]
+                    t += .5
+    s.append((t, lambda: p.cmd('dh.DaySpeed 1')))
+    go(s)
+    return t
+
+
+def people(n=8, hour=12):
+    """the faces of the people nearest to her, close by: none may be black or grey"""
+    K = []
+
+    def find():
+        a = [x for x in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHCivilian) if not x.get_editor_property('hidden')]
+        K.extend(sorted(a, key=lambda x: x.get_distance_to(p.me()))[:n])
+        p.LOG.append('people %d, nearest %s' % (len(a), [round(x.get_distance_to(p.me())) for x in K]))
+
+    def look(i):
+        def g():
+            if i >= len(K):
+                return
+            c = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.CameraActor)[0]
+            c.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+            m = [x for x in K[i].get_components_by_class(unreal.SkeletalMeshComponent) if x.does_socket_exist('head')]
+            at = m[0].get_socket_location('head') + unreal.Vector(0, 0, 8) if m else K[i].get_actor_location() + unreal.Vector(0, 0, 70)
+            f_ = K[i].get_actor_forward_vector()
+            d = f_ * 110 + unreal.Vector(-f_.y, f_.x, 0) * 35
+            c.set_actor_location_and_rotation(at + d, unreal.MathLibrary.find_look_at_rotation(at + d, at), False, True)
+            c.camera_component.set_editor_property('constrain_aspect_ratio', False)
+            c.camera_component.set_editor_property('field_of_view', 34)
+            p.pc().set_view_target_with_blend(c)
+        return g
+    s, t = [(4.2, lambda: p.cmd('dh.DaySpeed 0')), (4.3, lambda: p.cmd('dh.Hour %s' % hour)), (7.0, find)], 7.5
+    for i in range(n):
+        s += [(t, look(i)), (t + .25, look(i)), (t + .5, look(i)), (t + .55, p.pic('people_%d_%d' % (hour, i), 420, 420))]
+        t += .9
+    s.append((t, lambda: p.cmd('dh.DaySpeed 1')))
     go(s)

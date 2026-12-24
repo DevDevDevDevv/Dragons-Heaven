@@ -791,10 +791,10 @@ def DusterCoat():
     b = band_round(1.040, .044, (.1545, .1545, .1265, .1285), 'second', .0050, seg=40, name='belt')
     F = fr(v3(0, .010 - .1335, 1.040), v3(0, -1, 0), v3(1, 0, 0))
     bk = rigid('buckle', 'bronze', AG.buckle(F, .050, .054, .0055), 'spine_01')
-    with tables(LEG_R=wider(B.LEG_R, [.92, .88, .86, .85, .86, .92, 1., 1.])):
+    with tables(LEG_R=wider(B.LEG_R, [.80, .80, .80, .82, .85, .92, 1., 1.])):
         t2 = B.leg(1)
     us = np.unique(t2.U[..., 0])
-    cut(t2, t2.U[..., 0].max(1) < UJ + .08)
+    cut(t2, (t2.U[..., 0].max(1) < UJ + .08) & (t2.U[..., 0].min(1) > .29))                  # its top would come through the front when she squats
     dye([t2], trouser='lining')                                                      # dark legs in place of the trousers' own, which would come through
     return rg('Coat', P + [m, b, bk]) + arms(1.10, cuff='second', whole=True) + rg('Collar', CW.collar('second', .056, 1.08)) + rg('Skirts', [s] + both([t2]))
 
@@ -1109,9 +1109,8 @@ def RoundGlasses():
 
 @garment
 def WorkVisor():
-    """one tinted glass across both eyes, for welding light and noon"""
+    """one tinted glass across both eyes, for welding light and noon. The glass is a slot of its own (M_DH_Glass): her eyes are seen through it"""
     th = np.radians(np.linspace(-74, 74, 25))
-    S_ = lambda z, o: np.stack([(.0895 + o) * np.sin(th), .0060 - (.1085 + o) * np.cos(th), np.full(25, z) + 0 * th], 1)
     z = H.EZ
     P = []
 
@@ -1123,19 +1122,22 @@ def WorkVisor():
             t = np.radians(-74 + 148 * v)
             h = .0215 - .0060 * np.abs(np.sin(t)) ** 2 - .0050 * np.exp(-(t / .16) ** 2) * (u > .5)
             zz = z + .0010 + (0.5 - u) * 2 * h
-            return np.stack([.0905 * np.sin(t), .0060 - .1100 * np.cos(t) - .0015 * np.sin(u * pi), zz], -1)
+            return np.stack([.0930 * np.sin(t), .0060 - .1150 * np.cos(t) - .0015 * np.sin(u * pi), zz], -1)          # clear of the lashes
         N = Disp.N
     g = Part('visor', 'Gear', 'glass', 'B', 1.)
-    panel(g, B.fix_out(G_(), (0, 0, z)), 4, 26, t=.0022)
+    E_ = B.fix_out(G_(), (0, 0, z))
+    panel(g, E_, 4, 26, t=.0016)
     f = Part('rim', 'Gear', 'main', 'B', 1.)
-    pts = np.stack([.0910 * np.sin(th), .0060 - .1108 * np.cos(th), z + .0225 - .0060 * np.abs(np.sin(th)) ** 2], 1)
+    pts = np.stack([.0934 * np.sin(th), .0060 - .1156 * np.cos(th), z + .0225 - .0060 * np.abs(np.sin(th)) ** 2], 1)
     surface(f, Loft(pts, [(.0032, .0042)] * 25, 3., x=(0, 0, 1)), 24, 8, cap0=.001, cap1=.001)
-    P += [g, f]
+    e = Part('edge', 'Gear', 'main', 'B', 1.)                          # a thin frame along the foot of the glass: it draws the visor where the glass itself is clear
+    surface(e, Loft(E_.P(np.full(41, 1.), np.linspace(.01, .99, 41)), [(.0016, .0022)] * 41, 3., x=(0, 0, 1)), 40, 6, cap0=.0005, cap1=.0005)
+    P += [g, f, e]
     for s in (1, -1):
         q = Part('temple', 'Gear', 'main', 'B', 1.)
-        surface(q, Loft([(s * .0870, -.0240, z + .004), (s * .0900, .000, z + .004), (s * .0880, .030, z + .001)], [(.0100, .0026), (.0070, .0024), (.0040, .0020)], 3., x=(0, 0, 1)), 6, 8, cap0=-1, cap1=-1)
+        surface(q, Loft([(s * .0895, -.0240, z + .004), (s * .0910, .000, z + .004), (s * .0880, .030, z + .001)], [(.0100, .0026), (.0070, .0024), (.0040, .0020)], 3., x=(0, 0, 1)), 6, 8, cap0=-1, cap1=-1)
         P.append(q)
-    P.append(rigid('lamp', 'trim', box(.010, .004, .005, .001, T(-.0690, -.0730, z + .0165) @ RX('Z', -40), 'lamp'), 'head'))
+    P.append(rigid('lamp', 'trim', box(.010, .004, .005, .001, T(-.0710, -.0770, z + .0165) @ RX('Z', -40), 'lamp'), 'head'))
     for q in P:
         q.done()
         q.V = H.fit(q.V)

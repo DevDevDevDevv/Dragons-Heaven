@@ -1,6 +1,6 @@
 {
  "skin": "/Game/DragonsHeaven/Clothing/SK_Wear_Skin.SK_Wear_Skin",
- "bareWrist": 3.0,
+ "bareWrist": 4.05,
  "watchWrist": 4.6,
  "collections": [
   {"id": "Runner", "name": "Runner's own", "text": "What she crossed the desert in."},
@@ -198,13 +198,13 @@
     {"name": "Sand and teal", "colour": "#BBA677", "second": "#3C7A78", "trim": "#2E3238"},
     {"name": "White and grey", "colour": "#D8D2C2", "second": "#70767C", "trim": "#33353A"}
    ]},
-  {"id": "WorkGloves", "slot": "Hands", "name": "Work gloves", "text": "Short in the cuff, padded over the knuckles.", "collection": "Works", "marks": 60, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WorkGloves.SK_Wear_WorkGloves", "covers": ["Hand", "Wrist"], "wrist": 3.8,
+  {"id": "WorkGloves", "slot": "Hands", "name": "Work gloves", "text": "Short in the cuff, padded over the knuckles.", "collection": "Works", "marks": 60, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_WorkGloves.SK_Wear_WorkGloves", "covers": ["Hand", "Wrist"], "wrist": 5.5,
    "tints": [
     {"name": "Yellow hide", "colour": "#C9993F", "second": "#7A5A30", "trim": "#3E4248"},
     {"name": "Black", "colour": "#3A3638", "second": "#57595E", "trim": "#D9782E"},
     {"name": "Brown", "colour": "#75492D", "second": "#4E3020", "trim": "#D8CBA8"}
    ]},
-  {"id": "HandWraps", "slot": "Hands", "name": "Hand wraps", "text": "Linen bands from the knuckles to halfway up the forearm.", "collection": "Desert", "marks": 35, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_HandWraps.SK_Wear_HandWraps", "covers": ["Wrist"], "wrist": 3.9,
+  {"id": "HandWraps", "slot": "Hands", "name": "Hand wraps", "text": "Linen bands from the knuckles to halfway up the forearm.", "collection": "Desert", "marks": 35, "mesh": "/Game/DragonsHeaven/Clothing/SK_Wear_HandWraps.SK_Wear_HandWraps", "covers": ["Wrist"], "wrist": 5.5,
    "tints": [
     {"name": "Undyed", "colour": "#DCCBA4", "second": "#DCCBA4", "trim": "#8F3F33"},
     {"name": "Indigo", "colour": "#43557A", "second": "#43557A", "trim": "#D9CBA6"},

@@ -43,7 +43,7 @@ Console, for tests: `dh.Wear <garment> [colour]`, `dh.Wear off <garment>`, `dh.W
 
 - `tints`: the first is the one it is sold in. `weave`: 0 plain, 1 stripes, 2 bands, 3 check, 4 lozenges, 5 zigzag, woven in `second` and `trim`. `shine`: 0 to 1, for leather and oilcloth. A new colour is a new line here and nothing else.
 - `own`: parts of the player's own mesh that this garment consists of (her first clothes). `key`: the colour these were painted in, which another colour replaces.
-- `wrist`: radius in cm of the left wrist with this on, for the watch strap.
+- `wrist`: half the width in cm of the left wrist with this on, measured with `dh_wear/wr_probe.py`, so that the watch lies on top of it.
 
 The book is read again at every start of play, so a change in it needs no restart of the editor.
 
@@ -80,4 +80,12 @@ t.ride()                            # in the speeder
 t.cost()                            # frames a second in her first clothes and in a full outfit
 ```
 
-23 December 2026: all rules pass, and a full outfit costs no measurable frame rate. Known: in the low cover pose with a peek to the side, a small piece of the trousers shows through the skirts of the duster.
+23 December 2026: all rules pass, and a full outfit costs no measurable frame rate. Known: in the low cover pose with a peek to the side, a hem's width of the trousers can show under the duster.
+
+After a build, `t.quick()` (25 seconds: every rule, then three outfits in four poses) runs in the team's combined test, `Saved/Team/turn/clothing.py`. `t.faces('A')` photographs her face close by and from the player's distance, at noon and at night, in four outfits (`Saved/Pics/faceA_*`).
+
+## Her face at a distance, and glass
+
+- Mouth and nose are finer than a pixel a few steps away. `M_DH_Face` draws both again on her skin (`DH Face Lines`), never thinner than the picture can show; parameters `Lines` (0 off, 1 on), `Reach` (thickness in pixels), `Ink`, `NoseShadow` on `MI_DH_Avocet_Skin`. Where they lie on her painted sheet comes from `dh_wear/wr_face.py`; run it again if her head or its unwrapping changes, and put the numbers into `FACE` in `dh_wardrobe.py`, then `w.face()`.
+- Pieces painted as `glass` get a slot `W_Glass_<part>` and the material `M_DH_Glass` (`w.glass()`): it multiplies what lies behind it and is drawn after the painting pass, which would paint over it otherwise. Never cover her eyes with something solid: the face needs them.
+- A material on a mesh with face shapes needs the use `MorphTargets` set and saved, otherwise Unreal draws the mesh in plain grey after the next start (that is how townspeople got black faces). The log says `missing usage flag`; `t.people()` photographs the nearest faces.

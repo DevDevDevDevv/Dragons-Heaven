@@ -9,7 +9,7 @@ arm, T = out_rig(rig)
 for g in W.NAMES if a[0] == 'all' else a[0].split('+'):
     P = W.build(g)
     UV = pickle.load(open(os.path.join(WORK, g + '.uv'), 'rb'))
-    o = M.assemble(P, 'SK_Wear_' + g, lambda p: ('W_Skin_' if g == 'Skin' else 'W_Dye_') + p.region, UV)
+    o = M.assemble(P, 'SK_Wear_' + g, lambda p: ('W_Skin_' if g == 'Skin' else 'W_Glass_' if p.mat == 'glass' else 'W_Dye_') + p.region, UV)
     if hasattr(P[0], 'hair'):
         h = M.pressed(obs[0], P[0].hair)
         for m in list(h.modifiers):
