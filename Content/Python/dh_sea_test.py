@@ -146,6 +146,58 @@ def storm():
     p.run(st + [(t, say)], watch=s.where, every=2.0)
 
 
+def moon(hours=(23, 4.2)):
+    """the road of the moon on the water. The ship flies towards yaw -90, and at 23 the moon stands at -85, 41 degrees up: it is looked for ahead, never to the sides"""
+    st, t = at_sea() + [(9, s.cmd('dh.Sea moderate 0'))], 14.
+    ahead = [('bridge', BRIDGE), ('ahead', s.eye(170, 0, 60, 0, -18, 70)), ('side', s.eye(170, 60, 60, 60, -14, 70))]
+    for h in hours:
+        st += [(t, s.cmd('dh.Hour %s' % h))]
+        a, t = _look(t + 2., 'moon%d' % h, ahead)
+        st += a
+    p.run(st + [(t, say)], watch=s.where, every=2.0)
+
+
+def line(moments=4):
+    """the thin line across the white: the game stands still inside the cloud, and one thing after the other is taken away for one picture each"""
+    G = unreal.GameplayStatics
+    smc, prim = unreal.StaticMeshComponent, unreal.PrimitiveComponent
+
+    def meshes(*names):
+        return [c for a in G.get_all_actors_of_class(p.world(), unreal.Actor) for c in a.get_components_by_class(smc) if c.static_mesh and c.static_mesh.get_name().startswith(names)]
+
+    def unseen(what):
+        """hides what is seen of it, and gives back what puts it right again"""
+        def f():
+            K['undo'] = [c for c in what() if c.is_visible()]
+            [c.set_visibility(False) for c in K['undo']]
+            print('LINE hidden', len(K['undo']), sorted({c.static_mesh.get_name() for c in K['undo'] if isinstance(c, smc) and c.static_mesh})[:6])
+        return f, lambda: [c.set_visibility(True) for c in K.pop('undo', [])]
+
+    def unmarked(what):
+        def f():
+            K['undo'] = [c for c in what() if c.get_editor_property('render_custom_depth')]
+            [c.set_render_custom_depth(False) for c in K['undo']]
+            print('LINE unmarked', len(K['undo']))
+        return f, lambda: [c.set_render_custom_depth(True) for c in K.pop('undo', [])]
+
+    shell = lambda: [c for c in meshes('SM_DH_S_white') if c.is_visible()]
+    ship = lambda: list(s.ship().get_components_by_class(prim))
+    rest = lambda: [c for a in G.get_all_actors_of_class(p.world(), unreal.Actor) if a != s.ship() for c in a.get_components_by_class(prim) if c not in shell()]
+    nothing = (lambda: None, lambda: None)
+    tries = [('as_it_is', nothing), ('shell_unmarked', unmarked(shell)), ('ship_unmarked', unmarked(ship)), ('rest_unmarked', unmarked(rest)), ('no_sea', unseen(lambda: meshes('SM_DH_Sea'))),
+             ('no_clouds', unseen(lambda: meshes('SM_DH_S_cloud', 'SM_DH_S_isle'))), ('no_ship', unseen(ship)), ('no_shell', unseen(shell)), ('no_pen', (s.cmd('ShowFlag.PostProcessMaterial 0'), s.cmd('ShowFlag.PostProcessMaterial 1')))]
+    st = [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour 10')), (.2, s.cmd('dh.Ship come')), (2, s.put(-55, -4, 72, 40)), (8, s.cmd('dh.Ship off')), (8.5, s.cmd('dh.Ship skip 74')), (9, WINDOW)]
+    t = 19.7
+    for k in range(moments):
+        st += [(t, lambda: G.set_game_paused(p.world(), True))]
+        for n, (off, on) in tries:
+            st += [(t + .1, off), (t + .55, p.pic('line_%d_%s' % (k, n))), (t + 1., on)]
+            t += 1.1
+        st += [(t, lambda: G.set_game_paused(p.world(), False))]
+        t += 1.
+    p.run(st + [(t, say)], watch=s.where, every=2.0)
+
+
 def back(secs=122):
     """the whole way home at its real speed: storm, cloud, real flight, down on the same spot"""
     st, t = at_sea(), 16.
