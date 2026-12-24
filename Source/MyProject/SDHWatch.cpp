@@ -132,7 +132,7 @@ void SDHWatch::Construct(const FArguments& Args)
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
-						Words(TAttribute<FText>::CreateLambda([this] { return FText::Format(AtClothes() ? LOCTEXT("KeysClothes", "Q  E  pages      1 - 4  shelves      Arrows, Enter      C  colour      Z  X  turn      {0}  closes") : Page == EDHWatchPage::Things ? LOCTEXT("KeysThings", "Q  E  pages      1 - 4  shelves      Arrows, Enter      {0}  closes") : LOCTEXT("Keys", "Q  E  pages      Arrows, Enter      {0}  closes"), FDHKeys::Label(EDHAct::Watch)); }), 13, false, FSlateColor(Soft()))
+						Words(TAttribute<FText>::CreateLambda([this] { return FText::Format(AtClothes() ? LOCTEXT("KeysClothes", "Q  E  pages      1 - 5  shelves      Arrows, Enter      C  colour      Z  X  turn      {0}  closes") : Page == EDHWatchPage::Things ? LOCTEXT("KeysThings", "Q  E  pages      1 - 5  shelves      Arrows, Enter      {0}  closes") : LOCTEXT("Keys", "Q  E  pages      Arrows, Enter      {0}  closes"), FDHKeys::Label(EDHAct::Watch)); }), 13, false, FSlateColor(Soft()))
 					]
 				]
 			]
@@ -439,12 +439,14 @@ TSharedRef<SWidget> SDHWatch::Things()
 			{
 				Name->AddSlot().AutoHeight()[Words(Slot->Name, 11, false, FSlateColor(Soft()))];
 			}
-			Name->AddSlot().AutoHeight()[Words(B.Name, P ? 15 : 16, true)];
+			// a house may have a long name, and its price stands beside it
+			const bool bHome = Shelf == EDHShelf::Furniture;
+			Name->AddSlot().AutoHeight()[Words(B.Name, P || bHome ? 15 : 16, true, FSlateColor(Ink()), bHome)];
 			List->AddSlot()[Row(Rows.Add(B.Id),
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)[DHPicture(Icon, 42, 42)]
 				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Name]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Words(Right, 14, B.bInUse, FSlateColor(B.bInUse ? Green() : Soft()))], 48)];
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[Words(Right, 14, B.bInUse, FSlateColor(B.bInUse ? Green() : Soft()))], 48)];
 		}
 		if (!Lying.Num())
 		{
@@ -898,7 +900,7 @@ TSharedRef<SWidget> SDHWatch::FurnitureDetail(const FDHBelonging& Of)
 		return V;
 	}
 	const UDHFurnishings* Store = UDHFurnishings::Get(Owner.Get());
-	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(D->Id), 240, 216)];
+	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(D->Id), 210, 180)];
 	V->AddSlot().AutoHeight().Padding(0, 6, 0, 8)[Words(D->Name, 26, true, FSlateColor(Ink()), true)];
 	V->AddSlot().AutoHeight()[FurnitureMarks(*D)];
 	V->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, 10, 0, 6)[FurnitureMeasure(*D, FVector2D(420, 170))];

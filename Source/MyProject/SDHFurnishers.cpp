@@ -209,9 +209,9 @@ void SDHFurnishers::Construct(const FArguments& Args)
 	for (int32 I = 0; I < Shelves.Num(); ++I)
 	{
 		const int32 Of = Shelves[I];
-		Links->AddSlot().AutoWidth().Padding(0, 0, 21, 0)
+		Links->AddSlot().AutoWidth().Padding(0, 0, 14, 0)
 		[
-			Link(Of == All ? LOCTEXT("All", "Everything") : Of == Own ? LOCTEXT("Own", "Your own") : UDHFurnishings::KindName(EDHFurnishKind(Of)), [this, I] { return Shelf == I; }, [this, I] { Go(I); }, 15)
+			Link(Of == All ? LOCTEXT("All", "Everything") : Of == Own ? LOCTEXT("Own", "Your own") : UDHFurnishings::KindName(EDHFurnishKind(Of)), [this, I] { return Shelf == I; }, [this, I] { Go(I); }, 14)
 		];
 	}
 	ChildSlot
@@ -304,7 +304,7 @@ void SDHFurnishers::Build()
 		Tiles.Add(Tile(I));
 		Grid->AddSlot(I % Columns, I / Columns)[Tiles.Last().ToSharedRef()];
 	}
-	SAssignNew(Scroll, SScrollBox).ScrollBarThickness(FVector2D(5, 5)) + SScrollBox::Slot()[Goods.Num() ? StaticCastSharedRef<SWidget>(Grid) : Words(LOCTEXT("Empty", "You have no furniture put by. What you buy waits here until you put it up at home."), 16, false, FSlateColor(Soft()), true)];
+	SAssignNew(Scroll, SScrollBox).ScrollBarThickness(FVector2D(5, 5)) + SScrollBox::Slot().HAlign(Goods.Num() ? HAlign_Left : HAlign_Fill)[Goods.Num() ? StaticCastSharedRef<SWidget>(Grid) : Words(LOCTEXT("Empty", "You have no furniture put by. What you buy waits here until you put it up at home."), 16, false, FSlateColor(Soft()), true)];
 	Board->SetContent(Scroll.ToSharedRef());
 	Scroll->SetScrollOffset(Offset);
 	BuildDetail();
@@ -386,7 +386,7 @@ void SDHFurnishers::BuildDetail()
 		if (Store->Buy(Id))
 		{
 			UDHWatchSubsystem::Get(Owner.Get())->Sound(TEXT("SW_DH_PaperOpen"), 0.6f);
-			Answer = FText::Format(LOCTEXT("Bought", "{0}: yours. It waits to be put up at home."), Name);
+			Answer = FText::Format(LOCTEXT("Bought", "{0}: yours."), Name);
 		}
 	}, Why.IsEmpty())];
 	if (Free)

@@ -43,6 +43,7 @@ public:
 	void Construct(const FArguments& Args)
 	{
 		using namespace DHSheet;
+		Owner = Args._Owner;
 		SetVisibility(EVisibility::HitTestInvisible);
 		SetRenderOpacity(0.f);
 		TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
@@ -74,6 +75,11 @@ public:
 
 	virtual void Tick(const FGeometry& Geo, const double Now, const float DeltaTime) override
 	{
+		if (Owner.IsValid() && UDHWatchSubsystem::IsOpen(Owner->GetWorld()))
+		{
+			SetRenderOpacity(0.f);		// not over the watch or the map: it goes on when that is shut
+			return;
+		}
 		Age += DeltaTime;
 		SetRenderOpacity(FMath::Clamp(FMath::Min(Age * 6.f, (4.2f - Age) * 2.5f), 0.f, 1.f));
 	}
@@ -94,6 +100,7 @@ public:
 	}
 
 private:
+	TWeakObjectPtr<UDHWatchSubsystem> Owner;
 	TSharedPtr<SWidget> Strip;
 	float Age = 0.f;
 };
