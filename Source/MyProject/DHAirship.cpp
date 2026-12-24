@@ -963,7 +963,7 @@ void ADHAirship::Lamps()
 	const bool bIn = bInside && Holds(PC->PlayerCameraManager->GetCameraLocation(), -60.f);
 	// from inside the panes are not there, except for the rain that runs down on them
 	const bool bWater = bIn && Sky->GetWet() > 0.01f;
-	if (bWater && !PanePaint)
+	if (bIn && !PanePaint)
 	{
 		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/DragonsHeaven/Sea/M_DH_SeaPane.M_DH_SeaPane")))
 		{

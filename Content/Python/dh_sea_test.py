@@ -134,3 +134,50 @@ def presets():
             a, t = _paced(t + 3., 'p%d_%s' % (i, v), e)
             st += a
     p.run(st + [(t, g._back), (t + .5, say)], watch=s.where, every=5.0)
+
+
+def storm():
+    """the storm as it is on the way home: the lid of cloud, foam, islands, rain on the panes, and lightning if one falls into the pictures"""
+    st = at_sea() + [(16, s.cmd('dh.Sea storm 0'))]
+    t = 27.
+    for i, e in enumerate((BACK, s.eye(-190, 130, 105, 40, -4, 80), LOW, WINDOW, BRIDGE, s.eye(105, 0, 48.6, 0, 6, 90))):
+        st += [(t, e), (t + 2.4, p.pic('sea_storm2_%d' % i)), (t + 4, p.pic('sea_storm2_%d_b' % i))]
+        t += 4.6
+    p.run(st + [(t, say)], watch=s.where, every=2.0)
+
+
+def back(secs=122):
+    """the whole way home at its real speed: storm, cloud, real flight, down on the same spot"""
+    st, t = at_sea(), 16.
+    st += [(t, lambda: p.LOG.append('started from her place %.2f %.2f %.2f' % s.aboard())), (t + .1, s.cmd('dh.Ship back %d' % secs))]
+    for i in range(1, secs // 6):
+        e = (BACK, WINDOW, BRIDGE)[i % 3]
+        st += [(t + i * 6 - 2, e), (t + i * 6, p.pic('sea_home_%02d' % i))]
+    st += [(t + secs + 3, s.mine), (t + secs + 5, p.pic('sea_home_landed')), (t + secs + 5, lambda: p.LOG.append('landed, her place %.2f %.2f %.2f' % s.aboard())), (t + secs + 5.2, say)]
+    p.run(st, watch=s.where, every=1.0)
+
+
+def scene():
+    """the scene in the archive with the two nearest men"""
+    st = [(0, s.cmd('dh.Ship come')), (.4, s.cmd('dh.Aboard ship')), (2, s.put(-35, 13, 38, -90)), (10, s.mine), (11, s.cmd('dh.ShipScene'))]
+    p.run(st + [(12.5 + i * 3, p.pic('sea_scene_%02d' % i)) for i in range(14)], watch=s.where, every=5.0)
+
+
+def station():
+    """what a frame costs at the station and on the roof while the ship stands there"""
+    st, t = [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour 10')), (.2, s.cmd('dh.Ship come'))], 9.
+    for n, e in (('station', s.eye(230, -210, 6, 137, 6, 60)), ('ramp', s.eye(190, -46, 4, 160, 5, 60)), ('far', s.eye(900, -1100, 30, 129, 2, 40))):
+        a, t = _paced(t, 'st_' + n, e)
+        st += a
+    p.run(st, watch=s.where, every=5.0)
+
+
+def tests():
+    """for the combined run: each in a play of its own"""
+    import dh_chain
+    out = []
+    for f, secs in ((seam, 200), (storm, 200), (views, 330), (back, 300), (scene, 200), (station, 200), (presets, 330)):
+        t = dh_chain.inside(f)
+        t.long = secs
+        out.append(t)
+    return out

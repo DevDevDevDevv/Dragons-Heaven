@@ -118,8 +118,12 @@ float spread = lost * 0.55 + 0.0010;
 float every = lost + dot(s, s) * 0.5 + 0.004;
 float2 mean = -h.xy / max(h.z, 0.05);
 float glint = exp(-dot(want, want) / (2.0 * spread)) * (0.35 + 0.65 * exp(-dot(mean, mean) / (5.0 * every))) * Shine;
-float strokes = smoothstep(0.42, 0.52, glint * (0.45 + 1.1 * n2.g));
-c = lerp(c, SunColour, strokes * 0.90 * saturate(1.2 - Dist / 30000.0));
+// close by they are thin flecks, further out they run together into the road of light
+float4 n6 = Texture2DSample(Noise, NoiseSampler, X / float2(19.0, 41.0) + 0.29);
+float strokes = smoothstep(0.47, 0.55, glint * (0.18 + 0.62 * n2.g + 0.80 * lerp(0.42, n6.r, closeby)));
+// by night the same lamp is the moon, and its road is silver
+float3 road = SunColour + float3(0.34, 0.46, 0.70) * (1.0 - smoothstep(0.22, 0.34, dot(Day, float3(0.333, 0.333, 0.333)))) * (1.0 - Gloom);
+c = lerp(c, road, strokes * 0.88 * saturate(1.2 - Dist / 30000.0));
 // foam: on the crests, thinner where it is older, torn along the wind
 float4 n3 = Texture2DSample(Noise, NoiseSampler, X / float2(260.0, 34.0) + 0.11);
 float4 n4 = Texture2DSample(Noise, NoiseSampler, X / float2(47.0, 29.0) + 0.73);

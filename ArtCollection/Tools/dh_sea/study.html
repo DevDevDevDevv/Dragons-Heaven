@@ -38,7 +38,7 @@ function stage(shot, w, h, img) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   function draw(now) {
-    const S = skyAt(q.hour), rad = Math.PI / 180, up = Math.sin(Math.min(Math.max((q.hour - 6) / 12, 0), 1) * Math.PI) * 36, turnSun = -112.4 + (q.hour - 9) / 12 * 160 + 90;
+    const S = skyAt(q.hour), rad = Math.PI / 180, moon = q.hour > 18.7 || q.hour < 5.3, T = ((q.hour - 18.7 + 24) % 24) / 10.6, up = moon ? 44 * Math.sin(T * Math.PI) : Math.sin(Math.min(Math.max((q.hour - 6) / 12, 0), 1) * Math.PI) * 36, turnSun = (moon ? -70 + (T - 0.5) * 130 : -112.4 + (q.hour - 9) / 12 * 160) + 90;
     // the ship flies along +x of its own; the wind blows windway degrees off that
     const wy = a => (a - q.windway) * rad, ca = Math.cos(wy(q.yaw)), sa = Math.sin(wy(q.yaw)), cp = Math.cos(q.pitch * rad), sp = Math.sin(q.pitch * rad);
     const F = [ca * cp, sa * cp, sp], R = [sa, -ca, 0], Uu = [R[1] * F[2] - R[2] * F[1], R[2] * F[0] - R[0] * F[2], R[0] * F[1] - R[1] * F[0]];

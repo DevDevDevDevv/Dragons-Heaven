@@ -176,6 +176,8 @@ if (UV.x > 0.5) {
 float4 a = Texture2DSample(PaintTex, PaintTexSampler, wall / 70.0);
 float4 b = Texture2DSample(PaintTex, PaintTexSampler, wall / float2(23.0, 61.0) + 0.3);
 float4 d = Texture2DSample(PaintTex, PaintTexSampler, wall / float2(31.0, 210.0) + 0.7);
+// the sea lies far behind in depth and cannot cover the foot of the rock: it ends here, where the water washes up and down
+Hole = step(0.0, q.z - 0.8 - (a.b - 0.5) * 3.0 - (b.g - 0.5) * 2.0 - (0.5 + 1.2 * Gloom) * sin(Time * 0.62 + a.r * 9.0));
 float l = dot(n, S) * (1.0 - 0.75 * Gloom) + 0.10 * Gloom + n.z * 0.10 + (a.g - 0.5) * 0.30 + (b.r - 0.5) * 0.16;
 float3 c = lerp(Low.rgb, Mid.rgb, smoothstep(0.12, 0.15, l));
 c = lerp(c, Lit.rgb, smoothstep(0.50, 0.53, l));
