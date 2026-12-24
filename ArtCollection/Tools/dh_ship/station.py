@@ -18,6 +18,7 @@ from inside_shell import plating, lines, flat, sweep, quads, upright, glyph, rim
 import inside_things as T
 import inside_marks
 import inside_more
+import inside_third
 from inside_things import STEEL, IRON
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(W)))

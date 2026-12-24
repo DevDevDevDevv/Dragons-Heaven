@@ -18,6 +18,7 @@ import inside_shell as S
 import inside_things as T
 import inside_marks
 import inside_more
+import inside_third
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(W)))
 DATA = os.path.join(ROOT, 'Content', 'DragonsHeaven', 'Data')
@@ -654,7 +655,8 @@ def note_lamps(k, r):
 
 
 def lamps():
-    """real lights at drawn lamps: enough for every room, well apart, in the colour of its zone. Metres, as the airship reads them"""
+    """real lights at drawn lamps: enough for every room, well apart, in the colour of its zone. Metres, as the airship reads them. The first ones stand where the plan
+    wants them; then the room is filled until no spot of its floor is far from a light. In play the ten nearest are lit, without shadows."""
     drawn = {r['id']: json.load(open(os.path.join(LAMPS, r['id'] + '.json'))) for r in P['rooms'] if os.path.exists(os.path.join(LAMPS, r['id'] + '.json'))}
     out = []
     for r in P['rooms']:
@@ -662,17 +664,36 @@ def lamps():
         have = [q for q in drawn.get(r['id'], ()) if q[3] < 3 and q[2] > r['z'] + 1.2]
         if not want:
             continue
-        used = []
-        for l in want:                                                        # the plan says how many and about where; a drawn lamp near by gives the exact place
-            best = None
-            for q in have:
-                d = math.dist(q[:2], l['at'][:2]) + abs(q[2] - l['at'][2]) * .5
-                if d < 9 and all(math.dist(q[:3], u) > 5 for u in used) and (best is None or d < best[0]):
-                    best = (d, q)
-            at = [round(e, 2) for e in (best[1][0], best[1][1], best[1][2] - .35)] if best else [round(e, 2) for e in l['at']]
+        o, z, h = r['outline'], r['z'], r['h']
+        area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(o, o[1:] + o[:1]))) / 2
+        n = int(np.clip(round(area / 105), len(want), 8 if h < 9 else 12))
+        reach = float(np.clip(1.55 * math.sqrt(area / n) + h * .55, 11, 30))
+        sh, used = Shape(r), []
+        x0, y0, x1, y1 = r['box']
+        G = [(x, y) for x in np.arange(x0 + 1.5, x1 - 1, 1.5) for y in np.arange(y0 + 1.5, y1 - 1, 1.5) if sh.has(x, y)]
+        top = z + min(h - .9, 5.2)
+        first = [[l['at'][0], l['at'][1]] for l in want]
+        mid = [list(q) for q in first]
+        while len(mid) < n:                                                    # the spot farthest from every light so far
+            mid.append(list(max(G, key=lambda g: min(math.dist(g, m) for m in mid))))
+        for _ in range(12):                                                    # and then each in the middle of what is nearest to it
+            N = [min(range(n), key=lambda i: math.dist(g, mid[i])) for g in G]
+            for i in range(n):
+                S_ = [g for g, q in zip(G, N) if q == i]
+                if S_:
+                    mid[i] = [sum(q[0] for q in S_) / len(S_), sum(q[1] for q in S_) / len(S_)]
+        for i, m in enumerate(mid):
+            l = min(want, key=lambda l: math.dist(l['at'][:2], m))
+            zz = top if h < 9 or i % 3 else z + h - 2.0                        # in the high halls every third one hangs far up
+            best = min((q for q in have if math.dist(q[:2], m) < 3.2 and abs(q[2] - zz) < 2.2 and all(math.dist(q[:2], u[:2]) > 3 for u in used)), key=lambda q: math.dist(q[:2], m), default=None)
+            at = [round(float(e), 2) for e in ((best[0], best[1], best[2] - .35) if best else (m[0], m[1], zz))]
             used.append(at)
-            out.append(dict(room=r['id'], at=at, power=l['power'], colour=l['colour'], reach=round(min(28., max(11., r['h'] * 1.7 + 4)), 1)))
+            out.append(dict(room=r['id'], at=at, power=round(l['power'] * BRIGHT * DARK.get(r['zone'], 1), 2), colour='warm' if l['colour'] == 'red' and i >= len(want) else l['colour'], reach=round(reach, 1)))
     return out
+
+
+BRIGHT = 1.7                                                                   # how much stronger than the plan says: found by looking at the rooms in play
+DARK = dict(Hold=1.6, Engines=1.6, Command=1.45, Research=1.3, Works=1.2)      # zones painted in dark colours need more
 
 
 def ring(k, o):
@@ -727,6 +748,8 @@ def carpets(k, r):
                   library=[(46.5, -48, 55.5, -39.5, ('#3E5478', '#D9A93A'))], smoking=[(67.5, -53, 74.5, -47, ('#3F5F4A', '#D9A93A'))], chapel=[(37, -48.2, 66, -45.8)], intel=[(30, -20, 40, -12, ('#4A5378', '#C9BFA0'))],
                   guests=[(37, -75.2, 83, -72.8, ('#6A3E5A', '#D9A93A'))]).get(i, ()):
         cloth(*q)
+    if i == 'archive':                                                        # a round carpet under the plans, a runner from the door to it
+        rug_round(k, -32, 0, z, 3.3, '#7E2B27', '#D9A93A'), cloth(-28.8, -1.0, -22.4, 1.0)
     if i in COSY:                                                             # a carpet under every group of seats, round ones under the card tables
         for n_, (kind, rm, x, y, zz, yaw, l, w, h) in enumerate(P['props']):
             if rm != i or abs(zz - z) > .1 or kind not in ('round_table', 'low_table'):
@@ -939,7 +962,7 @@ def dress(k, r):
     if i == 'archive':                                                        # a well of light over the plans
         c = (-32, 0)
         k.ring((c[0], c[1], z + h - .9), 3.4, .16, BRASS, n=44, m=7, kind='metal')
-        k.lathe([(1.4, .8), (2.6, .5), (3.2, 0)], '#F3D9A0', (c[0], c[1], z + h - .85), 40, kind='lamp', cap=False)
+        k.lathe([(.01, .22), (1.4, .20), (2.6, .12), (3.2, 0)], '#F3D9A0', (c[0], c[1], z + h - .85), 40, kind='lamp', cap=False)
         for j in range(12):
             a = TAU * j / 12
             sweep(k, [(c[0] + math.cos(a) * 3.4, c[1] + math.sin(a) * 3.4, z + h - .9), (c[0] + math.cos(a) * 5.6, c[1] + math.sin(a) * 5.6, z + h - .25)], [.10, .16], BONE, n=7)

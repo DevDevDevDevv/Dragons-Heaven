@@ -118,6 +118,9 @@ void SDHFurnish::Build()
 		return;
 	}
 	const int32 Of = Shelves[Shelf];
+	// the list is sorted anew below: the piece under the hand and the one she has been asked about are kept by name, not by place
+	const FName Under = Goods.IsValidIndex(Cursor) ? Goods[Cursor] : NAME_None;
+	const FName Wanted = Goods.IsValidIndex(Asked) ? Goods[Asked] : NAME_None;
 	Goods.Reset();
 	for (const FDHFurnitureDef& D : FDHFurnitureList::Get().Pieces)
 	{
@@ -127,7 +130,9 @@ void SDHFurnish::Build()
 		}
 	}
 	Goods.StableSort([Store](const FName& A, const FName& B) { return (Store->Free(A) > 0) > (Store->Free(B) > 0); });
-	Cursor = FMath::Clamp(Cursor, 0, FMath::Max(Goods.Num() - 1, 0));
+	Asked = Wanted.IsNone() ? -1 : Goods.IndexOfByKey(Wanted);
+	const int32 Again = Under.IsNone() ? INDEX_NONE : Goods.IndexOfByKey(Under);
+	Cursor = FMath::Clamp(Again != INDEX_NONE ? Again : Cursor, 0, FMath::Max(Goods.Num() - 1, 0));
 	const float Offset = Scroll.IsValid() ? Scroll->GetScrollOffset() : 0.f;
 	TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
 	Tiles.Reset();
@@ -258,6 +263,7 @@ FText SDHFurnish::Line() const
 void SDHFurnish::Go(int32 To)
 {
 	Shelf = (To + Shelves.Num()) % Shelves.Num();
+	Goods.Reset();                                                            // another shelf: nothing is held over from the last one
 	Cursor = 0;
 	Asked = -1;
 	Scroll.Reset();
