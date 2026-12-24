@@ -100,6 +100,8 @@ private:
 	struct FShot
 	{
 		FVector At, Speed;
+		/** The motion of the ship it was fired on, cm/s: Speed is what the powder gave it on top of that. */
+		FVector Carry = FVector::ZeroVector;
 		float Gone = 0.f;
 		TWeakObjectPtr<const UDHWeaponData> Gun;
 	};

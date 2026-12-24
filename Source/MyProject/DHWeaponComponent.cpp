@@ -1,4 +1,5 @@
 #include "DHWeaponComponent.h"
+#include "DHAirship.h"
 #include "DHBlast.h"
 #include "DHCrowdSubsystem.h"
 #include "DHFlashLight.h"
@@ -206,6 +207,22 @@ void UDHWeaponComponent::Hit(const FHitResult& H, const FVector& Dir)
 	Blast(this, H.ImpactPoint + H.ImpactNormal * 12.f, BlastRadius, HitEffect, HitShake, FlashLight * 1.4f, FRotationMatrix::MakeFromZ(H.ImpactNormal).Rotator());
 }
 
+void UDHWeaponComponent::Puff(const UObject* Context, UNiagaraSystem* Effect, const FVector& At, const FRotator& Facing)
+{
+	UWorld* W = Context ? Context->GetWorld() : nullptr;
+	if (!W || !Effect)
+	{
+		return;
+	}
+	const ADHAirship* Ship = ADHAirship::SpeedAt(Context, At).IsNearlyZero(1.) ? nullptr : ADHAirship::Get(Context);
+	if (Ship)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAttached(Effect, Ship->GetRootComponent(), NAME_None, At, Facing, EAttachLocation::KeepWorldPosition, true, true, ENCPoolMethod::AutoRelease);
+		return;
+	}
+	UNiagaraFunctionLibrary::SpawnSystemAtLocation(W, Effect, At, Facing, FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+}
+
 void UDHWeaponComponent::Blast(const UObject* Context, const FVector& At, float Size, UNiagaraSystem* Effect, TSubclassOf<UCameraShakeBase> Shake, float Light, const FRotator& Facing)
 {
 	UWorld* W = Context ? Context->GetWorld() : nullptr;
@@ -213,15 +230,16 @@ void UDHWeaponComponent::Blast(const UObject* Context, const FVector& At, float 
 	{
 		return;
 	}
-	if (Effect)
-	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(W, Effect, At, Facing);
-	}
+	Puff(Context, Effect, At, Facing);
 	if (Light > 0.f)
 	{
 		if (ADHFlashLight* F = W->SpawnActor<ADHFlashLight>(At, FRotator::ZeroRotator))
 		{
 			F->Begin(Light, FMath::Max(Size * 3.5f, 500.f), FMath::Clamp(Size / 2600.f, 0.06f, 0.5f));
+			if (!ADHAirship::SpeedAt(Context, At).IsNearlyZero(1.))
+			{
+				F->AttachToActor(ADHAirship::Get(Context), FAttachmentTransformRules::KeepWorldTransform);
+			}
 		}
 	}
 	if (Shake)

@@ -27,6 +27,8 @@ public:
 
 	/** Sends for a machine. The answer is a line for the player either way; bDone says whether it is on its way. */
 	FText Request(FName Id, bool& bDone);
+	/** Why nothing at all can be called for where she is now: aboard the airship nobody can bring her anything. Empty when it can. */
+	FText WhyNotHere() const;
 	UFUNCTION(BlueprintCallable, Category = "DH|Machines") bool Call(FName Id, FString& Answer);
 	/** Brings one of her machines down exactly there, looking the way Yaw says, also when it is broken or standing elsewhere: for whoever
 	 *  tells a story and has seen to the ground himself. False when she sits in it, does not own it, or it cannot be made. */

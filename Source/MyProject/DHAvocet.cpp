@@ -557,7 +557,8 @@ void ADHAvocet::Tick(float DeltaTime)
 	Gun->SetAim(bGun && (bCovered ? Cover->IsReady() : bRaise));
 	if (const APlayerCameraManager* View = P->PlayerCameraManager)
 	{
-		Gun->SetView(View->GetCameraLocation(), View->GetCameraRotation().Vector(), LockOn->GetTarget());
+		// the picture is one frame old: aboard a ship under way the eye has gone on with her since, up as well as along
+		Gun->SetView(View->GetCameraLocation() + ADHAirship::StepAt(this, GetActorLocation()), View->GetCameraRotation().Vector(), LockOn->GetTarget());
 	}
 	if (FDHKeys::Hit(P, bGun || bDragon ? EDHAct::Fire : EDHAct::Strike))
 	{

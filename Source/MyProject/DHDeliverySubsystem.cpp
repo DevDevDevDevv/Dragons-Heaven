@@ -1,5 +1,6 @@
 #include "DHDeliverySubsystem.h"
 
+#include "DHAirship.h"
 #include "DHBlast.h"
 #include "DHCityData.h"
 #include "DHCrowdSubsystem.h"
@@ -87,7 +88,15 @@ EDHMachineState UDHDeliverySubsystem::StateOf(FName Id) const
 
 FText UDHDeliverySubsystem::Describe(FName Id) const
 {
-	switch (StateOf(Id))
+	const EDHMachineState S = StateOf(Id);
+	if (S == EDHMachineState::Home || S == EDHMachineState::Out)
+	{
+		if (const FText Why = WhyNotHere(); !Why.IsEmpty())
+		{
+			return Why;
+		}
+	}
+	switch (S)
 	{
 	case EDHMachineState::Home: return LOCTEXT("Home", "In the hangar, ready");
 	case EDHMachineState::Coming: return LOCTEXT("Coming", "On its way");
@@ -248,9 +257,19 @@ bool UDHDeliverySubsystem::Call(FName Id, FString& Answer)
 	return bDone;
 }
 
+FText UDHDeliverySubsystem::WhyNotHere() const
+{
+	const APlayerController* P = GetWorld()->GetFirstPlayerController();
+	return P && P->GetPawn() && ADHAirship::Under(P->GetPawn()) ? LOCTEXT("OnShip", "Nothing can be sent to you aboard the airship.") : FText::GetEmpty();
+}
+
 FText UDHDeliverySubsystem::Request(FName Id, bool& bDone)
 {
 	bDone = false;
+	if (const FText Why = WhyNotHere(); !Why.IsEmpty())
+	{
+		return Why;
+	}
 	const FDHMachineDef* D = FDHCatalogue::Get().Machine(Id);
 	const APlayerController* P = GetWorld()->GetFirstPlayerController();
 	UDHMapSubsystem* Map = UDHMapSubsystem::Get(GetWorld());

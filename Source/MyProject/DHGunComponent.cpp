@@ -1,5 +1,7 @@
 #include "DHGunComponent.h"
 
+#include "DHAirship.h"
+
 #include "AnimationRuntime.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/LineBatchComponent.h"
@@ -433,6 +435,7 @@ void UDHGunComponent::Fire(const UDHWeaponData& Gun, FStock& S)
 	{
 		FShot Shot;
 		Shot.At = From;
+		Shot.Carry = ADHAirship::SpeedAt(Body, From);
 		Shot.Speed = FMath::VRandCone(Dir, FMath::DegreesToRadians(bHold ? Gun.Spread : Gun.SpreadQuick)) * Gun.ShotSpeed * (Gun.Pellets > 1 ? FMath::FRandRange(0.88f, 1.05f) : 1.f);
 		Shot.Gun = &Gun;
 		Shots.Add(Shot);
@@ -460,6 +463,9 @@ void UDHGunComponent::Fly(float DeltaTime)
 	const UDHVitalsComponent* Mine = UDHVitalsComponent::Of(Body);
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHGunShot), true, Body);
 	Q.AddIgnoredActor(Machine.Get());
+	// aboard a ship under way everything that flies inside flies along with it
+	const ADHAirship* Ship = ADHAirship::Get(Body);
+	const FVector Ride = ADHAirship::StepAt(Body, Body->GetActorLocation());
 	for (int32 i = Shots.Num() - 1; i >= 0; --i)
 	{
 		FShot& S = Shots[i];
@@ -468,6 +474,16 @@ void UDHGunComponent::Fly(float DeltaTime)
 		{
 			Shots.RemoveAtSwap(i);
 			continue;
+		}
+		if (Ship && Ship->Holds(S.At, 300.f))
+		{
+			S.At += ADHAirship::StepAt(Body, S.At);
+			S.Carry = ADHAirship::SpeedAt(Body, S.At);
+		}
+		else
+		{
+			// out in the open it keeps the way the ship had when it left
+			S.At += S.Carry * DeltaTime;
 		}
 		const FVector From = S.At;
 		S.Speed.Z += GetWorld()->GetGravityZ() * Gun->ShotGravity * DeltaTime;
@@ -505,7 +521,7 @@ void UDHGunComponent::Fly(float DeltaTime)
 		{
 			if (ULineBatchComponent* L = GetWorld()->GetLineBatcher(UWorld::ELineBatcherType::World))
 			{
-				L->DrawLine(To - (To - From).GetClampedToMaxSize(700.f), To, Gun->TracerColour * 5.f, SDPG_World, Gun->TracerWidth, DeltaTime * 1.5f);
+				L->DrawLine(To - (To - From).GetClampedToMaxSize(700.f), To, Gun->TracerColour * 5.f, SDPG_World, Gun->TracerWidth, DeltaTime * (S.Carry.IsNearlyZero(100.) ? 1.5f : 0.7f));
 			}
 		}
 		AController* By = Boss();
@@ -541,7 +557,9 @@ void UDHGunComponent::Fly(float DeltaTime)
 			{
 				UGameplayStatics::ApplyPointDamage(A, Gun->Damage * Harm, Dir, H, By, Body, UDHDamageBullet::StaticClass());
 			}
-			UDHWeaponComponent::Blast(this, H.ImpactPoint + H.ImpactNormal * 8.f, 260.f, Gun->HitEffect, nullptr, Gun->Flash, FRotationMatrix::MakeFromZ(H.ImpactNormal).Rotator());
+			// sand is thrown up in a cloud; steel, planks and plaster give sparks and a few chips, sprayed along +X
+			UNiagaraSystem* Hard = FDHStock::IsSand(H) ? nullptr : FDHStock::Fx(TEXT("NS_DH_HitHard"));
+			UDHWeaponComponent::Blast(this, H.ImpactPoint + H.ImpactNormal * 8.f, 260.f, Hard ? Hard : Gun->HitEffect.Get(), nullptr, Gun->Flash, Hard ? H.ImpactNormal.Rotation() : FRotationMatrix::MakeFromZ(H.ImpactNormal).Rotator());
 			Shots.RemoveAtSwap(i);
 		}
 		else if (S.Gone > Gun->Range)
@@ -564,6 +582,10 @@ void UDHGunComponent::Fly(float DeltaTime)
 			}
 			Cases.RemoveAtSwap(i);
 			continue;
+		}
+		if (!Ride.IsZero())
+		{
+			M->AddWorldOffset(Ride);
 		}
 		if (C.Bounces >= 3)
 		{

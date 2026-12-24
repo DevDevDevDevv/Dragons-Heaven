@@ -67,6 +67,8 @@ public:
 	/** Backward travel of the barrel right now, in cm. */
 	UFUNCTION(BlueprintPure, Category = "Weapon") float GetRecoil() const;
 
+	/** A puff of dust, sparks or smoke that belongs to the place it is made at: aboard a ship under way it goes along with the ship. */
+	static void Puff(const UObject* Context, UNiagaraSystem* Effect, const FVector& At, const FRotator& Facing);
 	/** The shared explosion: effect, a light that flares and dies, and a camera shake that fades with distance. */
 	static void Blast(const UObject* Context, const FVector& At, float Size, UNiagaraSystem* Effect, TSubclassOf<UCameraShakeBase> Shake, float Light, const FRotator& Facing = FRotator::ZeroRotator);
 
