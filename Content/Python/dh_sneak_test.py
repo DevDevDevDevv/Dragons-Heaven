@@ -85,7 +85,7 @@ def take():
     def mode(want):
         return lambda: check(sneak().get_mode() == want, '%s: %s' % (str(want).split('.')[-1], sneak().report()))
     E = unreal.DHSneak
-    s = [(2.4, i.clear), (2.8, stand(0, 0, 0)), (3.0, guard('a', 420, 0, 0)), (3.4, press('C')), (4.2, p.key('W', 1.55)), (4.8, p.shot('take_a')), (6.0, near), (6.1, said(stealth, 'before')), (6.2, p.shot('take_b')), (6.3, press('F'))]
+    s = [(2.4, i.clear), (2.8, stand(0, 0, 0)), (3.0, guard('a', 360, 0, 0)), (3.4, press('C')), (4.2, p.key('W', 1.55)), (4.8, p.shot('take_a')), (6.0, near), (6.1, said(stealth, 'before')), (6.2, p.shot('take_b')), (6.3, press('F'))]
     s += [(6.3 + .35 * k, p.shot('take_c%d' % k)) for k in range(1, 9)]
     s += [(9.6, down), (9.8, press('F')), (10.3, p.shot('take_d0')), (10.7, p.shot('take_d1')), (11.1, p.shot('take_d2')), (12.0, mode(E.HAUL)), (12.1, p.shot('take_e')), (12.3, p.look(by=80)), (12.5, p.key('W', 1.8)),
           (13.4, p.shot('take_f')), (14.6, p.look(by=80)), (14.8, p.shot('take_g')), (15.0, press('F')), (15.8, p.shot('take_h')), (16.9, mode(E.NONE)), (17.0, down), (17.2, p.shot('take_i')), (17.6, said(stealth, 'after'))]

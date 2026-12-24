@@ -56,6 +56,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sneak") float Behind = 34.f;
 	/** Where the feet of one who is carried would be if he stood: ahead of her, to her right and above the ground, cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sneak") FVector HaulAt = FVector(12.f, 16.f, 46.f);
+	/** Where the view is while she crawls: ahead of the middle of her, to her right and above the floor of the shaft, cm. Over her back and under
+	 * the ceiling: behind her there is no room for it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sneak") FVector ShaftEye = FVector(-40.f, 0.f, 92.f);
 
 	/** Once a frame from the pawn that has the keys. True while her body is not the player's to move in the ordinary way. */
 	bool Drive(APlayerController* Player, float Ahead, float Side, float DeltaTime);
@@ -123,6 +126,6 @@ private:
 	FTransform HimWas;
 	FDHSpot From, Goal;
 	FVector PeekAt = FVector::ZeroVector;
-	float Peek = 0.f, Drop = 0.f;
+	float Peek = 0.f, Over = 0.f;
 	FVector2D Wish = FVector2D::ZeroVector;
 };

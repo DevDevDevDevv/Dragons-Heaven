@@ -349,8 +349,8 @@ void UDHSneakComponent::View(float& Length, FVector& Offset) const
 {
 	if (Mode == EDHSneak::Shaft && ShaftIn > 0.4f)
 	{
-		Length = 95.f;
-		Offset = FVector(0.f, 0.f, 8.f);
+		Length = 0.f;
+		Offset = FVector::ZeroVector;
 	}
 	else if (Mode == EDHSneak::Lock)
 	{
@@ -607,12 +607,18 @@ void UDHSneakComponent::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	Pose.Weight = Shown;
 	Pose.Flat = FMath::FInterpConstantTo(Pose.Flat, (Mode == EDHSneak::Shaft && ShaftIn > 0.25f) || Mode == EDHSneak::Climb ? 1.f : 0.f, Dt, 5.f);
 	Pose.Busy = FMath::FInterpConstantTo(Pose.Busy, Mode == EDHSneak::None ? 0.f : Mode == EDHSneak::Haul ? 0.4f : 1.f, Dt, 5.f);
-	// in a shaft the arm of the view hangs from where her back is and not from where her head would be
+	// in a shaft the view goes along over her back, looking past her head at what lies ahead
 	if (USpringArmComponent* Arm = A->Arm)
 	{
-		const float Want = Mode == EDHSneak::Shaft ? -A->GetSimpleCollisionHalfHeight() * 1.05f * ShaftIn : 0.f;
-		Drop = FMath::FInterpTo(Drop, Want, Dt, 6.f);
-		Arm->TargetOffset = FVector(0, 0, Drop);
+		Over = FMath::FInterpTo(Over, Mode == EDHSneak::Shaft ? FMath::SmoothStep(0.f, 0.8f, ShaftIn) : 0.f, Dt, 6.f);
+		Over = Over < 0.002f ? 0.f : Over;
+		const FVector Eye = A->GetActorLocation() + FRotator(0, A->GetActorRotation().Yaw, 0).RotateVector(FVector(ShaftEye.X, ShaftEye.Y, 0)) + FVector(0, 0, ShaftEye.Z - A->GetSimpleCollisionHalfHeight());
+		Arm->TargetOffset = (Eye - Arm->GetComponentLocation()) * Over;
+		if (Mode == EDHSneak::Shaft)
+		{
+			Arm->TargetArmLength = FMath::Min(Arm->TargetArmLength, 330.f * (1.f - Over));
+			Arm->SocketOffset *= 1.f - Over;
+		}
 		if (Peek > 0.f)
 		{
 			const float K = FMath::SmoothStep(0.f, 1.f, Peek);

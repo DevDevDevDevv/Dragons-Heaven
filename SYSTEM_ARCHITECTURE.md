@@ -110,6 +110,8 @@ The rest of `UDHFurnishings::Get(Ctx)` (`DHFurnishings.h`, Agent 3):
 
 ## 7. Interfaces of the other systems
 
+**Being spared (Agent 2, `DHVitalsComponent.h`):** `Vitals->Spare(Seconds, Most)`: for so many seconds no single hit takes more than the share `Most` of her health, 0 takes nothing; the kinder one counts while two overlap. For moments the player cannot steer, such as losing her machine.
+
 ### Cover (Agent 2)
 INTERFACE for weapons (weapon wheel, inventory), nothing you need to change:
 - I only read `UDHGunComponent::GetGun()` for "is a firearm in her hand", and call `SetAim(bool)`. Swapping a weapon in cover is allowed; if the new one is no firearm she comes back behind the wall by herself.
@@ -463,6 +465,6 @@ Console: `dh.Sea calm|moderate|rough|storm [s]`, `dh.Sea up [m above the ground]
 
 **The weather of the flight** (`flight` in states.json): out of the cloud over a calm sea, moderate after 75 s, rough after 330 s; on the way back a storm from the first moment, with rain, thunder and lightning behind the clouds. `UDHSkySubsystem::SetGloom` (0 to 1) makes the day dark for it; whoever sets it sets it back to 0. A sandstorm wins over it.
 
-**Over the water** (`DHShipSky`, second round, 04:15; paint built by `dh_sea.second()`): from a gloom of 0.12 on, rolls of dark cloud come together into a lid 1150 m above the water (`CEIL` in sea.hlsl, material `M_DH_SeaCeil` on a sphere round the eye, 22.29 km out so that the paint pass leaves it alone); lightning lights it from within in one place. The heaps of cloud and the rocks get `Gloom`, `Flash` and `Clear` as parameters of their paint. Three rocks `SM_DH_S_isle`, `_b`, `_c` (skies.py) carry their surf with them: a flat ring whose UV.x runs from 1 at the stone to 2 where it ends. Rain is translucent, or the paint pass would draw ink round every drop.
+**Over the water** (`DHShipSky`, second round, 04:15; paint built by `dh_sea.second()`): from a gloom of 0.12 on, rolls of dark cloud come together into a lid 1150 m above the water (`CEIL` in sea.hlsl, material `M_DH_SeaCeil` on a sphere round the eye, 22.29 km out so that the paint pass leaves it alone); lightning lights it from within in one place. The heaps of cloud and the rocks get `Gloom`, `Flash` and `Clear` as parameters of their paint. Three rocks `SM_DH_S_isle`, `_b`, `_c` (skies.py) carry their surf with them: a flat ring whose UV.x runs from 1 at the stone to 2 where it ends. Rain is translucent, or the paint pass would draw ink round every drop. The sea lies 22 km away in depth and covers nothing that stands in it: whatever rises out of the water must end at the waterline by itself (the rocks do it in their opacity mask). By night the lamp of the sky is the moon, and the road of light on the water turns silver.
 
 **For a coast one day.** `Raise` takes any height, the net follows the eye, so a real shore only has to rise out of the water. Not there yet: surf along a beach, waves that hold a boat up (the same table in `sea.json` gives the height of the water on the CPU).

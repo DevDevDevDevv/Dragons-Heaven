@@ -17,16 +17,16 @@ What dev has asked for and where it stands. Kept by Agent 5; every agent moves t
 | | Rest for chosen hours, through the existing clock | 5 | played and passed: hours, lying, getting up, refused with enemies near |
 | | What stands where, saved for each home | 5 | written and read back in a file of its own, passed; still to be played with a real home |
 | Train | Sitting on the seats of the tram | 5 | she sits and rides; a fault got her up during the ride, cause not found yet, the next run writes it down |
-| Airship mission | Phases, facts, checkpoints, saving (`DHStory`) | 5 | compiled, not played |
-| | Stealth: sight, hearing, light, bodies, search, zones (`DHStealth`) | 5 | compiled, not played |
-| | Keeping low, taking down from behind, carrying, hiding (`DHSneakComponent`, 14 clips) | 5 | compiled, clips drawn and looked at, not played |
-| | Picking locks (`DHLock`) | 5 | compiled, not played |
-| | Vents and ladders (`DHVents`) | 5 | compiled, not played |
+| Airship mission | Phases, facts, checkpoints, saving (`DHStory`) | 5 | played alone in the desert (24 Dec), not yet aboard |
+| | Stealth: sight, hearing, light, bodies, search, zones (`DHStealth`) | 5 | played alone in the desert (24 Dec), not yet aboard |
+| | Keeping low, taking down from behind, carrying, hiding (`DHSneakComponent`, 14 clips) | 5 | played alone in the desert (24 Dec), not yet aboard |
+| | Picking locks (`DHLock`) | 5 | played alone in the desert (24 Dec), not yet aboard |
+| | Vents and ladders (`DHVents`) | 5 | played alone in the desert (24 Dec), not yet aboard; the view inside is better from the fifteenth build on, to be looked at |
 | | Plan of the ship (eight decks, 70 rooms, 12 shafts) and of the station, checked by `plan.py` | 4 | done and shown to dev, no word from dev on it yet |
 | | Ship and station one can walk in, doors, lifts, vent covers (`DHShipFrame`) | 4 | in the build with plain boxes; with the finished meshes compiled, not played |
 | | People aboard and at the station, rounds and duties (`DHShipCrew`, 160 and 43) | 4 | compiled, not played; twelve figures and fifteen movements drawn, not yet in the game |
 | | Searchlights, cameras and their switches (`DHStationWatch`) | 4 | compiled, not played |
-| | The mission from the job board to the last fight (`DHAirshipMission`) | 4 | compiled, not played; test script written |
+| | The mission from the job board to the last fight (`DHAirshipMission`) | 4 | in the game since the thirteenth build, not played yet; tests ready (dh_airship_test), ways checked on paper (dh_ship/ways.py) |
 | Desert | Thickets of scrub, two or three kinds growing in clumps; green oases | 1 | in work |
 | Guild hall | Orange light in the doorway, colours of the rug, wear on the floor, stools, crates and small rugs by the left tables | 6 | in work |
 | Grass | Seed heads of the tall grass | 6 | in work |
