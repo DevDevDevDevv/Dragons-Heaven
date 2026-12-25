@@ -11,6 +11,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "DHMomentum.generated.h"
 
+class ACharacter;
 class AHUD;
 class UCanvas;
 class UDHVitalsComponent;
@@ -88,6 +89,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "DH|Momentum") static bool IsFull(const AActor* Who);
 	/** Called when the finisher begins. False, and nothing happens, when there is not enough. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Momentum") static bool Spend(const AActor* Who, AActor* On);
+	/** The heavy key, with a full strip: ends whoever is off his balance within reach, At before all others. Veterans and elites only once their
+	 *  balance is broken. True when it has begun; then the strip is empty and the press used up. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Momentum") static bool Finisher(ACharacter* Who, AActor* At);
 	/** Said every frame while a finisher could begin on somebody: he is marked. Nothing shows unless it is full. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Momentum") static void Mark(const AActor* Who, AActor* On);
 
@@ -107,6 +111,8 @@ private:
 	void Done(EDHFeat Feat, FName Move);
 	void Watch(UDHVitalsComponent* Hers);
 	UFUNCTION() void Struck(const FDHHit& Hit, EDHReaction Reaction);
+	/** Whom it would be, with nothing begun. */
+	static ACharacter* Choose(ACharacter* Her, const AActor* First);
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 
 	FDHMomentumRules Rules;
@@ -114,6 +120,7 @@ private:
 	TWeakObjectPtr<AActor> Marked;
 	float Amount = 0.f;
 	/** Seconds since anything was done, since the last blow, since he was marked, since it became full, since it was spent. */
+	float AskedAgo = 0.f;
 	float Idle = 100.f, SinceBlow = 100.f, SinceMark = 100.f, SinceFull = 100.f, SinceSpent = 100.f;
 	/** The last blows and the last of the other feats, newest at the end; and how many blows the present chain has. */
 	TArray<FName> Blows, Feats;

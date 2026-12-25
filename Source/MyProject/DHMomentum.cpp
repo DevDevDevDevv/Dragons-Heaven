@@ -6,10 +6,13 @@
 #include "DHCatalogue.h"
 #include "DHCombatComponent.h"
 #include "DHCombatDraw.h"
+#include "DHFightComponent.h"
+#include "DHGrapple.h"
 #include "DHState.h"
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/HUD.h"
 
@@ -17,6 +20,8 @@ namespace DHMomentumLocal
 {
 	/** Never the same for ever: what lies further back than this is forgotten. */
 	constexpr int32 Back = 4;
+	/** So near he has to be for a finisher, cm. */
+	constexpr float Reach = 150.f;
 
 	void Lozenge(UCanvas* Canvas, const FVector2D& Middle, float Side, const FLinearColor& Colour)
 	{
@@ -92,6 +97,35 @@ bool UDHMomentumSubsystem::Spend(const AActor* Who, AActor* On)
 	M->Marked = nullptr;
 	M->OnSpent.Broadcast(const_cast<AActor*>(Who), On);
 	return true;
+}
+
+ACharacter* UDHMomentumSubsystem::Choose(ACharacter* Her, const AActor* First)
+{
+	const FVector Here = Her->GetActorLocation(), Way = Her->GetActorForwardVector();
+	ACharacter* Best = nullptr;
+	float Least = TNumericLimits<float>::Max();
+	for (TActorIterator<ACharacter> It(Her->GetWorld()); It; ++It)
+	{
+		const FVector To = It->GetActorLocation() - Here;
+		if (*It == Her || To.SizeSquared2D() > FMath::Square(DHMomentumLocal::Reach))
+		{
+			continue;
+		}
+		// whoever she looks at, unless the one she has chosen is there
+		const float Score = To.Size2D() * (1.6f - (To.GetSafeNormal2D() | Way)) - (*It == First ? 1000.f : 0.f);
+		if (Score < Least && UDHGrappleSubsystem::Finish(Her, *It, true))
+		{
+			Least = Score;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+bool UDHMomentumSubsystem::Finisher(ACharacter* Who, AActor* At)
+{
+	ACharacter* Him = IsFull(Who) ? Choose(Who, At) : nullptr;
+	return Him && UDHGrappleSubsystem::Finish(Who, Him, false) && Spend(Who, Him);
 }
 
 void UDHMomentumSubsystem::Mark(const AActor* Who, AActor* On)
@@ -200,6 +234,17 @@ void UDHMomentumSubsystem::Tick(float DeltaSeconds)
 	// with somebody in her hands nothing sinks
 	const UDHCombatComponent* State = Her ? Her->Combat.Get() : nullptr;
 	Idle += State && State->IsPaired() ? 0.f : DeltaSeconds;
+	AskedAgo += DeltaSeconds;
+	if (Her && Amount >= 1.f)
+	{
+		// ten times a second is soon enough, and in between the mark stays on him
+		if (AskedAgo > 0.1f)
+		{
+			AskedAgo = 0.f;
+			Marked = Choose(Her, Her->Fight ? Her->Fight->GetAim() : nullptr);
+		}
+		SinceMark = Marked.IsValid() ? 0.f : SinceMark;
+	}
 	SinceBlow += DeltaSeconds;
 	SinceMark += DeltaSeconds;
 	SinceFull += DeltaSeconds;
