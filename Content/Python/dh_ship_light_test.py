@@ -84,3 +84,52 @@ def record(hour=21):
     x = next(at for n, at, yaw in SPOTS if n == 'lab')
     p.run([(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour %s' % hour)), (.2, s.cmd('dh.Ship come')), (.6, s.cmd('dh.Aboard ship')), (2, s.put(80, 14, 5)), (9, s.cmd('dh.Ship off')), (10, s.cmd('dh.Ship skip 66')), (13, s.put(*x, yaw=30)),
            (16, s.cmd('stat namedevents')), (16.5, s.cmd('Trace.File "%s" cpu,frame' % out)), (20.5, s.cmd('Trace.Stop')), (21, s.cmd('stat namedevents')), (22, s.say), (22.1, s.cmd('dh.Aboard report'))], watch=s.where, every=5.0)
+
+
+def cruise(hour=21, spots=('hold', 'cargo_far', 'checkpoint', 'lab')):
+    """over the sea, where the ship stands still and the mission is played: what a picture costs in four rooms, a csv for each (Saved/Team/agent6/costs.py 5), then one docked"""
+    st, t = [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour %s' % hour)), (.2, s.cmd('dh.Ship come')), (.3, s.cmd('r.ProfileGPU.ShowUI 0')), (.6, s.cmd('dh.Aboard ship')), (2, s.put(80, 14, 5)),
+             (9, s.cmd('csvprofile start')), (11, s.cmd('csvprofile stop')), (12, s.cmd('dh.Ship off')), (13, s.cmd('dh.Ship skip 200'))], 20.
+    for n, at, yaw in SPOTS:
+        if n in spots:
+            st += [(t, s.put(*_spot(n, at), yaw=yaw)), (t + 2, s.cmd('csvprofile start')), (t + 4, s.cmd('csvprofile stop')), (t + 4.6, s.say), (t + 4.7, p.pic('lc_%s' % n))]
+            t += 6.
+    p.run(st + [(t, s.cmd('ProfileGPU')), (t + 1.5, s.cmd('dh.Aboard report'))], watch=s.where, every=5.0)
+
+
+def rest(room='hold', hours=(11, 21), spots=('hold', 'checkpoint')):
+    """over the sea, each view twice: with the sun and its shadow while `room` is in sight, and without (Data/ship_light.json: sky or ways). Leaves the file as it was"""
+    import json, os
+    path = os.path.join(unreal.Paths.project_content_dir(), 'DragonsHeaven/Data/ship_light.json')
+    old = open(path, encoding='utf-8', newline='').read()
+
+    def lay(without):
+        def f():
+            o = json.loads(old)
+            for k in ('sky', 'ways'):
+                o[k] = [r for r in o[k] if r != room]
+            o['ways' if without else 'sky'].append(room)
+            open(path, 'w', encoding='utf-8', newline='').write(json.dumps(o))
+            unreal.SystemLibrary.execute_console_command(p.world(), 'dh.Ship light')
+        return f
+
+    def back():
+        open(path, 'w', encoding='utf-8', newline='').write(old)
+        unreal.SystemLibrary.execute_console_command(p.world(), 'dh.Ship light')
+    st, t = [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour %s' % hours[0])), (.2, s.cmd('dh.Ship come')), (.6, s.cmd('dh.Aboard ship')), (2, s.put(80, 14, 5)), (8, s.cmd('dh.Ship off')), (9, s.cmd('dh.Ship skip 200'))], 16.
+
+    def begin():
+        M.update(t=p.R['t'], n=p.R['frames'])
+
+    def told(what):
+        return lambda: print('REST %s: %.1f ms a picture' % (what, 1000 * (p.R['t'] - M['t']) / max(p.R['frames'] - M['n'], 1)))
+    for h in hours:
+        st.append((t, s.cmd('dh.Hour %s' % h)))
+        for n, at, yaw in SPOTS:
+            if n in spots:
+                st.append((t, s.put(*_spot(n, at), yaw=yaw)))
+                for w in (False, True):
+                    what = '%s_%s_%s' % (h, n, 'without' if w else 'with')
+                    st += [(t + .1, lay(w)), (t + 2.6, begin), (t + 4.2, told(what)), (t + 4.3, p.pic('lr_' + what))]
+                    t += 5.
+    p.run(st + [(t, back), (t + .5, s.say)], watch=s.where, every=5.0)

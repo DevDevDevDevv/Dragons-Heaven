@@ -3,5 +3,5 @@
  "dark": 0.68, "bright": 0.17, "day": 1.5, "most": 32, "fade": 0.35, "door": 3000, "stairs": 1.7,
  "calm": 0.2, "tint": [1.06, 0.78, 0.46], "cold": [1.0, 0.68, 0.38],
  "note_sky": "rooms with a window or without a roof; ways: only while the ship stands with its hatches open. In all others the sun and its shadow rest",
- "sky": ["hold", "barracksS", "barracksP", "promenade", "guests", "command", "dome", "roof", "garden"], "ways": ["cargo", "engine"]
+ "sky": ["barracksS", "barracksP", "promenade", "guests", "command", "dome", "roof", "garden"], "ways": ["hold", "cargo", "engine"]
 }
