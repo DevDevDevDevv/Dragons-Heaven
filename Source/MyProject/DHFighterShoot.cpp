@@ -835,6 +835,8 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 		return;
 	}
 	bKicked = false;
+	const bool bYields = Gap > 500.f || Clock > YieldFrom;
+	const auto Yield = [this, Gap]() { YieldFrom = Gap < 500.f ? Clock + FMath::FRandRange(5.f, 8.f) : YieldFrom; };
 	const UDHCombatDirector* Turns = UDHCombatDirector::Get(Me);
 	const EDHClaim Wish = Role == EDHRole::Marksman ? EDHClaim::Precise : EDHClaim::Burst;
 
@@ -910,7 +912,7 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 			Pause = 0.f;
 			return;
 		}
-		if (!bSeeking && NextSeek <= 0.f && bKnown && (Gap < Shooting.Near * 0.4f || Gap > Shooting.Far * 1.3f || (Bursts >= Shooting.Stay && FMath::FRand() < Shooting.Restless)))
+		if (!bSeeking && NextSeek <= 0.f && bKnown && ((bYields && Gap < Shooting.Near * 0.4f) || Gap > Shooting.Far * 1.3f || (Bursts >= Shooting.Stay && FMath::FRand() < Shooting.Restless)))
 		{
 			BeginSeek();
 			Bursts = 0;
@@ -971,8 +973,9 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 	}
 
 	// ---- in the open: he looks for something to get behind, and meanwhile does what he can from where he is
-	if (!bSeeking && NextSeek <= 0.f && Shooting.bCover)
+	if (!bSeeking && NextSeek <= 0.f && Shooting.bCover && bYields)
 	{
+		Yield();
 		BeginSeek();
 	}
 	if (!bMoving && !bSeeking && Guide && Blind > 2.5f && bKnown)
@@ -983,8 +986,9 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 		Go(Me, Toward(Me, Foe), 230.f, DeltaTime);
 		return;
 	}
-	if (!bMoving && bKnown && ((Blind > 1.6f && SpotAge > 1.8f && !Guide) || (SpotAge > 1.5f && (Gap < Shooting.Near * 0.55f || Gap > Shooting.Far * 1.2f)) || SpotAge > 12.f))
+	if (!bMoving && bKnown && ((Blind > 1.6f && SpotAge > 1.8f && !Guide) || (SpotAge > 1.5f && ((bYields && Gap < Shooting.Near * 0.55f) || Gap > Shooting.Far * 1.2f)) || (SpotAge > 12.f && bYields)))
 	{
+		Yield();
 		PickSpot(Me, E, false);
 	}
 	if (bMoving)
@@ -1011,8 +1015,9 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 	if (bLoading || !G->GetGun())
 	{
 		CeaseFire(0.3f);
-		if (bLoading && Role != EDHRole::Gunner && SpotAge > 0.4f && !bSeeking)
+		if (bLoading && Role != EDHRole::Gunner && SpotAge > 0.4f && !bSeeking && bYields)
 		{
+			Yield();
 			PickSpot(Me, E, false);		// nobody stands in the open with an empty gun; only the heavy one has to
 		}
 		return;
