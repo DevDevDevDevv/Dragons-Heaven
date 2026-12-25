@@ -182,6 +182,8 @@ def second():
         x = local(t.ship())
         say('she stands at %.0f %.0f %.0f, written at %s' % (x + (str(t.N.get('half')),)))
         check(t.ship().holds(i.feet()), 'aboard after loading')
+        if t.N.get('half'):
+            check(math.dist(x, t.N['half']) < 3, 'she stands %.1f m from where it was written' % math.dist(x, t.N['half']))
         t.safe()()
         way = way_of('main')
         k = min(range(len(way)), key=lambda n: math.dist(x, way[n]))
@@ -293,6 +295,19 @@ def bridge():
         yield ('aboard', lambda: t.tale().has('Aboard'), 4)
     drive(play, lambda s: t.go([(2.4, t.at('Infiltrate'))] + [(q[0] + 2, q[1]) for q in s]), 60)
 bridge.long = 90
+
+
+def loaded():
+    """after first: taken up again in mid flight she stands where it was written"""
+    def play():
+        yield ('taken up again', lambda: t.ship() and t.station() and t.now() == 'Climb', 12)
+        t.safe()()
+        yield 3.0
+        x = local(t.ship())
+        check(math.dist(x, t.N['half']) < 3, 'she stands %.1f m from where it was written, %s' % (math.dist(x, t.N['half']), t.ship().report()[:60]))
+        yield 1.0
+    drive(play, i._saved, 30)
+loaded.long = 60
 
 
 TESTS = [first, second]
