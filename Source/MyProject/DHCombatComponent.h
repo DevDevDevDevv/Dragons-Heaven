@@ -25,6 +25,7 @@ enum class EDHCombatState : uint8
 	Dead
 };
 
+DECLARE_MULTICAST_DELEGATE_TwoParams(FDHReeled, EDHReel /*Reel*/, const FDHHit& /*Hit*/);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDHCombatStateChanged, EDHCombatState, State, EDHCombatState, Before);
 
 /**
@@ -52,10 +53,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat") bool bShowHealth = true;
 
 	UPROPERTY(BlueprintAssignable, Category = "Combat") FDHCombatStateChanged OnStateChanged;
+	/** Every blow and shot that was felt, from Light up. */
+	FDHReeled OnReeled;
+	/** Seconds after getting up, or after being thrown about in a row, in which nothing throws them down again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat") float FirmTime = 0.9f;
 
 	UFUNCTION(BlueprintPure, Category = "Combat") EDHCombatState GetState() const { return State; }
 	/** Seconds in the present state. */
 	UFUNCTION(BlueprintPure, Category = "Combat") float GetStateTime() const { return StateTime; }
+	/** Holds somebody, is held, or finishes somebody: two bodies in one movement. Set by whoever plays it. */
+	UFUNCTION(BlueprintPure, Category = "Combat") bool IsPaired() const { return bPaired; }
+	void SetPaired(bool bOn) { PairedFor = bOn && bPaired ? PairedFor : 0.f; bPaired = bOn; }
+	/** How fair a target they are: 1 stands free, 0 cannot do anything about a blow or a shot just now. Whoever attacks waits for more than
+	 *  a half; for the first second of a hold it is low, then it rises: nobody is safe for as long as they hold somebody. */
+	UFUNCTION(BlueprintPure, Category = "Combat") float Exposure() const;
 	/** Free to start something new. */
 	UFUNCTION(BlueprintPure, Category = "Combat") bool CanAct() const { return State == EDHCombatState::Free; }
 	/** Legs answer to their owner. */
@@ -85,10 +96,13 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UDHVitalsComponent> Vitals;
 	EDHCombatState State = EDHCombatState::Free;
-	float StateTime = 0.f, StateLength = 0.f;
+	float StateTime = 0.f, StateLength = 0.f, PairedFor = 0.f, SinceDown = 100.f;
+	bool bPaired = false;
 	FDHHit LastHit;
 	EDHReaction LastReaction = EDHReaction::None;
+	/** Seen from what lies under it, when that is something that moves. */
 	FVector SafeSpot = FVector::ZeroVector;
+	TWeakObjectPtr<class UPrimitiveComponent> SafeOn;
 	float SafeFor = 0.f;
 	bool bFaded = false;
 	FDelegateHandle HudHandle;

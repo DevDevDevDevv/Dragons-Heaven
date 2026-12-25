@@ -1259,11 +1259,17 @@ def clips():
                     Knockdown=(knockdown,), Get_Up=(get_up,), Fall_Front=(fall_front,), Get_Up_Front=(get_up_front,),
                     Guard_F=(strafe, 1, 0), Guard_B=(strafe, -1, 0), Guard_L=(strafe, 0, -1), Guard_R=(strafe, 0, 1))
         CLIPS.update({n: f(*a) for n, (f, *a) in made.items()})
+        import av_moves                                                       # the player's roll is drawn as one figure, not from keys
+        CLIPS.update(Roll=av_moves.Roll())
+        import av_fist                                                        # what the redesign adds with bare hands: Agent 6
+        CLIPS.update(av_fist.clips())
         CLIPS.update(Finished=finished())
         # the same with the salvage hook in her hands, and what only the hook does
         CLIPS.update({'Hook_' + n: armed(made[n][0], *made[n][1:]) for n in KIT})
         CLIPS.update(Hook_Parry=hook_parry(), Hook_Light_1=hook_light_1(), Hook_Light_2=hook_light_2(), Hook_Light_3=hook_light_3(), Hook_Heavy=hook_heavy(), Hook_Heavy_Fwd=hook_heavy_fwd(),
                      Hook_Finish=hook_finish(), Hook_Carry=hook_carry(), Hook_Draw=hook_draw(), Hook_Holster=hook_holster())
+        import av_spear                                                       # the ward staff's own blows: Agent 2
+        CLIPS.update(av_spear.clips())
         # and with the signal pistol: it has no blows of its own, it is aimed and fired
         CLIPS.update({'Pistol_' + n: armed(made[n][0], *made[n][1:], kit=PKIT) for n in KIT})
         CLIPS.update(Pistol_Carry=pistol_carry(), Pistol_Aim=pistol_aim(0), Pistol_Aim_Up=pistol_aim(1), Pistol_Aim_Down=pistol_aim(-1), Pistol_Fire=pistol_fire(),

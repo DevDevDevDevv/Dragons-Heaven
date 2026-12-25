@@ -13,7 +13,7 @@ REST = ['Sit_In', 'Sit_A', 'Sit_B', 'Sit_C', 'Sit_D', 'Wall_In', 'Wall_A', 'Wall
 # behind a wall: drawn in ArtCollection/Tools/av_cover.py
 COVER = [n + '_' + s for n in ('Low', 'LowGo', 'LowPeek', 'High', 'HighGo', 'HighPeek') for s in 'LR'] + ['Gun']
 # low, behind somebody, at a lock, in a shaft, on a ladder: drawn in ArtCollection/Tools/av_sneak.py
-SNEAK = ['Idle', 'Go', 'Crawl', 'CrawlIdle', 'In', 'Lock', 'Climb', 'Take', 'Taken', 'Haul', 'HaulGo', 'Lift', 'Hauled', 'Lain']
+SNEAK = ['Idle', 'Go', 'Crawl', 'CrawlIdle', 'In', 'Lock', 'Climb', 'Take', 'Taken', 'Haul', 'HaulGo', 'Lift', 'Hauled', 'Lain', 'Open', 'Search', 'PullUp', 'Vault', 'Scurry', 'TakeHold', 'TakenHold', 'TakeKick', 'TakenKick', 'TakeThrow', 'TakenThrow'] + [k + w for w in ('Side', 'SideR', 'Wall', 'Low', 'Shaft') for k in ('Take', 'Taken')]
 
 
 def model(grade=(1.6, 0.98)):

@@ -17,7 +17,9 @@ enum class EDHFightInput : uint8
 	None,
 	Light,
 	Heavy,
-	Dodge
+	Dodge,
+	/** Takes hold of whoever stands before her. */
+	Grab
 };
 
 /** What the animation has to show of the fight, read by it once a frame. */
@@ -42,6 +44,8 @@ struct FDHFightPose
 	float Stop = 0.f;
 	float StopWeight = 0.f;
 };
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FDHMissed, FName /*Move*/);
 
 /**
  * Fighting on foot, for the player and for enemies alike: plays the moves of a move set, carries the body by each clip's own
@@ -104,10 +108,33 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float FinishStep = 2.2f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float FinishBack = 1.5f;
 
+	/** Somebody not driven by a player whose blow met nobody stands there open for this long, and a blow then staggers him so much more. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float RecoverTime = 0.45f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float RecoverStagger = 1.35f;
+	/** How often a blow that is only felt makes him give up the one he is winding up for; veterans half as often, elites and heavies never. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BalkChance = 0.6f;
+
+	/** A blow of his has met nobody. */
+	FDHMissed OnMissed;
+	/** Has struck at nothing and has not caught himself yet. */
+	UFUNCTION(BlueprintPure, Category = "Fight") bool IsRecovering() const { return Tired > 0.f; }
+	/** A blow of his is on its way and has not come to where it can land. */
+	UFUNCTION(BlueprintPure, Category = "Fight") bool IsWinding() const;
+	/** Seconds until the blow he has begun can land; below 0 when there is none. */
+	float LandsIn() const;
+	/** Begins a blow and takes it back before it can land. */
+	bool Feint();
+	/** Gives up the blow he is winding up for. */
+	bool Balk();
+
 	UFUNCTION(BlueprintCallable, Category = "Fight") void Press(EDHFightInput Input);
 	UFUNCTION(BlueprintCallable, Category = "Fight") void SetBlock(bool bHeld);
 	/** Where the legs want to go, in the world; zero for nowhere. */
 	UFUNCTION(BlueprintCallable, Category = "Fight") void SetIntent(const FVector& Direction, bool bHurry = false) { Intent = Direction.GetSafeNormal2D(); bSprint = bHurry; }
+	/** The blow under way, by the name its move has, or none. */
+	UFUNCTION(BlueprintPure, Category = "Fight") FName GetBlow() const;
+	/** Whoever it is meant for: the picture brings her hand to him (Agent 6). */
+	const AActor* GetAim() const { return Aim.Get(); }
 	/** The enemy held in view, or none. */
 	UFUNCTION(BlueprintCallable, Category = "Fight") void SetTarget(AActor* Enemy) { Target = Enemy; }
 	/** Starts a blow by name at once, aimed at someone: for an enemy's brain and for the test bench. */
@@ -189,6 +216,13 @@ private:
 	FName Give(const TCHAR* Prefix, const FDHHit& Hit) const;
 	/** Which light blow opens: straight ahead, or slipping to one side or giving ground while an enemy is held in view. */
 	FName Opening() const;
+	/** The blow that suits how far off they stand, and that was not among the last ones; Plain is the one the chain was drawn for. */
+	FName Pick(bool bHeavy, FName Plain) const;
+	/** Somebody near by is winding up for a blow at her. */
+	bool IsThreatened() const;
+	bool TakeHold(AActor* At);
+	/** The heavy key with momentum to spend and somebody open for it: an end made of him (DHMomentum). */
+	bool MakeEnd(AActor* At);
 	/** Everyone a blow could land on, looked up once when it begins. */
 	void Gather();
 	/** What is heard, seen and felt when a blow lands. */
@@ -202,8 +236,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<const UDHMoveSet> Set;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Touched;
 	TArray<TWeakObjectPtr<APawn>> Around;
-	int32 LastSound = -1;
 
+	/** The last blows, the newest first, and how many of them were one chain. */
+	TArray<FName, TInlineAllocator<6>> Lately;
+	int32 Chain = 0;
 	FDHFightPose Pose;
 	FSlot Now, Was;
 	float CrossRate = 12.f, FadeRate = 6.f;
@@ -223,6 +259,9 @@ private:
 	float RaisedFor = 100.f, Window = 0.f, ParriedAgo = 100.f, OpenLeft = 0.f;
 	int32 Parries = 0;
 	float Heat = 0.f, RiseAt = 0.f;
+	/** Left of standing open after a miss; and the second of the present clip at which a feint is taken back, or none. */
+	float Tired = 0.f, TakeBack = 0.f;
+	double ThawAt = 0.0;
 	/** Has come to rest where the fall left them. */
 	bool bLaid = false;
 	FTimerHandle Thaw;

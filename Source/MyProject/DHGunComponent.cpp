@@ -15,8 +15,10 @@
 #include "DHCombatTypes.h"
 #include "DHCrowdSubsystem.h"
 #include "DHFightComponent.h"
+#include "DHImpact.h"
 #include "DHMech.h"
 #include "DHMoveSet.h"
+#include "DHSound.h"
 #include "DHVitalsComponent.h"
 #include "DHWeaponComponent.h"
 #include "DHWeaponData.h"
@@ -436,7 +438,7 @@ void UDHGunComponent::Fire(const UDHWeaponData& Gun, FStock& S)
 		FShot Shot;
 		Shot.At = From;
 		Shot.Carry = ADHAirship::SpeedAt(Body, From);
-		Shot.Speed = FMath::VRandCone(Dir, FMath::DegreesToRadians(bHold ? Gun.Spread : Gun.SpreadQuick)) * Gun.ShotSpeed * (Gun.Pellets > 1 ? FMath::FRandRange(0.88f, 1.05f) : 1.f);
+		Shot.Speed = FMath::VRandCone(Dir, FMath::DegreesToRadians((bHold ? Gun.Spread : Gun.SpreadQuick) * (1.f + 0.15f * UDHSuppression::GetShare(Body)))) * Gun.ShotSpeed * (Gun.Pellets > 1 ? FMath::FRandRange(0.88f, 1.05f) : 1.f);
 		Shot.Gun = &Gun;
 		Shots.Add(Shot);
 	}
@@ -456,6 +458,29 @@ void UDHGunComponent::Fire(const UDHWeaponData& Gun, FStock& S)
 		R.Yaw += FMath::FRandRange(-0.35f, 0.35f) * Gun.Climb;
 		P->SetControlRotation(R);
 	}
+}
+
+bool UDHGunComponent::GoOff()
+{
+	const UDHWeaponData* Gun = GetGun();
+	const UStaticMeshComponent* Seen = Gun && Arms ? Part(Arms->GetDrawn()) : nullptr;
+	if (!Seen || GetLoaded() < 1)
+	{
+		return false;
+	}
+	const FTransform Muzzle = Gun->Muzzle * Seen->GetComponentTransform();
+	const FVector From = Muzzle.GetLocation();
+	if (!Gun->ShotSound.IsEmpty())
+	{
+		FDHStock::Play(this, *Gun->ShotSound, From, 0.85f, FMath::FRandRange(0.95f, 1.05f), 26000.f);
+	}
+	if (Stocks.IsValidIndex(Arms->GetDrawn()))
+	{
+		--Stocks[Arms->GetDrawn()].Loaded;
+	}
+	UDHCrowdSubsystem::Noise(this, From, 3200.f);
+	UDHWeaponComponent::Blast(this, From + Muzzle.GetUnitAxis(EAxis::X) * 6.f, 300.f, Gun->MuzzleEffect, nullptr, Gun->Flash, Muzzle.Rotator());
+	return true;
 }
 
 void UDHGunComponent::Fly(float DeltaTime)
@@ -517,14 +542,13 @@ void UDHGunComponent::Fly(float DeltaTime)
 		{
 			To = From + Dir * FMath::Sqrt(Best);
 		}
-		if (Gun->TracerWidth > 0.f)
-		{
-			if (ULineBatchComponent* L = GetWorld()->GetLineBatcher(UWorld::ELineBatcherType::World))
-			{
-				L->DrawLine(To - (To - From).GetClampedToMaxSize(700.f), To, Gun->TracerColour * 5.f, SDPG_World, Gun->TracerWidth, DeltaTime * (S.Carry.IsNearlyZero(100.) ? 1.5f : 0.7f));
-			}
-		}
+		FDHImpact::Streak(this, From, To, 700.f, Gun->TracerColour, Gun->TracerWidth, DeltaTime * (S.Carry.IsNearlyZero(100.) ? 1.5f : 0.7f));
 		AController* By = Boss();
+		UDHSuppression::Line(this, Body, From, To, 1.f);
+		if (!By || !By->IsPlayerController())
+		{
+			FDHSound::Flew(this, From, To);
+		}
 		if (Struck)
 		{
 			const UDHDamageType* Kind = GetDefault<UDHDamageType>(UDHDamageBullet::StaticClass());
@@ -543,6 +567,7 @@ void UDHGunComponent::Fly(float DeltaTime)
 			Hit.Causer = Body;
 			Hit.By = By;
 			UDHVitalsComponent::Of(Struck)->ApplyHit(Hit);
+			FDHSound::Struck(this, To);
 			// a hit on somebody is a hand's breadth of dust: she must stay visible under fire
 			UDHWeaponComponent::Blast(this, To - Dir * 6.f, 220.f, FDHStock::Fx(TEXT("NS_DH_HitBody")), nullptr, Gun->Flash * 0.8f, (-Dir).Rotation());
 			if (APlayerController* P = Cast<APlayerController>(By))
@@ -557,6 +582,8 @@ void UDHGunComponent::Fly(float DeltaTime)
 			{
 				UGameplayStatics::ApplyPointDamage(A, Gun->Damage * Harm, Dir, H, By, Body, UDHDamageBullet::StaticClass());
 			}
+			FDHSound::Landed(this, H);
+			UDHSuppression::Near(this, Body, H.ImpactPoint, 300.f, 0.06f);
 			// sand is thrown up in a cloud; steel, planks and plaster give sparks and a few chips, sprayed along +X
 			UNiagaraSystem* Hard = FDHStock::IsSand(H) ? nullptr : FDHStock::Fx(TEXT("NS_DH_HitHard"));
 			UDHWeaponComponent::Blast(this, H.ImpactPoint + H.ImpactNormal * 8.f, 260.f, Hard ? Hard : Gun->HitEffect.Get(), nullptr, Gun->Flash, Hard ? H.ImpactNormal.Rotation() : FRotationMatrix::MakeFromZ(H.ImpactNormal).Rotator());

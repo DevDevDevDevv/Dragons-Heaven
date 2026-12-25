@@ -22,7 +22,24 @@ T = {'h': None, 'since': None, 'long': LONG}
 BAD = ('WRONG', 'failed', 'Traceback', 'Error:', 'TOO LONG')
 
 
+def _over():
+    """a test whose steps are through but which does not end its play (everything begun with dh_fight_test._go) used to wait for its limit and lose what it wrote"""
+    if not T['since'] or not p.world():
+        T.update(ran=False)
+    elif not p.done():
+        T.update(ran=True, idle=time.time())
+    elif T.get('ran') and time.time() - T['idle'] > 8:
+        T.update(ran=False, since=None)
+        for l in p.LOG:
+            print(l)
+        print('TEST OVER')
+        p.LOG.clear()
+        p.throttle(True)
+        p.end()
+
+
 def _watch(dt):
+    _over()
     if T['since'] and time.time() - T['since'] > T['long']:
         T['since'] = None
         print('TOO LONG, ended after %.0f s' % T['long'])
@@ -69,6 +86,10 @@ def _read(n):
 
 
 def go(*only):
+    if dh_chain.Q['h'] or p.world():
+        # a second start would throw away what is left of the first one's list (happened twice on 24 December)
+        print('TURN REFUSED: another turn or a play is running, nothing was started. Wait for its TURN OVER.')
+        return []
     names = list(only) or sorted(os.path.basename(f)[:-3] for f in glob.glob(HERE + '*.py'))      # in the order asked for
     todo, ready, unread = [], [], []
     print('TURN BEGINS')

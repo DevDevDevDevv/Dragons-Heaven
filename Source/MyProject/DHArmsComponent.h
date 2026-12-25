@@ -45,10 +45,14 @@ public:
 	/** Asks for the weapon of a slot: what is in hand is put away first, then the other is drawn; -1 is bare hands. False for a
 	 *  slot that holds nothing. */
 	UFUNCTION(BlueprintCallable, Category = "Arms") bool Draw(int32 Slot);
+	/** Puts away what is in hand at once, without the gesture: both hands are needed. */
+	void Stow();
 	/** One more to carry, during play: the slot it got, or the one it already had. */
 	int32 Take(UDHWeaponData* Weapon);
 	/** Only the first so many stay with her: a new game. */
 	void Leave(int32 Count);
+	/** What is in hand is wrenched out of it: it is carried no longer, and the mesh is whoever's who asked. None when the hands are empty. */
+	UStaticMeshComponent* Rob();
 	/** The next slot round, bare hands among them. */
 	UFUNCTION(BlueprintCallable, Category = "Arms") bool Cycle(int32 Step = 1);
 	/** The slot in hand, and the one asked for. */

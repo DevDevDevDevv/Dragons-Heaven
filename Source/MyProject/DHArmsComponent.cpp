@@ -189,6 +189,38 @@ bool UDHArmsComponent::Draw(int32 Slot)
 	return true;
 }
 
+void UDHArmsComponent::Stow()
+{
+	Want = Moving = INDEX_NONE;
+	Phase = EPhase::None;
+	bTransit = false;
+	StopAct(0.1f);
+	if (Drawn != INDEX_NONE)
+	{
+		Place(Drawn, false, true);
+		Hold(INDEX_NONE);
+	}
+}
+
+UStaticMeshComponent* UDHArmsComponent::Rob()
+{
+	const int32 Slot = Drawn;
+	if (!Parts.IsValidIndex(Slot) || !Parts[Slot] || !Carried.IsValidIndex(Slot))
+	{
+		return nullptr;
+	}
+	Want = Moving = INDEX_NONE;
+	Phase = EPhase::None;
+	bTransit = false;
+	StopAct(0.1f);
+	UStaticMeshComponent* C = Parts[Slot];
+	Hold(INDEX_NONE);
+	Parts[Slot] = nullptr;
+	Carried[Slot] = nullptr;
+	C->SetHiddenInGame(false, true);
+	return C;
+}
+
 bool UDHArmsComponent::Cycle(int32 Step)
 {
 	const int32 Count = Carried.Num() + 1;

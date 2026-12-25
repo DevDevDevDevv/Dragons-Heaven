@@ -30,10 +30,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float MaxHealth = 100.f;
 	/** Blows are divided by this before they stagger: 1 is ordinary, 2 takes twice the blow to move. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float Poise = 1.f;
+	/** Of one who has learned to stand: blows only show on him until as much stagger as this has been spent on him; then he is broken for
+	 *  BrokenTime seconds, and everything moves him. 0 for whoever gives way to every sound blow. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float BalanceMax = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float BrokenTime = 2.4f;
+	/** Seconds without a blow before his balance comes back, and the share of it that comes back in a second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float BalanceDelay = 2.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float BalanceRate = 0.3f;
+	/** Every blow that throws somebody makes the next one harder to throw them with, by this share; Settle seconds undo it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float Brace = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float Settle = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") EDHRank Rank = EDHRank::Infantry;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") EDHShell Shell = EDHShell::Cloth;
 	/** 0 is the player's side. Lock-on and enemies only go for another side. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") uint8 Team = 0;
 	/** Feels every hit and loses no health. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") bool bInvulnerable = false;
+	/** What a hit by somebody else takes, against what it would take from anybody: for the player less than 1. A fall counts in full. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float HurtShare = 1.f;
 	/** Health won back by itself, in points a second, once nothing has struck for RestDelay seconds; 0 for nothing. It begins slowly. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float RestRate = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float RestDelay = 5.f;
@@ -61,6 +75,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Vitals") void SetMaxHealth(float NewMax, bool bFill = true);
 	UFUNCTION(BlueprintCallable, Category = "Vitals") void Revive();
 
+	/** What is left of the balance, 0 to 1; 1 for whoever has none to lose. */
+	UFUNCTION(BlueprintPure, Category = "Vitals") float GetBalance() const;
+	/** Has lost it a moment ago: open to everything, a finisher above all. */
+	UFUNCTION(BlueprintPure, Category = "Vitals") bool IsBroken() const;
+	/** For so many seconds no blow throws them further than this: somebody just back on their feet. */
+	void Firm(float Seconds, EDHReaction Most = EDHReaction::Flinch);
+	/** How much harder than at first they are to throw just now, from 1 up. */
+	float GetBrace() const;
+
 	/** Vitals of an actor, or null. */
 	static UDHVitalsComponent* Of(const AActor* Actor);
 	/** Which part of the owner a point or a bone belongs to. */
@@ -74,6 +97,13 @@ protected:
 	UFUNCTION() void TookAny(AActor* Actor, float Damage, const UDamageType* Type, AController* By, AActor* Causer);
 
 private:
+	/** What a hit does to how they stand; spends balance and brings up the brace. */
+	EDHReaction Sway(FDHHit& Hit);
+
+	double BrokenUntil = -1.0, FirmUntil = -1.0, BracedAt = -100.0, SwayedAt = -100.0;
+	float Balance = 0.f, Braced = 0.f;
+	EDHReaction FirmMost = EDHReaction::Flinch;
+
 	FDHHit FromEngine(float Damage, const UDamageType* Type, AController* By, AActor* Causer) const;
 
 	/** The engine reports a point or a radial hit twice: once with its details and once as plain damage. */

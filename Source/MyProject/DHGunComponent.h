@@ -55,6 +55,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Gun") void SetAim(bool bHeld) { bHold = bHeld; }
 	UFUNCTION(BlueprintCallable, Category = "Gun") void Trigger() { Pulled = BufferTime; }
 	UFUNCTION(BlueprintCallable, Category = "Gun") bool Reload();
+	/** It goes off while two are pulling at it: heard, seen, one round fewer, and nobody was aimed at. False when it is empty. */
+	bool GoOff();
 	/** Where the owner looks from and along, and whoever the lock holds: with someone held the shot goes to them. */
 	void SetView(const FVector& From, const FVector& Along, AActor* Held);
 	/** Fills the pouch again. */

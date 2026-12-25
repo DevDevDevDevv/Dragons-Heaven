@@ -30,6 +30,7 @@ void UDHVitalsComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	Health = MaxHealth;
+	Balance = BalanceMax;
 	SetComponentTickEnabled(RestRate > 0.f);
 	AActor* A = GetOwner();
 	A->OnTakePointDamage.AddDynamic(this, &UDHVitalsComponent::TookPoint);
@@ -90,13 +91,13 @@ float UDHVitalsComponent::ApplyHit(FDHHit Hit)
 	Filter.ExecuteIfBound(Hit);
 	const float Scale = Hit.Part == EDHBodyPart::Head ? Hit.HeadScale : Hit.Part == EDHBodyPart::Arm || Hit.Part == EDHBodyPart::Leg ? Hit.LimbScale : 1.f;
 	const float Most = GetWorld()->GetTimeSeconds() < SparedUntil ? MaxHealth * SpareMost : Health;
-	const float Lost = bInvulnerable ? 0.f : FMath::Min3(Hit.Damage * Scale, Health, Most);
+	const float Lost = bInvulnerable ? 0.f : FMath::Min3(Hit.Damage * Scale * (Hit.Causer && Hit.Causer != GetOwner() ? HurtShare : 1.f), Health, Most);
 	Health -= Lost;
-	const float Felt = Hit.Stagger / FMath::Max(Poise, 0.05f);
-	EDHReaction Reaction = Felt >= 2.f ? EDHReaction::Knockdown : Felt >= 1.f ? EDHReaction::Stagger : Felt >= 0.3f ? EDHReaction::Flinch : EDHReaction::None;
+	EDHReaction Reaction = Sway(Hit);
 	if (Health <= 0.f)
 	{
 		Reaction = EDHReaction::Knockdown;
+		Hit.Reel = EDHReel::Down;
 	}
 	if (Reaction != EDHReaction::None || Lost > 0.f)
 	{
@@ -113,6 +114,90 @@ float UDHVitalsComponent::ApplyHit(FDHHit Hit)
 		FDHFeats::OnFelled().Broadcast(GetOwner(), Hit.Causer, Hit.By);
 	}
 	return Lost;
+}
+
+// ---------------------------------------------------------------------------------------------- how they stand
+float UDHVitalsComponent::GetBrace() const
+{
+	return 1.f + Braced * FMath::Clamp(1.f - static_cast<float>(GetWorld()->GetTimeSeconds() - BracedAt) / FMath::Max(Settle, 0.1f), 0.f, 1.f);
+}
+
+float UDHVitalsComponent::GetBalance() const
+{
+	if (BalanceMax <= 0.f)
+	{
+		return 1.f;
+	}
+	if (IsBroken())
+	{
+		return 0.f;
+	}
+	// comes back by itself; nobody has to count it up in between
+	const float Rested = FMath::Max(static_cast<float>(GetWorld()->GetTimeSeconds() - SwayedAt) - BalanceDelay, 0.f);
+	return FMath::Clamp(Balance / BalanceMax + Rested * BalanceRate, 0.f, 1.f);
+}
+
+bool UDHVitalsComponent::IsBroken() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < BrokenUntil;
+}
+
+void UDHVitalsComponent::Firm(float Seconds, EDHReaction Most)
+{
+	FirmUntil = GetWorld()->GetTimeSeconds() + Seconds;
+	FirmMost = Most;
+}
+
+EDHReaction UDHVitalsComponent::Sway(FDHHit& Hit)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	const float Plain = Hit.Stagger / FMath::Max(Poise, 0.05f), Felt = Plain / GetBrace();
+	EDHReaction Reaction = Felt >= 2.f ? EDHReaction::Knockdown : Felt >= 1.f ? EDHReaction::Stagger : Felt >= 0.3f ? EDHReaction::Flinch : EDHReaction::None;
+	bool bBreaks = false;
+	if (Hit.bCounter)
+	{
+		// his own weight does it: neither rank nor brace helps
+		Reaction = EDHReaction::Stagger;
+	}
+	if (BalanceMax > 0.f && !Hit.bBlocked && Hit.Kind != EDHHitKind::Blast && !IsBroken())
+	{
+		// a shot goes into the body and pushes little; a blow is meant to move him
+		const bool bShot = Hit.Kind == EDHHitKind::Bullet || Hit.Kind == EDHHitKind::Energy;
+		Balance = GetBalance() * BalanceMax - (Hit.bCounter ? BalanceMax * 0.6f : Hit.Stagger * (bShot ? 0.5f : 1.f));
+		SwayedAt = Now;
+		if (Balance <= 0.f)
+		{
+			bBreaks = true;
+			BrokenUntil = Now + BrokenTime;
+			Balance = BalanceMax;		// whole again as soon as he has caught himself
+			SwayedAt = BrokenUntil;
+			Reaction = EDHReaction::Stagger;
+			if (Hit.React.IsNone() || Hit.bCounter)
+			{
+				Hit.React = TEXT("Open");
+			}
+		}
+		else if (!Hit.bCounter)
+		{
+			Reaction = FMath::Min(Reaction, EDHReaction::Flinch);
+		}
+	}
+	if (Now < FirmUntil && !Hit.bCounter)
+	{
+		Reaction = FMath::Min(Reaction, FirmMost);
+	}
+	if (Reaction >= EDHReaction::Stagger)
+	{
+		// the next one finds them readier; not while he is broken, that moment belongs to whoever broke him
+		if (!IsBroken())
+		{
+			Braced = FMath::Min(GetBrace() - 1.f + Brace, Brace * 3.f);
+			BracedAt = Now;
+		}
+	}
+	Hit.Reel = bBreaks || (Hit.bCounter && Reaction == EDHReaction::Stagger) ? EDHReel::Countered : Reaction == EDHReaction::Knockdown ? EDHReel::Down
+		: Reaction == EDHReaction::Stagger ? (Felt >= 1.4f && Hit.Push >= 300.f ? EDHReel::Back : EDHReel::Heavy) : Reaction == EDHReaction::Flinch ? EDHReel::Light : EDHReel::None;
+	return Reaction;
 }
 
 void UDHVitalsComponent::Spare(float Seconds, float Most)
@@ -141,6 +226,7 @@ void UDHVitalsComponent::SetMaxHealth(float NewMax, bool bFill)
 {
 	const float Before = Health;
 	MaxHealth = FMath::Max(NewMax, 1.f);
+	Balance = bFill ? BalanceMax : FMath::Min(Balance, BalanceMax);
 	Health = bFill && IsAlive() ? MaxHealth : FMath::Min(Health, MaxHealth);
 	OnHealthChanged.Broadcast(Health, Health - Before);
 }
@@ -149,6 +235,9 @@ void UDHVitalsComponent::Revive()
 {
 	const float Before = Health;
 	Health = MaxHealth;
+	Balance = BalanceMax;
+	BrokenUntil = FirmUntil = -1.0;
+	Braced = 0.f;
 	OnHealthChanged.Broadcast(Health, Health - Before);
 	OnRevived.Broadcast();
 }

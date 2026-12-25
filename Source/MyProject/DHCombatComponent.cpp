@@ -49,6 +49,11 @@ void UDHCombatComponent::Enter(EDHCombatState NewState, float Seconds)
 	State = NewState;
 	StateTime = 0.f;
 	StateLength = Seconds;
+	if (Before == EDHCombatState::Down && NewState != EDHCombatState::Dead && Vitals)
+	{
+		SinceDown = 0.f;
+		Vitals->Firm(FirmTime);
+	}
 	if (Before != NewState)
 	{
 		OnStateChanged.Broadcast(NewState, Before);
@@ -59,6 +64,8 @@ void UDHCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	StateTime += DeltaTime;
+	SinceDown += DeltaTime;
+	PairedFor += bPaired ? DeltaTime : 0.f;
 	ACharacter* C = Cast<ACharacter>(GetOwner());
 	if (State == EDHCombatState::Dead)
 	{
@@ -88,12 +95,34 @@ void UDHCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		if (SafeFor > 0.6f)
 		{
 			SafeFor = 0.f;
-			SafeSpot = C->GetActorLocation();
+			UPrimitiveComponent* Floor = Cast<UPrimitiveComponent>(C->GetMovementBaseObject());
+			SafeOn = Floor && Floor->Mobility == EComponentMobility::Movable ? Floor : nullptr;
+			SafeSpot = SafeOn.IsValid() ? SafeOn->GetComponentTransform().InverseTransformPosition(C->GetActorLocation()) : C->GetActorLocation();
 		}
 	}
 	else
 	{
 		SafeFor = 0.f;
+	}
+}
+
+float UDHCombatComponent::Exposure() const
+{
+	if (bPaired)
+	{
+		return FMath::GetMappedRangeValueClamped(FVector2f(0.9f, 1.8f), FVector2f(0.1f, 0.75f), PairedFor);
+	}
+	switch (State)
+	{
+	case EDHCombatState::Dead:
+	case EDHCombatState::Down:
+		return 0.f;
+	case EDHCombatState::Dodge:
+		return 0.3f;
+	case EDHCombatState::Hit:
+		return 0.4f;
+	default:
+		return FMath::GetMappedRangeValueClamped(FVector2f(0.2f, FMath::Max(FirmTime, 0.3f)), FVector2f(0.15f, 1.f), SinceDown);
 	}
 }
 
@@ -105,6 +134,10 @@ void UDHCombatComponent::Struck(const FDHHit& Hit, EDHReaction Reaction)
 	if (!C || State == EDHCombatState::Dead)
 	{
 		return;
+	}
+	if (Hit.Reel != EDHReel::None)
+	{
+		OnReeled.Broadcast(Hit.Reel, Hit);
 	}
 	if (State == EDHCombatState::Down)
 	{
@@ -179,7 +212,7 @@ void UDHCombatComponent::Respawn()
 		return;
 	}
 	C->GetCharacterMovement()->StopMovementImmediately();
-	C->SetActorLocation(SafeSpot, false, nullptr, ETeleportType::TeleportPhysics);
+	C->SetActorLocation(SafeOn.IsValid() ? SafeOn->GetComponentTransform().TransformPosition(SafeSpot) : SafeSpot, false, nullptr, ETeleportType::TeleportPhysics);
 	Vitals->Revive();
 }
 
