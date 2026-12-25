@@ -588,7 +588,7 @@ def passage(w, h, D, kind, zone, pace=1.):
         m = np.hypot(dx, dz) + 1e-9
         return np.stack([x, u, z], 1), np.stack([dz / m, np.zeros(len(u)), -dx / m], 1)
     plating(k, at, T, lines(0, S[-1], .7, [1.0, S[-1] - 1.0]), L['lo'] + L['hi'][:1], 5, snakes=.3, rise=(0, .012, .02), gap=.02)
-    plating(k, flat(0, True), lines(-w / 2, w / 2, .6), T, ['#55504C', '#4B4644', '#5F5A55'], 6, rise=(0, .004), snakes=.2, kind='metal')
+    plating(k, flat(0, True), lines(-w / 2 - .06, w / 2 + .06, .6), T, ['#55504C', '#4B4644', '#5F5A55'], 6, rise=(0, .004), snakes=.2, kind='metal')
     for y in (-D / 2, D / 2):
         with k.push((0, y, 0), 0 if y < 0 else 180):
             rim(k, w, h, L['rib'], y=-.08, r=.15 if w < 5 else .3, second=L['line'])
@@ -610,6 +610,29 @@ def passage(w, h, D, kind, zone, pace=1.):
     for s in (-1, 1):
         k.block((s * (w / 2 + .2), 0, h / 2), (.4, D, h))
     return k
+
+
+def tunnel(k, w, h, y0, y1, look):
+    """a passage without leaves, from y0 out to y1, where the wall of a room begins: walls, floor and the frame on the room's side"""
+    T, O = lines(y0, y1, .8), oval(w, h)
+    S = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(O, axis=0).T))])
+
+    def at(u, q):
+        x, z = np.interp(q, S, O[:, 0]), np.interp(q, S, O[:, 1])
+        dx, dz = np.interp(q + .02, S, O[:, 0]) - np.interp(q - .02, S, O[:, 0]), np.interp(q + .02, S, O[:, 1]) - np.interp(q - .02, S, O[:, 1])
+        m = np.hypot(dx, dz) + 1e-9
+        return np.stack([x, u, z], 1), np.stack([dz / m, np.zeros(len(u)), -dx / m], 1)
+    plating(k, at, T, lines(0, S[-1], .7, [1.0, S[-1] - 1.0]), look['lo'] + look['hi'][:1], 5, snakes=.3, rise=(0, .012, .02), gap=.02)
+    plating(k, flat(0, True), lines(-w / 2 - .06, w / 2 + .06, .6), T, ['#55504C', '#4B4644', '#5F5A55'], 6, rise=(0, .004), snakes=.2, kind='metal')
+    with k.push((0, y1, 0), 180):
+        rim(k, w, h, look['rib'], y=-.08, r=.15, second=look['line'])
+        shoulders(k, w + .02, h + .02, 0, look['rib'], y=-.02)
+    k.quiet += 1
+    P = oval(w - .1, h - .05)
+    sweep(k, np.column_stack([P[:, 0], np.full(len(P), (y0 + y1) / 2), P[:, 1]]), .06, look['rib'], up=(0, 1, 0), n=6, kind='paint')
+    for s in (-1, 1):
+        k.box((s * (w / 2 - .06), (y0 + y1) / 2, 1.9), (.05, .4, .28), WARM)
+    k.quiet -= 1
 
 
 def leaf(w, h, kind, side):
@@ -801,12 +824,13 @@ def stair_house(s):
     h = top - zb
     look = dict(LOOK['Works'], lo=['#6F7F7C', '#7A8A86', '#657572'], hi=['#C9C3AE', '#BFB9A3', '#D1CCB8'], rib=BONE)
     S = sides(s['box'])
-    holes = {q: [] for q in S}
+    holes, far_ = {q: [] for q in S}, {}
     for d in s['doors']:
         x, y, z = d['from']
         w = side_of(s['box'], x, y)
         u = along(s['box'], w, x, y)
         holes[w].append((u - d['w'] / 2, u + d['w'] / 2, z - zb, z - zb + d['h']))
+        far_[(w, round(u, 2), round(z - zb, 2))] = math.dist(d['from'][:2], d['to'][:2])
     for q, ((ox, oy), yaw, L) in S.items():
         with k.push((ox, oy, zb), yaw):
             H = holes[q]
@@ -827,6 +851,10 @@ def stair_house(s):
                     shoulders(k, b - a, d - c, 0, BONE, y=-.03)
                     with k.push((0, .3, 0), 180):
                         shoulders(k, b - a, d - c, 0, BONE, y=-.03)
+                    k.box(((0), .13, -.02), (b - a + .2, .40, .04), '#55504C', 'metal')      # the threshold
+                    D = far_[(q, round((a + b) / 2, 2), round(c, 2))]
+                    if D > .5:                                               # the room lies further off: a short passage goes over to it
+                        tunnel(k, b - a, d - c, .3, D, look)
     # the lid
     plating(k, flat(top, False), lines(x0, x1, 1.2), lines(y0, y1, 1.2), look['hi'], 5, rise=(0, .03))
     k.quiet += 1

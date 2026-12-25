@@ -696,7 +696,7 @@ def lamps():
             used.append(at)
             out.append(dict(room=r['id'], at=at, power=round(l['power'] * BRIGHT * DARK.get(r['zone'], 1), 2), colour='warm' if l['colour'] == 'red' and i >= len(want) else l['colour'], reach=round(reach, 1)))
         for x, y in ENDS.get(r['id'], ()):                                         # whoever stands at the end of a gallery has a light behind her too
-            out.append(dict(room=r['id'], at=[x, y, 15.0], power=1.4, colour='warm', reach=15.0))
+            out.append(dict(room=r['id'], at=[x, y, 15.0], power=2.3, colour='warm', reach=18.0))
     return out
 
 

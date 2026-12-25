@@ -671,7 +671,7 @@ def plan():
     for w in P['ways_in'] if 'ways_in' in P else P.get('ways', []):
         if w['kind'] in ('bridge', 'gantry'):
             a, b = (w['at'][1], -w['at'][0]), (w['out'][1], -w['out'][0])
-            n = math.dist(a, b)
+            n = math.dist(a, b) - w.get('lip', 0)
             put('gangway_' + w['id'], lambda n=n, w=w: gangway(n, w['w'], w['kind']), b[0], b[1], 0, math.degrees(math.atan2(a[1] - b[1], a[0] - b[0])), 1., 'Gangways')
     return L
 
