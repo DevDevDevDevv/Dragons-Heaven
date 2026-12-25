@@ -111,7 +111,7 @@ def fight():
         def f():
             a = p.me().get_actor_location()
             H['g'].set_actor_location(a + unreal.Vector(d, 0, 0), False, True)
-            i.turn(0)()
+            i.turn(0)
         return f
     s = [(2.4, i.clear), (2.8, stand()), (3.0, guard('g', 130, 0, 180)), (3.1, lambda: H['g'].set_editor_property('ai_enabled', False)), (3.2, lambda: vitals(H['g']).set_max_health(4000, True)), (3.4, to(0)), (3.5, was),
          (4.0, press(IN.LIGHT)), (5.0, more('a light blow lands', 'blows')),

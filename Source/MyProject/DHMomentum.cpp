@@ -28,6 +28,9 @@ namespace DHMomentumLocal
 	}
 	FLinearColor Amber(float A) { return DHCombatDraw::Hex(TEXT("D9A23A"), A); }
 	FLinearColor Pale(float A) { return DHCombatDraw::Hex(TEXT("F7E3AE"), A); }
+	/** The strip lies on sand as often as not: amber would be lost there. */
+	FLinearColor Teal(float A) { return DHCombatDraw::Hex(TEXT("2E8C92"), A); }
+	FLinearColor Foam(float A) { return DHCombatDraw::Hex(TEXT("8FD3CB"), A); }
 }
 
 UDHMomentumSubsystem* UDHMomentumSubsystem::Get(const UObject* Context)
@@ -236,7 +239,7 @@ void UDHMomentumSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	if (Seen > 0.01f)
 	{
 		// right under her health, a third as high
-		const FVector2D At(48.f * K, Canvas->SizeY - 40.f * K), Size(250.f * K, 4.f * K);
+		const FVector2D At(48.f * K, Canvas->SizeY - 40.f * K), Size(250.f * K, 5.f * K);
 		const float Edge = FMath::Max(FMath::RoundToFloat(1.3f * K), 1.f), Light = bFull ? 0.5f + 0.5f * FMath::Sin(Now * 5.f) : 0.f;
 		Box(Canvas, At - FVector2D(Edge), Size + FVector2D(Edge * 2.f), Ink(0.85f * Seen));
 		if (Amount > Shown)
@@ -244,12 +247,16 @@ void UDHMomentumSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 			// what has just been won, pale, before the strip has caught up with it
 			Box(Canvas, At, FVector2D(Size.X * Amount, Size.Y), Pale(0.75f * Seen));
 		}
-		Box(Canvas, At, FVector2D(Size.X * Shown, Size.Y), FMath::Lerp(Amber(Seen), Pale(Seen), Light * 0.7f));
+		Box(Canvas, At, FVector2D(Size.X * Shown, Size.Y), FMath::Lerp(Teal(Seen), Foam(Seen), Light * 0.75f));
 		// at its end the lozenge that will hang over whoever can be finished
 		const FVector2D End = At + FVector2D(Size.X + 11.f * K, Size.Y * 0.5f);
-		const float Side = (bFull ? 9.f + 6.f * FMath::Square(FMath::Clamp(1.f - SinceFull / 0.35f, 0.f, 1.f)) : 6.5f) * K;
+		const float Side = (bFull ? 10.5f + 6.f * FMath::Square(FMath::Clamp(1.f - SinceFull / 0.35f, 0.f, 1.f)) : 6.5f) * K;
 		Lozenge(Canvas, End, Side + Edge * 2.f, Ink(0.85f * Seen));
-		Lozenge(Canvas, End, Side, bFull ? FMath::Lerp(Amber(Seen), Pale(Seen), Light) : Paper(0.25f * Seen));
+		Lozenge(Canvas, End, Side, bFull ? Amber(Seen) : Paper(0.25f * Seen));
+		if (bFull)
+		{
+			Lozenge(Canvas, End, Side * (0.35f + 0.2f * Light), Pale(Seen));
+		}
 	}
 	const AActor* Him = SinceMark < 0.12f && bFull ? Marked.Get() : nullptr;
 	if (Him)
