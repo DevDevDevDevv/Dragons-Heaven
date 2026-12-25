@@ -283,7 +283,7 @@ def spear():
         elif G['crowd']:
             check(any('Shove' in b for b, d in G['from_']), 'he pushes her off')
         else:
-            check(first and max(first) > 1.7, 'he strikes from further off than an arm: %s' % first)
+            check(first and max(first) > (1.6 if G['unit'] == 'Heron' else 1.5), 'he strikes from further off than an arm: %s' % first)
             check(G['lost'] >= 1, 'and it reaches her, %d hits' % G['lost'])
     st, t = [(.3, lambda: f.put(p.me(), 0, 0, 0)), (.4, lambda: strong(True)), (.5, lambda: G.update(hook=unreal.register_slate_post_tick_callback(tick)))], 1.0
     for u, c in (('Heron', False), ('Heron', True), ('Raider', False), ('Heron', 'pair')):

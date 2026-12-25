@@ -382,6 +382,47 @@ bool UDHFighterBrain::StepTo(ADHFighter* Me, const FVector& Feet, float Speed, f
 }
 
 // ---------------------------------------------------------------------------------------------- without a weapon
+bool UDHFighterBrain::Aside(APawn* From, float DeltaTime)
+{
+	ADHFighter* Me = Cast<ADHFighter>(GetOwner());
+	if (!Me || !From)
+	{
+		return false;
+	}
+	const FVector At = Me->GetActorLocation(), To = At - From->GetActorLocation(), Way = From->GetLastMovementInputVector().GetSafeNormal2D();
+	const float Gap = To.Size2D();
+	const bool bNear = Gap < 140.f && FMath::Abs(To.Z) < 120.f;
+	if (Past.IsValid() && (Gap > 95.f || Past != From))
+	{
+		Me->MoveIgnoreActorRemove(Past.Get());
+		Past->MoveIgnoreActorRemove(Me);
+		Past = nullptr;
+	}
+	if (!bNear || !Me->Combat->CanMove() || (Way | To.GetSafeNormal2D()) < 0.5f)
+	{
+		return false;
+	}
+	// to the side he is on already, if there is room for him
+	const FVector Right(-Way.Y, Way.X, 0.f);
+	const float Lean = (To | Right) >= 0.f ? 1.f : -1.f;
+	for (const float S : {Lean, -Lean})
+	{
+		if (!Me->GetWorld()->SweepTestByObjectType(At, At + Right * S * 75.f, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(28.f), FCollisionQueryParams(SCENE_QUERY_STAT(DHAside), false, Me)))
+		{
+			Go(Me, Right * S, 330.f, DeltaTime);
+			return true;
+		}
+	}
+	// a wall on either hand: she pushes past him
+	if (!Past.IsValid())
+	{
+		Past = From;
+		Me->MoveIgnoreActorAdd(From);
+		From->MoveIgnoreActorAdd(Me);
+	}
+	return true;
+}
+
 void UDHFighterBrain::Cower(AActor* From, const FVector& Foe, float DeltaTime)
 {
 	using namespace DHShootout;

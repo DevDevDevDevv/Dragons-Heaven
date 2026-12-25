@@ -137,6 +137,8 @@ public:
 
 	/** For one without a weapon, asked for once a frame while the brain itself is off: he gets behind something, or ducks where he is, and stays there. */
 	void Cower(AActor* From, const FVector& Foe, float DeltaTime);
+	/** One without a weapon gets out of the way of whoever comes straight at him; true while he does. Where there is no room she can push past him. */
+	bool Aside(APawn* From, float DeltaTime);
 	/** Somebody has said where the enemy is. */
 	void Rouse(AActor* Who);
 	/** Knows of an enemy, or has just lost one. */
@@ -207,6 +209,8 @@ private:
 	float StrikeFrom = 150.f;
 	/** The spear's answer to somebody who has come in too close has been given in this attack. */
 	bool bThrust = false;
+	/** Whom he lets push past just now. */
+	TWeakObjectPtr<APawn> Past;
 	/** Clock from which he may make off again because she has come near. Until then he stands to her: a gunman who runs each time is never caught. */
 	float YieldFrom = 0.f;
 	/** Whoever has learned to fight notices what she does again and again: her last blows and when they came, and whether this one is no news. */

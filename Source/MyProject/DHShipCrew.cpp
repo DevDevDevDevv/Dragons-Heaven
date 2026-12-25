@@ -1018,6 +1018,10 @@ void UDHShipCrew::Run(FMan& M, float Dt)
 	F->bAIEnabled = false;
 	M.Ran += Dt;
 	const FVector At = F->GetActorLocation();
+	if (F->Brain->Aside(FDHState::OnFoot(this), Dt))
+	{
+		return;
+	}
 	if (M.Ran >= 1000.f)
 	{
 		// he has told it: what follows is for those who have weapons, and he keeps out of their way
