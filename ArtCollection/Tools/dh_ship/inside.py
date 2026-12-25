@@ -80,6 +80,12 @@ class Openings:
             for d in s['doors']:
                 if d['room'] == r['id'] and math.dist(d['from'][:2], d['to'][:2]) > .5:
                     self.add(d['to'][0], d['to'][1], d['w'], d['to'][2], d['h'], 'stair', (s, d))
+            for q in self.S:                                                 # a stair house that stands against the upper wall brings a wall of its own
+                i = 0 if abs(q.e.d[0]) < .5 else 1                           # the wall stands across this axis
+                if min(abs(b[i] - q.e.a[i]), abs(b[i + 2] - q.e.a[i])) < .06 and s['floors'][0] < q.top and s['top'] > q.z0:
+                    u = sorted((q.e.along(b[0], b[1]), q.e.along(b[2], b[3])))
+                    if u[0] < q.e.L and u[1] > 0:
+                        q.H.append((max(u[0], 0.), min(u[1], q.e.L), max(s['floors'][0], q.z0) - q.z0, min(s['top'], q.top) - q.z0, 'house', s))
             if box[0] - .4 < b[2] and b[0] < box[2] + .4 and box[1] - .4 < b[3] and b[1] < box[3] + .4:
                 q = (max(b[0] - .3, box[0]), max(b[1] - .3, box[1]), min(b[2] + .3, box[2]), min(b[3] + .3, box[3]))
                 if q[2] - q[0] > .3 and q[3] - q[1] > .3 and s['floors'][0] < z + h and s['top'] > z:
@@ -689,9 +695,13 @@ def lamps():
             at = [round(float(e), 2) for e in ((best[0], best[1], best[2] - .35) if best else (m[0], m[1], zz))]
             used.append(at)
             out.append(dict(room=r['id'], at=at, power=round(l['power'] * BRIGHT * DARK.get(r['zone'], 1), 2), colour='warm' if l['colour'] == 'red' and i >= len(want) else l['colour'], reach=round(reach, 1)))
+        for x, y in ENDS.get(r['id'], ()):                                         # whoever stands at the end of a gallery has a light behind her too
+            out.append(dict(room=r['id'], at=[x, y, 15.0], power=1.4, colour='warm', reach=15.0))
     return out
 
 
+ENDS = dict(cargo=((16.5, -23.5), (57.5, -23.5), (16.5, 23.5), (57.5, 23.5)), hold=((65.0, 6.5), (84.0, -25.0), (84.0, 25.0), (104.5, -25.5), (104.5, 25.5)),
+            engine=((-97.0, -7.5), (-97.0, 7.5), (-36.5, -7.5), (-36.5, 7.5)))   # ends of the galleries, metres
 BRIGHT = 1.7                                                                   # how much stronger than the plan says: found by looking at the rooms in play
 DARK = dict(Hold=1.6, Engines=1.6, Command=1.45, Research=1.3, Works=1.2)      # zones painted in dark colours need more
 
