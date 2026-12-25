@@ -224,3 +224,23 @@ def stairs():
 
 
 stairs.long = 110
+
+
+def spots():
+    """where the walk through the whole mission stuck twice, once more with W alone and nobody after her: is something solid there, or only somebody in the way"""
+    S, n = [(2.4, a.at('Climb')), (2.8, a.safe())], 6.5
+    for name, x, y, z, yaw, hold in (('door smoking-portraits', 72.8, -37.2, 38, 88, 1.0), ('inner, there', 78.4, -3.4, 38, 175, 1.0), ('inner, back', 71.5, -2.8, 38, -5, 1.0), ('inner, gate', 66.0, -1.6, 38, 175, 1.0),
+                                     ('gangway of the command deck', 23.5, 1.1, 46, 180, 1.0), ('top of the flight in the crew hall', -10.4, -2.2, 21.6, 0, 1.4)):
+        def begin(q=(x, y, z)):
+            p.R['spot'] = q
+
+        def end(name=name, want=hold * 3.2):
+            q, s = inside(), p.R['spot']
+            d = math.dist(q[:2], s[:2])
+            check(d > want, '%s: %.1f m, to %.2f %.2f %.2f' % ((name, d) + tuple(q)))
+        S += [(n, a.to(x, y, z, yaw)), (n + .1, begin), (n + 1.0, p.key('W', hold)), (n + hold + 1.7, end), (n + hold + 1.75, p.shot('sp_%d' % (len(S) // 5)))]
+        n += hold + 2.4
+    go(S + [(n, p.note('end'))])
+
+
+spots.long = 120
