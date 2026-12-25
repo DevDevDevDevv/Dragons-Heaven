@@ -34,7 +34,7 @@
 	"Courier": {
 		"bGun": true,
 		"bMagazine": true,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashBall.NS_DH_FlashBall",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Pistol",
 		"displayName": "Courier",
@@ -81,7 +81,7 @@
 	"Repeater": {
 		"bGun": true,
 		"bMagazine": true,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashBall.NS_DH_FlashBall",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Pistol",
 		"displayName": "Garrison Repeater",
