@@ -678,6 +678,10 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 			Blows = FMath::FRand() < Heavy ? 0 : Manner == EDHManner::Aggressive ? FMath::RandRange(2, 4) : Manner == EDHManner::Fast ? FMath::RandRange(2, 3)
 				: Manner == EDHManner::Defensive || Manner == EDHManner::Spear ? FMath::RandRange(1, 2) : FMath::RandRange(1, 3);
 			PressIn = 0.f;
+			bThrust = false;
+			const FDHMove* First = F->GetMoves() ? F->GetMoves()->Find(TEXT("Light_1"), F->GetStyle()) : nullptr;
+			const float Far = First ? First->Reach + F->BodyRadius - 6.f + FMath::Max(First->TravelAt((First->HitStart + First->HitEnd) * 0.5f).X, 0.f) : 0.f;
+			StrikeFrom = FMath::Clamp(Far * 0.9f, StrikeRange, 250.f);
 		}
 		break;
 	}
@@ -699,7 +703,14 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 			Turn(EMood::Back);
 			break;
 		}
-		const bool bNear = Gap < StrikeRange;
+		const bool bNear = Gap < (Me->Combat->GetState() == EDHCombatState::Attack ? StrikeRange : StrikeFrom);
+		if (Manner == EDHManner::Spear && !bThrust && Gap < 125.f && StrikeFrom > StrikeRange + 20.f && Me->Combat->CanAct() && Turns->MayStrike(Me, E, 0.3f))
+		{
+			// too close for the staff: he pushes her off with the shaft and strikes when she is where it reaches
+			bThrust = true;
+			PressIn = F->Attack(TEXT("Shove"), E) ? 0.6f : PressIn;
+			break;
+		}
 		if (Me->Combat->GetState() == EDHCombatState::Free)
 		{
 			Go(Me, bNear ? FVector::ZeroVector : Dir, Gap > 260.f ? 330.f : 230.f, DeltaTime);

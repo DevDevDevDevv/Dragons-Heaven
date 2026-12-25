@@ -235,7 +235,54 @@ def close():
     f._go(st + [(t + 15, lambda: None)], game=False)
 
 
+def spear():
+    """a man with a staff, then one with a blade: from how far do they strike while she stands, and does the spear man push her off when she crowds him?"""
+    G['men'] = []
+
+    def one(unit, crowd):
+        def go():
+            gone()
+            f.put(p.me(), 0, 0, 0)
+            at = p.me().get_actor_location()
+            m = p.sub(unreal.DHForceSubsystem).spawn(unit, feet(at.x + 420, at.y, at.z), 180, 3)
+            m.vitals.set_editor_property('team', 7)
+            m.vitals.set_max_health(4000, True)
+            G.update(men=[m], from_=[], was='', unit=unit, crowd=crowd, lost=0, has=None)
+        return go
+
+    def tick(dt):
+        if not p.world() or not G['men'] or 'from_' not in G:
+            return
+        m, me = G['men'][0], p.me()
+        to = m.get_actor_location() - me.get_actor_location()
+        b = str(m.get_component_by_class(unreal.DHFightComponent).get_blow())
+        if b != G['was'] and b != 'None':
+            G['from_'].append((b, round(to.length() / 100, 2)))
+        G['was'] = b
+        n = me.get_component_by_class(unreal.DHVitalsComponent).get_editor_property('health')
+        G['lost'] += 1 if G['has'] is not None and n < G['has'] - .1 else 0
+        G['has'] = n
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=math.degrees(math.atan2(to.y, to.x))))
+        if G['crowd'] and to.length() > 100:
+            me.add_movement_input(to.normal(), 1.0, True)
+
+    def read():
+        say('--- %s, she %s: %d hits, blows from %s' % (G['unit'], 'crowds him' if G['crowd'] else 'stands', G['lost'], G['from_']))
+        first = [d for b, d in G['from_'] if b.endswith('Light_1')]
+        if G['crowd']:
+            check(any('Shove' in b for b, d in G['from_']), 'he pushes her off')
+        else:
+            check(first and max(first) > 1.7, 'he strikes from further off than an arm: %s' % first)
+            check(G['lost'] >= 1, 'and it reaches her, %d hits' % G['lost'])
+    st, t = [(.3, lambda: f.put(p.me(), 0, 0, 0)), (.4, lambda: strong(True)), (.5, lambda: G.update(hook=unreal.register_slate_post_tick_callback(tick)))], 1.0
+    for u, c in (('Heron', False), ('Heron', True), ('Raider', False)):
+        st += [(t, one(u, c)), (t + 7, p.shot('many_%s_%d_' % (u, c))), (t + 14, read)]
+        t += 14.5
+    st += [(t, gone), (t + .1, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), strong(False)))]
+    f._go(st + [(t + 1, lambda: None)], game=False)
+
+
 # the clock of a test goes slower than the one on the wall when the picture rate is low: 50 s take 90
-TESTS = [mixed8, mixed12, mixed16, rifles, blades, close]
+TESTS = [mixed8, mixed12, mixed16, rifles, blades, close, spear]
 for _t in TESTS:
     _t.long = 170

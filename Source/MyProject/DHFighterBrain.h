@@ -203,6 +203,10 @@ private:
 	bool bSeenBlow = false, bBroke = false;
 	/** Clock from which he may jump aside again. */
 	float DodgeFrom = 0.f;
+	/** How near he goes for his first blow, by what he has in his hand: a staff strikes from further off than a fist. */
+	float StrikeFrom = 150.f;
+	/** The spear's answer to somebody who has come in too close has been given in this attack. */
+	bool bThrust = false;
 	/** Clock from which he may make off again because she has come near. Until then he stands to her: a gunman who runs each time is never caught. */
 	float YieldFrom = 0.f;
 	/** Whoever has learned to fight notices what she does again and again: her last blows and when they came, and whether this one is no news. */
