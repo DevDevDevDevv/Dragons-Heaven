@@ -163,6 +163,10 @@ void FDHSound::Play(const UObject* Context, const TCHAR* Name, const FVector& At
 		if (USoundBase* S = Take(TEXT("SW_DH_ShipLiftIn")))
 		{
 			UGameplayStatics::PlaySound2D(W, S, Volume);
+			if (UDHSoundSubsystem* Me = W->GetSubsystem<UDHSoundSubsystem>())
+			{
+				++Me->Played.FindOrAdd(TEXT("SW_DH_ShipLiftIn"));
+			}
 			return;
 		}
 	}
@@ -390,6 +394,7 @@ void UDHSoundSubsystem::Jets(float DeltaTime)
 				continue;
 			}
 			C = &Burning.Add(M, N);
+			++Played.FindOrAdd(TEXT("SW_DH_LoopThrust"));
 		}
 		UAudioComponent* A = *C;
 		if (!A)

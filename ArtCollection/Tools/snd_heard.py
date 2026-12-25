@@ -4,7 +4,7 @@ import os
 import wave
 import numpy as np
 
-for f in sorted(glob.glob('Saved/Team/agent5/sound/heard/*.wav')):
+for f in sorted(glob.glob('Saved/BouncedWavFiles/sound/*.wav')):
     w = wave.open(f)
     c, r = w.getnchannels(), w.getframerate()
     x = np.frombuffer(w.readframes(w.getnframes()), '<i2').reshape(-1, c).astype(float).mean(1) / 32768

@@ -4,14 +4,14 @@
     t.guns()      # in the desert: pistol, dust gun and repeater, then her Castellan: jump, jets, its guns
     t.ride()      # her speeder: start, slow, full, boost
     t.lift()      # in the hold when the ship casts off
-Recordings: Saved/Team/agent5/sound/heard/*.wav. The sound of the editor window must not be muted while it is in the background, so that is switched off for the test and put back."""
+Recordings: Saved/BouncedWavFiles/sound/*.wav. The sound of the editor window must not be muted while it is in the background, so that is switched off for the test and put back."""
 import unreal
 import dh_play as p
 import dh_airship_test as a
 from dh_watch_test import say, go
 from dh_interact_test import check
 
-OUT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'Saved/Team/agent5/sound/heard/'
+OUT = 'sound'                                                        # a folder in Saved/BouncedWavFiles, the recorder takes no other
 A = unreal.AudioMixerLibrary if hasattr(unreal, 'AudioMixerLibrary') else unreal.AudioMixerBlueprintLibrary
 
 
@@ -43,14 +43,14 @@ def guns():
     import dh_wheel_test as wh
     s = [(2.0, wh.give()), (3.0, p.look(pitch=-9))]
     t = 3.4
-    # the wheel: repeater, dust gun, and two back from there the pistol
-    for slug, turn in (('repeater', ('Down',)), ('dust', ('Down',)), ('pistol', ('Up', 'Up'))):
+    # the wheel, one notch each: pistol, repeater, dust gun
+    for slug, turn in (('pistol', ('Down',)), ('repeater', ('Down',)), ('dust', ('Down',))):
         s += [(t + .25 * i - .25, p.key('MouseScroll' + d)) for i, d in enumerate(turn)] + [(t + .4, p.key('MiddleMouseButton')), (t + 1.6, p.key('RightMouseButton', 3.4))] + tape('gun_' + slug, 3.2)(t + 1.8)
         s += [(t + 2.2 + .5 * i, p.key('LeftMouseButton', .3)) for i in range(5)] + [(t + 4.6, lambda: say(wh.wh().report()))]
         t += 5.6
     s += [(t, p.board(4))] + tape('mech_jets', 6.0)(t + 3.0) + [(t + 3.6, p.key('SpaceBar', 2.6)), (t + 7.0, p.key('W+LeftShift', 1.4))]
     s += tape('mech_guns', 5.0)(t + 10.0) + [(t + 10.6, p.key('LeftMouseButton', 1.6)), (t + 12.8, p.key('RightMouseButton', .4)), (t + 13.8, p.key('E', .2))]
-    go(s + [(t + 16, fired('FootPistol', 'ShotSand')), (t + 16.2, lambda: say('over'))])
+    go(s + [(t + 16, fired('FootPistol', 'FootRepeater', 'FootGun', 'ShotSand', 'LoopThrust')), (t + 16.2, lambda: say('over'))])
 guns.long = 120
 
 
@@ -75,5 +75,5 @@ ride.long = 90
 
 
 def lift():
-    go([(2.4, a.at('Infiltrate')), (2.8, a.safe()), (5.4, a.put('hold.start')), (7.0, a.st('Stowed'))] + [q for i in range(3) for q in tape('lift_%d' % i, 9.6)(9.0 + 10 * i)] + [(39.4, lambda: check(a.ship().is_flying(), 'under way: ' + a.am().report())), (39.6, lambda: say('over'))])
+    go([(2.4, a.at('Infiltrate')), (2.8, a.safe()), (5.4, a.put('hold.start')), (7.0, a.st('Stowed'))] + [q for i in range(3) for q in tape('lift_%d' % i, 9.6)(9.0 + 10 * i)] + [(39.2, fired('ShipLiftIn')), (39.4, lambda: check(a.ship().is_flying(), 'under way: ' + a.am().report())), (39.6, lambda: say('over'))])
 lift.long = 120

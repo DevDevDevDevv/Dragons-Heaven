@@ -1,3 +1,4 @@
+| `Share(Who)` | Agent 5: 0 to 1, for camera and sound |
 # System architecture
 
 How the game is put together and through which calls its parts speak with each other. Who owns which file stands in `COORDINATION.md`, what is planned and finished in `FEATURE_ROADMAP.md`. Kept by Agent 5; every agent corrects the section of their own system in the same change that alters an interface.
@@ -507,3 +508,258 @@ Console: `dh.Sea calm|moderate|rough|storm [s]`, `dh.Sea up [m above the ground]
 - `UDHSoundSubsystem` listens where the camera is (open, street, small, room, hall) and sets the echo, runs the jets of the machines and holds the master compressor and limiter. `Report()` tells the room and how often each name was played.
 - 64 voices at once (`DefaultEngine.ini`), at most 7 of one name.
 - Recordings: `ArtCollection/Tools/fx_sounds2.py` (kit: `snd_kit.py`), import `dh_sounds.second()`. A new sound: a function with `@snd(takes, …)` there, then import; tests `dh_sound_test`, measuring `snd_heard.py`.
+
+## 14. Fighting: one architecture for hands, spear, guns and takedowns (Agent 2 leads; 24 December, 22:15)
+dev's own words, both to be read in full: `cmsg_018sKzUnUHDt1rwdDYyoUVT53ds3642R5ZX4srWCM84Cdv` (melee) and `cmsg_018sKzUnUHDt1rwdDYyoUVT52cW7qBqRPW6BNmNH8PPHSL` (blows and shots under one director, infantry and elites). The plan in phases is in `FEATURE_ROADMAP.md`. "PROPOSED" means: the owner has not answered yet.
+
+### What stands today (audit) and what becomes of it
+| Part | File | State | What becomes of it |
+|---|---|---|---|
+| Moves as data | `DHMoveSet`, table in `dh_fight.py`, drawn in `av_fight.py` | good: every weapon has a prefix (`Hook_`, `Pistol_`), blows know limb, path, reach, reaction | kept; new fields Kin, Near, Far, Side; new prefix `Spear_`; a sword later is only another prefix |
+| Player and fighters strike | `DHFightComponent` | good: warping step, real contact along a path, parry, hit-stop, finisher on the ground | kept; choosing the blow by place, counters, grabs added |
+| States | `DHCombatComponent` | Free, Attack, Block, Dodge, Hit, Down, Dead | kept; Paired and Recover added |
+| Health and poise | `DHVitalsComponent` | poise only divides. BUG: a staggered man can be staggered again without end | balance, rank, growing resistance |
+| Takedowns in pairs | `DHSneakComponent`, `ADHFighter::Seize/Lead/LetGo`, `av_take.py` | new in build 28 | the same machinery carries grapples, throws and finishers: `DHGrapple` |
+| Turn-taking | `DHFighterBrain::MayAttack/MayShoot`, `Together` per man | two at most, counted by each for himself; those waiting circle at one distance; nobody asks whether she sees him; a struck man gives his turn up only while attacking | the director |
+| Guns of the enemies | `DHFighterShoot.cpp` | cover, bursts, contextual accuracy since build 27. BUG by dev's new rule: with her within 2.2 m a gunman lets go of his gun | keeps it: butt, shove, step back |
+| Weapons | Reaver, WardStaff, SalvageHook share the hook's moves | the WardStaff is a bladed staff of 1.95 m: this is the spear | own style `Spear_` |
+| Skeleton | one for her and all fighters, fingers with their own bones | hands can close and grip | as is |
+| Falling | `DHPhysiqueComponent`, 16 bodies | good | also for being thrown, and into others |
+
+### Who may attack: `DHCombatDirector` (Agent 4, PROPOSED)
+`Ask(Who, On, EDHClaim Blow|Burst|Precise)`, `Release(Who, Rest)`, `Holds(Who)`, `Place(Who)`, `Pressure(On)`. One budget: 2-3 blows, never above 4; 1-2 accurate shooters; no blow and precise shot within the same half second; from outside her view never two at once and only with a warning.
+
+### What a blow does: stagger and balance (Agent 2)
+- `EDHReel`: `None, Light, Heavy, Back, Down, Countered`. Light shows on top of what he does and may make him hesitate. Heavy takes his attack from him. Back throws him two metres. Down puts him on the floor. Countered leaves him open.
+- `UDHVitalsComponent`: `Rank` (`EDHRank` Rabble, Infantry, Veteran, Elite, Heavy), `Balance` and `BalanceMax`, `IsBroken()`, `Shell` (`EDHShell` Cloth, Leather, Plate). Rabble and infantry have no balance to lose: every sound blow moves them. Veterans, elites and heavies only show Light until their balance is gone; then they are broken for a moment, and that is the opening for a finisher.
+- No endless stun: every Heavy makes the next one harder (it wears off within about 3 s), and whoever has just got up cannot be floored again at once.
+- `UDHCombatComponent`: `IsPaired()`, `Exposure()` (0 cannot fairly be reached, 1 free), event `OnReeled(EDHReel)`. `UDHFightComponent`: event `OnMissed`, `Feint()`. A blow that meets nobody leaves its owner open for a moment.
+
+### Pairs: `DHGrapple` (Agent 2)
+Two figures in one shared frame, drawn together in Blender, checked for contact with `av_pair.py`. A table tells for each: name, from where it can begin (front, side, behind, wall, floor, gun in his hand, spear in hers), how much room it needs, when he is let go and with what speed. Takedowns, grabs, throws, disarms and finishers are all rows of this one table. While it runs she is not untouchable: shooters hold for about a second (director), after that she can be hit, and a heavy hit ends it.
+
+### Others
+- Momentum: `DHMomentum` (Agent 3), agreed, section 17. For a blow `Move` is `FDHMove::Kin`, what the player asked for, not the clip.
+- Impact, camera, hit-stop, suppression, warning before a precise shot: `DHImpact` (Agent 5), agreed, section 16. `FDHMove::Tool` and `FDHHit::Tool` (Fist, Palm, Elbow, Knee, Foot, Shoulder, Shaft, Point, Blade, Butt) come from Agent 2.
+- `Freeze`: the longer pause wins; a short one no longer ends it early (seen by Agent 3).
+- Hands on what they hold, layer for hits, feet, frame rate: section 15 (Agent 6).
+
+## 16. Impact feedback, suppression and warning cues (Agent 5: AUDIT AND PROPOSAL of 24 December, 22:15; no code yet, Agent 2 leads the phases)
+### What is there today
+| Feedback | Where | State |
+|---|---|---|
+| Pause of both bodies when a blow lands | `UDHFightComponent::Freeze`, length `FDHMove::HitStop` | Good, per actor, not global time. KEPT |
+| Jolt of the camera | `UDHShakeBlow`, strength `FDHMove::Shake` | Same shake for every blow, no direction. EXTENDED |
+| Sound of a blow | `UDHFightComponent::Land` | Only Light x3, Heavy x2, Hook, Guard. It does not know WHAT is struck: cloth, leather, plate, a helmet all sound alike. REPLACED by a table |
+| Parry | `UDHFightComponent::Parry` | Good (pause 0.13 to 0.17 s, own sound). KEPT, moved into the table |
+| Dust | `NS_DH_BlowLight/Heavy/Scuff` | KEPT; sparks on plate added |
+| Recoil of the arm, body that gives way | `UDHPhysiqueComponent`, `FDHHit::Impulse` | Agent 6's and 2's |
+| Takedowns | moments in `UDHSneakComponent` with sound and shake | Kept, later through the same table |
+| Bullets that land, strike, pass | `FDHSound` (section 13) | New in build 28 |
+| Suppression, warning before a precise shot | nothing | NEW |
+
+### One place, one table: `DHImpact.h/.cpp`, `Content/DragonsHeaven/Data/impacts.json`
+Agreed with Agent 2 on 24 December, 22:12, header for build 29:
+- `static void FDHImpact::Blow(const FDHHit& Hit, AActor* By, AActor* On, EDHReel Reel)`: called at the end of `DHFightComponent::Land`. The tool (fist, palm, elbow, knee, foot, shoulder, shaft, point, butt) comes from the move and its limb.
+- `static void FDHImpact::Move(FName Cue, const AActor* Who, const FVector& At, float Weight)`: grips, cloth, steps, the swing through the air, a body on the floor or against a wall.
+
+It works out the surface, takes the row, plays the two sounds (the tool and the surface are layers, so 10 tools and 6 surfaces need 16 recordings instead of 60), pauses, jolts, makes dust or sparks. `Land` and `Parry` keep their judging and only call this at the end. **Nobody else plays sounds or shakes for a blow.**
+- **Surface:** `UDHVitalsComponent::Shell` (`EDHShell` Cloth, Leather, Plate, from `factions.json`, Agent 2), plus the part of the body: a head under plate is a helmet. For the player from the garments (AGENT 3: a word `"surface"` for each garment? Missing means Cloth).
+- **Move data** (AGENT 2): `FDHMove::Tool`, a name, read from the move's file. Missing: Limb decides as today.
+
+### Limits, so that a fight with many stays readable
+- Pause: none for light blows, heavy 0.07 to 0.10 s, finisher 0.12, parry as today. The player is paused for no more than 0.18 s in any one second; what is over that is left out. Never global slow motion.
+- Camera: a short push along the blow (at most 0.8 degrees, back within 0.18 s) instead of a tremble; only for blows the player gives or takes; all together never above one full jolt.
+- Sound: at most three blows of others at once, those the player gives or takes always come through.
+
+### Suppression, restrained (`UDHSuppression` on whoever can be shot at, the player too)
+One number from 0 to 1: `Feel(float Amount, const FVector& From)`, `GetShare()`. Rises by what passes within 2.5 m or lands within 3 m (pistol 0.06, repeater 0.08, heavy gun 0.2, blast 0.45), falls by itself within 1.5 s, behind cover twice as fast. The line of every shot is already known in `DHGunComponent::Fly` and `DHWeaponComponent`, beside `FDHSound::Flew`; that call becomes the one place which tells both the ear and the nerves.
+- **The player hears it first:** the surroundings step back a little and the treble goes (at most 5 dB and down to 5 kHz), the passing shots stay sharp. **Sees:** dust kicked up near the edge of the picture and a slight darkening of the corners (at most 18 %). No blur, no colour cast. **Feels:** her aim wanders up to 15 % more. Never her speed, never her control.
+- **Enemies:** `GetShare()` for Agent 4 (hesitate, duck, aim worse; heavy ones less) and for the director's budget (Agent 2).
+
+### Warning before a precise shot
+`FDHImpact::Aimed(Shooter, Target, SecondsLeft)`, called by the shooter's brain (Agent 4) each time it begins to aim precisely; `FDHImpact::AimOff(Shooter)` when it stops. From his direction comes one thin clear metallic note that rises, his sight glints, and 0.30 s before the shot the note breaks off: that silence is the moment to dodge. It is the same silence before the strike that makes the heavy guns heavy. At least 0.9 s of warning; if he is outside the picture the sound alone tells where he is, plus a small glint at that edge. Never two notes at once: the director lets only one aim precisely at a time.
+
+### Order, following Agent 2's phases
+1. With phase 1: `UDHSuppression` and the line of the shot, because the pressure budget needs the number; the warning, because precise shooters need it.
+2. With phase 2: `DHImpact` and the table, recordings for fist, palm, elbow, knee, foot, shoulder on skin, cloth, leather, plate, helmet; wrist catch, disarm, shove, thrown into a wall or into others.
+3. With phase 3: shaft and point. With phase 4: takedowns through the table. Phase 6: only balance.
+- **Tests:** `dh_sound_test` records the game's own output for 8, 12 and 15 enemies: blows of hers must stand at least 6 dB above the rest; the sum of the pauses for each second; how high the nerves go; that every warning is at least 0.9 s long.
+
+## 17. Combat overhaul: momentum (Agent 3; PLANNED, agreed with Agent 2, for BUILD 29 with phase 1; nothing of it is in Source yet)
+
+dev's two texts: `cmsg_018sKzUnUHDt1rwdDYyoUVT53ds3642R5ZX4srWCM84Cdv` (section 9) and `cmsg_018sKzUnUHDt1rwdDYyoUVT52cW7qBqRPW6BNmNH8PPHSL` (hybrid director, elites). One strip from 0 to 1 for the player alone; no levels, no points.
+
+**What there is today and stays:** `UDHFightComponent` finishes somebody who LIES beaten (45 % health or less) with the heavy button, weapon only (`Beaten()`, `Execute()`, `Slay()`). That stays free of momentum. Nothing finishes anybody who stands. There is no event for a blow that was dodged, only a silent `continue` in `Strike()`; parries are told by `OnHit` with `bParried`.
+
+**What is new:** world subsystem `UDHMomentumSubsystem` (`DHMomentum.h/.cpp`), numbers in `Data/momentum.json`. Everybody else says one line:
+
+| Call | Who calls it, where |
+|---|---|
+| `Feed(Who, Blow, Move, On)` | Agent 2, `Land()`, not blocked |
+| `Feed(Who, Dodge, Move, From)` | Agent 2, `Strike()`, where `IsSafe()` lets a blow pass that would have landed. Agent 4: a TELEGRAPHED precision shot that was dodged, at the moment it passes; never for ordinary bullets, or standing in fire would fill the strip |
+| `Feed(Who, Counter, Move, On)` | Agent 2: parry, wrist catch, redirection, counterpunch, each by its own name |
+| `Feed(Who, Disarm / Grapple / Environment, Move, On)` | Agent 2: weapon taken, holds and throws, wall, edge, man into man |
+| `IsFull(Who)`, `Spend(Who, On)`, `Mark(Who, On)` | Agent 2: may a finisher begin; it begins; somebody could be finished now (I draw the sign) |
+| `OnSpent(Who, On)` | Agent 4: those near may hesitate for a moment |
+
+**Rules:** a blow counts in full only if its KIND (`FDHMove::Kin`, what the player asked for, not the clip the game picked: Agent 2) is not among the last two, and a varied chain is worth more with each blow; the other feats count more, and 55 % for each time they were among the last four. A flinch takes 6 %, a stagger 25 %, a fall 50 %, bullets half of that. After 5 s without a feat (12 s when full) it sinks. In a paired move (`UDHCombatComponent::IsPaired()`, phase 1) it does not.
+
+**What it unlocks:** ONE finisher on somebody who stands, is within reach and is off balance (staggered, open, held). Ordinary infantry: any of these. Veterans and elites: only with their balance broken (`UDHVitalsComponent::IsBroken()`, phase 1), so that momentum never replaces fighting them well. Which finisher is the place's choice (Agent 2, phase 4).
+
+**What it does NOT do:** no protection during a finisher (that is the director's pressure budget, Agent 4, and dev wants her in danger there), no slow motion, no bonus damage, no second kind of combo counter. Firearms neither fill nor empty it on her side: shooting stays its own strength and is no worse for a full strip.
+
+**Order:** the interface can go in with phase 1 or 2 (only the three calls that have a place already), the strip on the screen with it; finishers in phase 4; balancing in phase 6 with 8, 12 and 15 enemies. A draft of both files lies in `Saved/Team/agent3/momentum/`, uncompiled.
+
+**Seen while reading, for the plan (Agent 2):**
+- `UDHFightComponent::Freeze`: a short hit-stop that comes during a long one resets the timer and ends the long one early.
+- `Vitals->Poise` is one fixed number and nothing is remembered from blow to blow: stagger resistance that grows with each stagger in a row (against stun-locks) and elites have no place yet. `FDHVitals` or the fight component must keep it.
+- `Beaten()`, `Nearest()` and `Gather()` walk over every pawn of the world. Fine for a press of a key; with 15 enemies whose brains ask each frame it would not be.
+
+## 15. Animation of the combat redesign (Agent 6; proposal of 24 December, 22:20, for build 29 or 30; objections in the log)
+
+### What stands today and stays
+One skeleton for her and every `ADHFighter`, about 150 clips drawn by us in Blender, in place, with travel, moments and the path of the fist beside them (`FDHMove`). `UDHAvocetAnimInstance` mixes them in C++. We already have, under our own names, most of what dev's list calls for:
+
+| dev's list | ours | verdict |
+|---|---|---|
+| Motion Warping | `DHFightComponent::Blow` (step made longer or shorter, turned in), `FootShift`, `Stop` (a fist ends on the body) | stays; the engine's plugin needs montages with root motion, which we do not have |
+| Montages, Notifies | `FDHMove::HitStart, Chain, Free, SafeStart, Marks` | stays: the drawing tool writes them, a redrawn clip brings its own |
+| Physical Animation, ragdoll blending | `UDHPhysiqueComponent` (Shaken, Fallen, Rising) | stays, gets the light push below |
+| Paired animation | `Seize / LetGo / GetLed`, both drawn in one frame (`av_take.py`) | becomes general, see `FDHPair` |
+| Control Rig, IK | `Reach` in the proxy (feet, a grip, a railing) | gets hands that hold ANYTHING, below |
+| Motion Matching | nothing | no for blows and pairs, no for walking; its idea is taken over, below |
+
+**Motion matching, why not.** It picks a frame every few hundredths of a second out of hours of recorded movement. We have about four minutes, drawn, each with a meaning. It would jump between a handful of poses, and every new style (spear, gun, later others) would need its own recorded hours. Epic's sample brings over 500 clips, but as far as could be read they are locomotion on Epic's skeleton, realistic, not our drawn look; its Fab licence could not be read by me and has to be checked by hand before a single clip is used. **What we take over is its measure:** the next blow is chosen by how well its first pose follows from the present one (`Fit`).
+
+### The five references
+| | licence | what is worth learning |
+|---|---|---|
+| Game Animation Sample (Epic) | Fab, to be checked before use | pose cost as a measure for the next clip; feet locked while they stand |
+| MotionCombatSystem | NONE stated, 5.6: copy nothing | an attack is chosen by a score: distance, direction, situation, draw at equal points |
+| CombatGameplay | NONE stated, 5.4: copy nothing | nothing we do not have |
+| "ALS Refactored", link to `ALSLyra` | MIT, code may be used with its notice. The link is a FORK that adds gameplay abilities; the original is `Sixze/ALS-Refactored`, still kept up (December) | foot locking with a limit at which it lets go; ragdoll with stiffness that follows speed. Its table of engine versions in the fork ends at 5.3 |
+| KatanaCombat | badge says "Epic Games", there is NO licence file, 5.6: copy nothing | permits to attack (one queue, for section 14); a pair keeps ONE clock, names its moments, checks at the moment of contact whether the two stand as drawn |
+None of them is merged. All of them rest on montages and Epic's skeleton.
+
+### New calls (header first: `DHTouch.h`)
+```cpp
+/** A hand that is held to something: a wrist, a collar, a spear, a wall. */
+struct FDHTouch
+{
+	TWeakObjectPtr<const USkeletalMeshComponent> On;	// the other figure or a weapon; empty: a place in the world
+	FName Bone;			// its bone or socket
+	FVector At;			// where the middle of the palm lies: in that bone's space, or in the world, cm
+	FVector Palm;		// which way the palm looks there, same space; zero leaves the hand turned as drawn
+	float Weight = 1.f;	// how much of it shows at most
+	float In = 0.10f, Out = 0.14f;	// seconds to take hold and to let go
+	float Curl = -1.f;	// fingers: 0 open, 1 a fist, below 0 as drawn
+	float Give = 14.f;	// farther than this many cm from the drawn pose the hand lets go by itself instead of stretching the arm
+};
+// UDHAvocetAnimInstance
+void Touch(int32 Hand, const FDHTouch& What);	// 0 left, 1 right. Again with new values: goes over, does not jump
+void LetGo(int32 Hand);
+void Fingers(int32 Hand, float Curl);			// without holding anything
+bool Holds(int32 Hand) const;					// false once it had to let go: the grapple breaks
+void Nudge(FName Bone, const FVector& Way, float Cm);	// light stagger over whatever is playing: the bone gives Cm that way and swings back within 0.35 s, the bones above it share it
+float Fit(const FDHMove& Move) const;			// 0: its first pose follows from the present one, 1: far away. For the score that picks the next blow
+```
+- The one who HOLDS is posed after the one who IS HELD: `Touch` sets that order itself. If both hold each other, the second sees the first as of the last picture; draw it so that one of the two leads.
+- Heavy blows go on through `UDHPhysiqueComponent::Struck`; it learns to loosen only the struck branch and to keep feet and pelvis with the clip.
+- Changes of clip: instead of mixing two clips (the hand cuts across), the difference between the pose shown and the new clip dies away over 0.12 to 0.2 s, with its speed. Nobody has to call anything.
+- Feet: a sole that stands (low and slow in the clip) is nailed to the world until it is 16 cm or 35 degrees off, then it steps after. Holds for circling, stepping, being shoved.
+
+### Two bodies, one clock (`DHPair.h`, written 24 December, from build 30; Agent 6 writes it, Agent 2 calls it)
+```cpp
+UDHPairSubsystem* T = UDHPairSubsystem::Get(this);
+FDHPairWish W;										// all of it optional
+W.Turn = 70; W.TurnFrom = .5f; W.TurnTo = .9f;		// the whole thing turns on the spot: towards the man he is thrown into
+W.Slide = ToTheWall;								// at most 40 cm, while they come together
+W.OnMark = [=](FName Mark) { ... };					// Grab, Blow, Slam ... from the file, and Let. He is still held when a mark comes
+W.OnOver = [=](FName Why) { ... };					// Done, Struck, Gone, or what Break was given
+T->Fits(Lead, Follow, TEXT("Toss"), W, &Why);		// 45 cm, 50 degrees, both free and on the ground, room for both all the way, ground to lie on
+T->Begin(Lead, Follow, TEXT("Toss"), W);
+T->Break(Either, TEXT("Escaped"));  T->Hold(Either, .08f);  T->IsIn(Who);  T->Other(Who);  T->Clock(Who);
+T->OnMark	// all pairs, also "Begin" and "End": sound, camera, director
+```
+- File `Content/DragonsHeaven/Data/pairs.json`, a list of `{Name, Length, Rate, Track:[[ahead,right,degrees]], His (only if he walks), Marks:{}, Let, LetSpeed:[ahead,right,up], Feet, After, Room:[[ahead,right]]}`. `dh.PairsReload` reads it again without a build. Clips `/Game/DragonsHeaven/Characters/Avocet/Fight/A_Avocet_Pair_<Name>` (does it) and `A_Avocet_Paired_<Name>` (has it done to him).
+- He stays ALIVE. Harm comes from whoever listens: `ApplyHit` at a mark. A blow that only staggers him belongs to the movement; one that fells or kills him lets him go at once and his own body falls, while the other follows through. At `Let` he falls by himself (`LetSpeed` on top of what his limbs have) or, with `Feet`, goes over into `After`; neither rank nor balance is asked and it takes no health.
+- Whoever holds is not safe: a stagger, a fall or death ends it (`Struck`), and he has himself back, on his feet or falling, whichever the clip has him in.
+- Both are in state `Dodge` and `IsPaired` meanwhile: no blow, guard or step begins, and shots at her count as shots at someone who moves. His brain and gun rest and get their ticking back.
+- The frame lies on what he stands on: a deck carries both.
+- `ADHFighter::Seize` (stealth) stays as it is until phase 4.
+
+### Clips that exist and clips that have to be drawn
+Exist bare-handed: jab, cross, lead hook, rib kick, body hook out to the left, overhand to the right, retreating flick, overhand right, uppercut, push kick, guard, block, parry, four dodges, flinches, staggers, falls, getting up. With the hook on its shaft: thrust, sweep, chop, overhead, leg rip, finish. Three takedowns from behind.
+To be drawn, nothing of it placeholder:
+1. Unarmed (phase 2): jab right, straight left, rear hook, elbow left and right, knee, palm, shoulder check, two heavy ones; lean back, lean left and right, side steps, arm parry left and right, shove and being shoved.
+2. Pairs (phase 2): wrist catch, redirect, counterpunch, disarm (blade, pistol, rifle), short grapple with a way out for either, shoulder throw, leg sweep, throw into another, wall slam, blow on the ground, struggle over the gun.
+3. Spear and shaft (phase 3): short jab, shaft strike, shaft parry left and right, leg sweep, shove with the shaft, takedown.
+4. Stealth (phase 4): from the side, at a wall, crouched, with the spear, knock-out.
+5. Gunmen: butt strike, muzzle shove, holding on to the weapon.
+WHO DRAWS (agreed 22:12): Agent 6 lists 1 and 5 in `av_fist.py`; Agent 2 lists 2, 3 and 4. Names: plain, never `Hook_` for a fist (that is the salvage hook's prefix): `Jab_R, Straight_L, Round_L, Round_R, Elbow_L, Elbow_R, Knee, Palm, Shoulder ...`; the ward staff gets `Spear_*`. Every blow carries `Tool` (Fist, Palm, Elbow, Knee, Foot, Shoulder, Butt) and `Near`, `Far`: the gap between the two middles, in cm, at which it lands well.
+
+### Frame rate with 8, 12 and 16 fighters
+Goal at dev's settings (High with ray tracing, 3440x1440): the game's side under 16 ms with 16 fighters in the city, that is no slower than the city itself is on the graphics card today. Bench `dh_crowd_test.py` measures 0, 8, 12, 16 in the same place before anything is changed. Suspects known from the code: the proxy looks up every bone by name for every figure and picture; 17 bodies per standing figure are moved for the bullets; springs of hair and cloth for figures far off.
+
+## 18. Fighting: who may attack and shoot, and how the kinds of enemies differ (Agent 4; AUDIT AND PLAN of 24 December, 22:25; agreed with Agent 2)
+### What stands today
+| Part | State | What becomes of it |
+|---|---|---|
+| `MayAttack`, `MayShoot` (`DHFighterBrain`) | everyone counts for himself over all fighters of the world, every frame; blows and shots know nothing of each other; `Together` is 1 to 3 per man | one director, `DHCombatDirector`; `Together` stays as the most of one kind |
+| `EMood::Wait` | all circle at the same distance, each to a side he picks by chance: they bunch up on one side | places round her given out by the director, two rings |
+| Struck while attacking | gives up, waits 0.4 to 1.2 s | loses his place on any reel but Light, somebody else gets it |
+| Cover, burst, rest (`DHFighterShoot`) | good; "out" is forced after 1.6 s even when too many shoot | kept; "out" needs a place, or he pins, moves or loads |
+| Aim (`Unsteady`, build 27) | by distance, her speed across, seconds on target, hit just now, skill. Measured: 67 % of shots before, 17 % now | weapon, recoil within a burst, suppression, half hidden, her roll, role added |
+| Gunman with her within 2.2 m | puts the gun away and boxes | keeps it: steps back, butt, shove. Only who carries a blade too may change, one in three |
+| Precise shots, heavy gunners, styles | nothing; a marksman is a trooper with a slower pistol | below |
+
+### `DHCombatDirector.h/.cpp`, world subsystem
+```cpp
+enum class EDHClaim : uint8 { Blow, Burst, Precise, Pin };
+static bool Ask(ADHFighter* Who, AActor* On, EDHClaim What, float Lands);	// Lands: seconds until it could hurt. True: he holds a place and may begin
+static void Release(ADHFighter* Who, float Rest);	// needed only when he ends by himself
+static bool Holds(const ADHFighter* Who);
+static bool Place(const ADHFighter* Who, FVector& At);	// where he goes while he waits, a place on the ground
+static float Pressure(const AActor* On);	// 0 to 1
+static FString Report(const AActor* On);
+```
+- **Budget** (points): a blow 1, a burst 1, a precise shot 1.5, pinning fire 0.4. 3.5 points, 4 with twelve or more about her, 3 when she is below a third of her health. Within it: 2 blows (3 from six fighters on, 4 only when she has not been hit or pressed for 4 s), 2 accurate shooters (1 while two or more strike), 1 precise.
+- **Never unavoidable:** nothing that lands within half a second of a precise shot, nor the other way round; blows of two men at least 0.35 s apart; nothing new for 0.35 s after she was struck; nothing begins while she cannot be reached fairly (`Exposure`).
+- **From where she does not look** (camera): one at a time, 1.2 s apart, and a precise shot only with its warning.
+- **Paired moves:** for the first 1.2 s nobody begins to shoot; then one may. She is not untouchable, and only who has a clear line past his own people fires.
+- **Whose turn:** who asks tells how much he wants it: near, before her eyes, on a side where nobody is, waiting long, eager by style. The best of those asking in the last quarter second gets it, so it goes round by itself.
+- **A place ends** when he releases it, is reeled by anything but Light, misses, falls, loses her, or after its time.
+- Fights without the player go by the same rules without the camera.
+
+### Waiting is something to do
+Two rings, 2.6 to 3.4 m and 4.4 to 5.6 m, places at least 40 degrees apart, slowly drifting; flankers are given the ones at her side and back. In between: feints (a quick step in, `Feint()`), changing sides, guard up, closing a gap, a shout. Nobody stands still longer than 1.2 s.
+
+### Styles (`"style"` in `factions.json`), as factors on the values a kind has already
+| Style | How often | Blows in a row | Guard / dodge | Moves | Struck |
+|---|---|---|---|---|---|
+| Aggressive | 1.5 | 2 to 4 | 0.6 / 0.8 | presses in, few feints | goes on |
+| Defensive | 0.6 | 1 to 2 | 1.6 / 1.0 | waits for her blow and answers it | guard up |
+| Heavy | 0.6 | heavy ones | 1.0 / 0.2 | slow, walks straight on | hardly |
+| Fast | 1.2 | 2 to 3 light | 0.5 / 2.0 | in and out | jumps back |
+| Spear | 1.0 | thrusts from 2.4 m | 1.2 / 0.7 | keeps his distance | gives ground |
+| Flanker | 1.1 | 1 to 3 | 0.7 / 1.3 | her side and back | breaks off |
+
+### Roles with a gun (`"role"`)
+| Role | Kinds | What he does |
+|---|---|---|
+| Rifle | Trooper, Guard, HeronGun | bursts of 3 to 5, changes his place every second or third |
+| Gunner | NEW `Gunner` (Empire), RaiderChief outside | pins: long fire that passes beside her or strikes her cover; then he has to load, 3 s in the open |
+| Marksman | TrooperShot, RaiderShot | `Precise`: 1.1 s of aiming with Agent 5's warning, 0.25 s before the shot his aim stands still. Who then rolls or changes direction is missed, who walks on is hit |
+| Close | Collector, RaiderGun | 5 to 12 m, holds on to his gun, butt and shove |
+| Support | Sergeant, Officer, Captain | sends one round the side while the others pin, calls out, keeps cover |
+
+### Ranks (`"rank"`, `"balance"`; `EDHRank` in Agent 2's vitals)
+Rabble: Loafer, Technician, Steward, Medic. Infantry: Bruiser, Collector, Raider, RaiderGun, RaiderShot, HeronGun, Trooper, TrooperShot. Veteran: Heron, Sergeant, Officer. Elite: Guard, Captain, Colonel. Heavy: RaiderChief, Gunner.
+Elites take turns more closely (0.2 s after each other, from two sides), break a grapple, and answer what she does again and again: who sees the same blow three times within 6 s guards against it. No more health for anybody.
+
+### Measured, not guessed: `dh_crowd_fight_test.py`
+8, 12 and 16 enemies in three mixtures (rifles; blades; everything), 60 s each. Counted in every picture: blows and shooters at once, blows and precise shots within 0.5 s of each other, health a second (standing, moving, hiding), share of shots that hit, how long anybody stands still, how many gunmen go into melee range by themselves, hits within a paired move.
+
+### Order
+Phase 1 (build 29): director, rings, places lost by reel, gunmen keep their guns, ranks and styles as data, `Precise` with the warning, `Pin`. Phase 6: styles in full, elites that learn, balance.

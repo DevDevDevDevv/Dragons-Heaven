@@ -688,6 +688,241 @@ def TakeDrop(i):
 
 
 # =============================================================================== out
+# =============================================================================== blows (DHImpact.cpp): what strikes, and under it what is struck
+def blow(i, ms, f0, f1, deep, note, slap, long=.34):
+    """one body meeting another. ms: how long it presses; f0 to f1: its drop; deep: its weight; note: where its voice sits; slap: how much skin"""
+    x = np.zeros(N(long))
+    put(x, blast(ms * (1 + .06 * i), 1.2), 0, .42)
+    put(x, sub(long * .8, f0 * (1 - .035 * i), f1, .018 + .004 * deep, .035 + .035 * deep, 2.4), 0, .24 + .34 * deep)
+    put(x, voice(.2, note * (1 + .05 * i), note * .42, .014, .032, 2.4), .0008, 1.1)
+    put(x, band(noise(.10), 500, 5200) * dec(.10, .010 + .003 * i, .0006), 0, 2.1 * slap)
+    return x
+
+
+@snd(4, 1.9)
+def BlowFist(i):
+    """knuckles: short, hard, dry"""
+    return blow(i, 2.0, 190, 62, .55, 1050, 1.3)
+
+
+@snd(3, 1.7)
+def BlowPalm(i):
+    """the open hand: broad and loud, little behind it"""
+    x = blow(i, 1.4, 150, 70, .25, 760, 2.1)
+    put(x, band(noise(.05), 1200, 8000) * dec(.05, .006, .0004), .002, .9)
+    return x
+
+
+@snd(3, 2.0)
+def BlowElbow(i):
+    """bone, and close by"""
+    x = blow(i, 1.8, 215, 70, .6, 1420, .8)
+    put(x, struck(.07, 1050 + 70 * i, .007, 300 + i, 6, .6), 0, .5)
+    return x
+
+
+@snd(3, 2.1)
+def BlowKnee(i):
+    """into the belly: hardly any treble, all weight, and the breath that goes"""
+    x = blow(i, 3.6, 128, 44, 1.2, 520, .5, .46)
+    put(x, band(noise(.22), 500, 2200) * dec(.22, .06, .03), .035, .20)
+    return x
+
+
+@snd(3, 2.1)
+def BlowFoot(i):
+    """a boot with the hip behind it"""
+    x = blow(i, 3.0, 145, 48, 1., 640, .9, .42)
+    put(x, band(noise(.06), 1500, 6000) * dec(.06, .012, .001), .004, .35)
+    return x
+
+
+@snd(2, 2.0)
+def BlowShoulder(i):
+    """the whole of somebody"""
+    return blow(i, 5.0, 104, 40, 1.4, 380, .45, .5)
+
+
+@snd(3, 1.8)
+def BlowShaft(i):
+    """the staff across ribs: a knock with a ring that is held at once"""
+    x = blow(i, 1.7, 180, 66, .6, 900, .7)
+    put(x, struck(.22, 610 + 45 * i, .034, 320 + i, 9, .55), 0, .75)
+    return x
+
+
+@snd(3, 1.8)
+def BlowPoint(i):
+    """the point goes in: small, sharp, and then it drags"""
+    x = blow(i, 1.0, 230, 82, .35, 2100, .5)
+    put(x, band(noise(.14), 900, 6500) * dec(.14, .035, .012), .008, .5)
+    put(x, struck(.16, 1720 + 120 * i, .020, 340 + i, 8, .6), 0, .35)
+    return x
+
+
+@snd(2, 1.9)
+def BlowButt(i):
+    """the stock of a gun: wood, bolts, and whatever is loose in it"""
+    x = blow(i, 2.0, 170, 58, .7, 820, .7)
+    put(x, clack(.16, 880 + 90 * i, .012, 350 + i, .8), .002, .7)
+    return x
+
+
+@snd(3, 2.6)
+def BlowHeavy(i):
+    """laid under every heavy blow: the drum, a wall of air, the room cut off"""
+    x = np.zeros(N(.8))
+    put(x, blast(5.2 + .5 * i, 1.1), 0, 1.8)
+    put(x, sub(.7, 128 - 6 * i, 37, .036, .12, 3.), 0, 1.9)
+    put(x, torn(.35, 3400, 200, .04, .05), .001, .55)
+    return gate(press(x, .3, 4), .45, .15, 3800, 90)
+
+
+@snd(3, 1.2)
+def OnSkin(i):
+    x = np.zeros(N(.12))
+    put(x, band(noise(.05), 900, 7000) * dec(.05, .007 + .002 * i, .0005), 0, 1.)
+    put(x, band(noise(.09), 200, 900) * dec(.09, .018, .001), 0, .6)
+    return x
+
+
+@snd(3, 1.2)
+def OnCloth(i):
+    """dust and a flap"""
+    x = np.zeros(N(.32))
+    put(x, band(noise(.12), 250, 2400) * dec(.12, .022, .002), 0, 1.)
+    put(x, band(noise(.22), 1800, 8000) * dec(.22, .045, .012) * (1 + .7 * np.sin(2 * np.pi * (41 + 6 * i) * T(.22))), .012, .22)
+    return x
+
+
+@snd(3, 1.3)
+def OnLeather(i):
+    """a slap that creaks"""
+    x = np.zeros(N(.26))
+    put(x, band(noise(.05), 500, 4200) * dec(.05, .010, .0006), 0, 1.)
+    put(x, voice(.12, 430 + 40 * i, 190, .02, .024, 2.), 0, .8)
+    put(x, band(shocks(.2, 420, .8, .1, .5), 500, 3800) * dec(.2, .05, .02), .02, .35)
+    return x
+
+
+@snd(4, 1.5)
+def OnPlate(i):
+    """a breastplate with somebody in it: it rings, and is held at once by the padding"""
+    x = np.zeros(N(.55))
+    f = (520, 575, 490, 610)[i]
+    put(x, struck(.5, f, .060, 400 + i, 16, .62), 0, 1.)
+    put(x, struck(.2, f * 3.7, .014, 410 + i, 8, .7), 0, .6)
+    put(x, clack(.1, 1500 + 130 * i, .006, 420 + i, .3), .021 + .004 * i, .35)
+    return x
+
+
+@snd(3, 1.4)
+def OnHelmet(i):
+    """higher and hollow, with the head inside: a pot"""
+    x = np.zeros(N(.5))
+    f = 930 + 75 * i
+    put(x, struck(.45, f, .075, 440 + i, 10, .5, 2.2), 0, 1.)
+    put(x, voice(.2, f * .52, f * .47, .05, .05, 1.6), 0, .5)
+    put(x, band(noise(.01), 2000, 12000) * dec(.01, .002), 0, .8)
+    return x
+
+
+@snd(3, 2.1)
+def OnWall(i):
+    """a back against a wall: the wall answers, something trickles"""
+    x = np.zeros(N(.9))
+    put(x, blast(6. + i, 1.1), 0, .5)
+    put(x, sub(.5, 96, 38, .03, .09, 2.6), 0, .75)
+    put(x, band(noise(.2), 160, 1400) * dec(.2, .035, .001), 0, 1.6)
+    put(x, clack(.2, 430 + 60 * i, .02, 460 + i, .5), .012, .4)
+    put(x, grit(.8, .12, .2, 1500, 8000, 380), .05, .35)
+    return x
+
+
+# ------------------------------------------------------------------------------- hands, cloth and air
+@snd(3, 1.2)
+def MoveGrip(i):
+    """a wrist is caught: skin, then the sleeve taken up"""
+    x = np.zeros(N(.30))
+    put(x, band(noise(.04), 400, 3800) * dec(.04, .008, .0008), 0, 1.)
+    put(x, sub(.12, 160, 80, .015, .025), 0, .16)
+    put(x, band(noise(.22), 900, 5200) * dec(.22, .05, .03) * (.6 + .4 * smooth(N(.22), 60)), .03, .4)
+    return x
+
+
+@snd(3, 1.1)
+def MoveCloth(i):
+    """a jacket that is turned with somebody in it"""
+    s = .34
+    a = np.sin(np.pi * np.clip(T(s) / s, 0, 1)) ** 1.5
+    return band(noise(s), 350, 4600) * a * (.35 + .65 * smooth(N(s), 34 + 8 * i))
+
+
+@snd(2, 1.5)
+def MoveShove(i):
+    """both hands and all her weight"""
+    x = blow(i, 4.2, 112, 48, .9, 420, .5, .40)
+    put(x, band(noise(.25), 500, 3600) * dec(.25, .06, .03), .02, .35)
+    return x
+
+
+@snd(2, 1.6)
+def MoveDisarm(i):
+    """a weapon wrenched out of a hand: a twist, a click, it is hers"""
+    x = np.zeros(N(.5))
+    put(x, band(noise(.12), 900, 5000) * dec(.12, .03, .02), 0, .5)
+    put(x, clack(.2, 1120 + 90 * i, .016, 480 + i, .5), .085, 1.)
+    put(x, clack(.2, 1640 + 90 * i, .010, 490 + i, .3), .150, .5)
+    return x
+
+
+def air(s, lo, hi, peak):
+    """an arm through the air: it closes and opens with its speed"""
+    t = T(s) / s
+    a = np.exp(-((t - peak) / .17) ** 2)
+    return moving(band(noise(s), lo * .5, 14000), lo + (hi - lo) * a) * a
+
+
+@snd(4, 1.1)
+def MoveAir(i):
+    return air(.22 + .015 * i, 300, 2500 + 260 * i, .55)
+
+
+@snd(3, 1.4)
+def MoveAirHeavy(i):
+    x = air(.36 + .02 * i, 130, 1500 + 130 * i, .6)
+    return mix(x, band(noise(len(x) / R), 50, 190)[:len(x)] * np.exp(-((T(len(x) / R) * R / len(x) - .6) / .15) ** 2) * .8)
+
+
+# =============================================================================== under fire (DHImpact.cpp)
+@loop
+def LoopAim():
+    """somebody aims with care: a wet finger on the rim of a steel cup. The game lets it rise, and cuts it off before the shot"""
+    s = 4.
+    k = np.arange(N(s)) / N(s)
+    x = np.zeros(len(k))
+    for f, g, w in ((1480, 1., 3), (1486.5, .7, 5), (2092.5, .34, 4), (3922, .16, 7), (740, .22, 2)):
+        x += g * np.sin(2 * np.pi * round(f * s) * k + .8 * np.sin(2 * np.pi * w * k + w))
+    return x * (1 + .16 * np.sin(2 * np.pi * 26 * k)) + band(noise(s), 3000, 9000, ring=True) * .05
+
+
+@loop
+def LoopPulse():
+    """being shot at: the blood in the ears, and the breath held behind it"""
+    s = 4.8
+    n = N(s)
+    k = np.arange(n) / n
+    x = band(noise(s), 90, 420, ring=True) * .10 * (1 + .6 * np.sin(2 * np.pi * 2 * k))
+    beat = np.zeros(n + N(.6))
+    for i in range(8):
+        for at, g in ((0., 1.), (.17, .62)):
+            b = sub(.4, 74, 44, .07, g)
+            j = N(i * .6 + at + .02)
+            beat[j:j + len(b)] += b
+    beat[:N(.6)] += beat[n:]
+    return x + beat[:n]
+
+
 def write(name, x):
     with wave.open(os.path.join(OUT, 'SW_DH_%s.wav' % name), 'wb') as w:
         w.setnchannels(1)

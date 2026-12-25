@@ -27,8 +27,23 @@ def second():
     return len(got)
 
 
+def due(names):
+    """what is really new. A sound that has been played since the editor began is held for good by the game (FDHStock), and importing over it ends
+    Unreal at once ("!IsRooted"): such a one is left out and named, to be imported after the next start"""
+    out, held = [], []
+    for n in names:
+        wav = os.path.join(ART, 'SW_DH_%s.wav' % n)
+        new = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), 'DragonsHeaven/Audio/SW_DH_%s.uasset' % n)
+        if os.path.exists(new) and os.path.getmtime(new) >= os.path.getmtime(wav):
+            continue
+        (held if unreal.find_object(None, '/Game/DragonsHeaven/Audio/SW_DH_%s.SW_DH_%s' % (n, n)) else out).append(n)
+    if held:
+        unreal.log_warning('IN USE, not imported, start Unreal anew first: %s' % ' '.join(held))
+    return out
+
+
 def build(names=None):
-    for n in names or BLOWS + DEEDS + LOOPS + SHIP[4:]:
+    for n in due(names or BLOWS + DEEDS + LOOPS + SHIP[4:]):
         import_file(os.path.join(ART, 'SW_DH_%s.wav' % n), ROOT + '/Audio', 'SW_DH_' + n)
         s = load(ROOT + '/Audio/SW_DH_' + n)
         if n in LOOPS:
@@ -36,3 +51,22 @@ def build(names=None):
             s.set_editor_property('virtualization_mode', unreal.VirtualizationMode.PLAY_WHEN_SILENT)
         eal.save_loaded_asset(s)
         print(n, round(s.get_editor_property('duration'), 2))
+
+
+# how loud a recording is played, on top of what the game asks for: measured in play (dh_sound_test, snd_heard.py). Needs no import and no build.
+LOUDER = (('FootPistol', 1.9), ('FootRepeater', 1.6), ('FootGun', 1.8), ('ShotPast', 1.3), ('Shot', 1.25), ('SkimStart', 2.6), ('SkimBurst', 1.7), ('BoostStart', 1.6), ('Jump', 1.5),
+    ('GunAuto', 1.4), ('GunShell', 1.5), ('GunMortar', 1.5), ('GunSiege', 1.5), ('Missile', 1.3), ('Blast', 1.4), ('Blow', 1.6), ('On', 1.4), ('Swing', 0.8), ('MoveAir', 0.8), ('Take', 1.4))
+
+
+def loud():
+    n = 0
+    folder = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), 'DragonsHeaven/Audio')
+    for f in sorted(os.listdir(folder)):
+        name = f[6:-7]
+        v = next((v for k, v in LOUDER if f.startswith('SW_DH_') and name.startswith(k)), None)
+        s = load(ROOT + '/Audio/' + f[:-7]) if v and name != 'On' else None
+        if s and abs(s.get_editor_property('volume') - v) > 0.01:
+            s.set_editor_property('volume', v)
+            eal.save_loaded_asset(s)
+            n += 1
+    return n
