@@ -1103,20 +1103,32 @@ def meshes(what):
             clear()
             ob, i = room(r)
             write(i, ob.name, None)
-    if all_ or 'doors' in what:
-        for (w, h, D, kind, zone), n in door_shapes().items():
+    if all_ or 'doors' in what or 'gates' in what:
+        for (w, h, D, kind, zone), n in door_shapes().items() if 'gates' not in what else ():
             clear()
             ob, i = bare(passage(w, h, D, kind, zone)).build(n)
             write(i, n, None)
         for (w, h, kind), n in leaf_shapes().items():
+            if 'gates' in what and w <= 3.5:
+                continue
             clear()
-            if kind in ('vault', 'safe'):
-                ob, i = bare(leaf(w, h, kind, 0)).build(n)
+            if kind in ('vault', 'safe') or w > 3.5:                          # what is wider goes up in one piece (UDHShipFrame)
+                ob, i = bare(leaf(w, h, kind, 0) if w <= 3.5 else lift_gate(w, h)).build(n)
                 write(i, n, None)
             else:
                 for s, q in ((-1, '_L'), (1, '_R')):
                     ob, i = bare(leaf(w, h, kind, s)).build(n + q)
                     write(i, n + q, None)
+    if all_ or 'doors' in what or 'gates' in what:                            # what shuts the ship towards the outside, and the gates of the lifts
+        for w in P['ways']:
+            if w['kind'] != 'ramp':
+                clear()
+                ob, i = bare(floor_hatch(w['w']) if w['kind'] == 'ladder' else lift_gate(w['w'], w['h'])).build('SM_DH_S_hatch_' + w['id'])
+                write(i, ob.name, None)
+        for l in P['lifts']:
+            clear()
+            ob, i = bare(lift_gate_small(l['l'])).build('SM_DH_S_lift_' + l['id'] + '_gate')
+            write(i, ob.name, None)
     if all_ or 'stairs' in what:
         for s in P['stairs']:
             clear()
@@ -1125,6 +1137,7 @@ def meshes(what):
         for l in P['ladders']:
             ob, i = bare(ladder(l, ahead(l))).build('SM_DH_S_ladder_' + l['id'])
             write(i, ob.name, None)
+    if all_ or 'stairs' in what or 'lifts' in what:
         for l in P['lifts']:
             c, m = lift_parts(l, [ROOMS[q]['z'] + ROOMS[q]['h'] for q in l['rooms']])
             for q, n in ((c, '_cage'), (m, '_car')):
@@ -1167,6 +1180,12 @@ def book():
             n = V(1 if A[0] > c[0] else -1, 0, 0) if d['along'] == 'x' else V(0, 1 if A[1] > c[1] else -1, 0)
             yaw = math.degrees(math.atan2(n[1], n[0])) - 90
             doors.append(dict(id=d['id'], a=d['room'], b='stair.' + s['id'], at=cm(A + n * .15), yaw=round(yaw % 360, 1), w=d['w'] * 100, h=d['h'] * 100, kind='slide', passage='', leaf=L[(d['w'], d['h'], 'slide')], lock=d['lock']['id'] if d['lock'] else ''))
+    for w in P['ways']:                                                       # the hatches towards the outside: one leaf each, hung by the same rule as the doors
+        if w['kind'] != 'ramp':
+            o = V(w['out'][0] - w['at'][0], w['out'][1] - w['at'][1], 0)
+            o = o / max(np.linalg.norm(o), 1e-6)
+            at = V(*w['at']) + (V(0, 0, -.14) if w['kind'] == 'ladder' else o * .34)
+            doors.append(dict(id=w['id'], a=w['room'], b='out', at=cm(at), yaw=90. if abs(o[0]) > .5 else 0., w=w['w'] * 100, h=w['h'] * 100, kind='hatch', passage='', leaf='SM_DH_S_hatch_' + w['id'], lock=''))
     grilles = []
     for v in P['vents']:
         for i, o in enumerate(v['openings']):
@@ -1177,7 +1196,7 @@ def book():
              rooms=[dict(id=r['id'], mesh='SM_DH_S_' + r['id']) for r in P['rooms']], doors=doors,
              stairs=[dict(id=s['id'], mesh='SM_DH_S_stair_' + s['id'], rooms=[d['room'] for d in s['doors']]) for s in P['stairs']],
              ladders=[dict(id=l['id'], mesh='SM_DH_S_ladder_' + l['id'], rooms=[l['a'], l['b']]) for l in P['ladders']],
-             lifts=[dict(id=l['id'], cage='SM_DH_S_lift_%s_cage' % l['id'], car='SM_DH_S_lift_%s_car' % l['id'], rooms=l['rooms']) for l in P['lifts']],
+             lifts=[dict(id=l['id'], cage='SM_DH_S_lift_%s_cage' % l['id'], car='SM_DH_S_lift_%s_car' % l['id'], gate='SM_DH_S_lift_%s_gate' % l['id'], rooms=l['rooms']) for l in P['lifts']],
              vents=[dict(id=v['id'], mesh='SM_DH_S_vent_' + v['id'].replace('.', '_'), rooms=sorted({o['room'] for o in v['openings']})) for v in P['vents']], grille='SM_DH_S_grille', grilles=grilles, lamps=lamps(),
              turning=[dict(room='engine', mesh='SM_DH_S_wheel', at=[-86., 0., 23.5], axis='x', per_minute=5)])
     rows = []

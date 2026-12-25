@@ -13,7 +13,7 @@ from citykit import Kit, KIND, PAINT, TAU, PI, V, rot, hexrgb, frame
 from hull import labyrinth
 
 BONE, BRASS, SOOT, WARM, REDS = '#C9BFA0', '#B08A4A', '#2B2A30', 'lamp', '#A33A2E'
-IRON_ = '#5B5F63'
+IRON_, STEEL_ = '#5B5F63', '#8F969A'
 # the colours of each part of the ship: the lower wall, the upper wall, floor, ceiling, ribs, pipes, the line between lower and upper wall
 LOOK = dict(
     Hold=dict(lo=['#476A78', '#4F7480', '#3F6070', '#557C86', '#42667A'], hi=['#5F8790', '#6A9096', '#577E8A'], floor=['#7F7B75', '#75716C', '#88837C'], ceil=['#3E5A68', '#466472', '#37505E'], rib='#94A396', pipe='bronze', line=REDS),
@@ -636,6 +636,127 @@ def tunnel(k, w, h, y0, y1, look):
     k.quiet -= 1
 
 
+def lift_gate(w, h):
+    """the gate of a cargo way: one piece that goes up into the deck above. Steel sections riveted on five posts, a striped foot, two eyes to look through, the sign of the ship"""
+    k = Kit(int(w * 77 + h * 13))
+    k.zones, k.indoor = (), 1
+    k.quiet += 1
+    O = np.array(oval(w, h))
+    R_ = O[O[:, 0] >= -1e-6]
+    R_ = R_[np.argsort(R_[:, 1])]
+    wide = lambda z: float(np.interp(z, R_[:, 1], R_[:, 0]))
+    foot, n = .62, max(3, int(round((h - .62) / 1.15)))
+    Z = [0, foot] + [foot + (h - foot) * (i + 1) / n for i in range(n)]
+    C = ('#5F7378', '#6B7F80', '#586A70')
+
+    def plate(z0, z1, y, t, c, inset=0., kind='metal'):
+        q = np.linspace(z0, z1, 7)
+        P = [(wide(z) - inset, y, z) for z in q] + [(-wide(z) + inset, y, z) for z in q[::-1]]
+        P = [p for i, p in enumerate(P) if i == 0 or math.dist(p, P[i - 1]) > 1e-4]
+        k.add(P, [tuple(range(len(P)))[::1 if t < 0 else -1]], c, kind)
+    for i, (a, b) in enumerate(zip(Z, Z[1:])):
+        for t in (-1, 1):
+            plate(a, b, t * .07, t, '#33363A', kind='dark')                     # what one sees in the joints
+            if i:
+                plate(a + .035, b - .035, t * .085, t, C[(i * 2 + (t > 0)) % 3], .05)
+    q = np.linspace(0, h, 25)                                                 # its edge all round
+    for s in (-1, 1):
+        for a, b in zip(q, q[1:]):
+            F = [(s * wide(a), -.07, a), (s * wide(b), -.07, b), (s * wide(b), .07, b), (s * wide(a), .07, a)]
+            k.add(F, [(0, 1, 2, 3)[::-1] if s > 0 else (0, 1, 2, 3)], '#4B4644', 'dark')
+    k.box((0, 0, .03), (w, .16, .06), SOOT, 'dark')                           # rubber where it meets the floor
+    if w < 5:
+        k.box((0, 0, -.12), (w, .12, .28), SOOT, 'dark')                      # behind an outside hatch the way goes down at once
+    for t in (-1, 1):
+        y = t * .09
+        m = int(w / .42)                                                      # yellow and black across the foot
+        for i in range(-1, m + 1):
+            x0, d = -w / 2 + w * i / m, w / m
+            P = [(x0, .08), (x0 + d / 2, .08), (x0 + d / 2 + .34, foot - .04), (x0 + .34, foot - .04)]
+            P = [(max(-w / 2 + .04, min(w / 2 - .04, x)), z) for x, z in P]
+            if P[1][0] - P[0][0] > .01 or P[2][0] - P[3][0] > .01:
+                k.add([(x, y, z) for x, z in P], [(0, 1, 2, 3)[::1 if t < 0 else -1]], '#D9A93A', 'paint')
+        k.box((0, t * .13, foot), (2 * wide(foot) - .06, .12, .10), IRON_, 'metal')
+        for i, z in enumerate(Z[2:-1]):                                       # ribs along the joints
+            k.box((0, t * .11, z), (2 * wide(z) - .10, .07, .08), '#7E8C86', 'metal')
+        for x in np.linspace(-w * .40, w * .40, 5 if w > 5 else 3 if w > 2.5 else 2):      # the posts, with bolts
+            top = h - .12
+            while wide(top) < abs(x) + .14 and top > 1:
+                top -= .05
+            k.box((float(x), t * .13, (foot + top) / 2), (.20, .10, top - foot), '#7E5A58', 'metal')
+            for z in np.arange(foot + .30, top - .1, .57):
+                if abs(x) < .1 and abs(z - h * .56) < min(w, h) * .155 + .06:
+                    continue                                                  # there the sign sits
+                k.lathe([(.040, 0), (.040, .025), (.015, .04)], BRASS, (float(x), t * .18, float(z)), 8, (0, t, 0), 'metal')
+        for s in (-1, 1) if w > 2.5 else (0,):                                # two eyes at the height of a head
+            c = (s * w * (.30 if w > 5 else .20), t * .09, 1.72)
+            k.lathe([(.27, 0), (.27, .07), (.21, .10), (.20, .04)], BRASS, c, 22, (0, t, 0), 'metal', cap=False), k.lathe([(.21, .035), (.004, .036)], '#2E4A55', c, 22, (0, t, 0), 'dark', cap=False)
+            for i in range(6):
+                a = TAU * i / 6
+                k.lathe([(.022, 0), (.022, .02)], IRON_, (c[0] + math.cos(a) * .24, t * .165, c[2] + math.sin(a) * .24), 6, (0, t, 0), 'metal')
+        if w < 5:                                                             # the smaller hatches: a wheel that draws their bolts
+            c = (0, t * .24, 1.12)
+            k.ring(c, .24, .025, REDS, (0, 1, 0), 24, 6), k.cyl((0, t * .07, 1.12), (0, t * .25, 1.12), .045, 'bronze', n=9)
+            for i in range(3):
+                a = PI * i / 3 + .3
+                k.cyl((-math.cos(a) * .24, t * .24, 1.12 - math.sin(a) * .24), (math.cos(a) * .24, t * .24, 1.12 + math.sin(a) * .24), .016, REDS, n=5)
+            continue
+        c = (0, t * .185, h * .56)                                             # the sign: a red ring about a pale eye
+        r = min(w, h) * .155
+        k.lathe([(r, 0), (r, .02), (r * .66, .021)], REDS, c, 32, (0, t, 0), 'paint', cap=False), k.lathe([(r * .66, .021), (.004, .022)], '#E8DDBE', c, 32, (0, t, 0), 'paint', cap=False)
+        k.ring(c, r * 1.03, .035, IRON_, (0, 1, 0), 32, 6, 'metal')
+        for s in (-1, 1):                                                     # grips for whoever must lift it by hand
+            k.cyl((s * w * .10 - .22, t * .24, foot + .32), (s * w * .10 + .22, t * .24, foot + .32), .025, BRASS, n=7)
+            for q in (-1, 1):
+                k.cyl((s * w * .10 + q * .20, t * .07, foot + .32), (s * w * .10 + q * .20, t * .24, foot + .32), .02, BRASS, n=6)
+    k.quiet -= 1
+    k.block((0, 0, h / 2), (w, .2, h))
+    return k
+
+
+def floor_hatch(w):
+    """the lid of the hatch in the belly: ribs crosswise, a ring to pull on, a yellow edge. Its middle at 0"""
+    k = Kit(int(w * 91))
+    k.zones, k.indoor = (), 1
+    k.quiet += 1
+    k.box((0, 0, 0), (w + .04, w + .04, .14), '#4B4644', 'dark')
+    for t in (-1, 1):
+        for i in range(4):
+            for j in range(4):
+                q = (w - .16) / 4
+                k.box(((i - 1.5) * q, (j - 1.5) * q, t * .075), (q - .03, q - .03, .03), ('#6B6660', '#75706A', '#7E7973')[(i * 2 + j) % 3], 'metal')
+        for s in (-1, 1):
+            k.box((s * (w / 2 - .04), 0, t * .08), (.07, w, .025), '#D9A93A', 'paint'), k.box((0, s * (w / 2 - .04), t * .08), (w - .15, .07, .025), '#D9A93A', 'paint')
+        k.ring((0, 0, t * .105), .13, .02, BRASS, (0, 0, 1), 20, 6, 'metal'), k.box((0, .13, t * .10), (.12, .06, .04), IRON_, 'metal')
+    k.quiet -= 1
+    return k
+
+
+def lift_gate_small(l):
+    """the gate at a stop of a lift, 1.2 m high, its middle at 0: a lattice of steel under a red rail. It sinks into the floor while the lift is there"""
+    k = Kit(int(l * 31))
+    k.zones, k.indoor = (), 1
+    k.quiet += 1
+    W = l / 2 + .02
+    k.box((0, 0, .56), (2 * W, .07, .08), REDS, 'paint'), k.box((0, 0, -.52), (2 * W, .06, .16), '#D9A93A', 'paint'), k.box((0, 0, .05), (2 * W, .035, .05), '#6E6A64', 'metal')
+    n = max(4, int(round(2 * W / .42)))
+    for i in range(n + 1):
+        x = -W + .03 + (2 * W - .06) * i / n
+        k.box((x, 0, .02), (.045, .045, 1.0), '#6E6A64', 'metal')
+    for i in range(n):
+        a, b = -W + .03 + (2 * W - .06) * i / n, -W + .03 + (2 * W - .06) * (i + 1) / n
+        for z0, z1 in ((-.44, .03), (.07, .52)):
+            k.cyl((a, .012, z0), (b, .012, z1), .013, STEEL_, n=5), k.cyl((a, -.012, z1), (b, -.012, z0), .013, STEEL_, n=5)
+    for i in range(int(2 * W / .24)):                                         # black across the yellow foot
+        x = -W + .08 + i * .24
+        for t in (-1, 1):
+            P = [(x, -.59), (x + .10, -.59), (x + .19, -.45), (x + .09, -.45)]
+            if P[2][0] < W:
+                k.add([(p, t * .032, z) for p, z in P], [(0, 1, 2, 3)[::1 if t < 0 else -1]], SOOT, 'dark')
+    k.quiet -= 1
+    return k
+
+
 def leaf(w, h, kind, side):
     """one half of a door, shut: its inner edge at x = 0, reaching to side * w/2. Two for each door; safes and vaults have one round leaf on a hinge (side 0)."""
     k = Kit(int(w * 77 + h * 13))
@@ -1102,9 +1223,24 @@ def lift_parts(l, ceil):
                             c.box((L / 2, 0, w), (L, .04, .05), BRASS, 'metal')
                     c.block((L / 2, 0, 1.6), (L, .1, 3.2))
     else:                                                                     # a rail round the hole of the greater one, open on the side of the workshop's middle
-        z = F[-1]
-        for p, q in (((x - a - .2, y - b - .2), (x - a - .2, y + b + .2)), ((x - a - .2, y + b + .2), (x + a + .2, y + b + .2)), ((x + a + .2, y + b + .2), (x + a + .2, y - b - .2))):
-            c.rail([(*p, z), (*q, z)], 1.0)
+        g = .08
+        for z in F:                                                           # a fence at every stop where the plan has one, with a mesh and a striped foot
+            for p, q in (((x - a - g, y - b - g), (x - a - g, y + b + g)), ((x - a - g, y + b + g), (x + a + g, y + b + g)), ((x + a + g, y + b + g), (x + a + g, y - b - g))):
+                p, q = np.array(p), np.array(q)
+                L, s_ = float(np.linalg.norm(q - p)), abs(q[0] - p[0]) > .1
+                n = int(round(L / 1.25))
+                M = (p + q) / 2
+                for zz, d, hh, paint in ((1.14, .08, .08, '#D9A93A'), (.62, .04, .05, '#6E6A64'), (.12, .06, .20, '#55524F')):
+                    c.box((M[0], M[1], z + zz), (L if s_ else d, d if s_ else L, hh), paint, 'paint' if zz > 1 else 'metal')
+                for i in range(n + 1):
+                    e = p + (q - p) * i / n
+                    c.box((e[0], e[1], z + .57), (.08, .08, 1.14), '#55524F', 'metal')
+                    if i < n:
+                        f = p + (q - p) * (i + 1) / n
+                        for j in range(3):
+                            u, v = e + (f - e) * j / 3, e + (f - e) * (j + 1) / 3
+                            for z0, z1 in ((.22, .60), (.64, 1.10)):
+                                c.cyl((u[0], u[1], z + z0), (v[0], v[1], z + z1), .012, STEEL_, n=5), c.cyl((u[0], u[1], z + z1), (v[0], v[1], z + z0), .012, STEEL_, n=5)
     # what moves
     m.box((0, 0, -.12), (2 * a - .16, 2 * b - .16, .24), '#6B6660', 'metal')
     plating(m, flat(.004, True), lines(-a + .1, a - .1, .75), lines(-b + .1, b - .1, .75), ['#7E7973', '#75706A', '#6B6660'], 8, rise=(0,), snakes=.3, kind='metal', sink=.004)

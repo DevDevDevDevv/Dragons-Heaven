@@ -188,7 +188,10 @@
   {"id": "port.1", "a": "smithy", "b": "stair.port", "at": {"x": -1185.0, "y": -4100.0, "z": 2000.0}, "yaw": 270.0, "w": 160.0, "h": 260.0, "kind": "slide", "passage": "", "leaf": "SM_DH_S_leaf_1", "lock": ""},
   {"id": "port.2", "a": "drillP", "b": "stair.port", "at": {"x": -1185.0, "y": -4100.0, "z": 2600.0}, "yaw": 270.0, "w": 160.0, "h": 260.0, "kind": "slide", "passage": "", "leaf": "SM_DH_S_leaf_1", "lock": ""},
   {"id": "port.3", "a": "trophy", "b": "stair.port", "at": {"x": -1185.0, "y": -4100.0, "z": 3200.0}, "yaw": 270.0, "w": 160.0, "h": 260.0, "kind": "slide", "passage": "", "leaf": "SM_DH_S_leaf_1", "lock": ""},
-  {"id": "port.4", "a": "garden", "b": "stair.port", "at": {"x": -1185.0, "y": -4100.0, "z": 4600.0}, "yaw": 270.0, "w": 160.0, "h": 260.0, "kind": "slide", "passage": "", "leaf": "SM_DH_S_leaf_1", "lock": "ship.bolt.garden"}],
+  {"id": "port.4", "a": "garden", "b": "stair.port", "at": {"x": -1185.0, "y": -4100.0, "z": 4600.0}, "yaw": 270.0, "w": 160.0, "h": 260.0, "kind": "slide", "passage": "", "leaf": "SM_DH_S_leaf_1", "lock": "ship.bolt.garden"},
+  {"id": "bridge", "a": "cargo", "b": "out", "at": {"x": 3000.0, "y": -2834.0, "z": 500.0}, "yaw": 0.0, "w": 340.0, "h": 320.0, "kind": "hatch", "passage": "", "leaf": "SM_DH_S_hatch_bridge", "lock": ""},
+  {"id": "stern", "a": "engine", "b": "out", "at": {"x": -10434.0, "y": 800.0, "z": 500.0}, "yaw": 90.0, "w": 180.0, "h": 240.0, "kind": "hatch", "passage": "", "leaf": "SM_DH_S_hatch_stern", "lock": ""},
+  {"id": "hatch", "a": "hold", "b": "out", "at": {"x": 8600.0, "y": 1800.0, "z": 486.0}, "yaw": 0.0, "w": 140.0, "h": 140.0, "kind": "hatch", "passage": "", "leaf": "SM_DH_S_hatch_hatch", "lock": ""}],
  "stairs": [
   {"id": "fore1", "mesh": "SM_DH_S_stair_fore1", "rooms": ["hold", "checkpoint"]},
   {"id": "aft1", "mesh": "SM_DH_S_stair_aft1", "rooms": ["engine", "enginecontrol"]},
@@ -209,8 +212,8 @@
   {"id": "steward", "mesh": "SM_DH_S_ladder_steward", "rooms": ["pump", "pantry"]},
   {"id": "courier", "mesh": "SM_DH_S_ladder_courier", "rooms": ["intel", "cipher"]}],
  "lifts": [
-  {"id": "cargo", "cage": "SM_DH_S_lift_cargo_cage", "car": "SM_DH_S_lift_cargo_car", "rooms": ["cargo", "workshop"]},
-  {"id": "surgeon", "cage": "SM_DH_S_lift_surgeon_cage", "car": "SM_DH_S_lift_surgeon_car", "rooms": ["sickbay", "comms", "wardroom"]}],
+  {"id": "cargo", "cage": "SM_DH_S_lift_cargo_cage", "car": "SM_DH_S_lift_cargo_car", "gate": "SM_DH_S_lift_cargo_gate", "rooms": ["cargo", "workshop"]},
+  {"id": "surgeon", "cage": "SM_DH_S_lift_surgeon_cage", "car": "SM_DH_S_lift_surgeon_car", "gate": "SM_DH_S_lift_surgeon_gate", "rooms": ["sickbay", "comms", "wardroom"]}],
  "vents": [
   {"id": "v.hold", "mesh": "SM_DH_S_vent_v_hold", "rooms": ["cargo", "hold", "supply"]},
   {"id": "v.vehicles", "mesh": "SM_DH_S_vent_v_vehicles", "rooms": ["engine", "vehicles"]},

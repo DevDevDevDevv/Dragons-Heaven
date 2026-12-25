@@ -55,7 +55,7 @@ if __name__ == '__main__':
     for n in ('port', 'starboard', 'aft', 'fore'):
         if 'nohull' not in a:
             bring('SM_DH_S_' + n)
-    for i, v in enumerate([v for v in a[1:] if v != 'nohull']):
+    for i, v in enumerate([v for v in a[1:] if v not in ('nohull', 'shut')]):
         v = v.split(':')
         p, t = [[float(e) for e in q.split(',')] for q in v[:2]]
         ids = v[2].split('+') if len(v) > 2 else [r['id'] for r in A['rooms'] if near(r['box'], r['z'], r['z'] + r['h'], p, 14)]
@@ -65,9 +65,19 @@ if __name__ == '__main__':
             c = [d['at'][e] / 100 for e in 'xyz']
             if d['passage'] and (d['a'] in ids or d['b'] in ids):
                 bring(d['passage'], c, d['yaw'])
+                if d['w'] > 350:
+                    bring(d['leaf'], c, d['yaw'])                             # the gates are shut until somebody comes
         for e in B['stairs'] + B['ladders'] + B['vents']:
             if set(e['rooms']) & set(ids):
                 bring(e['mesh'])
+        for l, q in zip(B['lifts'], A['lifts']):
+            if set(l['rooms']) & set(ids):
+                bring(l['cage']), bring(l['car'], (*q['at'], q['floors'][0]))
+                for z in q['floors'][1:]:
+                    bring(l['gate'], (q['at'][0], q['at'][1] - q['w'] / 2 - .08, z + .6))
+        for w in B['doors']:
+            if w['b'] == 'out' and w['a'] in ids and 'shut' in a:
+                bring(w['leaf'], [w['at'][e] / 100 for e in 'xyz'], w['yaw'])
         if 'cargo' in ids:
             bring('SM_DH_T_gangway_bridge', (30, -100, 0), 90.)
         p, t = Vector((p[0], -p[1], p[2])), Vector((t[0], -t[1], t[2]))
