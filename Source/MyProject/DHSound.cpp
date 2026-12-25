@@ -285,11 +285,11 @@ void UDHSoundSubsystem::OnWorldBeginPlay(UWorld& World)
 		FSubmixEffectDynamicsProcessorSettings S;
 		S.DynamicsProcessorType = I ? ESubmixEffectDynamicsProcessorType::Limiter : ESubmixEffectDynamicsProcessorType::Compressor;
 		S.PeakMode = I ? ESubmixEffectDynamicsPeakMode::Peak : ESubmixEffectDynamicsPeakMode::RootMeanSquared;
-		S.ThresholdDb = I ? -1.f : -15.f;
+		S.ThresholdDb = I ? -3.f : -15.f;
 		S.Ratio = I ? 20.f : 2.6f;
 		S.KneeBandwidthDb = I ? 0.f : 8.f;
 		S.LookAheadMsec = I ? 4.f : 0.f;
-		S.AttackTimeMsec = I ? 1.f : 14.f;
+		S.AttackTimeMsec = I ? 0.3f : 14.f;
 		S.ReleaseTimeMsec = I ? 60.f : 190.f;
 		S.OutputGainDb = I ? 0.f : 3.f;
 		D->SetSettings(S);

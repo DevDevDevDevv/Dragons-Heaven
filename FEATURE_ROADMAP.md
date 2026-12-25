@@ -2,6 +2,31 @@
 
 What dev has asked for and where it stands. Kept by Agent 5; every agent moves the lines of their own features. A feature is "completed and tested" only when somebody has seen it work in play. Who does what: `COORDINATION.md`. How it is built: `SYSTEM_ARCHITECTURE.md`.
 
+## Combat redesign (dev, 24 December, 22:06 and 22:08), led by Agent 2
+
+One plan for both of dev's prompts. A phase begins when the one before it is built, tested and mended. How it is built: `SYSTEM_ARCHITECTURE.md` section 14 and 15.
+
+| Phase | What | Who | State |
+|---|---|---|---|
+| 0 | Audit and plan | 2, all | written 22:15 |
+| 1 | Director for blows and shots with one pressure budget; places round her, circling, feints, flanking | 4 | in the game (29, 30); counted with 8, 12, 16 |
+| 1 | Stagger in steps, balance, ranks (infantry falls easily, elites hold), no endless stun, recovery after a miss | 2 | in the game (29), tested |
+| 1 | Counting varied blows (no finishers yet) | 3 | in the game (29, 30), tested |
+| 2 | Hands: jab, cross, hook, uppercut, elbow, knee, palm, shoulder, chosen by distance, side, movement and his state | 2 | in the game (30) |
+| 2 | Lean, sidestep, wrist catch, turning a blow aside, counterpunch, shove | 2 | in the game (30); second counter in 31 |
+| 2 | Grabs, throws, sweep, against a wall, on the ground, one man thrown into others | 2 | in the game (30), all seven played |
+| 2 | Gunmen: taking the gun away, pushing the barrel aside, spoiling the aim | 2, 4 | in the game (30); struggle for the gun in 31 |
+| 2 | Gunmen keep their guns close up: butt, shove, step back | 4, clips 2 | |
+| 3 | The spear (ward staff): thrust, quick jab, sweep, shaft, parry, legs, takedown, disarm; hands when too near | 2 | nine moves and the choice of them in 31; disarm with it still to draw |
+| 4 | Takedowns from the side, at a wall, crouched, with the spear, without killing, on the distracted; finishers by place | 2, stealth 5 | five new ones in 31 (sides, wall, ankles, shaft); finishers by place next |
+| 5 | Hands that hold, contact, feet, physical reactions, transitions | 6, 2 | |
+| 6 | Momentum opens finishers | 3, 2 | |
+| 6 | Personalities, gunners' roles, precision shots with a warning, elites that defend against grabs | 4 | |
+| 6 | Impact sounds by armour, camera, hit-stop, suppression, warning before a precise shot | 5 | in the game (29 to 31), tested and seen in pictures; holds, throws, walls and falls use them too; larger warning star in 32 |
+| after each | 8, 12, 15 and more enemies, mixed; clipping; missions, guns, wheel, vehicles still right | 2 runs it | |
+
+**Clips that do not exist yet** (all drawn by us in Blender, none bought or copied): elbow L/R, knee L/R, palm, shoulder, body hook, lean B/L/R, wrist catch, turning aside, counterpunch, shove and being shoved, the attackers' feint and circling steps; pairs: front throw, shoulder throw, sweep, wall slam, ground blow, gun taken away (pistol, rifle), four finishers, takedowns from the side, at a wall, crouched, spear, knock-out; spear: thrust, jab, two sweeps, shaft blow, shaft parry, leg sweep, heavy, carry, guard; gun: butt stroke, shove, holding on to the gun. About 60 single clips and 16 pairs.
+
 ## In development
 
 | Feature | Part | Agent | State on 24 December, 01:20 |
@@ -31,7 +56,8 @@ What dev has asked for and where it stands. Kept by Agent 5; every agent moves t
 | | Ship and station one can walk in, doors, lifts, vent covers (`DHShipFrame`) | 4 | in the build with plain boxes; with the finished meshes compiled, not played |
 | | People aboard and at the station, rounds and duties (`DHShipCrew`, 160 and 43) | 4 | compiled, not played; twelve figures and fifteen movements drawn, not yet in the game |
 | | Searchlights, cameras and their switches (`DHStationWatch`) | 4 | compiled, not played |
-| | The mission from the job board to the last fight (`DHAirshipMission`) | 4 | in the game since the thirteenth build, not played yet; tests ready (dh_airship_test), ways checked on paper (dh_ship/ways.py) |
+| | The mission from the job board to the last fight (`DHAirshipMission`) | 4 | played in one go from the station to the end (build 26, 24 December, 21:02), saving and loading in flight in it; ready for the final test by dev |
+| | Shootouts: enemies with guns get behind something, look out, shoot and go back; whoever has no weapon hides (`DHFighterShoot`) | 4 | in the game and played aboard in flight (builds 21 and 22, dh_shootout_test) |
 | Desert | Thickets of scrub, two or three kinds growing in clumps; green oases | 1 | in work |
 | Guild hall | Orange light in the doorway, colours of the rug, wear on the floor, stools, crates and small rugs by the left tables | 6 | in work |
 | Grass | Seed heads of the tall grass | 6 | in work |
