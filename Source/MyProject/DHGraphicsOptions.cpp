@@ -1,6 +1,7 @@
 // The table behind the settings menu: what each line is called, what it changes, and what stops it on a given computer.
 
 #include "DHGraphicsSubsystem.h"
+#include "DHMusic.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -131,7 +132,7 @@ void UDHGraphicsSubsystem::SetLampsBurn(bool bBurn)
 // ---------------------------------------------------------------------------------------------- the table
 const TArray<FText>& UDHGraphicsSubsystem::PageNames()
 {
-	static const TArray<FText> P = {LOCTEXT("PgDisplay", "Display"), LOCTEXT("PgLight", "Light"), LOCTEXT("PgShade", "Shadow"), LOCTEXT("PgDetail", "Detail"), LOCTEXT("PgLens", "Effects")};
+	static const TArray<FText> P = {LOCTEXT("PgDisplay", "Display"), LOCTEXT("PgLight", "Light"), LOCTEXT("PgShade", "Shadow"), LOCTEXT("PgDetail", "Detail"), LOCTEXT("PgLens", "Effects"), LOCTEXT("PgSound", "Sound")};
 	return P;
 }
 
@@ -268,6 +269,8 @@ void UDHGraphicsSubsystem::BuildOptions()
 	// ---- detail
 	Add(TEXT("Surfaces"), 3, LOCTEXT("Surf", "Surfaces"), LOCTEXT("SurfH", "Plaster, paving and dunes have relief that catches the light: cracks, joints, long ripples."), {LOCTEXT("Plain", "Plain"), LOCTEXT("Fine", "Fine")}, {0, 0, 1, 1}, 0,
 		[](UDHGraphicsSubsystem& G, int32 V) { Paint(G, TEXT("Detail"), float(V)); });
+	Add(TEXT("Water"), 3, LOCTEXT("Water", "Water"), LOCTEXT("WaterH", "How finely the waves of the sea are worked out."), {LOCTEXT("WaterSimple", "Simple"), LOCTEXT("WaterFull", "Full"), LOCTEXT("WaterFine", "Fine")}, {0, 1, 1, 2}, 1,
+		[](UDHGraphicsSubsystem&, int32) {});
 	Add(TEXT("Plants"), 3, LOCTEXT("Plants", "Plants and stones"), LOCTEXT("PlantsH", "Dry grass, thorn bushes and scattered stones of the desert."), {Off, LOCTEXT("Sparse", "Sparse"), LOCTEXT("Usual", "Usual"), LOCTEXT("Dense", "Dense")}, {0, 1, 2, 3}, 1,
 		[](UDHGraphicsSubsystem& G, int32 V)
 		{
@@ -323,6 +326,15 @@ void UDHGraphicsSubsystem::BuildOptions()
 				P->Settings.MotionBlurMax = 4.f;
 			}
 			G.Cvar(TEXT("r.MotionBlurQuality"), V == 0 ? TEXT("0") : V == 1 ? TEXT("2") : TEXT("4"));
+		});
+
+	// ---- sound
+	Add(TEXT("Music"), 5, LOCTEXT("Music", "Music"), LOCTEXT("MusicH", "Your own songs, from the folder Music beside the game. They change with where you are, and when a fight begins."),
+		{Off, LOCTEXT("MusicQuiet", "Quiet"), LOCTEXT("MusicMid", "Medium"), LOCTEXT("MusicLoud", "Loud")}, Keep, 2,
+		[](UDHGraphicsSubsystem&, int32 V)
+		{
+			static const float Loud[] = {0.f, 0.16f, 0.3f, 0.55f};
+			UDHMusicSubsystem::Volume = Loud[FMath::Clamp(V, 0, 3)];
 		});
 }
 

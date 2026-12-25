@@ -19,10 +19,11 @@ def ears(on):
     p.cmd('au.DisableAppVolume %d' % on)                            # no matter which window is in front
 
 
-def tape(name, secs):
+def tape(name, secs, music=0):
     """two steps: begin, and secs later write it down"""
     def on():
         ears(1)
+        p.cmd('dh.Music %d' % music)      # her own songs would lie over what is measured; it goes back when play ends
         A.start_recording_output(p.world(), secs + 1.0)
     return lambda t: [(t, on), (t + secs, lambda: A.stop_recording_output(p.world(), unreal.AudioRecordingExportType.WAV_FILE, name, OUT)), (t + secs + .1, heard(name))]
 
