@@ -28,12 +28,22 @@ struct FDHSwordBlow
 	float From, To, Damage, Reach, Arc, Push, Lunge, LungeTime, Next, Heat;
 };
 
+/** Down from over the head, back beside the hip, in to the guard and leant upon, and drawn out again: made of the poses of the raised blade and the thrust. */
+static const FDHSwordKey DHSwordFinish[] = {
+	{0.f, {138.f, 158.f, 935.f, 0.9835f, -0.1115f, -0.07674f, 0.1197f, 1.f, 0.f, 1.f, 0.f, 28.f, 15.f, 0.f, -40.f, 2.f, 8.f, 10.f, 1.f, -50.f, -312.f, 580.f, -0.5025f, -0.7035f, -0.5025f}},
+	{0.20f, {55.f, 235.f, 755.f, -0.3705f, 0.1331f, 0.9189f, 0.02703f, 0.f, 0.f, 1.f, 0.f, 38.f, -2.f, 0.f, -40.f, -44.f, 12.f, -3.f, 1.f, 170.f, -200.f, 690.f, -0.08909f, -0.8909f, -0.4454f}},
+	{0.31f, {335.f, 130.f, 785.f, -0.5592f, 0.2233f, 0.7966f, 0.0538f, 0.f, 0.f, 1.f, 0.f, -26.f, -13.f, 0.f, 78.f, -66.f, -12.f, -12.f, 1.f, -110.f, -270.f, 610.f, -0.5025f, -0.7035f, -0.5025f}},
+	{0.52f, {335.f, 130.f, 785.f, -0.5592f, 0.2233f, 0.7966f, 0.0538f, 0.f, 0.f, 1.f, 0.f, -30.f, -17.f, 0.f, 92.f, -78.f, -12.f, -15.f, 1.f, -110.f, -270.f, 610.f, -0.5025f, -0.7035f, -0.5025f}},
+	{0.68f, {55.f, 235.f, 755.f, -0.3705f, 0.1331f, 0.9189f, 0.02703f, 0.f, 0.f, 1.f, 0.f, 38.f, -2.f, 0.f, -34.f, -40.f, 12.f, -3.f, 1.f, 170.f, -200.f, 690.f, -0.08909f, -0.8909f, -0.4454f}},
+	{1.f, {145.f, 195.f, 630.f, -0.1019f, 0.02352f, 0.9743f, 0.1994f, 0.f, 0.f, 1.f, 0.f, 8.f, -3.f, 0.f, 0.f, -22.f, 0.f, -1.f, 0.55f, 125.f, -205.f, 675.f, -0.169f, -0.8452f, -0.5071f}},
+};
+
 static const FDHSwordMoveDef& DHMoveOf(EDHSwordMove M)
 {
 #define DH_MOVE(N, S) {N, UE_ARRAY_COUNT(N), S}
 	static const FDHSwordMoveDef All[] = {DH_MOVE(DHSwordDraw, 0.85f), DH_MOVE(DHSwordDraw, 0.85f), DH_MOVE(DHSwordReady, 1.f), DH_MOVE(DHSwordCut1, 0.95f), DH_MOVE(DHSwordCut2, 0.9f),
 		DH_MOVE(DHSwordCut3, 1.2f), DH_MOVE(DHSwordRaise, 0.9f), DH_MOVE(DHSwordSlam, 1.35f), DH_MOVE(DHSwordThrust, 0.85f), DH_MOVE(DHSwordGuard, 1.f), DH_MOVE(DHSwordSheathe, 1.1f),
-		DH_MOVE(DHSwordRise, 0.95f), DH_MOVE(DHSwordParry, 0.45f), DH_MOVE(DHSwordMissed, 0.45f), DH_MOVE(DHSwordDeflected, 1.1f), DH_MOVE(DHSwordFlinch, 0.85f), DH_MOVE(DHSwordBroken, 2.6f), DH_MOVE(DHSwordBind, 1.f),
+		DH_MOVE(DHSwordRise, 0.95f), DH_MOVE(DHSwordFinish, 1.8f), DH_MOVE(DHSwordParry, 0.45f), DH_MOVE(DHSwordMissed, 0.45f), DH_MOVE(DHSwordDeflected, 1.1f), DH_MOVE(DHSwordFlinch, 0.85f), DH_MOVE(DHSwordBroken, 2.6f), DH_MOVE(DHSwordBind, 1.f),
 		DH_MOVE(DHSwordWon, 0.8f), DH_MOVE(DHSwordLost, 1.7f), DH_MOVE(DHSwordParted, 0.7f)};
 #undef DH_MOVE
 	return All[static_cast<int32>(M)];
@@ -47,8 +57,10 @@ static const FDHSwordBlow* DHBlowOf(EDHSwordMove M)
 	static const FDHSwordBlow Slam{0.17f, 0.32f, 1500.f, 820.f, 40.f, 3200.f, 3000.f, 0.30f, 0.86f, 11.f};
 	static const FDHSwordBlow Thrust{0.28f, 0.60f, 980.f, 980.f, 26.f, 2600.f, 6200.f, 0.38f, 0.74f, 4.f};
 	static const FDHSwordBlow Rise{0.42f, 0.64f, 600.f, 760.f, 56.f, 1700.f, 1900.f, 0.30f, 0.74f, 3.f};
+	static const FDHSwordBlow Finish{0.25f, 0.40f, 1850.f, 980.f, 28.f, 3600.f, 4600.f, 0.34f, 0.94f, 12.f};
 	switch (M)
 	{
+	case EDHSwordMove::Finish: return &Finish;
 	case EDHSwordMove::Rise: return &Rise;
 	case EDHSwordMove::CutOne: return &One;
 	case EDHSwordMove::CutTwo: return &Two;
@@ -155,9 +167,9 @@ bool UDHMechSword::Now(FDHBlow& Out) const
 	}
 	const float Long = DHMoveOf(bRaised ? EDHSwordMove::Slam : Do).Seconds / FMath::Max(Mech->Duel->Kind().Speed, 0.2f);
 	Out.bBlade = true;
-	Out.bHeavy = bRaised || Do == EDHSwordMove::Slam;
+	Out.bHeavy = bRaised || Do == EDHSwordMove::Slam || Do == EDHSwordMove::Finish;
 	Out.Charge = Out.bHeavy ? Charge : 0.f;
-	Out.Way = Out.bHeavy || Do == EDHSwordMove::CutThree ? EDHBlowWay::Over : Do == EDHSwordMove::CutTwo ? EDHBlowWay::Left : Do == EDHSwordMove::Thrust ? EDHBlowWay::Thrust : Do == EDHSwordMove::Rise ? EDHBlowWay::Up : EDHBlowWay::Right;
+	Out.Way = Do == EDHSwordMove::Finish ? EDHBlowWay::Thrust : Out.bHeavy || Do == EDHSwordMove::CutThree ? EDHBlowWay::Over : Do == EDHSwordMove::CutTwo ? EDHBlowWay::Left : Do == EDHSwordMove::Thrust ? EDHBlowWay::Thrust : Do == EDHSwordMove::Rise ? EDHBlowWay::Up : EDHBlowWay::Right;
 	Out.Damage = bRaised ? B->Damage : Damage;
 	Out.Push = B->Push;
 	Out.Due = bRaised ? B->From * Long + FMath::Max(R.ChargeLeast - Seconds, 0.05f) : (B->From - T) * Long;
@@ -176,7 +188,7 @@ bool UDHMechSword::Steel(FVector& HeelAt, FVector& PointAt) const
 void UDHMechSword::Met(EDHMeet How)
 {
 	const float Hold = UDHMechDuel::Rules().HitStop;
-	Stop = How == EDHMeet::Hit || How == EDHMeet::Broken ? Hold * (Do == EDHSwordMove::Slam ? 1.8f : 1.f) : How == EDHMeet::Blocked ? Hold * 1.4f : Stop;
+	Stop = How == EDHMeet::Hit || How == EDHMeet::Broken ? Hold * (Do == EDHSwordMove::Finish ? 2.4f : Do == EDHSwordMove::Slam ? 1.8f : 1.f) : How == EDHMeet::Blocked ? Hold * 1.4f : Stop;
 }
 
 void UDHMechSword::Show(int32 Move, float At01)
@@ -236,7 +248,7 @@ void UDHMechSword::Go(EDHSwordMove Move, float Blend)
 	At = IsStriking() ? 0.f : -1.f;
 	if (const FDHSwordBlow* B = DHBlowOf(Move))
 	{
-		Damage = B->Damage * (Edge) * (Move == EDHSwordMove::Slam ? 0.8f + 0.45f * Charge : 1.f);
+		Damage = B->Damage * (Edge) * (Move == EDHSwordMove::Slam || Move == EDHSwordMove::Finish ? 0.8f + 0.45f * Charge : 1.f);
 		Reach = B->Reach;
 		Arc = B->Arc;
 		Push = B->Push;
@@ -386,7 +398,7 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 			bThrown = true;
 			Mech->Lunge(Front(), Duel->Stride(B->Lunge, B->LungeTime), B->LungeTime);
 			Mech->AddHeat(B->Heat);
-			const float Pitch = Do == EDHSwordMove::Slam || Do == EDHSwordMove::CutThree ? 0.82f : Do == EDHSwordMove::CutTwo ? 1.08f : 1.f;
+			const float Pitch = Do == EDHSwordMove::Slam || Do == EDHSwordMove::Finish || Do == EDHSwordMove::CutThree ? 0.82f : Do == EDHSwordMove::CutTwo ? 1.08f : 1.f;
 			FDHStock::Play(this, TEXT("SW_DH_SwordSwing"), Mech->GetActorLocation(), 1.f, Pitch, 14000.f);
 		}
 		if (T >= B->From && Was <= B->To)
@@ -481,7 +493,13 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 			else if (Seconds > (bPlayer && bTrigger ? UDHMechDuel::Rules().ChargeMost : bPlayer ? UDHMechDuel::Rules().ChargeLeast : Duel->Wish.bHeavy ? Duel->Wish.Hold : 0.8f))
 			{
 				Duel->Wish.bHeavy = false;
-				Go(EDHSwordMove::Slam, 0.06f);
+				// somebody who cannot answer is run through
+				const bool bLast = Charge > 0.7f && Duel->GetFoe() && Duel->GetFoe()->Duel->IsOpen();
+				if (bLast)
+				{
+					Duel->Note(TEXT("finish"));
+				}
+				Go(bLast ? EDHSwordMove::Finish : EDHSwordMove::Slam, 0.06f);
 			}
 			break;
 		case EDHSwordMove::Guard:
@@ -518,7 +536,7 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 		Shown = FDHSwordPose::Mix(Before, Shown, K);
 	}
 	const float Warm = FMath::Clamp((Mech->GetHeat() - 25.f) / 75.f, 0.f, 1.f) * 0.7f;
-	const float Want = Do == EDHSwordMove::Raise ? 0.25f + 0.75f * Charge : Do == EDHSwordMove::Slam ? (T < 0.65f ? 1.f : 0.5f)
+	const float Want = Do == EDHSwordMove::Raise ? 0.25f + 0.75f * Charge : Do == EDHSwordMove::Slam || Do == EDHSwordMove::Finish ? (T < 0.65f ? 1.f : 0.5f)
 		: IsStriking() ? FMath::Max(Warm, 0.3f) : IsDrawn() ? FMath::Max(Warm, 0.12f) : Warm * 0.6f;
 	Glow = FMath::FInterpTo(Glow, Want, DeltaTime, Want > Glow ? 7.f : 1.8f);
 	Ribbon(DeltaTime);

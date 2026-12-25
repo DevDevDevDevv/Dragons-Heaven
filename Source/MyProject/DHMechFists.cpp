@@ -375,6 +375,7 @@ void UDHMechFists::Strike(bool bChain)
 	if (bHeavy && Charge > 0.7f && B->Find(TEXT("finish")) && Mech->Duel->GetFoe() && Mech->Duel->GetFoe()->Duel->IsOpen())
 	{
 		N = TEXT("finish");		// somebody who cannot answer gets the great one
+		Mech->Duel->Note(TEXT("finish"));
 	}
 	Go(N, bHeavy ? 0.08f : 0.14f);
 	const FDHDuelMove* M = Doing2();

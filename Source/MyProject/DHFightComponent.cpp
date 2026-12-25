@@ -1336,7 +1336,8 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	UCharacterMovementComponent* Mv = Body->GetCharacterMovement();
 	const bool bGround = Mv->IsMovingOnGround();
 	const FRotator Facing(0, Body->GetActorRotation().Yaw, 0);
-	if (Held != EDHFightInput::None && (HeldFor += DeltaTime) > BufferTime)
+	// one long frame must not throw a press away before it was looked at
+	if (Held != EDHFightInput::None && (HeldFor += FMath::Min(DeltaTime, 0.05f)) > BufferTime)
 	{
 		Held = EDHFightInput::None;
 	}

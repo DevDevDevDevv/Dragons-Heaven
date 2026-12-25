@@ -277,6 +277,8 @@ public:
 
 private:
 	friend struct FDHClash;
+	friend class UDHMechFists;
+	friend class UDHMechSword;
 	void Enter(EDHDuel New, float Seconds);
 	void Seek();
 	void Guarding(float DeltaTime, bool bKey);

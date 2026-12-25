@@ -12,8 +12,8 @@ class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 
 enum class EDHSwordMove : uint8 { Rack, Draw, Ready, CutOne, CutTwo, CutThree, Raise, Slam, Thrust, Guard, Sheathe,
-	/** The duel: a cut upwards, and what becomes of a blow or a guard. */
-	Rise, Parry, Missed, Deflected, Flinch, Broken, Bind, Won, Lost, Parted };
+	/** The duel: a cut upwards, the blade run through somebody who cannot answer, and what becomes of a blow or a guard. */
+	Rise, Finish, Parry, Missed, Deflected, Flinch, Broken, Bind, Won, Lost, Parted };
 
 /** Where hands, blade, chest and hips are at one moment, in the machine's own axes and carried by its chest. */
 struct FDHSwordPose

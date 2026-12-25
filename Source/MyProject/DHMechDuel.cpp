@@ -761,6 +761,12 @@ bool UDHMechDuel::Think(AActor* Enemy, float DeltaTime, FDHMechOrder& O)
 		const float Great = You->IsGuarding() ? K.Heavy * 2.f + 0.1f : bOpen ? K.Heavy * 1.6f : K.Heavy * 0.7f;
 		Wish.bHeavy = FMath::FRand() < Great;
 		Wish.Hold = FMath::FRandRange(0.45f, 1.15f) * (bOpen ? 0.7f : 1.f);
+		if (You->IsOpen() && You->Length - You->T > 1.7f && FMath::FRand() < 0.35f + K.Heavy * 0.5f)
+		{
+			// there is time for the finishing blow, which wants the whole charge
+			Wish.bHeavy = true;
+			Wish.Hold = Rules().ChargeTime * 0.75f;
+		}
 		Wish.Blows = Wish.bHeavy ? 0 : 1 + FMath::RandRange(0, FMath::RoundToInt32(K.Aggression * 2.6f));
 		MindRest = FMath::FRandRange(K.RestLeast, K.RestMost);
 		Pressed = 0.f;
