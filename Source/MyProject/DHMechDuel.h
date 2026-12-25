@@ -7,6 +7,7 @@
 #include "Components/ActorComponent.h"
 #include "DHMechDuel.generated.h"
 
+class UMaterialInstanceDynamic;
 class ADHMech;
 class UCanvas;
 class UDHMechMelee;
@@ -128,28 +129,58 @@ struct FDHDuelRules
 	UPROPERTY() float CaughtChance = 0.12f;
 
 	// ---- the struggle
-	UPROPERTY() float BindTime = 0.42f;
-	UPROPERTY() float StruggleTime = 4.f;
+	UPROPERTY() float BindTime = 0.16f;
+	/** After it whoever is ahead has won; and nobody has won sooner than this. */
+	UPROPERTY() float StruggleTime = 0.90f;
+	UPROPERTY() float ClashLeast = 0.60f;
+	/** Seconds both stand quite still as they meet, and at every push. */
+	UPROPERTY() float ClashStop = 0.05f;
+	UPROPERTY() float TickStop = 0.017f;
+	/** Of the speed they brought with them, what the two slide on with together; how fast at most; how soon it runs out by the second. */
+	UPROPERTY() float SlideShare = 0.7f;
+	UPROPERTY() float SlideMost = 1600.f;
+	UPROPERTY() float SlideFade = 1.0f;
+	/** How fast the one who is losing is driven back. */
+	UPROPERTY() float SlidePush = 700.f;
+	/** What coming in faster is worth on the balance. */
+	UPROPERTY() float SpeedHead = 0.20f;
 	/** What one press gains, what a brain gains in a second, between two equal machines. The balance runs from -1 to 1. */
-	UPROPERTY() float PressGain = 0.085f;
-	UPROPERTY() float MindGain = 0.42f;
+	UPROPERTY() float PressGain = 0.30f;
+	UPROPERTY() float MindGain = 1.30f;
 	/** Closer to the middle than this at the end, nobody has won. */
 	UPROPERTY() float DrawBand = 0.15f;
-	UPROPERTY() float WonTime = 0.8f;
-	UPROPERTY() float LostTime = 1.7f;
-	UPROPERTY() float PartedTime = 0.7f;
+	UPROPERTY() float WonTime = 0.5f;
+	/** The winner may move again after this, and goes off at this speed. */
+	UPROPERTY() float WonHeld = 0.12f;
+	UPROPERTY() float WonPace = 1500.f;
+	UPROPERTY() float LostTime = 1.3f;
+	UPROPERTY() float PartedTime = 0.45f;
 	UPROPERTY() float LostPush = 1500.f;
 	UPROPERTY() float LostDamage = 260.f;
 	/** What anybody else does to a machine locked in a clash. */
 	UPROPERTY() float ClashShelter = 0.35f;
 
+	// ---- a quick boost out of a light blow, or out of a clash: what it costs of the store on top of the boost itself
+	UPROPERTY() float CancelCost = 18.f;
+	/** The same out of the kick of a light gun. */
+	UPROPERTY() float KickCost = 8.f;
+
 	// ---- how it is shown
-	UPROPERTY() float SlowTo = 0.3f;
-	UPROPERTY() float SlowFor = 0.32f;
-	UPROPERTY() float ViewIn = 0.55f;
-	UPROPERTY() float ViewOut = 0.8f;
-	UPROPERTY() float ViewFov = 50.f;
-	UPROPERTY() float ViewTurn = 28.f;
+	UPROPERTY() float ViewIn = 0.10f;
+	UPROPERTY() float ViewOut = 0.25f;
+	UPROPERTY() float ViewFov = 40.f;
+	/** Degrees off the beam, towards the back of the pilot's own machine. */
+	UPROPERTY() float ViewTurn = 16.f;
+	/** How far below the point where they are locked the eye is, in cm. */
+	UPROPERTY() float ViewLow = 250.f;
+	/** Of the far desert behind a clash: how much of its colour goes, how much paper comes over it. */
+	UPROPERTY() float WashDull = 0.28f;
+	UPROPERTY() float WashVeil = 0.40f;
+	/** For a guard that breaks and for a finishing blow it stays longer and stands further off. */
+	UPROPERTY() float HoldFor = 1.6f;
+	UPROPERTY() float HoldIn = 0.30f;
+	UPROPERTY() float HoldFov = 48.f;
+	UPROPERTY() float HoldTurn = 26.f;
 	UPROPERTY() float ViewShake = 0.35f;
 };
 
@@ -268,6 +299,10 @@ public:
 	/** The brain at close quarters. True if it leads the machine this frame. */
 	bool Think(AActor* Enemy, float DeltaTime, FDHMechOrder& O);
 
+	/** What stands in the way of a quick boost: -1 nothing may cut this short, -2 not yet, else what it costs on top, which is taken at once if it goes. */
+	float Cancel(bool bGo);
+	/** It is the last blow: the view stays on it for a while. */
+	void Finishing() { Note(TEXT("finish")); Behold(); }
 	/** The view of a clash over the ordinary one. */
 	void View(float DeltaTime, FMinimalViewInfo& Out);
 	void Draw(UCanvas* Canvas, float Scale) const;
@@ -292,6 +327,9 @@ private:
 	/** Sound of the first name, or the second while there is no such sound yet. */
 	void Sound(const TCHAR* Name, const TCHAR* Else, const FVector& At, float Volume = 1.f, float Pitch = 1.f) const;
 	void Sparks(const FVector& At, const FVector& Way, float Size) const;
+	void Effect(const TCHAR* Name, const FVector& At, const FVector& Way, float Size) const;
+	/** The view stays on the two of them for a while: a guard has broken, or this is the last blow. */
+	void Behold();
 
 	UPROPERTY(Transient) TObjectPtr<ADHMech> Mech;
 	mutable int32 KindSerial = -1;
@@ -307,9 +345,17 @@ private:
 
 	// ---- the clash it is in
 	TSharedPtr<FDHClash> Lock;
+	void Wash(FMinimalViewInfo& Out, float Much);
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Washing;
+	bool bNoWash = false;
 	float ViewShare = 0.f;
+	/** Both from the middle of the machine, so that the view goes with it. */
 	FVector SeenAt = FVector::ZeroVector, SeenEye = FVector::ZeroVector;
-	float SeenFov = 50.f;
+	/** Who the longer look is at: he may fall while it lasts. */
+	TWeakObjectPtr<ADHMech> HoldOn;
+	float SeenFov = 50.f, HoldLeft = 0.f, HoldSide = 1.f, HoldShare = 0.f;
+	/** Where the pilot would like to go while the machine is locked. */
+	FVector Steer = FVector::ZeroVector;
 
 	// ---- the mind
 	enum class EReply : uint8 { None, Parry, Guard, Dodge, Take };

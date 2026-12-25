@@ -462,11 +462,65 @@ def blast_slam():
     return s.finish()
 
 
+PAPER = (0.97, 0.91, 0.78, 1.0)          # flat warm paper, never above 1: nothing to bloom
+INK = (0.060, 0.042, 0.032, 1.0)
+SPARK = (1.0, 0.74, 0.36, 1.0)
+CLASH = r'''
+// where steel meets steel: a cut in the paper. One long slit, one short, a small full heart; flat, with a thin line of ink round it
+float2 p = UV * 2 - 1;
+float2 q = abs(p);
+float k = lerp(0.6, 1, saturate(PCA));
+float a = 1 - smoothstep(0.0, 1.0, q.y), b = 1 - smoothstep(0.0, 0.72, q.x);
+float d = max(max(0.115 * a * a * step(q.y, 1) - q.x, 0.085 * b * b * step(q.x, 0.72) - q.y), 0.20 * k - (q.x + q.y));
+float2 r = abs(float2(p.x + p.y, p.x - p.y)) * 0.7071;
+float c = 1 - smoothstep(0.0, 0.46, max(r.x, r.y));
+d = max(d, 0.050 * c * c - min(r.x, r.y));
+float w = fwidth(d) + 0.002;
+float body = smoothstep(-0.012 - w, -0.012 + w, d), core = smoothstep(-w, w, d);
+body *= step(max(q.x, q.y), 0.985);
+return float4(lerp(float3(0.10, 0.065, 0.045), float3(0.97, 0.91, 0.78), core), body);
+'''
+
+
+def clash_material():
+    """the heart of a clash, in flat paint"""
+    m = new_material('M_DH_ClashCore', folder=FXD, blend=BM.BLEND_TRANSLUCENT, shading=SM.MSM_UNLIT, two_sided=True)
+    m.set_editor_property('translucency_pass', unreal.MaterialTranslucencyPass.MTP_AFTER_DOF)
+    MEL.set_material_usage(m, MU.MATUSAGE_NIAGARA_SPRITES)
+    g = M(m)
+    pc = g.node(unreal.MaterialExpressionParticleColor)
+    c = g.custom(CLASH, [('UV', g.uv(0)), ('PCA', (pc, 'A'))], out_type=F4, desc='cut in the paper')
+    g.out(g.custom('return S.rgb;', [('S', c)], desc='colour'), MP.MP_EMISSIVE_COLOR)
+    g.out(g.custom('return S.a;', [('S', c)], out_type=F1, desc='shape'), MP.MP_OPACITY)
+    return g.done()
+
+
+HARD = [(0.0, 1.0), (0.72, 1.0), (1.0, 0.0)]
+
+
 def blast_clash():
+    """a block, a parry, a blow that lands: a cut of light and sparks. No smoke: whoever fights has to see the blades"""
     s = Sys('NS_DH_Clash')
-    one(s, 'Star', 2, (0.07, 0.12), (500, 900), 'M_DH_Flash')
-    burst_cone(s, 'Sparks', 60, (0.25, 0.8), (1.0, 0.72, 0.30, 1.0), (5, 40, 12, 170), (900, 4200), 75, 1.2, (1, 1, .3), None, gravity=(0, 0, -900), streak=True, radius=30.0)
-    burst_cone(s, 'Dust', 6, (0.4, 0.9), SMOKE + (0.5,), (90, 200), (200, 900), 60, 3.0, (0.5, 1.4, 2.0), 'M_DH_Billow', radius=30.0)
+    one(s, 'Star', 1, (0.06, 0.09), (420, 560), 'M_DH_ClashCore')
+    burst_cone(s, 'Sparks', 34, (0.18, 0.55), SPARK, (4, 60, 9, 210), (1200, 4600), 60, 1.4, (1, 1, .3), None, gravity=(0, 0, -900), streak=True, radius=20.0, fade=HARD)
+    burst_cone(s, 'White', 10, (0.08, 0.18), PAPER, (6, 160, 12, 380), (2600, 6000), 46, 2.0, (1, 1, .5), None, streak=True, radius=20.0, fade=HARD)
+    return s.finish()
+
+
+def blast_clash_core():
+    """both locked: the cut stands for a few pictures and throws thin lines all round, white ones and a few of ink"""
+    s = Sys('NS_DH_ClashCore')
+    one(s, 'Star', 1, (0.08, 0.11), (470, 560), 'M_DH_ClashCore', grow=(1.0, 0.9, 0.6), alpha=((0.0, 1.0), (1.0, 0.6)))
+    burst_cone(s, 'White', 14, (0.07, 0.13), PAPER, (5, 220, 10, 520), (3200, 6500), 180, 1.5, (1, 1, .5), None, streak=True, radius=60.0, fade=HARD)
+    burst_cone(s, 'Ink', 12, (0.06, 0.12), INK, (4, 180, 8, 460), (3800, 7000), 180, 1.0, (1, 1, .5), None, streak=True, radius=170.0, fade=HARD)
+    return s.finish()
+
+
+def blast_clash_grind():
+    """steel sliding along steel: one narrow sheet of sparks the way it is turned"""
+    s = Sys('NS_DH_ClashGrind')
+    burst_cone(s, 'Sparks', 20, (0.16, 0.46), SPARK, (7, 80, 13, 260), (1400, 4400), 13, 1.2, (1, 1, .3), None, gravity=(0, 0, -1100), streak=True, radius=10.0, fade=HARD)
+    burst_cone(s, 'White', 5, (0.07, 0.15), PAPER, (5, 140, 9, 340), (3000, 5200), 7, 1.5, (1, 1, .5), None, streak=True, radius=8.0, fade=HARD)
     return s.finish()
 
 
@@ -623,7 +677,7 @@ def beam_gather():
     return gather('NS_DH_Gather', (1.0, 0.82, 0.50, 1.0), 1.0)
 
 
-EFFECTS = (blast_burst, blast_missile, blast_shell, blast_siege, blast_slam, blast_clash, sand_front, linger, trails, muzzle_auto, muzzles, beam_hit, beam_gather, mech_jet, mech_step, mech_wake, dragon_burst, dragon_muzzle, dragon_gather)
+EFFECTS = (blast_burst, blast_missile, blast_shell, blast_siege, blast_slam, blast_clash, blast_clash_core, blast_clash_grind, sand_front, linger, trails, muzzle_auto, muzzles, beam_hit, beam_gather, mech_jet, mech_step, mech_wake, dragon_burst, dragon_muzzle, dragon_gather)
 
 
 def effects(only=None):

@@ -114,6 +114,8 @@ public:
 	void Puff(const FVector& At, const FVector& Speed, float Size, float Life, float Heat, float Rise = 260.f, float Delay = 0.f, float Tone = 0.f);
 	/** Hurts and pushes everything in a ball at once. */
 	void Harm(const FVector& At, float Radius, float Damage, float Push, AActor* Causer, AActor* Skip = nullptr);
+	/** For this frame nothing of the smoke may stand between the eye and this place: what is in the way shrinks to the ground in a tenth of a second. */
+	void Clear(const FVector& Eye, const FVector& Place, float Floor, bool bEyeOnly = false);
 	void Print(const FVector& At, float Yaw, float Size);
 	void Linger(const FVector& At, float Radius, float Seconds, float Rate);
 
@@ -176,6 +178,9 @@ private:
 	TArray<FClod> Flying;
 	TArray<FPuff> Smoke;
 	TArray<FDust> Dusts;
+	FVector ClearEye = FVector::ZeroVector, ClearAt = FVector::ZeroVector;
+	float ClearFloor = 0.f, ClearLeft = 0.f, ClearNext = 0.f;
+	bool bClearEye = false;
 	TArray<TWeakObjectPtr<UDecalComponent>> Scars;
 	int32 Shown = 0, NextPrint = 0;
 };

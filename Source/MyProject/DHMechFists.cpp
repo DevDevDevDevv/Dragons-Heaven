@@ -357,8 +357,22 @@ void UDHMechFists::Stance(EDHDuel State, float InSeconds)
 	bStance = true;
 	Step = 0;
 	const FDHDuelBook* B = Pages();
-	const float Blend = State == EDHDuel::Guard ? 0.13f : State == EDHDuel::Parry ? 0.06f : State == EDHDuel::Clash ? 0.22f : State == EDHDuel::Missed ? 0.18f : 0.09f;
+	const float Blend = State == EDHDuel::Guard ? 0.13f : State == EDHDuel::Parry ? 0.06f : State == EDHDuel::Clash ? 0.07f : State == EDHDuel::Missed ? 0.18f : 0.09f;
 	Go(B && B->Find(N) ? N : NAME_None, Blend, InSeconds);
+}
+
+int32 UDHMechFists::Bound() const
+{
+	const FDHDuelMove* M = Doing2();
+	return !M || !M->IsBlow() ? 0 : M->bHeavy ? 2 : T > M->To || (bLanded && T > (M->From + M->To) * 0.5f) ? 1 : 3;
+}
+
+void UDHMechFists::Loose()
+{
+	bQueue = false;
+	Step = 0;
+	Rest = 0.f;
+	Go(NAME_None, 0.16f);
 }
 
 void UDHMechFists::Strike(bool bChain)
@@ -375,7 +389,7 @@ void UDHMechFists::Strike(bool bChain)
 	if (bHeavy && Charge > UDHMechDuel::Rules().FinishCharge && B->Find(TEXT("finish")) && Mech->Duel->GetFoe() && Mech->Duel->GetFoe()->Duel->IsOpen())
 	{
 		N = TEXT("finish");		// somebody who cannot answer gets the great one
-		Mech->Duel->Note(TEXT("finish"));
+		Mech->Duel->Finishing();
 	}
 	Go(N, bHeavy ? 0.08f : 0.14f);
 	const FDHDuelMove* M = Doing2();

@@ -87,7 +87,7 @@ def state(who):
     return str(M[who].duel.get_state()).split('.')[-1].split(':')[0]
 
 
-WORDS = ('hit', 'hitheavy', 'washit', 'blocked', 'wasblocked', 'broke', 'wasbroken', 'parried', 'wasparried', 'missed', 'flinched', 'tired', 'met', 'clash', 'clashwon', 'clashlost', 'clashdraw', 'press', 'finish')
+WORDS = ('hit', 'hitheavy', 'washit', 'blocked', 'wasblocked', 'broke', 'wasbroken', 'parried', 'wasparried', 'missed', 'flinched', 'tired', 'met', 'clash', 'clashwon', 'clashlost', 'clashdraw', 'press', 'finish', 'clashout', 'cancel')
 
 
 def mark(tag):
@@ -119,7 +119,7 @@ def fists(a, b, gap=1000):
     def steps():
         return 9, [(0, put(a, b, gap)), (0.1, clash(0)), (1.8, mark('0')), (2, bid('a', 'strike', 4.0)), (3, note), (4.5, note),
                    (6.6, lambda: say(since('0', 'b', 'washit') > 0 and since('0', 'b', 'hp') < 0, '%s strikes %s: %d blows, %.0f of its health' % (a, b, since('0', 'b', 'washit'), since('0', 'b', 'hp')))),
-                   (6.7, lambda: say(since('0', 'a', 'hp') == 0, 'nothing came back from a machine that only stands'))]
+                   (6.7, lambda: say(since('0', 'a', 'hp') == 0 or hp('b') <= 0, 'nothing came back from a machine that only stands' + (', it blew up' if hp('b') <= 0 else '')))]
     return steps
 
 
@@ -297,10 +297,69 @@ sword.long = 190
 
 
 # ---------------------------------------------------------------- she sits in one herself: keys, view, meter, the way back
+def kicks():
+    """her quick boost after a shot: a light gun's kick is cut short for a little more, a heavy shot has to be stood through"""
+    def seat():
+        c = getattr(p.me(), 'capsule_component', None)
+        p.me().set_actor_location(unreal.Vector(AT[0], AT[1], ground(*AT) + (c.get_scaled_capsule_half_height() if c else 100) + 30), False, True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-1, yaw=0))
+
+    def top():
+        if M:
+            S['top'] = max(S.get('top', 0), p.me().get_velocity().length())
+            S['low'] = min(S.get('low', 9), p.me().get_energy())
+
+    def begin():
+        S.update(top=0, low=9, e=p.me().get_energy())
+
+    def end(tag):
+        def f():
+            S[tag] = (S['top'], S['e'] - S['low'])
+            tell('%s: at most %.0f cm a second, store down by %.3f' % ((tag,) + S[tag]))
+        return f
+    def shot(tag, after):
+        """the boost key goes down so many seconds after the shot itself, which shows in the heat"""
+        def f():
+            me, now = p.me(), unreal.GameplayStatics.get_time_seconds(p.world())
+            if S.get('fired') is None and me.get_heat() > S['heat'] + .004:
+                S['fired'] = now
+                tell('%s: fired, heat %.3f to %.3f' % (tag, S['heat'], me.get_heat()))
+            elif S.get('fired') is None:
+                S['heat'] = me.get_heat()
+            if not S.get('out') and S.get('fired') is not None and now >= S['fired'] + after:
+                S['out'] = True
+                begin()
+                out()
+            elif S.get('out'):
+                top()
+        return f
+
+    def fresh():
+        S.update(fired=None, out=False, top=0, low=9, e=1, heat=p.me().get_heat())
+    out = p.key('A+LeftAlt', .1)
+    M.clear()
+    s, t = [(2.4, seat), (3.4, p.board(KIND['Castellan'])), (5, seat), (5.2, lambda: M.update(a=p.me()))], 7.0
+    s += [(t, seat), (t + 1, begin), (t + 1.02, out)] + [(t + 1.04 + i * .04, top) for i in range(10)] + [(t + 1.5, end('plain'))]
+    t += 4
+    for tag, key in (('light', 'LeftMouseButton'), ('heavy', 'RightMouseButton')):
+        if tag == 'heavy':
+            s += [(t, p.board(KIND['Tollkeeper'])), (t + 1.6, lambda: M.update(a=p.me()))]
+            t += 3
+        s += [(t, seat), (t + 1, fresh), (t + 1.02, p.key(key, .5 if tag == 'light' else 2.2)), (t + .9, lambda: tell('in the ' + p.me().get_name()))] + [(t + 1.04 + i * .03, shot(tag, .1)) for i in range(90)] + [(t + 3.9, end(tag))]
+        t += 5
+    s += [(t, lambda: say(S['light'][0] > 2000 and S['light'][1] > S['plain'][1] + .03, 'a boost cuts the kick of a light gun short, for a price')),
+          (t + .1, lambda: say(S.get('out') and S['heavy'][0] < 1500, 'none out of a heavy shot')), (t + .5, M.clear)]
+    w.go(sorted(s, key=lambda x: x[0]))
+
+
+kicks.long = 60
+
+
 def hers(kind='Castellan', foe='Tollkeeper', every=.16, whole=True):
     """whole: with the other keys and with pictures, which slow the thumb down; else only the struggle"""
     def seat():
-        p.me().set_actor_location(unreal.Vector(AT[0], AT[1], ground(*AT) + 700), False, True)
+        c = getattr(p.me(), 'capsule_component', None)
+        p.me().set_actor_location(unreal.Vector(AT[0], AT[1], ground(*AT) + (c.get_scaled_capsule_half_height() if c else 100) + 30), False, True)
         p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-3, yaw=0))
 
     def there():
@@ -336,15 +395,234 @@ def hers(kind='Castellan', foe='Tollkeeper', every=.16, whole=True):
          (18, face), (18.4, p.key('R', 1.6)), (19.4, p.shot('duel_her_guard')), (19.5, lambda: say(state('a') == 'GUARD', 'the guard is up with the key: ' + state('a'))),
          (21.4, there), (22.0, face), (22.3, clash(1)), (22.4, mark('1')), (22.6, bid('a', 'lock', 1))]
     s = s if whole else [x for x in s if x[0] < 8 or 8.9 < x[0] < 9.05 and x[1] is s[5][1] or x[0] > 21]
-    s += [(22.8 + i * every, p.key('E', every * .45)) for i in range(int(4.3 / every))]
-    s += [(22.7 + i * .5, p.shot('duel_her_clash%d' % i)) for i in range(9)] if whole else [(24.4, p.pic('duel_her_push')), (25.4, p.pic('duel_her_push2'))]
-    s += [(23.6, eye('in it')), (24, note), (25, note)]
+    s += [(22.8 + i * every, p.key('E', every * .45)) for i in range(int(1.4 / every))]
+    s += [(23.0, eye('in it')), (24, note), (25, note)]
     s += [(29.5, struggled), (30, clash(-1)), (31, face), (31.8, eye('after')), (32, same), (32.2, p.key('W', 1.5)),
           (33.2, lambda: say(p.me().get_velocity().length() > 150, 'and she walks again: %.0f' % p.me().get_velocity().length())), (34.4, M.clear)]
     w.go(sorted(s, key=lambda x: x[0]))
 
 
 hers.long = 80
+
+
+def quick():
+    """how long a clash holds, how far the two slide on, and that both are soon themselves again"""
+    pairs = [('Castellan', 'Tollkeeper', 0, ''), ('Castellan', 'Tollkeeper', 1900, ''), ('Tollkeeper', 'Courser', 1900, 'a'), ('Thresher', 'Carillon', 1200, 'b')]
+    M.clear()
+    s, t = [(2.4, away)], 3.0
+    for a, b, fast, who in pairs:
+        def run(fast=fast):
+            S['q'] = []
+            M['a'].duel.bid('lock', max(fast, 1))
+
+        def look(who=who):
+            now = unreal.GameplayStatics.get_time_seconds(p.world())
+            S['q'].append((now, state('a'), state('b'), M['a'].get_actor_location(), M['b'].get_actor_location(), M['a'].custom_time_dilation))
+            if who and state(who) == 'CLASH':
+                M[who].duel.bid('mash', .3)
+
+        def told(a=a, b=b, fast=fast, who=who):
+            q = [x for x in S['q'] if x[1] == 'CLASH']
+            if not q:
+                return say(False, '%s and %s did not lock' % (a, b))
+            long, far = q[-1][0] - q[0][0], (q[-1][3] - q[0][3]).length()
+            gaps = [(x[3] - x[4]).length() for x in q]
+            free = [x[0] for x in S['q'] if x[0] > q[-1][0] and x[1] in ('FREE', 'GUARD')]
+            r = {k: tuple(since('0', k, n) for n in ('clashwon', 'clashlost', 'clashdraw')) for k in 'ab'}
+            say(.5 <= long <= 1.25, '%s and %s at %d: locked %.2f s, slid %.0f cm, %.0f to %.0f apart, a free %.2f s later, %s, frozen in %d of %d looks' % (
+                a, b, fast, long, far, min(gaps), max(gaps), (free[0] - q[-1][0]) if free else -1, r, sum(x[5] < .5 for x in q), len(q)))
+            if who:
+                say(r[who][0] > 0, 'the one that pushes wins: ' + who)
+        s += [(t, put(a, b, 1050, hulls=330)), (t + .1, clash(1)), (t + 1.8, mark('0')), (t + 2, run)] + [(t + 2.03 + i * .04, look) for i in range(75)] + [(t + 5.4, told)]
+        t += 6
+    w.go(sorted(s + [(t, clash(-1)), (t + .1, clear)], key=lambda x: x[0]))
+
+
+quick.long = 75
+
+
+def dash():
+    """her quick boost: out of a clash, out of a light blow at a price, never out of a great one"""
+    def seat():
+        c = getattr(p.me(), 'capsule_component', None)
+        p.me().set_actor_location(unreal.Vector(AT[0], AT[1], ground(*AT) + (c.get_scaled_capsule_half_height() if c else 100) + 30), False, True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-3, yaw=0))
+
+    def there(hulls=330):
+        def f():
+            m = p.bench().spawn_mech(KIND['Tollkeeper'], 1)
+            x, y = p.me().get_actor_location().x + 1080, p.me().get_actor_location().y
+            half = m.capsule_component.get_scaled_capsule_half_height()
+            m.set_actor_location_and_rotation(unreal.Vector(x, y, ground(x, y) + half + 20), unreal.Rotator(roll=0, pitch=0, yaw=180), False, True)
+            m.duel.set_editor_property('bPuppet', True)
+            if 'b' in M:
+                M['b'].destroy_actor()
+            M.update(a=p.me(), b=m)
+            near(p.me(), m, hulls)
+            p.bench().set_invulnerable(True)
+        return f
+
+    def power(tag):
+        def f():
+            S[tag] = p.me().get_energy()
+        return f
+
+    def went(tag, what, want):
+        def f():
+            v, n = p.me().get_velocity().length(), since('1', 'a', what)
+            tell('%s: %.0f cm a second, store %.2f to %.2f, %s %d, state %s' % (tag, v, S['e'], p.me().get_energy(), what, n, state('a')))
+            say((v > 2000) == want and (n > 0) == (want and what != 'hitheavy' or what == 'hitheavy'), tag)
+        return f
+    M.clear()
+    face = p.look_at(lambda: M['b'], 100)
+    out = p.key('A+LeftAlt', .12)
+    s = [(2.4, seat), (3.4, p.board(KIND['Castellan'])), (5, seat),
+         (7, there()), (8.4, face), (8.5, clash(1)), (8.6, mark('1')), (8.7, bid('a', 'lock', 1)), (9.1, power('e')), (9.12, out), (9.3, went('a quick boost out of the clash', 'clashout', True)),
+         (9.5, clash(0)), (11, seat), (11.4, there()), (12.6, face), (12.8, p.key('E', .12)), (15, seat), (15.2, there()), (16.4, face), (16.8, mark('1')), (16.9, p.key('E', .12)), (17.0, power('e'))]
+    # one look at every twentieth of a second: the boost key goes down as soon as the blade is through
+    s += [(17.0 + i * .05, lambda: S.__setitem__('gone', True) or out() if since('1', 'b', 'washit') > 0 and not S.get('gone') else None) for i in range(24)]
+    s += [(17.05 + i * .05, lambda: S.__setitem__('top', max(S.get('top', 0), p.me().get_velocity().length()))) for i in range(40)]
+    s += [(19.2, lambda: say(S['top'] > 2000 and since('1', 'a', 'cancel') > 0, 'a quick boost out of a light blow: %.0f cm a second, cut short %d' % (S['top'], since('1', 'a', 'cancel')))),
+          (20, seat), (20.2, there()), (21.4, face), (21.6, mark('1')), (21.7, p.key('E', 1.0)), (21.8, lambda: S.update(gone=False, top=0))]
+    s += [(22.75 + i * .05, lambda: S.__setitem__('gone', True) or out() if since('1', 'a', 'hitheavy') > 0 and not S.get('gone') else None) for i in range(24)]
+    s += [(22.8 + i * .05, lambda: S.__setitem__('top', max(S.get('top', 0), p.me().get_velocity().length())) if S.get('gone') else None) for i in range(12)]
+    s += [(24.2, lambda: say(bool(S.get('gone')) and S['top'] < 2000 and since('1', 'a', 'cancel') == 0, 'none out of a great blow: pressed %s, at most %.0f cm a second' % (S.get('gone'), S['top']))),
+          (25, clash(-1)), (26, M.clear)]
+    w.go(sorted(s, key=lambda x: x[0]))
+
+
+dash.long = 75
+
+
+def holds():
+    """the longer look: she breaks a guard with a great blow, then ends it with another"""
+    def seat():
+        c = getattr(p.me(), 'capsule_component', None)
+        p.me().set_actor_location(unreal.Vector(AT[0], AT[1], ground(*AT) + (c.get_scaled_capsule_half_height() if c else 100) + 30), False, True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-3, yaw=0))
+
+    def there(foe):
+        def f():
+            m = p.bench().spawn_mech(KIND[foe], 1)
+            x, y = p.me().get_actor_location().x + 1080, p.me().get_actor_location().y
+            half = m.capsule_component.get_scaled_capsule_half_height()
+            m.set_actor_location_and_rotation(unreal.Vector(x, y, ground(x, y) + half + 20), unreal.Rotator(roll=0, pitch=0, yaw=180), False, True)
+            m.duel.set_editor_property('bPuppet', True)
+            if 'b' in M:
+                M['b'].destroy_actor()
+            M.update(a=p.me(), b=m)
+            near(p.me(), m, 330)
+            p.bench().set_invulnerable(True)
+        return f
+
+    def eye(tag):
+        def f():
+            c = unreal.GameplayStatics.get_player_camera_manager(p.world(), 0)
+            S[tag] = (c.get_fov_angle(), (c.get_camera_location() - p.me().get_actor_location()).length())
+            tell('%s: angle %.0f, %.0f cm away, %s and %s' % ((tag,) + S[tag] + (state('a'), state('b'))))
+        return f
+    def watch():
+        """pictures only while the longer look lasts, with the marks on"""
+        if M and len(shots) < 34 and unreal.GameplayStatics.get_player_camera_manager(p.world(), 0).get_fov_angle() < 74:
+            n = len(shots)
+            p.shot('duel_hold_%02d' % n)()
+            shots.append(n)
+            tell('picture %d: %s and %s' % (n, state('a'), state('b')))
+
+    def lines():
+        tell(M['a'].duel.say() + ' | ' + M['b'].duel.say())
+    shots = []
+    M.clear()
+    face = p.look_at(lambda: M['b'], 100)
+    s = [(2.4, seat), (3.4, p.board(KIND['Castellan'])), (5, seat), (5.6, there('Tollkeeper')), (7, face), (7.1, clash(0)), (7.2, mark('0')), (7.3, eye('before'))]
+    s += [(7.4 + i * 4, bid('b', 'guard', 2.6)) for i in range(3)] + [(7.6 + i * 4, p.key('E', 1.5)) for i in range(3)] + [(9.8 + i * 4, lines) for i in range(3)]
+    s += [(8.8 + i * .16, watch) for i in range(70)]
+    s += [(20.4, lambda: say(since('0', 'a', 'broke') > 0, 'the guard breaks: %d, last blows %d' % (since('0', 'a', 'broke'), since('0', 'a', 'finish')))), (20.6, eye('after')),
+          (20.7, lambda: say(abs(S['after'][0] - S['before'][0]) < 1.5 and abs(S['after'][1] - S['before'][1]) < 260, 'the ordinary view is back')), (21, clash(-1)), (21.2, M.clear)]
+    w.go(sorted(s, key=lambda x: x[0]))
+
+
+holds.long = 65
+
+
+def when():
+    """how soon both blades stand where they are locked: numbers, no pictures"""
+    def seat():
+        c = getattr(p.me(), 'capsule_component', None)
+        p.me().set_actor_location(unreal.Vector(AT[0], AT[1], ground(*AT) + (c.get_scaled_capsule_half_height() if c else 100) + 30), False, True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-3, yaw=0))
+
+    def there(foe):
+        def f():
+            m = p.bench().spawn_mech(KIND[foe], 1)
+            x, y = p.me().get_actor_location().x + 1080, p.me().get_actor_location().y
+            half = m.capsule_component.get_scaled_capsule_half_height()
+            m.set_actor_location_and_rotation(unreal.Vector(x, y, ground(x, y) + half + 20), unreal.Rotator(roll=0, pitch=0, yaw=180), False, True)
+            m.duel.set_editor_property('bPuppet', True)
+            if 'b' in M:
+                M['b'].destroy_actor()
+            M.update(a=p.me(), b=m)
+            near(p.me(), m, 330)
+            p.bench().set_invulnerable(True)
+        return f
+
+    def look():
+        q = []
+        for k in 'ab':
+            m = M[k]
+            h, l = m.mesh.get_socket_location('hand_R'), m.get_actor_location()
+            f = m.mesh.get_socket_location('sword')
+            q.append('%s %.2f hand %.0f %.0f sword %.0f %.0f' % (state(k), m.custom_time_dilation, (h - l).x, (h - l).z, (f - l).x, (f - l).z))
+        tell('%.3f ' % unreal.GameplayStatics.get_time_seconds(p.world()) + ' | '.join(q))
+    M.clear()
+    face = p.look_at(lambda: M['b'], 100)
+    s, t = [(2.4, seat), (3.4, p.board(KIND['Castellan']))], 5.0
+    for k in range(2):
+        s += [(t, seat), (t + .6, there('Castellan')), (t + 2, face), (t + 2.1, clash(1)), (t + 2.3, lambda: M['a'].duel.bid('lock', 1700))] + [(t + 2.28 + i * .025, look) for i in range(34)]
+        t += 6
+    w.go(sorted(s + [(t, clash(-1)), (t + .5, M.clear)], key=lambda x: x[0]))
+
+
+when.long = 45
+
+
+def snaps():
+    """what she sees of a clash, picture by picture: with the marks on the screen, then without"""
+    def seat():
+        c = getattr(p.me(), 'capsule_component', None)
+        p.me().set_actor_location(unreal.Vector(AT[0], AT[1], ground(*AT) + (c.get_scaled_capsule_half_height() if c else 100) + 30), False, True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-3, yaw=0))
+
+    def there(foe):
+        def f():
+            m = p.bench().spawn_mech(KIND[foe], 1)
+            x, y = p.me().get_actor_location().x + 1080, p.me().get_actor_location().y
+            half = m.capsule_component.get_scaled_capsule_half_height()
+            m.set_actor_location_and_rotation(unreal.Vector(x, y, ground(x, y) + half + 20), unreal.Rotator(roll=0, pitch=0, yaw=180), False, True)
+            m.duel.set_editor_property('bPuppet', True)
+            if 'b' in M:
+                M['b'].destroy_actor()
+            M.update(a=p.me(), b=m)
+            near(p.me(), m, 330)
+            p.bench().set_invulnerable(True)
+        return f
+
+    def go():
+        M['a'].duel.bid('lock', 1700)
+        tell('%s: %s' % (state('a'), M['a'].duel.say()))
+    M.clear()
+    s, t = [(2.4, seat), (3.4, p.board(KIND['Castellan']))], 5.0
+    face = p.look_at(lambda: M['b'], 100)
+    for k, (foe, tag, pic, first) in enumerate((('Tollkeeper', 'ui', p.shot, 0), ('Tollkeeper', 'pic', p.pic, 0), ('Thresher', 'pic', p.pic, .05), ('Castellan', 'pic', p.pic, .05))):
+        s += [(t, seat), (t + .6, there(foe)), (t + 2, face), (t + 2.1, clash(1)), (t + 2.3, go)]
+        # a tenth as fast, so that the pictures keep up with it
+        s += [(t + 2.31, lambda: p.cmd('slomo 0.12'))] + [(t + 2.34 + i * .085, pic('duel_snap%d_%d' % (k, i))) for i in range(18)] + [(t + 3.95, lambda: p.cmd('slomo 1'))]
+        s += [(t + 2.55 + i * .2, p.key('E', .12)) for i in range(5)]
+        t += 6
+    w.go(sorted(s + [(t, clash(-1)), (t + .5, M.clear)], key=lambda x: x[0]))
+
+
+snaps.long = 120
 
 
 def push():

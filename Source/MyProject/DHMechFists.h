@@ -88,6 +88,8 @@ public:
 	virtual bool Steel(FVector& HeelAt, FVector& PointAt) const override;
 	virtual bool Busy() const override { return bCharging || IsStriking(); }
 	virtual void Met(EDHMeet How) override;
+	virtual int32 Bound() const override;
+	virtual void Loose() override;
 
 	/** Whose book it reads from. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") FName Book;

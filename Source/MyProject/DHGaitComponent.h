@@ -90,6 +90,9 @@ public:
 	FVector ExtraOffset = FVector::ZeroVector;
 	FQuat ExtraTurn = FQuat::Identity;
 
+	/** Pushing against something: it slides with one foot before it and one behind, whichever way it is driven. */
+	bool bBraced = false;
+
 	FDHFootfall OnFootfall;
 
 	/** Sets the feet under the body where it stands now. */

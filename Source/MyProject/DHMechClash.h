@@ -1,4 +1,5 @@
-// Two blows that meet: both machines are locked at one point and push. One object for the two of them, led by the first.
+// Two blows that meet: both machines are locked at one point and push, sliding on with the speed they brought. One object for the two
+// of them, led by the first. It is over in about a second.
 
 #pragma once
 
@@ -19,6 +20,10 @@ struct FDHClash
 	void Step(float DeltaTime);
 	/** Lets go of both without a winner. */
 	void Break();
+	/** One of them boosts out of it: nobody has won. */
+	void Quit(UDHMechDuel* Who);
+	/** May this one still boost out of it? */
+	bool MayQuit(const UDHMechDuel* Who) const;
 
 	bool IsFirst(const UDHMechDuel* D) const { return A.Get() == D; }
 	UDHMechDuel* Other(const UDHMechDuel* D) const { return A.Get() == D ? B.Get() : A.Get(); }
@@ -34,18 +39,29 @@ struct FDHClash
 	/** 0 to 1: how far both have come to it. */
 	float Bound = 0.f;
 	float Balance = 0.f, Seconds = 0.f, Pulse = 0.f;
+	/** 1 at the moment of a push, gone a tenth of a second later: what shakes the meter. */
+	float Tick = 0.f;
+	/** How fast the two of them slide over the ground together, and how far that is in one frame. */
+	FVector Going = FVector::ZeroVector, Ahead = FVector::ZeroVector;
 	bool bBlades = false;
 	/** From which side it is watched. */
 	float SideOf = 1.f, Orbit = 0.f;
 
 private:
 	void End(UDHMechDuel* Winner, UDHMechDuel* Loser);
-	float PushOf(UDHMechDuel* D, float DeltaTime);
-	void Slow(bool bOn);
+	float PushOf(UDHMechDuel* D);
+	/** Both stand still for a moment, and nobody else. */
+	void Freeze(float Seconds);
+	void Thaw();
+	/** The flash where steel meets steel, and what flies off along it. */
+	void Flash(float Size, float Grit) const;
 
 	TWeakObjectPtr<UDHMechDuel> A, B;
 	TWeakObjectPtr<UWorld> World;
 	FVector Axis = FVector::ForwardVector;
-	float AheadA = 360.f, AheadB = 360.f, Power = 1.f, NextSpark = 0.f, NextGroan = 0.f, SlowLeft = 0.f, Seed = 0.f, Pushed = 0.f;
-	bool bSlow = false, bSeen = false;
+	float AheadA = 360.f, AheadB = 360.f, Power = 1.f, NextSpark = 0.f, NextGroan = 0.f, NextTick = 0.f, Seed = 0.f, Pushed = 0.f;
+	float Heave[2] = {0.f, 0.f};
+	FVector Drift = FVector::ZeroVector;
+	double Began = 0., Until = 0.;
+	bool bFrozen = false;
 };

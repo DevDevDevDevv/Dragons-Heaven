@@ -18,6 +18,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -110,6 +111,11 @@ void UDHMechDuel::Bid(FName What, float Seconds)
 		FDHBlow B;
 		if (Foe.IsValid() && !Lock)
 		{
+			if (Seconds > 100.f)
+			{
+				// coming in at this speed
+				Mech->GetCharacterMovement()->Velocity = (Foe->GetActorLocation() - Mech->GetActorLocation()).GetSafeNormal2D() * Seconds;
+			}
 			LocksWith(Foe->Duel, B, nullptr, 1.f);
 		}
 		Bidden = NAME_None;
@@ -148,12 +154,53 @@ bool UDHMechDuel::Faces(const FVector& Way) const
 	return (Look | Way.GetSafeNormal2D()) > FMath::Cos(FMath::DegreesToRadians(Rules().GuardArc));
 }
 
+float UDHMechDuel::Cancel(bool bGo)
+{
+	float Price = 0.f;
+	for (UDHMechWeapon* W : Mech->Weapons)
+	{
+		UDHMechMelee* X = Cast<UDHMechMelee>(W);
+		const int32 K = X ? X->Bound() : 0;
+		if (K >= 2)
+		{
+			return K == 2 ? -1.f : -2.f;		// whoever throws a great blow stands by it; a light one has to come home first
+		}
+		if (K == 1)
+		{
+			Price = Rules().CancelCost;
+			if (bGo)
+			{
+				X->Loose();
+				Note(TEXT("cancel"));
+			}
+		}
+	}
+	if (Hands && !Mech->Weapons.Contains(Hands))
+	{
+		const int32 K = Hands->Bound();
+		if (K >= 2)
+		{
+			return K == 2 ? -1.f : -2.f;
+		}
+		if (K == 1)
+		{
+			Price = Rules().CancelCost;
+			if (bGo)
+			{
+				Hands->Loose();
+				Note(TEXT("cancel"));
+			}
+		}
+	}
+	return Price;
+}
+
 bool UDHMechDuel::IsHelpless() const
 {
 	switch (State)
 	{
+	case EDHDuel::Won: return T < Rules().WonHeld;
 	case EDHDuel::Clash:
-	case EDHDuel::Won:
 	case EDHDuel::Lost:
 	case EDHDuel::Flinch: return true;
 	case EDHDuel::Deflected: return T < Length * 0.7f;
@@ -211,9 +258,9 @@ bool UDHMechDuel::Drives(FVector& V) const
 {
 	if (State == EDHDuel::Clash && Lock)
 	{
-		// a few heavy steps to where both can brace themselves
+		// to where both can brace themselves, and on over the ground with whatever they brought
 		const FVector To = Lock->StandOf(this) - Mech->GetActorLocation();
-		V = (FVector(To.X, To.Y, 0.) * 5.5).GetClampedToMaxSize(620.);
+		V = Lock->Going + (FVector(To.X, To.Y, 0.) * 9.).GetClampedToMaxSize(1500.);
 		return true;
 	}
 	if (State == EDHDuel::Lost || State == EDHDuel::Parted || State == EDHDuel::Deflected || State == EDHDuel::Won || (State == EDHDuel::Broken && T < Rules().BreakHelpless))
@@ -248,9 +295,23 @@ void UDHMechDuel::Sound(const TCHAR* Name, const TCHAR* Else, const FVector& At,
 
 void UDHMechDuel::Sparks(const FVector& At, const FVector& Way, float Size) const
 {
-	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_Clash")))
+	Effect(TEXT("NS_DH_Clash"), At, Way, Size);
+}
+
+void UDHMechDuel::Effect(const TCHAR* Name, const FVector& At, const FVector& Way, float Size) const
+{
+	if (UNiagaraSystem* N = FDHStock::Fx(Name))
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, At, Way.Rotation(), FVector(Size), true, true, ENCPoolMethod::AutoRelease);
+	}
+}
+
+void UDHMechDuel::Behold()
+{
+	if (Mech && Mech->IsPlayerControlled() && Foe.IsValid())
+	{
+		HoldLeft = Rules().HoldFor;
+		HoldOn = Foe;
 	}
 }
 
@@ -441,10 +502,22 @@ void UDHMechDuel::Step(float DeltaTime)
 				Pressed += 1.f;
 				Note(TEXT("press"));
 			}
+			// it is held; but the pilot's hand on the stick is remembered, and a quick boost tears it loose
+			Steer = O.Move;
+			const bool bOut = O.bDodge && Held->MayQuit(this) && Mech->GetEnergy() * Mech->MaxEnergy > Rules().CancelCost + Mech->DodgeCost;
+			const FDHMechOrder Asked = O;
 			O = FDHMechOrder();
 			if (const UDHMechDuel* You = Held->Other(this))
 			{
 				Mech->AimPoint = You->GetOwner()->GetActorLocation();
+			}
+			if (bOut)
+			{
+				Mech->Drain(Rules().CancelCost);
+				Held->Quit(this);
+				O.Move = Asked.Move;
+				O.bBoost = Asked.bBoost;
+				O.bDodge = true;
 			}
 			return;
 		}
@@ -461,7 +534,8 @@ void UDHMechDuel::Step(float DeltaTime)
 	Guarding(DeltaTime, O.bGuard);
 	if (!MayStrike())
 	{
-		O.bMain = O.bSecond = O.bMissiles = O.bMelee = O.bDragon = O.bBoost = false;
+		O.bMain = O.bSecond = O.bMissiles = O.bMelee = O.bDragon = false;
+		O.bBoost &= State == EDHDuel::Won;
 		if (IsHelpless())
 		{
 			O.Move = FVector::ZeroVector;
@@ -586,6 +660,7 @@ EDHMeet UDHMechDuel::Land(UDHMechMelee* With, const FDHBlow& B, ADHMech* On, con
 		Note(TEXT("broke"));
 		You->Note(TEXT("wasbroken"));
 		AnswerLeft = R.AnswerTime + 0.8f;
+		Behold();
 		You->Store = 0.f;
 		You->Shove = Way * FMath::Min(1050.f * Weight, 1900.f);
 		You->Enter(EDHDuel::Broken, R.BreakTime / FMath::Max(U.Recovery, 0.2f));
@@ -811,38 +886,50 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 {
 	const FDHDuelRules& R = Rules();
 	const float Real = DeltaTime / FMath::Max(UGameplayStatics::GetGlobalTimeDilation(this), 0.05f);
-	const bool bOn = State == EDHDuel::Clash && Lock;
-	ViewShare = FMath::FInterpConstantTo(ViewShare, bOn ? 1.f : 0.f, Real, 1.f / FMath::Max(bOn ? R.ViewIn : R.ViewOut, 0.05f));
+	const bool bClash = State == EDHDuel::Clash && Lock;
+	// a longer look at a guard that breaks or at the last blow; whoever boosts or steps aside wants to see where he goes
+	HoldLeft = bClash || Mech->Order.bBoost || Mech->IsDodging() || State == EDHDuel::Guard ? 0.f : FMath::Max(HoldLeft - Real, 0.f);
+	const ADHMech* E = HoldLeft > 0.f ? HoldOn.Get() : Foe.Get();
+	const bool bHold = !bClash && HoldLeft > 0.f && E, bOn = bClash || bHold;
+	ViewShare = FMath::FInterpConstantTo(ViewShare, bOn ? 1.f : 0.f, Real, 1.f / FMath::Max(bClash ? R.ViewIn : bOn ? R.HoldIn : R.ViewOut, 0.03f));
+	HoldShare = FMath::FInterpConstantTo(HoldShare, bHold ? 1.f : 0.f, Real, 5.f);
 	if (ViewShare <= 0.f)
 	{
-		SeenAt = FVector::ZeroVector;
+		SeenAt = SeenEye = FVector::ZeroVector;
 		return;
 	}
+	// everything from the middle of the pilot's own machine: the two of them slide, and the view slides along
+	const FVector Me = Mech->GetActorLocation();
 	if (bOn)
 	{
-		const UDHMechDuel* You = Lock->Other(this);
-		const FVector Way = Lock->WayOf(this), Side = FVector(-Way.Y, Way.X, 0.f);
+		const UDHMechDuel* You = bClash ? Lock->Other(this) : E->Duel.Get();
+		const FVector Way = bClash ? Lock->WayOf(this) : (E->GetActorLocation() - Me).GetSafeNormal2D(UE_SMALL_NUMBER, Mech->GetActorForwardVector());
+		const FVector Side(-Way.Y, Way.X, 0.f);
+		const float Apart = You ? FVector::Dist2D(You->Mech->GetActorLocation(), Me) : 900.f;
+		// where steel meets steel; for a longer look, half way between the two
+		const FVector At = bClash ? Lock->Point + Lock->Ahead : Me + Way * Apart * 0.5 + FVector(0, 0, 40.);
 		if (SeenAt.IsZero())
 		{
 			// from the left of a swordsman, whose blade lies across to that side; for the others the side it is on already
-			const double Beside = (Out.Location - Lock->Middle).GetSafeNormal2D() | Side;
-			Lock->SideOf = Beside >= (Hands && !Hands->IsA<UDHMechFists>() ? 0.5 : 0.) ? 1.f : -1.f;
-			SeenAt = Lock->Point;
+			const double Beside = (Out.Location - At).GetSafeNormal2D() | Side;
+			HoldSide = Beside >= (Hands && !Hands->IsA<UDHMechFists>() ? 0.5 : 0.) ? 1.f : -1.f;
+			SeenAt = At - Me;
 		}
-		const float Wide = FMath::Tan(FMath::DegreesToRadians(R.ViewFov * 0.5f)), Half = You ? FVector::Dist2D(You->Mech->GetActorLocation(), Mech->GetActorLocation()) * 0.5f + 260.f : 700.f;
-		// the higher of the two heads stays under the upper bar, the point where they are locked in the lower half
-		double Top = Lock->Point.Z + 330.;
+		const float Fov = bClash ? R.ViewFov : R.HoldFov, Wide = FMath::Tan(FMath::DegreesToRadians(Fov * 0.5f));
+		// the higher of the two heads stays just inside the picture, the point where they are locked a little below its middle
+		double Top = At.Z + 300.;
 		for (const UDHMechDuel* D : {static_cast<const UDHMechDuel*>(this), You})
 		{
 			Top = D ? FMath::Max(Top, D->Mech->GetActorLocation().Z + D->Mech->GetSimpleCollisionHalfHeight()) : Top;
 		}
-		const float Up = FMath::Clamp(static_cast<float>(Top - Lock->Point.Z) + 70.f, 400.f, 750.f), Rise = Up * 0.28f;
-		const float Dist = FMath::Max(Half / Wide, (Up - Rise) * 1.78f / (Wide * 0.8f)) * (1.04f - 0.10f * FMath::Clamp(Lock->Seconds / 3.f, 0.f, 1.f));
-		// from beside, a little behind the player's own machine, and low, so that both stand against the sky
-		const float Turned = FMath::DegreesToRadians(R.ViewTurn - 7.f * FMath::Clamp(Lock->Seconds / 4.f, 0.f, 1.f));
-		const FVector Dirs = (Side * Lock->SideOf * FMath::Cos(Turned) - Way * FMath::Sin(Turned));
-		const FVector Mid = Lock->Point + FVector(0, 0, Rise);
-		FVector Eye = Mid + Dirs * Dist - FVector(0, 0, 190.f + Rise), G, N;
+		const float Up = FMath::Clamp(static_cast<float>(Top - At.Z) + (bClash ? 10.f : 70.f), 340.f, bClash ? 600.f : 750.f), Rise = Up * (bClash ? 0.20f : 0.10f);
+		const float Half = Apart * 0.5f + (bClash ? 170.f : 380.f);
+		const float Dist = FMath::Max(Half / Wide, (Up - Rise) * 1.78f / Wide) * (bClash ? 1.02f - 0.07f * FMath::Clamp(Lock->Seconds, 0.f, 1.f) : 1.2f);
+		// from beside, a little behind the pilot's own machine and low, so that its shoulder stays out of the way and both stand against the sky
+		const float Turned = FMath::DegreesToRadians(bClash ? R.ViewTurn - 4.f * FMath::Clamp(Lock->Seconds, 0.f, 1.f) : R.HoldTurn);
+		const FVector Dirs = Side * HoldSide * FMath::Cos(Turned) - Way * FMath::Sin(Turned);
+		const FVector Mid = At + FVector(0, 0, Rise);
+		FVector Eye = Mid + Dirs * Dist - FVector(0, 0, (bClash ? R.ViewLow : 190.f) + Rise), G, N;
 		if (FDHStock::Ground(GetWorld(), Eye, G, N, 1500.f, 3000.f))
 		{
 			Eye.Z = FMath::Max(Eye.Z, G.Z + 160.);
@@ -853,23 +940,62 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 		{
 			Eye = Mid + (Eye - Mid) * FMath::Max(H.Time * 0.96f, 0.35f);
 		}
-		const float Ease = 1.f - FMath::Exp(-7.f * Real);
-		SeenAt = FMath::Lerp(SeenAt, Mid, Ease);
-		SeenEye = SeenEye.IsZero() || ViewShare < 0.1f ? Eye : FMath::Lerp(SeenEye, Eye, Ease);
-		SeenFov = R.ViewFov;
-		const float Rough = R.ViewShake * (0.25f + Lock->Pulse) * Lock->Bound;
-		SeenEye += FVector(FMath::PerlinNoise1D(Clock * 9.f), FMath::PerlinNoise1D(Clock * 9.f + 30.f), FMath::PerlinNoise1D(Clock * 11.f + 60.f)) * 14.f * Rough;
+		const float Ease = 1.f - FMath::Exp(-(bClash ? 16.f : 7.f) * Real);
+		SeenAt = FMath::Lerp(SeenAt, Mid - Me, Ease);
+		SeenEye = SeenEye.IsZero() || ViewShare < 0.1f ? Eye - Me : FMath::Lerp(SeenEye, Eye - Me, Ease);
+		SeenFov = Fov;
+		if (bClash)
+		{
+			const float Rough = R.ViewShake * (0.25f + Lock->Pulse) * Lock->Bound;
+			SeenEye += FVector(FMath::PerlinNoise1D(Clock * 9.f), FMath::PerlinNoise1D(Clock * 9.f + 30.f), FMath::PerlinNoise1D(Clock * 11.f + 60.f)) * 14.f * Rough;
+		}
 	}
 	// round the two of them, never through them
 	const float K = ViewShare * ViewShare * ViewShare * (ViewShare * (ViewShare * 6.f - 15.f) + 10.f);
-	const FVector From = Out.Location - SeenAt, To = SeenEye - SeenAt;
+	const FVector Look = Me + SeenAt, From = Out.Location - Look, To = SeenEye - SeenAt;
 	const FRotator A = From.Rotation(), B = To.Rotation();
 	const FRotator Way(FMath::Lerp(A.Pitch, B.Pitch, K), A.Yaw + FRotator::NormalizeAxis(B.Yaw - A.Yaw) * K, 0.f);
-	const FVector Eye = SeenAt + Way.Vector() * FMath::Lerp(From.Size(), To.Size(), K);
-	Out.Rotation = FQuat::Slerp(Out.Rotation.Quaternion(), (SeenAt - Eye).Rotation().Quaternion(), FMath::Min(K * 1.25f, 1.f)).Rotator();
+	const FVector Eye = Look + Way.Vector() * FMath::Lerp(From.Size(), To.Size(), K);
+	Out.Rotation = FQuat::Slerp(Out.Rotation.Quaternion(), (Look - Eye).Rotation().Quaternion(), FMath::Min(K * 1.25f, 1.f)).Rotator();
 	Out.Rotation.Roll = 0.f;
 	Out.Location = Eye;
 	Out.FOV = FMath::Lerp(Out.FOV, SeenFov, K);
+	if (bOn)
+	{
+		// sharp as a drawing, and nothing before the blades. In a longer look only what drifts right before the eye goes: the fire belongs to it
+		Out.PostProcessSettings.bOverride_MotionBlurAmount = true;
+		Out.PostProcessSettings.MotionBlurAmount = 0.f;
+		Out.PostProcessBlendWeight = 1.f;
+		if (UDHBlastSubsystem* Smoke = UDHBlastSubsystem::Get(this))
+		{
+			Smoke->Clear(Me + SeenEye, bClash ? Lock->Point : Look, Me.Z - Mech->GetSimpleCollisionHalfHeight(), !bClash);
+		}
+	}
+	Wash(Out, K * (1.f - 0.5f * HoldShare));
+}
+
+void UDHMechDuel::Wash(FMinimalViewInfo& Out, float Much)
+{
+	if (!Washing && !bNoWash)
+	{
+		// the far desert as a light wash behind the two of them, and a painted edge on the machines
+		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/DragonsHeaven/FX/M_DH_ClashWash.M_DH_ClashWash"), nullptr, LOAD_Quiet | LOAD_NoWarn);
+		Washing = M ? UMaterialInstanceDynamic::Create(M, this) : nullptr;
+		bNoWash = !Washing;
+		if (Washing)
+		{
+			// light rather than grey: the sky keeps being a sky
+			Washing->SetScalarParameterValue(TEXT("Dull"), Rules().WashDull);
+			Washing->SetScalarParameterValue(TEXT("Veil"), Rules().WashVeil);
+		}
+	}
+	if (Washing && Much > 0.01f)
+	{
+		Washing->SetScalarParameterValue(TEXT("Much"), Much);
+		Washing->SetScalarParameterValue(TEXT("Rim"), Much);
+		Out.PostProcessSettings.AddBlendable(Washing, 1.f);
+		Out.PostProcessBlendWeight = 1.f;
+	}
 }
 
 void UDHMechDuel::Draw(UCanvas* Canvas, float Scale) const
@@ -901,10 +1027,10 @@ void UDHMechDuel::Draw(UCanvas* Canvas, float Scale) const
 			Write(Canvas, At + FVector2D(0, 9.f * Scale), State == EDHDuel::Broken ? NSLOCTEXT("DH", "DuelBroken", "GUARD BROKEN") : NSLOCTEXT("DH", "DuelAnswer", "STRIKE NOW"), Type("Bold", 13.f * Scale), C, 0.5f, 0.8f);
 		}
 	}
-	// ---- the clash: the picture draws together, and one stroke across it that both push at
-	if (ViewShare > 0.f)
+	// ---- a longer look at the end of something: the picture draws together a little. In a clash it stays whole
+	if (HoldShare > 0.f && ViewShare > 0.f)
 	{
-		const float Bars = Y * 0.105f * FMath::SmoothStep(0.f, 1.f, ViewShare);
+		const float Bars = Y * 0.075f * FMath::SmoothStep(0.f, 1.f, HoldShare);
 		Box(Canvas, FVector2D(0, 0), FVector2D(X, Bars), FLinearColor(0.008f, 0.006f, 0.005f, 1.f));
 		Box(Canvas, FVector2D(0, Y - Bars), FVector2D(X, Bars + 1.f), FLinearColor(0.008f, 0.006f, 0.005f, 1.f));
 	}
@@ -918,12 +1044,14 @@ void UDHMechDuel::Draw(UCanvas* Canvas, float Scale) const
 		return;
 	}
 	const float On = FMath::Clamp((ViewShare - 0.35f) / 0.5f, 0.f, 1.f), W = 620.f * Scale * FMath::InterpEaseOut(0.f, 1.f, On, 3.f), H = 20.f * Scale, B = Lock->For(this);
-	const float Jump = 3.f * Scale * Lock->Pulse;
-	const FVector2D At(X * 0.5f + Jump * FMath::Sin(Clock * 47.f), Y * 0.80f + Jump * FMath::Cos(Clock * 39.f));
+	// every push goes through the stroke itself: it jumps, and for one picture it is bare paper
+	const float Jump = Scale * (2.f * Lock->Pulse + 7.f * Lock->Tick), Blow = FMath::Square(Lock->Tick);
+	const FVector2D At(X * 0.5f + Jump * FMath::Sin(Lock->Seconds * 97.f), Y * 0.875f + 0.6f * Jump * FMath::Cos(Lock->Seconds * 83.f));
+	const auto Bare = [Blow](const FLinearColor& C) { return FMath::Lerp(C, FLinearColor(1.f, 0.96f, 0.86f, C.A), 0.8f * Blow); };
 	Slab(At, W + 12.f * Scale, H + 10.f * Scale, 9.f * Scale, Ink(0.85f * On));
 	const float Cut = At.X + W * 0.5f * B, L = At.X - W * 0.5f, Rt = At.X + W * 0.5f;
-	Slab(FVector2D((L + Cut) * 0.5f, At.Y), Cut - L, H, 6.f * Scale, Hex(TEXT("E4D6B4"), 0.95f * On));
-	Slab(FVector2D((Cut + Rt) * 0.5f, At.Y), Rt - Cut, H, 6.f * Scale, Hex(TEXT("9A3F2C"), 0.95f * On));
+	Slab(FVector2D((L + Cut) * 0.5f, At.Y), Cut - L, H, 6.f * Scale, Bare(Hex(TEXT("E4D6B4"), 0.95f * On)));
+	Slab(FVector2D((Cut + Rt) * 0.5f, At.Y), Rt - Cut, H, 6.f * Scale, Bare(Hex(TEXT("9A3F2C"), 0.95f * On)));
 	// where it began, and where they stand
 	Slab(At, 2.5f * Scale, H + 8.f * Scale, 6.f * Scale, Ink(0.6f * On));
 	Slab(FVector2D(Cut, At.Y), 9.f * Scale, H + (20.f + 12.f * Lock->Pulse) * Scale, 9.f * Scale, Ink(0.95f * On));
@@ -932,11 +1060,11 @@ void UDHMechDuel::Draw(UCanvas* Canvas, float Scale) const
 	Write(Canvas, FVector2D(Rt, At.Y - 42.f * Scale), You->Mech->DisplayName.ToUpper(), Type("Bold", 15.f * Scale), Hex(TEXT("E0907A"), On), 1.f, 0.9f);
 	// the key, struck again and again
 	const float Beat = FMath::Frac(Clock * 5.5f), Down = Beat < 0.4f ? 1.f : 0.f, S = (46.f - 5.f * Down) * Scale;
-	const FVector2D Key(X * 0.5f, At.Y + 52.f * Scale + 3.f * Down * Scale);
+	const FVector2D Key(X * 0.5f + Jump * 0.6f * FMath::Cos(Lock->Seconds * 91.f), At.Y + 50.f * Scale + 3.f * Down * Scale);
 	const FText Name = FDHKeys::Label(EDHAct::MechClash);
 	const float Wide = FMath::Max(S, Measure(Name, Type("Bold", 22.f * Scale)).X + 22.f * Scale);
 	Box(Canvas, Key - FVector2D(Wide, S) * 0.5f - FVector2D(3, 3) * Scale, FVector2D(Wide, S) + FVector2D(6, 6) * Scale, Ink(0.9f * On));
-	Box(Canvas, Key - FVector2D(Wide, S) * 0.5f, FVector2D(Wide, S), Hex(Down > 0.f ? TEXT("F4E27A") : TEXT("E4D6B4"), On));
+	Box(Canvas, Key - FVector2D(Wide, S) * 0.5f, FVector2D(Wide, S), Bare(Hex(Down > 0.f ? TEXT("F4E27A") : TEXT("E4D6B4"), On)));
 	Write(Canvas, Key - FVector2D(0, 17.f * Scale), Name, Type("Bold", 22.f * Scale), Ink(On), 0.5f);
 }
 

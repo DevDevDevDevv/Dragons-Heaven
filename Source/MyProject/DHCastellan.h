@@ -55,6 +55,8 @@ public:
 	virtual bool Covers() const override { return IsGuarding(); }
 	virtual bool IsCharging() const override { return Do == EDHSwordMove::Raise; }
 	virtual void Met(EDHMeet How) override;
+	virtual int32 Bound() const override;
+	virtual void Loose() override;
 	virtual bool Steel(FVector& HeelAt, FVector& PointAt) const override;
 	/** For looking at a movement: holds it at this point of it, 0 to 1; a number below zero lets go. */
 	UFUNCTION(BlueprintCallable, Category = "Sword") void Show(int32 Move, float At01);

@@ -27,6 +27,7 @@
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
+#include "UObject/UObjectIterator.h"
 
 // ---------------------------------------------------------------------------------------------- finding things
 template <class T>
@@ -401,6 +402,37 @@ void UDHBlastSubsystem::Puff(const FVector& At, const FVector& Speed, float Size
 	{
 		Stage();
 		Smoke.Add({At, Speed, FRotator(FMath::FRand() * 360.f, FMath::FRand() * 360.f, FMath::FRand() * 360.f).Quaternion(), Size, -Delay, Life, Heat, Rise, Tone, FMath::RandHelper(3)});
+	}
+}
+
+void UDHBlastSubsystem::Clear(const FVector& Eye, const FVector& Place, float Floor, bool bEyeOnly)
+{
+	bClearEye = bEyeOnly;
+	ClearEye = Eye;
+	ClearAt = Place;
+	ClearFloor = Floor;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const bool bBegins = ClearLeft <= 0.f;
+	ClearLeft = 0.05f;
+	if (bEyeOnly || (!bBegins && Now < ClearNext))
+	{
+		return;
+	}
+	ClearNext = Now + 0.08f;
+	// the painted clouds of landings, blows and fires as well; the dust of the feet and what flies off the steel stay
+	static const FName Clouds[] = {TEXT("NS_DH_SandFront"), TEXT("NS_DH_BlastSlam"), TEXT("NS_DH_BlastBurst"), TEXT("NS_DH_BlastShell"), TEXT("NS_DH_BlastMissile"), TEXT("NS_DH_BlastSiege"), TEXT("NS_DH_Linger"), TEXT("NS_DH_MechStep")};
+	for (TObjectIterator<UNiagaraComponent> It; It; ++It)
+	{
+		UNiagaraComponent* C = *It;
+		if (!IsValid(C) || C->GetWorld() != GetWorld() || !C->IsActive() || C->GetAttachParent() || !C->GetAsset())
+		{
+			continue;
+		}
+		const FName N = C->GetAsset()->GetFName();
+		if ((bBegins || N != Clouds[7]) && FVector::DistSquared(C->GetComponentLocation(), Place) < FMath::Square(3200.) && MakeArrayView(Clouds).Contains(N))
+		{
+			C->DeactivateImmediate();
+		}
 	}
 }
 
@@ -962,6 +994,9 @@ void UDHBlastSubsystem::Tick(float DeltaTime)
 	Fit(Set->Chips, Stones);
 	TArray<FTransform> Balls[3];
 	TArray<FVector4f> Data[3];
+	ClearLeft -= DeltaTime;
+	const FVector Beyond = ClearAt + (ClearAt - ClearEye).GetSafeNormal() * 900.;
+	const float Shrink = FMath::Exp(-32.f * World->GetDeltaSeconds());
 	for (int32 i = Smoke.Num() - 1; i >= 0; --i)
 	{
 		FPuff& P = Smoke[i];
@@ -978,6 +1013,21 @@ void UDHBlastSubsystem::Tick(float DeltaTime)
 		P.V *= FMath::Exp(-2.6f * DeltaTime);
 		P.V.Z += P.Rise * DeltaTime * 2.6f;
 		P.P += P.V * DeltaTime;
+		if (ClearLeft > 0.f)
+		{
+			// two of them are locked and somebody looks on: the dust stays at their feet
+			const double Wide = P.Size * 0.6;
+			const bool bNear = bClearEye ? FMath::PointDistToSegment(P.P, ClearEye, FMath::Lerp(ClearEye, ClearAt, 0.45)) < 500. + Wide : FVector::Dist(P.P, ClearAt) < 1500. + Wide || FMath::PointDistToSegment(P.P, ClearEye, Beyond) < 700. + Wide;
+			if (bNear && (P.P.Z + Wide > ClearFloor + 210.f || FVector::Dist(P.P, ClearEye) < 700. + Wide))
+			{
+				P.Size *= Shrink;
+				P.V.Z = FMath::Min(P.V.Z, 0.);
+				if (P.Size < 8.f)
+				{
+					P.Age = P.Life;
+				}
+			}
+		}
 		const float T = P.Age / P.Life;
 		const float Grow = 1.f - FMath::Exp(-T * 7.f);
 		const FQuat Turn(FVector(P.Q.Y, P.Q.Z, 0.3f).GetSafeNormal(), P.Age * 0.35f);

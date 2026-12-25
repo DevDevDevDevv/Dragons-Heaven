@@ -209,7 +209,7 @@ void UDHMechSword::Stance(EDHDuel State, float InSeconds)
 	case EDHDuel::Deflected: M = EDHSwordMove::Deflected; Blend = 0.07f; break;
 	case EDHDuel::Flinch: M = EDHSwordMove::Flinch; break;
 	case EDHDuel::Broken: M = EDHSwordMove::Broken; Blend = 0.07f; break;
-	case EDHDuel::Clash: M = EDHSwordMove::Bind; Blend = 0.22f; break;
+	case EDHDuel::Clash: M = EDHSwordMove::Bind; Blend = 0.07f; break;
 	case EDHDuel::Won: M = EDHSwordMove::Won; Blend = 0.12f; break;
 	case EDHDuel::Lost: M = EDHSwordMove::Lost; break;
 	case EDHDuel::Parted: M = EDHSwordMove::Parted; Blend = 0.14f; break;
@@ -344,6 +344,19 @@ void UDHMechSword::Land()
 		FDHStock::Play(this, TEXT("SW_DH_Step"), G, 1.f, 0.85f, 16000.f);
 		FDHStock::Shake(this, G, 0.5f, 5000.f);
 	}
+}
+
+int32 UDHMechSword::Bound() const
+{
+	const FDHSwordBlow* B = DHBlowOf(Do);
+	return !B ? 0 : Do == EDHSwordMove::Slam || Do == EDHSwordMove::Finish ? 2 : T > B->To || (Cut.Num() > 0 && T > (B->From + B->To) * 0.5f) ? 1 : 3;
+}
+
+void UDHMechSword::Loose()
+{
+	bQueue = false;
+	Planned = 0;
+	Go(EDHSwordMove::Ready, 0.18f);
 }
 
 void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
@@ -487,7 +500,7 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 				const bool bLast = Charge > UDHMechDuel::Rules().FinishCharge && Duel->GetFoe() && Duel->GetFoe()->Duel->IsOpen();
 				if (bLast)
 				{
-					Duel->Note(TEXT("finish"));
+					Duel->Finishing();
 				}
 				Go(bLast ? EDHSwordMove::Finish : EDHSwordMove::Slam, 0.06f);
 			}

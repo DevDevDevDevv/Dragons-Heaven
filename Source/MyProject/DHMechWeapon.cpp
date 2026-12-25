@@ -326,6 +326,7 @@ void UDHMechWeapon::Spend()
 	}
 	Mech->AddHeat(HeatPerShot);
 	Mech->Recoil(Barrel(), Kick, Heavy);
+	Mech->Kicked(Kick, Heavy);
 }
 
 void UDHMechWeapon::Advance(float DeltaTime, bool bTrigger)

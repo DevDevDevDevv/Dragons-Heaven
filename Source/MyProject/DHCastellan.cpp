@@ -4,6 +4,7 @@
 #include "DHBlast.h"
 #include "DHHealthComponent.h"
 #include "DHKeys.h"
+#include "DHMechDuel.h"
 #include "DHMechBrain.h"
 #include "DHSwordHands.inl"
 #include "DHVehicleAnimInstance.h"
@@ -430,7 +431,15 @@ void ADHCastellan::Pose(UDHVehicleAnimInstance* A, float DeltaTime)
 	const FTransform Rk = A->DeltaOf(TEXT("rack")) * C.Inverse();
 	const FQuat Sq = FQuat::Slerp(K.Turn(), Rk.GetRotation(), InRack);
 	const FVector Bob(0, 0, 7.f * March * FMath::Sin(Step01 * 2.f) + 2.f * Breath);
-	const FVector Fist = FMath::Lerp(K.At(FDHSwordPose::P) + Bob, Rk.TransformPosition(DHSwordFist), InRack);
+	FVector Fist = FMath::Lerp(K.At(FDHSwordPose::P) + Bob, Rk.TransformPosition(DHSwordFist), InRack);
+	FVector LockAt;
+	if (float Locked = 0.f; Duel->LockedAt(LockAt, Locked))
+	{
+		// the blade really lies in the place where the two are locked, however the balance goes
+		const FVector To = C.InverseTransformPosition(GetMesh()->GetComponentTransform().InverseTransformPosition(LockAt)), Along = Sq.RotateVector(DHSwordWay);
+		const FVector Steel = Fist + Along * FMath::Clamp((To - Fist) | Along, 230., 620.);
+		Fist += (To - Steel).GetClampedToMaxSize(170.) * Locked * InHand;
+	}
 	DHPut(A, TEXT("sword"), FTransform(Sq, Fist - Sq.RotateVector(DHSwordFist)) * C);
 	Arms2(A, C, Fist, Sq.RotateVector(DHSwordWay), Sq.RotateVector(DHSwordEdge), DeltaTime);
 	if (bWrecked)

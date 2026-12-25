@@ -484,6 +484,8 @@ void ADHMech::Drive(float DeltaTime)
 	const bool bGround = M->IsMovingOnGround();
 	SinceBoost += DeltaTime;
 	SinceDodge += DeltaTime;
+	SinceKick += DeltaTime;
+	Braced = FMath::Max(Braced - DeltaTime, 0.f);
 	SinceLand += DeltaTime;
 	SinceHit += DeltaTime;
 	Stiff = FMath::Max(Stiff - DeltaTime, 0.f);
@@ -528,8 +530,21 @@ void ADHMech::Drive(float DeltaTime)
 	}
 
 	// ---- dodge: one hard shove, spent at once
-	if (Order.bDodge && !bHeld && !bSpent && DodgeLeft <= 0.f && SinceDodge > DodgeTime + DodgeRest && Energy > DodgeCost * 0.4f && WindUp < 0.f)
+	// it cuts the end of a light blow short, or the kick of a light gun, at a price; never a great blow or a heavy shot
+	const float Kick = SinceKick < 0.3f ? UDHMechDuel::Rules().KickCost : 0.f, Extra = Order.bDodge || DodgeAsked > 0.f ? Duel->Cancel(false) : 0.f;
+	DodgeAsked = Order.bDodge && Extra < -1.5f ? 0.45f : FMath::Max(DodgeAsked - DeltaTime, 0.f);
+	if ((Order.bDodge || DodgeAsked > 0.f) && !bHeld && !bSpent && DodgeLeft <= 0.f && SinceDodge > DodgeTime + DodgeRest && Extra >= 0.f && Braced <= 0.f && Energy > DodgeCost * 0.4f + Extra + Kick && WindUp < 0.f)
 	{
+		Duel->Cancel(true);
+		Energy -= Extra + Kick;
+		DodgeAsked = 0.f;
+		if (Kick > 0.f)
+		{
+			SinceKick = 9.f;
+			Back.V *= 0.2f;
+			Nod.V *= 0.2f;
+		}
+		LungeLeft = 0.f;
 		DodgeWay = Want.IsNearlyZero() ? -GetActorForwardVector() : Want.GetSafeNormal();
 		DodgeLeft = DodgeTime;
 		SinceDodge = 0.f;
@@ -708,7 +723,9 @@ void ADHMech::Body(float DeltaTime)
 	Pull = FMath::Lerp(Pull, Gain.GetClampedToMaxSize(9000.f), 1.f - FMath::Exp(-7.f * DeltaTime));
 	const FVector Mine = Xf.InverseTransformVectorNoScale(V);
 	const float Fast = FMath::Clamp(V.Size2D() / FMath::Max(BoostSpeed, 1.f), 0.f, 1.4f);
-	const bool bSkate = bGround && (bBoosting || DodgeLeft > 0.f || LungeLeft > 0.f || V.Size2D() > MarchSpeed * 1.3f);
+	// locked with another one, both slide on their soles, braced against each other
+	Gait->bBraced = Duel->GetState() == EDHDuel::Clash;
+	const bool bSkate = bGround && (Gait->bBraced || bBoosting || DodgeLeft > 0.f || LungeLeft > 0.f || V.Size2D() > MarchSpeed * 1.3f);
 
 	const FVector Pivot = A->RestOf(Gait->BodyBone).GetLocation();
 	float Down = -Rest * Pivot.Z * 0.16f;
@@ -994,7 +1011,7 @@ void ADHMech::Effects(float DeltaTime)
 	const bool bNear = FDHStock::Ground(GetWorld(), Feet, G, N, 300.f, 6000.f);
 	const float High = bNear ? Feet.Z - G.Z : 9999.f;
 	HeightAbove = FMath::Max(High, 0.f);
-	const float Slide = bGround ? FMath::Clamp((V.Size2D() - MarchSpeed * 1.05f) / FMath::Max(BoostSpeed - MarchSpeed, 1.f), 0.f, 1.5f) : Burn * FMath::Clamp(1.f - High / 1300.f, 0.f, 1.f);
+	const float Slide = bGround && Gait->bBraced ? FMath::Clamp(V.Size2D() / 700.f, 0.f, 1.2f) : bGround ? FMath::Clamp((V.Size2D() - MarchSpeed * 1.05f) / FMath::Max(BoostSpeed - MarchSpeed, 1.f), 0.f, 1.5f) : Burn * FMath::Clamp(1.f - High / 1300.f, 0.f, 1.f);
 	for (int32 i = 0; i < Skids.Num(); ++i)
 	{
 		if (UNiagaraComponent* S = Skids[i])

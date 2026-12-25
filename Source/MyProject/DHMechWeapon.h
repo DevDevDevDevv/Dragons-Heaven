@@ -287,6 +287,11 @@ public:
 	/** The guard is really up. */
 	virtual bool Covers() const { return false; }
 	virtual bool IsCharging() const { return false; }
+	/** 1: a light blow has done its work and the arm is coming back, which a quick boost may cut short. 2: in the middle of a great blow, from which there is no way out.
+	    3: a light blow is on its way and has to come home first. 0: neither. */
+	virtual int32 Bound() const { return 0; }
+	/** Breaks the blow off. */
+	virtual void Loose() {}
 	/** What a blow of its own has come to. */
 	virtual void Met(EDHMeet How) {}
 	/** Adds to how the body is carried, and moves the arms after the machine has taken its pose. */

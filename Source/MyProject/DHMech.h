@@ -194,6 +194,13 @@ public:
 	FVector WayOf(FName Bone, const FVector& Way) const;
 	void AddHeat(float Amount);
 	/** Takes energy, and for a moment none comes back. */
+	bool IsDodging() const { return DodgeLeft > 0.f; }
+	/** A gun has gone off: a light one's kick can be boosted out of, a heavy one is stood through. */
+	void Kicked(float Speed, float Heavy)
+	{
+		SinceKick = Speed >= 40.f && Heavy < 0.45f ? 0.f : SinceKick;
+		Braced = Heavy >= 0.45f ? FMath::Max(Braced, 0.45f) : Braced;
+	}
 	void Drain(float Amount) { Energy = FMath::Max(Energy - Amount, 0.f); Drained = 0.35f; }
 	/** Awake, on its feet and with its hands free. */
 	bool IsAble() const;
@@ -297,6 +304,9 @@ private:
 	bool bAwake = false, bOverheated = false, bSpent = false;
 	float SinceBoarding = 0.f, SinceBoost = 10.f, SinceDodge = 10.f, SinceLand = 10.f, SinceHit = 10.f, WindUp = -1.f;
 	float Energy = 100.f, Heat = 0.f, Stiff = 0.f, Planted = 0.f, Stun = 0.f, Shaken = 0.f, Drained = 0.f;
+	/** Counts down after a quick boost was asked for while a light blow was still on its way: it goes as soon as it may. */
+	float DodgeAsked = 0.f;
+	float SinceKick = 9.f, Braced = 0.f;
 	float DodgeLeft = 0.f, LungeLeft = 0.f, LungeSpeed = 0.f, YawSpeed = 0.f, LastYaw = 0.f;
 	FVector DodgeWay = FVector::ZeroVector, LungeWay = FVector::ZeroVector, LastV = FVector::ZeroVector, Pull = FVector::ZeroVector;
 	FDHSpring Pullback, Wide;

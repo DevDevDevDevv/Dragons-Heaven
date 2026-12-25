@@ -57,7 +57,7 @@ void UDHGaitComponent::Advance(float DeltaTime, EDHGait NewMode, const FTransfor
 	const FVector V(Velocity.X, Velocity.Y, 0.f);
 	const float Speed = V.Size(), Pace = FMath::Clamp(Speed / FMath::Max(FullPace, 1.f), 0.f, 1.f);
 	const FRotator Heading(0, Mesh.Rotator().Yaw, 0);
-	const FVector Way = Speed > 20.f ? V / Speed : Heading.Vector();
+	const FVector Way = Speed > 20.f && !(bBraced && Mode == EDHGait::Skate) ? V / Speed : Heading.Vector();
 	const auto Near = [DeltaTime](float Rate) { return 1.f - FMath::Exp(-Rate * DeltaTime); };
 
 	if (Mode == EDHGait::Walk)
@@ -175,7 +175,7 @@ void UDHGaitComponent::Advance(float DeltaTime, EDHGait NewMode, const FTransfor
 			}
 			else
 			{
-				Want += Way * (Side * Lunge * FMath::Lerp(0.6f, 1.f, Pace) - 20.f);
+				Want += Way * (Side * Lunge * (bBraced ? 1.15f : FMath::Lerp(0.6f, 1.f, Pace)) - 20.f);
 				Want = Ground(Want, N) + FVector(0, 0, 7.f);
 			}
 			// the drawn-up foot keeps up with the body whatever its speed: only the difference is smoothed
