@@ -95,6 +95,8 @@ public:
 	/** Whom she would have to step up to first: off his balance, but thrown back too far to be taken hold of. Nobody while somebody stands near enough,
 	 *  or the strip is not full. */
 	static ACharacter* Beyond(ACharacter* Who, const AActor* First);
+	/** She is on her way to him: he does not find his balance again before she is there. */
+	static bool IsCaught(const AActor* Him);
 	/** Said every frame while a finisher could begin on somebody: he is marked. Nothing shows unless it is full. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Momentum") static void Mark(const AActor* Who, AActor* On);
 
@@ -120,10 +122,10 @@ private:
 
 	FDHMomentumRules Rules;
 	TWeakObjectPtr<UDHVitalsComponent> Vitals;
-	TWeakObjectPtr<AActor> Marked;
+	TWeakObjectPtr<AActor> Marked, Caught;
 	float Amount = 0.f;
 	/** Seconds since anything was done, since the last blow, since he was marked, since it became full, since it was spent. */
-	float AskedAgo = 0.f;
+	float AskedAgo = 0.f, CaughtAgo = 100.f;
 	float Idle = 100.f, SinceBlow = 100.f, SinceMark = 100.f, SinceFull = 100.f, SinceSpent = 100.f;
 	/** The last blows and the last of the other feats, newest at the end; and how many blows the present chain has. */
 	TArray<FName> Blows, Feats;

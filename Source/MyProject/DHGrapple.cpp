@@ -215,8 +215,11 @@ bool UDHGrappleSubsystem::Endable(const ACharacter* Lead, const ACharacter* Him)
 	{
 		return false;
 	}
-	return His->IsBroken() || (His->Rank < EDHRank::Veteran && (F->IsOpen() || C->GetState() == EDHCombatState::Hit));
+	// whoever she is running up to already stays caught, unless he strikes or jumps aside
+	const bool bCaught = UDHMomentumSubsystem::IsCaught(Him) && (C->GetState() == EDHCombatState::Free || C->GetState() == EDHCombatState::Block);
+	return His->IsBroken() || bCaught || (His->Rank < EDHRank::Veteran && (F->IsOpen() || C->GetState() == EDHCombatState::Hit));
 }
+
 
 bool UDHGrappleSubsystem::Finish(ACharacter* Lead, ACharacter* Him, bool bAsk)
 {

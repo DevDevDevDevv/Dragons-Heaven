@@ -173,7 +173,19 @@ ACharacter* UDHMomentumSubsystem::Choose(ACharacter* Her, const AActor* First, b
 
 ACharacter* UDHMomentumSubsystem::Beyond(ACharacter* Who, const AActor* First)
 {
-	return IsFull(Who) && !Choose(Who, First) ? Choose(Who, First, true) : nullptr;
+	ACharacter* Him = IsFull(Who) && !Choose(Who, First) ? Choose(Who, First, true) : nullptr;
+	if (UDHMomentumSubsystem* M = Him ? Of(Who) : nullptr)
+	{
+		M->Caught = Him;
+		M->CaughtAgo = 0.f;
+	}
+	return Him;
+}
+
+bool UDHMomentumSubsystem::IsCaught(const AActor* Him)
+{
+	const UDHMomentumSubsystem* M = Get(Him);
+	return M && Him && M->CaughtAgo < 0.8f && M->Caught.Get() == Him;
 }
 
 bool UDHMomentumSubsystem::Finisher(ACharacter* Who, AActor* At)
@@ -289,6 +301,7 @@ void UDHMomentumSubsystem::Tick(float DeltaSeconds)
 	const UDHCombatComponent* State = Her ? Her->Combat.Get() : nullptr;
 	Idle += State && State->IsPaired() ? 0.f : DeltaSeconds;
 	AskedAgo += DeltaSeconds;
+	CaughtAgo += DeltaSeconds;
 	if (Her && Amount >= 1.f)
 	{
 		// ten times a second is soon enough, and in between the mark stays on him

@@ -176,16 +176,24 @@ def crowd(n, secs=45):
                     break
         hers().set_max_health(100000., True)                              # she sees it through; what it cost her is counted
         full(0)()
-        C.update(t=0., n=0, hit=0., was=0., full=0, ends=collections.Counter(), cost=[], on=True, begun=len(G['men']), first=None, pics=0)
+        C.update(has=100000., paid=0., t=0., n=0, hit=0., was=0., full=0, ends=collections.Counter(), cost=[], on=True, begun=len(G['men']), first=None, pics=0)
         say('%d of %d stand' % (len(G['men']), n))
 
     def lost():
-        return (1. - hers().get_fraction()) * 100000.
+        v = hers()
+        now = v.get_fraction() * v.max_health
+        if v.max_health != 100000.:                                       # a level gained sets her health anew
+            v.set_max_health(100000., True)
+            now = 100000.
+        C['paid'] += max(C['has'] - now, 0.) if v.max_health == 100000. else 0.
+        C['has'] = now
+        return C['paid']
 
     def tick(dt):
         if not C.get('on') or not p.world() or not p.me():
             return
         C['t'] += dt
+        lost()
         me, now = p.me(), mo().get_amount()
         if now >= 1. > C['was']:
             C['full'] += 1
