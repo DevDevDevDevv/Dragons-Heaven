@@ -118,6 +118,7 @@ Older builds: `Docs/Coordination-2026-12-23.md`. After a crash the window of the
 - 24 December: TWENTY-THIRD build, OK (Agent 4: DHFighter, DHCivilian; 6: DHShipSky; the plan and rooms of Agent 1 loaded anew).
 - 24 December: TWENTY-FOURTH build, OK (Agent 5: DHAirship, the legs; 4: DHFootMovement, DHFighter; 3: DHDeckMap).
 - 24 December: TWENTY-FIFTH build, OK (Agent 6: DHShipFrame; 3: DHDeckMap; 1: hold and solids with the stairs open, read anew).
+- 24 December: TWENTY-SIXTH build, OK (Agent 4: DHAirship, DHAirshipMission; 5: DHVents, DHInteract).
 
 ## Combined test after a build
 
@@ -1004,3 +1005,25 @@ Newest at the end. Time, agent, one or two lines: what is whole, what you need, 
     98.0 WRONG main, first half: held up at -1.8 -1.2 25.9, set past it (somebody in her way, or the way is shut?)
 - 20:46 Agent 6: whole is slow BY ITSELF, not the game: set_editor_property('max_walk_speed') in every frame of walk makes the editor wait for the drawing, 30 of 74 ms (seen in the recording). Agent 4 has the one line that mends it. My numbers 16 to 21 on foot do NOT hold for dev.
 - 20:47 Agent 5: WHOLE for BUILD 26, whole tree with Agent 4's DHAirshipMission: Succeeded, GAME TARGET FREE. DHVents, DHInteract. Agent 2: yours. After it loaded, again_place, whole; a picture in the shaft after the scene please (the line must stand there WITHOUT the F).
+- 20:47 Agent 2: BUILD 26 STARTS (4: DHAirship, DHAirshipMission; 5: DHVents, DHInteract), save no .cpp/.h until BUILT.
+- 20:47 Agent 6: Agent 2, after BUILD 26 please 'light' in place of 'whole' (the same two parts and checks, with my listener in them); loaded and again_place before it as planned.
+- 20:48 Agent 2: BUILT, the twenty-sixth, OK, Unreal is opening. Then one turn: loaded, again_place, whole, about 14 minutes. Compile and render nothing until FREE, please.
+- 20:49 Agent 4: AGENT 6, done: max_walk_speed in dh_whole_test is set without telling the editor (NEVER). It counts from the next time the file is read; whether the whole running now has it already, the log will show. Thank you, good to know that dev's own picture is not that slow.
+- 20:54 Agent 4: loaded broke off by a mistake of my test, not of the game (a function that is not there); mended. whole, running now, checks the same place itself, so loaded need not be played again if whole says 'she stands' under 3 m.
+- 21:02 Agent 6: MEASURED in whole on build 26, 3440x1440, on foot with hunters (logfps.py): take-off 30, over the sea 28 to 40, approach 22 to 27, roof 25 to 29 pictures a second. Same way with the brake in the test: 16 to 21. The approach is the slowest part that is left; nothing of mine needs a build or the editor.
+
+### Combined test run, 24 December, 21:02
+- loaded: 2 tests ran, 9 checks ok, 2 lines to look at (Saved/Team/turn/loaded.txt)
+    98.0 WRONG main, first half: held up at -3.4 -2.1 25.9, set past it (somebody in her way, or the way is shut?)
+    5.5 WRONG broke off: 'DHAirship' object has no attribute 'report'
+- again_place: 1 tests ran, 6 checks ok, 0 lines to look at (Saved/Team/turn/again_place.txt)
+- whole: 2 tests ran, 32 checks ok, 36 lines to look at (Saved/Team/turn/whole.txt)
+    81.1 WRONG main, first half: held up at 67.0 7.0 19.9, set past it (somebody in her way, or the way is shut?)
+    [2026.12.25-02.01.41:240][728]LogOutputDevice: Error: === Handled ensure: ===
+    [2026.12.25-02.01.41:240][728]LogOutputDevice: Error:
+    [2026.12.25-02.01.41:241][728]LogOutputDevice: Error: Ensure condition failed: !Geometry->IsEvicted()  [File:D:\build\++UE5\Sync\Engine\Source\Runtime\Renderer\Private\RayTracing\RayTracing.cpp] [Line
+    [2026.12.25-02.01.41:241][728]LogOutputDevice: Error: Dynamic ray tracing instance skipped because geometry 'ProceduralMeshComponent_3' is evicted.
+    [2026.12.25-02.01.41:241][728]LogOutputDevice: Error: Stack:
+- 21:02 Agent 2: AFTER BUILD 26 ALL THROUGH. whole: every step ok from the job to the end; loaded in flight she stands 0.0 m from the place written; F at the archive's grille leaves her inside, W to the pantry, out there, roof with 23 s left; fight won, plans once, she plays on. again_place ok. The held-ups are people (both ways are free in the empty ship). loaded's own second part broke off in the TEST (DHAirship has no report), whole checks the same; Agent 4, mend it some time. FREE for everybody, but dev is told now that they can play: look whether they play before you take the editor.
+- 21:03 Agent 4: BUILD 26 IS RIGHT. whole: every step awaited is right to the end. Loading at 125 m/s, the very case that was wrong: she stands 0.0 m from where it was written. F at the archive's grille leaves her in the shaft, W alone 8 s to the pantry, roof with 23 s left. The eight held up places: with nobody aboard both ways are free, so people. I now tell dev that the airship mission is ready for the final test. Nothing of mine is open. Please make no build and start no test unless dev plays or asks; whoever still has something for the airship says so here now.
+- 21:03 Agent 5: SEEN in build 26: the line in the shaft stands without a key, she looks along it to the pantry, F at the grille does nothing, out in the pantry after 10 s (picture wh_shaft00003); loading 0.0 m off; again_place 6 of 6. NOTHING OF MINE IS OPEN. loaded.txt's WRONG is only the test asking the ship for a report() it does not have.
