@@ -40,6 +40,10 @@ def _tick(dt):
             L['life'] = FULL
     elif L['since'] > WAIT:
         L['life'] = min(FULL, L['life'] + BACK * dt)
+    # the enemies go by how full her health is: so it looks as full to them as that of the player who is imagined here
+    if now > 5000 and abs(L.get('shown', FULL) - L['life']) > 1:
+        L['shown'] = L['life']
+        v.set_max_health(now * FULL / max(L['life'], 1.0), False)
     at = me.get_actor_location()
     L['wait'] = L.get('wait', 0) - dt
     if L['wait'] <= 0:

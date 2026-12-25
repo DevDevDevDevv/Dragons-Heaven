@@ -200,8 +200,17 @@ def second():
         t.put('anteroom.lock')()
         yield 1.0
         t.locks().test_hand(1.0)
-        i.press('F')()
-        yield ('the archive is open', state('Plans'), 45)
+        # a hit makes her let go of the lock, as it would anybody: she kneels down again when it has passed
+        tries, since = 0, 0.0
+        while t.now() == 'Lock' and since < 80:
+            if 'LOCK' not in str(p.me().get_component_by_class(unreal.DHSneakComponent).get_mode()).upper():
+                i.press('F')()
+                tries += 1
+                say('before F: ' + str(p.me().get_component_by_class(unreal.DHSneakComponent).report())); say('kneels at the lock, health %.0f, %s' % (p.me().get_component_by_class(unreal.DHVitalsComponent).get_editor_property('health'), str(p.sub(unreal.DHCombatDirector).report(p.me()))))
+            yield 2.0
+            since += 2.0
+        say('at the lock for %.0f s, knelt %d times' % (since, tries))
+        yield ('the archive is open', state('Plans'), 5)
         pic('open')
         yield 1.5
         t.put('archive.plans')()

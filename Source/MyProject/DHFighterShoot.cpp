@@ -703,6 +703,8 @@ float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKno
 	{
 		Share *= 0.1f;		// one of his own is at her just now
 	}
+	// badly hurt she is given a chance to get away: they shoot past her more often, they do not stop
+	Share *= FMath::GetMappedRangeValueClamped(FVector2f(0.25f, 0.7f), FVector2f(0.45f, 1.f), V->Health / FMath::Max(V->MaxHealth, 1.f));
 	// and bullets about his own ears
 	Share *= 1.f - 0.5f * UDHSuppression::GetShare(Me);
 	const float Wide = FMath::RadiansToDegrees(FMath::Atan(DHShootout::WideFor(Share * Set) / Away));

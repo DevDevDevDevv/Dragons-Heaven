@@ -210,6 +210,10 @@ def close():
         to = m.get_actor_location() - me.get_actor_location()
         G['far'] = max(G['far'], to.length())
         p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=math.degrees(math.atan2(to.y, to.x))))
+        if G.get('rob') and to.length() < 150 and unreal.DHGrappleSubsystem.do(me, m, 'Disarm'):
+            G['rob'] = False
+            G['seen'].clear()
+            say('his gun is taken, %.1f m off' % (to.length() / 100))
         if to.length() > 130:
             me.add_movement_input(to.normal(), 1.0, True)
 
@@ -222,14 +226,13 @@ def close():
 
     def rob():
         G['seen'].clear()
-        ok = unreal.DHGrappleSubsystem.do(p.me(), G['men'][0], 'Disarm')
-        say('his gun is taken: %s' % ok)
+        G['rob'] = True
     st, t = [(.3, lambda: f.put(p.me(), 0, 0, 0)), (.4, lambda: strong(True)), (.5, lambda: G.update(hook=unreal.register_slate_post_tick_callback(tick)))], 1.0
     for u in ('Trooper', 'Gunner', 'Guard'):
         st += [(t, one(u)), (t + 6, p.shot('many_close_%s_' % u)), (t + 11, read())]
         t += 11.5
-    st += [(t, rob), (t + 9, p.shot('many_robbed_')), (t + 13, read(True)), (t + 13.2, gone), (t + 13.3, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), strong(False)))]
-    f._go(st + [(t + 13.8, lambda: None)], game=False)
+    st += [(t, one('Trooper')), (t + 1.5, rob), (t + 9, p.shot('many_robbed_')), (t + 14, lambda: check(not G.get('rob'), 'she has got his gun')), (t + 14.1, read(True)), (t + 14.3, gone), (t + 14.4, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), strong(False)))]
+    f._go(st + [(t + 15, lambda: None)], game=False)
 
 
 # the clock of a test goes slower than the one on the wall when the picture rate is low: 50 s take 90
