@@ -117,6 +117,13 @@ void UDHVentSubsystem::Clear(USceneComponent* Carrier)
 	}
 	// what is left moves up: she keeps hold of hers
 	const FName Mine = IsInside() && Net() ? Net()->Id : Phase == EPhase::Climb && Ladders.IsValidIndex(Now) ? Ladders[Now].Id : NAME_None;
+	for (const FDHVentNet& N : Nets)
+	{
+		for (int32 I = 0; N.Carrier.Get() == Carrier && I < N.Openings.Num(); ++I)
+		{
+			Barred.Remove(Key(N, I));
+		}
+	}
 	Nets.RemoveAll([Carrier](const FDHVentNet& N) { return N.Carrier.Get() == Carrier; });
 	Ladders.RemoveAll([Carrier](const FDHLadder& L) { return L.Carrier.Get() == Carrier; });
 	Now = Phase == EPhase::Climb ? Ladders.IndexOfByPredicate([Mine](const FDHLadder& L) { return L.Id == Mine; }) : Nets.IndexOfByPredicate([Mine](const FDHVentNet& N) { return N.Id == Mine; });
@@ -164,6 +171,17 @@ void UDHVentSubsystem::Offers(const ADHAvocet& A, const FVector& Feet, TArray<FD
 	{
 		if (const int32 I = OpeningHere(); I != INDEX_NONE)
 		{
+			if (const TPair<FText, FText>* Why = Barred.Find(Key(*Net(), I)))
+			{
+				// the key is taken all the same, so that nothing else answers to it
+				Give(Feet, 90, Why->Key, Why->Value, [this]
+				{
+					FDHStock::Play(this, TEXT("SW_DH_Lock"), GetWorld()->GetFirstPlayerController()->GetPawn()->GetActorLocation(), 0.3f, 0.7f, 600.f);
+					return true;
+				}, 500.f);
+				Out.Last().bTells = true;
+				return;
+			}
 			const bool bShut = Shut(*Net(), I);
 			Give(Feet, 90, bShut ? LOCTEXT("Unbolt", "Draw the bolt and climb out") : LOCTEXT("Out", "Climb out"), FText(), [this] { return ClimbOut(); }, 500.f);
 		}
@@ -235,6 +253,36 @@ void UDHVentSubsystem::Offers(const ADHAvocet& A, const FVector& Feet, TArray<FD
 	}
 }
 
+// ---------------------------------------------------------------------------------------------- held shut
+void UDHVentSubsystem::Bar(FName Id, int32 I, const FText& What, const FText& About)
+{
+	Barred.Add(Key(Id, I), TPair<FText, FText>(What, About));
+}
+
+void UDHVentSubsystem::Unbar(FName Id, int32 I)
+{
+	Barred.Remove(Key(Id, I));
+}
+
+bool UDHVentSubsystem::Face(int32 I)
+{
+	const FDHVentNet* N = Net();
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (Phase != EPhase::Crawl || !PC || !N || !N->Openings.IsValidIndex(I) || !N->Lines.IsValidIndex(Line))
+	{
+		return false;
+	}
+	const FVector To = N->Points[N->Openings[I].Point] - Local();
+	if (To.SizeSquared2D() < 1.)
+	{
+		return false;
+	}
+	Yaw = float(To.Rotation().Yaw);
+	Peek = 0.f;
+	PC->SetControlRotation(FRotator(0., Yaw + DHVentsLocal::YawOf(N->Carrier.Get()), 0.));
+	return true;
+}
+
 // ---------------------------------------------------------------------------------------------- in and out
 bool UDHVentSubsystem::PutIn(FName Id, int32 I, bool bNow)
 {
@@ -284,7 +332,7 @@ bool UDHVentSubsystem::ClimbOut()
 {
 	const int32 I = OpeningHere();
 	ADHAvocet* A = FDHState::OnFoot(this);
-	if (Phase != EPhase::Crawl || I == INDEX_NONE || !A)
+	if (Phase != EPhase::Crawl || I == INDEX_NONE || !A || Barred.Contains(Key(*Net(), I)))
 	{
 		return false;
 	}

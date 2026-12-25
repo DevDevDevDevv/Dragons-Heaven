@@ -28,6 +28,8 @@ struct FDHUse
 	FText What, About;
 	/** True when the key was used. */
 	TFunction<bool()> Do;
+	/** It only tells her something, why not here for one: the line is written without the key. */
+	bool bTells = false;
 };
 
 /** A seat as it stands in the world now. */
@@ -118,6 +120,6 @@ private:
 	FSeen Going;
 	FText What, About;
 	float Since = 0.f;
-	bool bMuted = false, bHolds = false;
+	bool bMuted = false, bHolds = false, bTells = false;
 	FDelegateHandle HudHandle;
 };

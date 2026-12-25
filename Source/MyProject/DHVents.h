@@ -79,6 +79,13 @@ public:
 
 	/** Puts her in with the way she climbs in, from wherever she stands: for a scene. bNow: she lies in it already. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Vents") bool PutIn(FName Net, int32 Opening, bool bNow = false);
+	/** From inside nobody gets out at this opening, and the line on the screen says why instead of offering it. She can still look out there, and
+	 *  whoever stands in the room can get in. Not saved, and forgotten with the net: whoever wants it asks for it again after that. */
+	void Bar(FName Net, int32 Opening, const FText& What, const FText& About = FText());
+	void Unbar(FName Net, int32 Opening);
+	UFUNCTION(BlueprintPure, Category = "DH|Vents") bool IsBarred(FName Id, int32 Number) const { return Barred.Contains(Key(Id, Number)); }
+	/** While she lies in a shaft: she and the view look along it towards this opening of the same net. */
+	UFUNCTION(BlueprintCallable, Category = "DH|Vents") bool Face(int32 Opening);
 	UFUNCTION(BlueprintPure, Category = "DH|Vents") bool IsInside() const { return Phase != EPhase::None && Phase != EPhase::Climb; }
 	UFUNCTION(BlueprintPure, Category = "DH|Vents") bool IsClimbing() const { return Phase == EPhase::Climb; }
 	/** The net she is in, or none. */
@@ -105,7 +112,8 @@ private:
 	enum class EPhase : uint8 { None, In, Crawl, Out, Climb };
 	void Offers(const ADHAvocet& A, const FVector& Feet, TArray<struct FDHUse>& Out);
 	const FDHVentNet* Net() const { return Nets.IsValidIndex(Now) ? &Nets[Now] : nullptr; }
-	static FName Key(const FDHVentNet& N, int32 I) { return FName(*FString::Printf(TEXT("%s.%d"), *N.Id.ToString(), I)); }
+	static FName Key(FName Id, int32 I) { return FName(*FString::Printf(TEXT("%s.%d"), *Id.ToString(), I)); }
+	static FName Key(const FDHVentNet& N, int32 I) { return Key(N.Id, I); }
 	bool Shut(const FDHVentNet& N, int32 I) const { return N.Openings[I].bBolted && !Loose.Contains(Key(N, I)); }
 	/** The opening at the end of the line she lies at, or none. */
 	int32 OpeningHere() const;
@@ -134,6 +142,8 @@ private:
 	TArray<FDHVentNet> Nets;
 	TArray<FDHLadder> Ladders;
 	TSet<FName> Loose;
+	/** Openings that are held shut, and the two texts that say why. */
+	TMap<FName, TPair<FText, FText>> Barred;
 	EPhase Phase = EPhase::None;
 	int32 Now = INDEX_NONE, Line = 0, Opening = INDEX_NONE;
 	/** Along the line in cm; which way she faces, in the carrier's measures; how long she has been in this phase; how fast she goes. */

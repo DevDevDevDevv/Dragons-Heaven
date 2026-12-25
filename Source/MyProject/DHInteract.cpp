@@ -310,6 +310,7 @@ bool UDHInteractSubsystem::BestPiece(const ADHAvocet& A, const FVector& Feet, FS
 		Score = S;
 		Found = &P;
 	}
+	const auto Wish = [&](const FVector& At) { return float(FVector::Dist2D(At, Feet) + 40.) * (1.9f - Ahead(A, Feet, At)); };
 	TArray<FDHSeatFound> Seats;
 	if (Found)
 	{
@@ -325,11 +326,13 @@ bool UDHInteractSubsystem::BestPiece(const ADHAvocet& A, const FVector& Feet, FS
 	}
 	else if (Who >= 0)
 	{
-		// a free seat right before her, nearer than the person beside it: whoever turns to it wants to sit down, not to talk
-		FindSeats(Feet, 170.f, Seats);
-		Seats.RemoveAll([&](const FDHSeatFound& S) { return S.Kind == EDHSeatKind::Lie || Ahead(A, Feet, S.At) < 0.8f || FVector::Dist2D(S.At, Feet) > Person; });
+		// a free seat among people: whoever turns to the seat wants to sit down, whoever turns to the person wants to talk. On a bench in the
+		// tram they are half a metre apart, so it is the way she faces that tells, and only then which of them is nearer
+		const float Talk = Wish(Crowd->GetPeople()[Who].At);
+		FindSeats(Feet, 200.f, Seats);
+		Seats.RemoveAll([&](const FDHSeatFound& S) { return S.Kind == EDHSeatKind::Lie || Ahead(A, Feet, S.At) < 0.55f || Wish(S.At) > Talk * 1.1f; });
 	}
-	Seats.Sort([&](const FDHSeatFound& X, const FDHSeatFound& Y) { return FVector::DistSquared2D(X.At, Feet) < FVector::DistSquared2D(Y.At, Feet); });
+	Seats.Sort([&](const FDHSeatFound& X, const FDHSeatFound& Y) { return Wish(X.At) < Wish(Y.At); });
 	Out.bSeat = Seats.Num() > 0;
 	if (Out.bSeat)
 	{
@@ -399,6 +402,7 @@ void UDHInteractSubsystem::Tick(float DeltaSeconds)
 	bHolds = Best(Use);
 	What = Use.What;
 	About = Use.About;
+	bTells = Use.bTells;
 	const ADHAvocet* A = bHolds ? nullptr : Her();
 	const UDHCrowdSubsystem* Crowd = A ? GetWorld()->GetSubsystem<UDHCrowdSubsystem>() : nullptr;
 	if (Crowd && Crowd->GetInReach() >= 0)
@@ -416,10 +420,22 @@ void UDHInteractSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 	}
 	const UDHMissionSubsystem* Work = UDHMissionSubsystem::Get(this);
 	const UDHBoutiqueSubsystem* Shop = UDHBoutiqueSubsystem::Get(this);
-	if (!(Work && Work->HasPrompt()) && !(Shop && Shop->HasPrompt()))
+	if ((Work && Work->HasPrompt()) || (Shop && Shop->HasPrompt()))
+	{
+		return;
+	}
+	if (!bTells)
 	{
 		DHCombatDraw::Prompt(Canvas, FDHKeys::Label(EDHAct::Use), What, About);
+		return;
 	}
+	// the same line at the same height, only there is no key to press
+	const float K = FMath::Max(Canvas->SizeY / 900.f, 0.5f), Gap = 9.f * K;
+	const FSlateFontInfo Bold = DHCombatDraw::Type("Bold", 12 * K), Plain = DHCombatDraw::Type("Regular", 10 * K);
+	const FVector2D A = DHCombatDraw::Measure(What, Bold), B = DHCombatDraw::Measure(About, Plain);
+	const float X = (Canvas->SizeX - float(A.X + B.X) - Gap) * 0.5f, Mid = Canvas->SizeY * 0.80f + 11.f * K;
+	DHCombatDraw::Write(Canvas, FVector2D(X, Mid - A.Y * 0.5), What, Bold, DHCombatDraw::Paper(), 0.f, 1.2f * K);
+	DHCombatDraw::Write(Canvas, FVector2D(X + A.X + Gap, Mid - B.Y * 0.5), About, Plain, DHCombatDraw::Paper(0.72f), 0.f, 1.2f * K);
 }
 
 AActor* UDHInteractSubsystem::TestPiece(FName Id, FVector At, float Yaw)
