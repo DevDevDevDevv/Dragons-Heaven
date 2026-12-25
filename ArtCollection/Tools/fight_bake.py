@@ -54,7 +54,7 @@ for n in names:
         way, way2 = [], []
         for i in range(int(math.ceil((c.marks["hit1"] - c.marks["hit0"]) * FPS - 1e-6)) + 1):
             p = c.pose(min(c.marks["hit0"] + i / FPS, c.T) / c.T)
-            for q, v in ((way, at(p, c.meta["tool"])), (way2, at(p, "shaft"))):
+            for q, v in ((way, at(p, c.meta["tool"])), (way2, at(p, c.meta.get("tool2", "shaft")))):
                 q.append([round(float(-v[1]) * 100, 2), round(float(-v[0]) * 100, 2), round(float(v[2]) * 100, 2)])
         c.meta.update(path=way, path2=way2)
     elif "limb" in c.meta:

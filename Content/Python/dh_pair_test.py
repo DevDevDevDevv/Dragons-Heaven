@@ -68,11 +68,11 @@ def pairs(names=None):
         L = ALL[n]['Length']
         k = sorted(set(ALL[n]['Marks'].values()))
         when = (k + [L * .5, L * .75, L])[:4] if len(k) < 4 else k[:4]
-        st += [(t, lay), (t + .4, f.place(ALL[n]['Track'][0][0])), (t + 1.0, f.eye(x=30, y=-330, z=40, tx=30, tz=-5, fov=48)), (t + 1.6, go)]
+        st += [(t, lay), (t + .4, f.place(ALL[n]['Track'][0][0])), (t + 1.0, f.eye(x=60, y=-430, z=40, tx=60, tz=-15, fov=52)), (t + 1.6, go)]
         st += [(t + 1.6 + .15 + w, p.pic('pa_%s_%d' % (n, i), 900, 760)) for i, w in enumerate(sorted(when))]
         st += [(t + 1.6 + L + .1, lambda: HOLD.update(on=False)), (t + 1.6 + L + .6, tell), (t + 1.6 + L + .7, p.pic('pa_%s_9' % n, 900, 760))]
         t += L + 4.6
     f._go(st + [(t, lambda: p.bench().set_invulnerable(False)), (t + .1, lambda: p.bench().remove_all()), (t + .5, p.view_off), (t + 1, lambda: None)], game=True)
 
 
-pairs.long = 90
+pairs.long = 270

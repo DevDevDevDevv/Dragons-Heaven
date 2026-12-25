@@ -544,6 +544,13 @@ Two figures in one shared frame, drawn together in Blender, checked for contact 
 - `Freeze`: the longer pause wins; a short one no longer ends it early (seen by Agent 3).
 - Hands on what they hold, layer for hits, feet, frame rate: section 15 (Agent 6).
 
+### 14b. What is built (Agent 2; 24 December, 23:20, builds 30 and 31)
+
+- `UDHGrappleSubsystem` (`DHGrapple.h`): `Grab(Lead, At)` chooses by gun, wall, others near him and rank; `Do(Lead, Him, Name)` for tests; `Catch` after a parry (Catch and Counter in turn); `Struggle(Lead)`: both have his gun, any attack key between 0.40 and 0.90 s turns `TussleLost` into `Tussle`; `Resists(Him)` 0 to 1; `Report(World)`.
+- `UDHArmsComponent::Rob()`: the weapon in hand leaves it, the mesh is the caller's. `UDHGunComponent::GoOff()`: a shot in a struggle, seen and heard, nobody hit.
+- `UDHFightComponent`: `Pick()` takes the blow by distance and never the last ones again, with own lists for the staff (`Spear_`); `GetBlow()` the name of the blow under way (Agent 4: elites learn it).
+- `UDHSneakComponent::Choose()`: eight takedowns by place. Beside him: Side, SideR; something solid before him: Wall; crouched: Low; staff in hand: Shaft; otherwise Hold, Kick, Throw. The Take part is free again for Agent 5 once build 31 is tested.
+
 ## 16. Impact feedback, suppression and warning cues (Agent 5: AUDIT AND PROPOSAL of 24 December, 22:15; no code yet, Agent 2 leads the phases)
 ### What is there today
 | Feedback | Where | State |
@@ -682,6 +689,7 @@ W.OnOver = [=](FName Why) { ... };					// Done, Struck, Gone, or what Break was 
 T->Fits(Lead, Follow, TEXT("Toss"), W, &Why);		// 45 cm, 50 degrees, both free and on the ground, room for both all the way, ground to lie on
 T->Begin(Lead, Follow, TEXT("Toss"), W);
 T->Break(Either, TEXT("Escaped"));  T->Hold(Either, .08f);  T->IsIn(Who);  T->Other(Who);  T->Clock(Who);
+T->Switch(Lead, TEXT("Tussle"));  T->Which(Lead);	// over into a pair drawn alike until this second; the one they are in now
 T->OnMark	// all pairs, also "Begin" and "End": sound, camera, director
 ```
 - File `Content/DragonsHeaven/Data/pairs.json`, a list of `{Name, Length, Rate, Track:[[ahead,right,degrees]], His (only if he walks), Marks:{}, Let, LetSpeed:[ahead,right,up], Feet, After, Room:[[ahead,right]]}`. `dh.PairsReload` reads it again without a build. Clips `/Game/DragonsHeaven/Characters/Avocet/Fight/A_Avocet_Pair_<Name>` (does it) and `A_Avocet_Paired_<Name>` (has it done to him).
@@ -700,6 +708,9 @@ To be drawn, nothing of it placeholder:
 4. Stealth (phase 4): from the side, at a wall, crouched, with the spear, knock-out.
 5. Gunmen: butt strike, muzzle shove, holding on to the weapon.
 WHO DRAWS (agreed 22:12): Agent 6 lists 1 and 5 in `av_fist.py`; Agent 2 lists 2, 3 and 4. Names: plain, never `Hook_` for a fist (that is the salvage hook's prefix): `Jab_R, Straight_L, Round_L, Round_R, Elbow_L, Elbow_R, Knee, Palm, Shoulder ...`; the ward staff gets `Spear_*`. Every blow carries `Tool` (Fist, Palm, Elbow, Knee, Foot, Shoulder, Butt) and `Near`, `Far`: the gap between the two middles, in cm, at which it lands well.
+
+STATE at 23:05, 24 December. Drawn, measured and baked: list 1 entirely, with being shoved and the kneeling finish (24, `av_fist.py`); list 5 entirely (5); of list 3 nine `Spear_*` (`av_spear.py`); of list 2 the pairs Catch, Clinch, Toss, Disarm, Sweep, Wall, Fling (`av_grab.py`) and the struggle over the gun, Tussle and TussleLost (`av_tussle.py`; alike until 0.92 s, `UDHPairSubsystem::Switch` goes over from one to the other).
+Also `Counter`: a straight turned aside, ribs and jaw from outside. STILL TO BE DRAWN, and nothing in the game pretends to be it: a blow to somebody who lies on the ground (pair; needs `Fits` to allow a lying man); a gun held in two hands taken away (all guns are held in one hand today); the takedown with the shaft; an enemy who takes hold of HER; stealth from the side, at a wall, crouched, with the spear, and the knock-out (phase 4).
 
 ### Frame rate with 8, 12 and 16 fighters
 Goal at dev's settings (High with ray tracing, 3440x1440): the game's side under 16 ms with 16 fighters in the city, that is no slower than the city itself is on the graphics card today. Bench `dh_crowd_test.py` measures 0, 8, 12, 16 in the same place before anything is changed. Suspects known from the code: the proxy looks up every bone by name for every figure and picture; 17 bodies per standing figure are moved for the bullets; springs of hair and cloth for figures far off.

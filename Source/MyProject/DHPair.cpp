@@ -469,6 +469,39 @@ void UDHPairSubsystem::Hold(const ACharacter* Either, float Seconds)
 	}
 }
 
+FName UDHPairSubsystem::Which(const ACharacter* Either) const
+{
+	const int32 I = Of(Either);
+	return I != INDEX_NONE ? Pairs[I]->Def->Name : NAME_None;
+}
+
+bool UDHPairSubsystem::Switch(const ACharacter* Either, FName Name)
+{
+	const int32 I = Of(Either);
+	const FDHPairDef* New = Find(Name);
+	const UAnimSequence* Hers = Clip(TEXT("Pair"), Name);
+	const UAnimSequence* His = Clip(TEXT("Paired"), Name);
+	if (I == INDEX_NONE || !New || !Hers || !His || Pairs[I]->bLoose || Pairs[I]->bOver)
+	{
+		return false;
+	}
+	FPair& P = *Pairs[I];
+	// only where nobody can see it: both must stand where they would have stood in the other one
+	const float T = FMath::Max(P.Time - P.Into, 0.f);
+	const auto Same = [T](const TArray<FVector>& A, const TArray<FVector>& B, const FDHPairDef& DA, const FDHPairDef& DB)
+	{
+		return DA.At(A, T).Equals(DB.At(B, T), 1.5);
+	};
+	if (!Same(P.Def->Track, New->Track, *P.Def, *New) || !Same(P.Def->His, New->His, *P.Def, *New))
+	{
+		return false;
+	}
+	P.Def = New;
+	P.One[0].Clip = Hers;
+	P.One[1].Clip = His;
+	return true;
+}
+
 /** Whether the clip has him where he cannot simply go on standing. */
 bool UDHPairSubsystem::OffFeet(const ACharacter& Who)
 {

@@ -78,6 +78,11 @@ public:
 	/** Both hold still for so long, as a blow lands. */
 	void Hold(const ACharacter* Either, float Seconds);
 
+	/** Goes over into another pair at the same second, while the two were drawn alike until here (Tussle and TussleLost, until 0.92):
+	 *  so that what she does during it settles how it ends. The marks of the new one follow. */
+	UFUNCTION(BlueprintCallable, Category = "Pair") bool Switch(const ACharacter* Either, FName Name);
+	/** The pair the two are in now, or none. */
+	FName Which(const ACharacter* Either) const;
 	bool IsIn(const ACharacter* Either) const { return Of(Either) != INDEX_NONE; }
 	/** The other one, or none. */
 	ACharacter* Other(const ACharacter* Either) const;
