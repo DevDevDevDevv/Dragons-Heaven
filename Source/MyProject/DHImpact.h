@@ -25,6 +25,9 @@ struct MYPROJECT_API FDHImpact
 	static float Blow(const FDHHit& Hit, AActor* By, AActor* On, float Stop, float Shake);
 	/** Everything of a fight that is no blow: Grip, Cloth, Shove, Disarm, Air, AirHeavy, Wall, Floor. Weight 0 to 1. */
 	static void Move(FName Cue, const AActor* Who, const FVector& At, float Weight = 0.7f);
+	/** The trail of a shot, drawn like a stroke of the brush: thin behind, full in front, in the gun's own colour, and never wide in the picture
+	 *  however close it goes by. */
+	static void Streak(const UObject* Context, const FVector& From, const FVector& To, float Long, const FLinearColor& Colour, float Width, float Seconds);
 	/** The silence before a precise shot: the moment to dodge. */
 	static constexpr float Hush = 0.3f;
 };

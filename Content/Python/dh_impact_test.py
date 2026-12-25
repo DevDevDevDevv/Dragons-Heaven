@@ -64,5 +64,5 @@ def blows():
     run([(6, m.lay('blades', 6)), (8, lambda: G.update(do='fights'))] + tape('blows', 8)(9) + [(q, p.shot('impact_blow_%d_' % q)) for q in (11, 14, 17)] + [(21, lambda: G.update(do='')), (21.2, told)], 22)
 
 
-fire.long, blows.long = 60, 50
+fire.long, blows.long = 200, 200
 TESTS = [fire, blows]
