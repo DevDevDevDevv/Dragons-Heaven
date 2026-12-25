@@ -46,14 +46,14 @@ def contact(moves=FIST + GUN):
         near, far = e.get('near') or .5, e.get('far') or 1.2
         gap = (near + far) * 50 + 0.
         hit = (e.get('marks') or {}).get('hit0', .2)
-        st += [(t, f.place(gap)), (t + .1, f.eye(x=gap / 2, y=-250, z=25, tx=gap / 2, tz=12, fov=44)),
+        st += [(t, f.place(gap)), (t + .1, f.eye(x=gap / 2, y=-330, z=30, tx=gap / 2, tz=14, fov=46)),
                (t + .5, (lambda k: lambda: p.LOG.append('%s: %s' % (k, 'begun' if f.fighter().attack(k, f.foes()[0]) else 'NOT BEGUN')))(m)),
                (t + .5 + hit + .03, p.pic('fl_' + m, 900, 900)), (t + .5 + hit + .32, p.pic('fl_%s_b' % m, 900, 900))]
         t += 2.6
     _end(st, t)
 
 
-contact.long = 110
+contact.long = 330
 
 
 def _look(tag):
@@ -111,4 +111,52 @@ def flow():
     _end(st, t + .2)
 
 
-flow.long = 60
+flow.long = 180
+
+
+def land(moves='Jab_R Straight_L Round_R Palm Heavy_Round Heavy_Body Light_1 Light_2 Light_3 Light_4 Heavy_Up'.split()):
+    """how far the knuckles are from his body when they are nearest, each blow from three distances, without and with dh.Land"""
+    st, t = [(1, p.on_foot), (3, _begin), (3.5, _set(DaySpeed=0, Hour=11))], 5.
+    N, all_ = {'on': None}, {0: [], 1: []}
+    BODY = (('head', 7., 12.5), ('spine_03', 4., 16.), ('spine_02', 2., 15.), ('spine_01', 0., 15.))
+
+    def each(first=True):
+        if first:
+            p.R['follow'] = each
+        fs = f.foes()
+        if not N['on'] or not fs:
+            return
+        A, B = p.me().get_editor_property('mesh'), fs[0].get_editor_property('mesh')
+        h = A.get_socket_location(N['hand'])
+        e = A.get_socket_location(N['hand'].replace('hand', 'lowerarm'))
+        k = h + (h - e) * (9. / max((h - e).length(), 1.))
+        N['d'].append(min((k - (B.get_socket_location(b) + B.get_socket_transform(b).transform_direction(unreal.Vector(1, 0, 0)) * up)).length() - r for b, up, r in BODY))
+    st.append((4.5, lambda: each(True)))
+    for on in (0, 1):
+        for m in moves:
+            e = META[m]
+            hit = e.get('marks') or {}
+            for q in (0., .5, 1.):
+                gap = ((e.get('near') or .62) * (1 - q) + (e.get('far') or 1.05) * q) * 100
+
+                def go(m=m, e=e):
+                    N.update(on=f.fighter().attack(m, f.foes()[0]), d=[], hand=str(e.get('limb') or 'hand_r'))
+
+                def tell(m=m, on=on, q=q):
+                    if N['on'] and N['d'] and 'hand' in N['hand']:
+                        all_[on].append((m, q, min(N['d'])))
+                    N['on'] = None
+                st += [(t, _set(Land=on)), (t, f.place(gap)), (t + .35, go), (t + .35 + hit.get('hit1', .3) + .12, tell)]
+                t += 1.5
+
+    def say():
+        for on in (0, 1):
+            d = sorted(x[2] for x in all_[on])
+            if d:
+                p.LOG.append('%s: %d blows | knuckles to his surface: in the middle %.1f cm, 1 in 4 above %.1f, farthest %.1f, deepest %.1f' % ('with   ' if on else 'without', len(d), d[len(d) // 2], d[len(d) * 3 // 4], d[-1], d[0]))
+                p.LOG.append('    ' + ', '.join('%s %.1f' % (a + ('n', 'm', 'f')[int(b * 2)], c) for a, b, c in all_[on]))
+    st += [(t, say), (t + .1, _set(Land=1))]
+    _end(st, t + .2)
+
+
+land.long = 420

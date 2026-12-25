@@ -595,7 +595,7 @@ One number from 0 to 1: `Feel(float Amount, const FVector& From)`, `GetShare()`.
 3. With phase 3: shaft and point. With phase 4: takedowns through the table. Phase 6: only balance.
 - **Tests:** `dh_sound_test` records the game's own output for 8, 12 and 15 enemies: blows of hers must stand at least 6 dB above the rest; the sum of the pauses for each second; how high the nerves go; that every warning is at least 0.9 s long.
 
-## 17. Combat overhaul: momentum (Agent 3; PLANNED, agreed with Agent 2, for BUILD 29 with phase 1; nothing of it is in Source yet)
+## 17. Combat overhaul: momentum (Agent 3; in the game: the strip since BUILD 29, the finishers since BUILD 32)
 
 dev's two texts: `cmsg_018sKzUnUHDt1rwdDYyoUVT53ds3642R5ZX4srWCM84Cdv` (section 9) and `cmsg_018sKzUnUHDt1rwdDYyoUVT52cW7qBqRPW6BNmNH8PPHSL` (hybrid director, elites). One strip from 0 to 1 for the player alone; no levels, no points.
 
@@ -618,7 +618,11 @@ dev's two texts: `cmsg_018sKzUnUHDt1rwdDYyoUVT53ds3642R5ZX4srWCM84Cdv` (section 
 
 **What it does NOT do:** no protection during a finisher (that is the director's pressure budget, Agent 4, and dev wants her in danger there), no slow motion, no bonus damage, no second kind of combo counter. Firearms neither fill nor empty it on her side: shooting stays its own strength and is no worse for a full strip.
 
-**Order:** the interface can go in with phase 1 or 2 (only the three calls that have a place already), the strip on the screen with it; finishers in phase 4; balancing in phase 6 with 8, 12 and 15 enemies. A draft of both files lies in `Saved/Team/agent3/momentum/`, uncompiled.
+**As built:** the heavy key asks `UDHMomentumSubsystem::Finisher(Who, At)` first (one line in `DHFightComponent`); it finds whom (`Choose`, within 150 cm, her target first), has `UDHGrappleSubsystem::Finish(Lead, Him, bAsk)` play it and spends the strip. With bAsk nothing happens, it only says whether it would go: that is how the sign over him comes and goes.
+
+The four pairs are drawn in `av_finish.py`: `EndWall` with a wall behind him, `EndGun` when he has a gun in his hand, `EndOpen` otherwise; with the staff in her hands always `EndShaft`. Harm: `DHGrapple.cpp`, row `Ending`: ends infantry, takes a third of the health of a veteran and better. End pairs feed no momentum. She can be hit in them.
+
+A new finisher: draw it there, bake (`pair_bake.py`), import with `dh_fight.pairs([name])`, its row into `Data/pairs.json`, its harm rows and one line in `Finish`. Test: `dh_finish_test.py` (`ends`, `limits`, `crowd8/12/16`).
 
 **Seen while reading, for the plan (Agent 2):**
 - `UDHFightComponent::Freeze`: a short hit-stop that comes during a long one resets the timer and ends the long one early.
@@ -771,8 +775,9 @@ Two rings, 2.6 to 3.4 m and 4.4 to 5.6 m, places at least 40 degrees apart, slow
 Rabble: Loafer, Technician, Steward, Medic. Infantry: Bruiser, Collector, Raider, RaiderGun, RaiderShot, HeronGun, Trooper, TrooperShot. Veteran: Heron, Sergeant, Officer. Elite: Guard, Captain, Colonel. Heavy: RaiderChief, Gunner.
 Elites take turns more closely (0.2 s after each other, from two sides), break a grapple, and answer what she does again and again: who sees the same blow three times within 6 s guards against it. No more health for anybody.
 
-### Measured, not guessed: `dh_crowd_fight_test.py`
+### Measured, not guessed: `dh_many_test.py`
 8, 12 and 16 enemies in three mixtures (rifles; blades; everything), 60 s each. Counted in every picture: blows and shooters at once, blows and precise shots within 0.5 s of each other, health a second (standing, moving, hiding), share of shots that hit, how long anybody stands still, how many gunmen go into melee range by themselves, hits within a paired move.
 
 ### Order
 Phase 1 (build 29): director, rings, places lost by reel, gunmen keep their guns, ranks and styles as data, `Precise` with the warning, `Pin`. Phase 6: styles in full, elites that learn, balance.
+Built since: 30 `MayStrike` (0.45 s between two men, 1.15 s after a hit), crowded gunmen shove or use the butt, a robbed one fights on. 31 `Daunt` (those near hesitate after a finisher), `Command` (role Support sends one man round her while the others pin, with a whistle from 33 on), `Reads` (veterans after four, elites after three equal blows in 6 s). 32 no bullets 0.65 s round a blow (`IsBlowDue`), unseen gunmen hit less. The heavy gunner has a body of his own (`SK_ImpGunner`, `im_build.py gunner`) and stands in the garrisons.

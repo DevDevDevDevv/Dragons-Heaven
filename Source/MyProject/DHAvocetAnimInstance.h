@@ -8,6 +8,7 @@
 #include "DHPhysiqueComponent.h"
 #include "DHRestComponent.h"
 #include "DHTouch.h"
+#include "DHCombatTypes.h"
 #include "DHAvocetAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -110,6 +111,9 @@ struct FDHAvocetState
 	/** The limb that strikes may not pass Stop cm ahead of her: 0 and 1 the hands, 2 and 3 the feet. */
 	int32 StrikeLimb = -1;
 	float Stop = 0, StopWeight = 0;
+	/** What the striking hand is off by from the place on the other's body it comes to, and how much of that is made good now. */
+	FVector Meet = FVector::ZeroVector;
+	float MeetWeight = 0;
 	/** Fallen: where the limbs really lie, in the mesh's space, how much of that shows, and the height of the ground in the world. Hair and
 	 *  cloth hang from there, not from the clip the muscles are trying to follow. */
 	TArray<FDHBodily> Limbs;
@@ -289,4 +293,13 @@ private:
 	/** The move that was shown last, to notice the moment another takes over. */
 	const UAnimSequence* Shown = nullptr;
 	float ShownTime = 0.f, ShownWeight = 0.f, ShownCross = 1.f;
+	/** Works out State.Meet for the blow under way. */
+	void Lands(const struct FDHFightPose& P, const class UDHFightComponent& F);
+	/** The blow that has arrived: where on which bone, seen from its middle, in the world; kept while the hand stays there. */
+	const UAnimSequence* Landed = nullptr;
+	FName LandBone;
+	FVector LandSide = FVector::ZeroVector;
+	float LandAt = -1.f, LandTime = 0.f;
+	UFUNCTION() void Felt(const FDHHit& Hit, EDHReaction Reaction);
+	bool bFeels = false;
 };

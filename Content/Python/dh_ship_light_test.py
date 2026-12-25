@@ -247,3 +247,19 @@ def ab2_land():
     import dh_city_test as c
     import dh_looks as dl
     ab({k: [(.1, dl.calm(0)), (.1, c.stand(c.VIEWS[k])), (7, lambda: None)] for k in ('plaza', 'avenue', 'dunes')}, names=ROUND2, pictures=('base', 'pre0', 'smooth4', 'nodenoise', 'light', 'all'))
+
+
+SWITCH.update({
+    'nowait': {'r.FinishCurrentFrame': -1},                                       # not waiting for the picture before the last
+    'sub': {'r.D3D12.PresentOnSubmissionThread': 1},                              # the finished picture is handed over by another thread: the next one is translated meanwhile
+    'both': {'r.FinishCurrentFrame': -1, 'r.D3D12.PresentOnSubmissionThread': 1},
+})
+
+
+def ab_present():
+    import dh_city_test as c
+    import dh_looks as dl
+    ab({k: [(.1, dl.calm(0)), (.1, c.stand(c.VIEWS[k])), (7, lambda: None)] for k in ('plaza', 'avenue', 'dunes')}, names=['base', 'nowait', 'sub', 'both', 'base2'])
+
+
+ab_present.long = 150

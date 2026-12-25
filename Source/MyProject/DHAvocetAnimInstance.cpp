@@ -1,4 +1,7 @@
 #include "DHAvocetAnimInstance.h"
+
+#include "DHVitalsComponent.h"
+#include "Algo/Find.h"
 #include "DHPair.h"
 
 #include "DHAirship.h"
@@ -110,6 +113,14 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	}
 	const APawn* Pawn = TryGetPawnOwner();
 	const ACharacter* Body = Cast<ACharacter>(Pawn);
+	if (!bFeels && Pawn)
+	{
+		if (UDHVitalsComponent* Vital = UDHVitalsComponent::Of(Pawn))
+		{
+			Vital->OnHit.AddUniqueDynamic(this, &UDHAvocetAnimInstance::Felt);
+			bFeels = true;
+		}
+	}
 	const FVector V = Pawn ? Pawn->GetVelocity() : FVector::ZeroVector;
 	const float Speed = V.Size2D();
 	if (!Physique.IsValid() && Pawn)
@@ -298,6 +309,109 @@ void UDHAvocetAnimInstance::Ride(float Dt)
 	State.AimTime = Cycle(State.AimTime + Dt, State.Aim[1]);
 }
 
+// ---------------------------------------------------------------------------------------------- where a blow lands
+static TAutoConsoleVariable<int32> CVarLand(TEXT("dh.Land"), 1, TEXT("1: a striking hand is brought to the body it is meant for; 0: it goes where it was drawn"));
+
+void UDHAvocetAnimInstance::Lands(const FDHFightPose& P, const UDHFightComponent& F)
+{
+	State.MeetWeight = 0.f;
+	const FDHMove* M = P.Move[1];
+	const ACharacter* Him = Cast<ACharacter>(F.GetAim());
+	const APawn* Me = TryGetPawnOwner();
+	const USkeletalMeshComponent* Mine = GetSkelMeshComponent();
+	if (!CVarLand.GetValueOnGameThread() || !M || !M->Strikes() || M->HasTool() || M->Path.Num() < 2 || P.Limb < 0 || P.Limb > 1 || !Him || !Him->GetMesh() || !Me || !Mine)
+	{
+		Landed = nullptr;
+		return;
+	}
+	const float T = P.Time[1];
+	if (Landed != M->Clip || T < LandTime - 0.03f)
+	{
+		Landed = M->Clip;
+		LandAt = -1.f;
+	}
+	LandTime = T;
+	constexpr float Comes = 0.11f, Stays = 0.05f, Goes = 0.13f, Most = 17.f;
+	// a hook goes on past him; a straight blow stands in him for as long as it is drawn out, and stays on his surface all that time
+	const bool bPast = M->React.ToString().StartsWith(TEXT("Spin")) || M->React == TEXT("Up");
+	const float Until = LandAt < 0.f ? M->HitEnd + Stays : bPast ? LandAt + Stays : FMath::Max(LandAt + Stays, M->HitEnd + 0.02f);
+	if (T < M->HitStart - Comes || T > Until + Goes)
+	{
+		return;
+	}
+	struct FPlace
+	{
+		FName Bone;
+		float Up, R;
+	};
+	static const FPlace Places[] = {{TEXT("head"), 7.f, 12.5f}, {TEXT("spine_03"), 4.f, 16.f}, {TEXT("spine_02"), 2.f, 15.f}, {TEXT("spine_01"), 0.f, 15.f}};
+	const USkeletalMeshComponent* Theirs = Him->GetMesh();
+	const auto Middle = [Theirs](const FPlace& Q) { return Theirs->GetSocketLocation(Q.Bone) + Theirs->GetSocketQuaternion(Q.Bone).GetAxisX() * Q.Up; };
+	const FTransform& Space = Mine->GetComponentTransform();
+	const FVector Ahead = Me->GetActorForwardVector(), Right = Me->GetActorRightVector();
+	const auto Drawn = [&](float At)
+	{
+		const FVector2D D = (M->TravelAt(At) - M->TravelAt(T)) * P.Step[1];
+		return Space.TransformPosition(M->PathAt(At)) + Ahead * D.X + Right * D.Y;
+	};
+	if (LandAt < 0.f || T < LandAt)
+	{
+		// the first moment the knuckles come to a body's surface; or, if they pass it, the moment they are nearest
+		float Best = 1.e9f;
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt((M->HitEnd - M->HitStart) * 60.f), 2, 16);
+		for (int32 i = 0; i <= Steps && Best > 0.f; ++i)
+		{
+			const float At = FMath::Lerp(M->HitStart, M->HitEnd, static_cast<float>(i) / Steps);
+			const FVector K = Drawn(At);
+			for (const FPlace& Q : Places)
+			{
+				const FVector C = Middle(Q), Off = K - C;
+				const float Gap = FMath::Max(static_cast<float>(Off.Size()) - Q.R, 0.f);
+				if (Gap < Best)
+				{
+					Best = Gap;
+					LandAt = At;
+					LandBone = Q.Bone;
+					LandSide = Off.GetSafeNormal(UE_SMALL_NUMBER, -Ahead);
+				}
+			}
+		}
+	}
+	const FPlace* Q = Algo::FindBy(Places, LandBone, &FPlace::Bone);
+	if (!Q || LandAt < 0.f)
+	{
+		return;
+	}
+	const FVector Off = Middle(*Q) + LandSide * Q->R - Drawn(T < LandAt ? LandAt : FMath::Min(T, M->HitEnd));
+	const float Far = Off.Size();
+	const float K = T < LandAt ? FMath::SmoothStep(LandAt - Comes, LandAt, T) : 1.f - FMath::SmoothStep(Until, Until + Goes, T);
+	// a blow that misses is not pulled in
+	State.MeetWeight = K * P.Cross * P.Weight * (1.f - FMath::SmoothStep(22.f, 34.f, Far));
+	State.Meet = Space.InverseTransformVectorNoScale(Off.GetClampedToMaxSize(Most));
+}
+
+/** What does not move his feet still shows: whoever is too heavy to flinch gives with the part that was struck. */
+void UDHAvocetAnimInstance::Felt(const FDHHit& Hit, EDHReaction Reaction)
+{
+	if (Reaction != EDHReaction::None || Hit.Damage <= 0.f || Hit.Direction.IsNearlyZero())
+	{
+		return;
+	}
+	const USkeletalMeshComponent* Mine = GetSkelMeshComponent();
+	FName Bone = TEXT("spine_03");
+	float Near = 1.e9f;
+	for (const FName B : {FName(TEXT("head")), FName(TEXT("spine_03")), FName(TEXT("spine_02")), FName(TEXT("lowerarm_l")), FName(TEXT("lowerarm_r"))})
+	{
+		const float D = Mine ? FVector::DistSquared(Mine->GetSocketLocation(B), Hit.Point) : 0.f;
+		if (D < Near)
+		{
+			Near = D;
+			Bone = B;
+		}
+	}
+	Nudge(Bone, Hit.Direction, FMath::Clamp(2.5f + Hit.Damage * 0.12f, 2.5f, 8.f));
+}
+
 void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 {
 	const APawn* Pawn = TryGetPawnOwner();
@@ -389,6 +503,7 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 	State.StrikeLimb = P.Limb;
 	State.Stop = P.Stop;
 	State.StopWeight = P.StopWeight;
+	Lands(P, *F);
 	State.GuardTime = Cycle(State.GuardTime + Dt, State.Guard[0]);
 	State.BlockTime = Cycle(State.BlockTime + Dt, State.Block[0]);
 
@@ -795,7 +910,8 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 				Mix(A, Now, Covered);
 			}
 		}
-		const float Carried = S.Armed * FMath::Max(FMath::Max3(1.f - S.GuardWeight, Stroll, S.AirWeight), Covered);
+		// (not where the hands are at work with it: the takedown with the staff's shaft is drawn whole)
+		const float Carried = S.Armed * FMath::Max(FMath::Max3(1.f - S.GuardWeight, Stroll, S.AirWeight), Covered) * (1.f - S.Sneak.Weight * S.Sneak.Busy);
 		if (Carried > 0.001f && S.Carry)
 		{
 			Sample(S.Carry, 0.f, true, B);
@@ -1307,7 +1423,7 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 				Delta[i] = Delta[i] * About(H, ElbowTurn[L]);
 			}
 		}
-		for (int32 L = 0; L < 2 && S.StopWeight > 0.01f && S.GripWeight <= 0.01f; ++L)
+		for (int32 L = 0; L < 2 && (S.StopWeight > 0.01f || S.MeetWeight > 0.001f) && S.GripWeight <= 0.01f; ++L)
 		{
 			if (S.StrikeLimb != L || UpperArm[L] == INDEX_NONE || ForeArm[L] == INDEX_NONE || Hand[L] == INDEX_NONE)
 			{
@@ -1317,9 +1433,15 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			{
 				// a fist stops on the other's body: the arm stays as bent as it takes, however close they stand
 				const FVector K0 = Delta[i].TransformPosition(Rest[ForeArm[L]].GetLocation()), A0 = Delta[i].TransformPosition(Rest[Hand[L]].GetLocation());
+				FVector To = A0;
 				if (A0.X > S.Stop && A0.X - H.X > 5.f)
 				{
-					const FVector To = FMath::Lerp(A0, H + (A0 - H) * FMath::Clamp((S.Stop - H.X) / (A0.X - H.X), 0.45f, 1.f), S.StopWeight);
+					To = FMath::Lerp(A0, H + (A0 - H) * FMath::Clamp((S.Stop - H.X) / (A0.X - H.X), 0.45f, 1.f), S.StopWeight * (1.f - S.MeetWeight));
+				}
+				// and it comes to where it was meant to land: neither short of him nor through him
+				To += S.Meet * S.MeetWeight * (1.f - S.LimbWeight);
+				if (!To.Equals(A0, 0.05))
+				{
 					FQuat ArmTurn;
 					Reach(H, K0, A0, To, FVector(0, L == 0 ? -0.6f : 0.6f, -0.8f), ArmTurn, ElbowTurn[L]);
 					Delta[i] = Delta[i] * About(H, ArmTurn);
