@@ -1,0 +1,60 @@
+// How the world sounds, whoever makes the noise. FDHStock::Play goes through here, so nobody who plays a sound has to know any of it:
+// - a sound may have several takes (SW_DH_X, SW_DH_X_2, ...); one is drawn, never the same twice running;
+// - a gun far away is another sound, not a quiet one (SW_DH_FootFar, SW_DH_GunFar), and comes late;
+// - what is played aboard the flying airship stays aboard;
+// - walls muffle, and the room she is in answers;
+// - bullets are heard where they land, in whom they land, and when they miss her head.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "DHSound.generated.h"
+
+class USoundBase;
+class UAudioComponent;
+class ADHMech;
+
+struct MYPROJECT_API FDHSound
+{
+	static void Play(const UObject* Context, const TCHAR* Name, const FVector& At, float Volume, float Pitch, float Reach);
+	/** A bullet or a small shell has struck something that is not a person. Weight: 1 for a gun in the hand, more for one on a machine. */
+	static void Landed(const UObject* Context, const FHitResult& Hit, float Weight = 1.f);
+	/** ... a person. */
+	static void Struck(const UObject* Context, const FVector& At, float Weight = 1.f);
+	/** The way a shot flew in this frame, if nobody of hers fired it: heard when it goes by close to her. */
+	static void Flew(const UObject* Context, const FVector& From, const FVector& To);
+	/** One take of a sound, null when it does not exist. */
+	static USoundBase* Take(const TCHAR* Name);
+	static class USoundAttenuation* Fall(float Reach, bool bWalls);
+};
+
+/** The ear: what room it is in, how the whole is held together, and the jets that burn. */
+UCLASS()
+class MYPROJECT_API UDHSoundSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type Type) const override { return Type == EWorldType::Game || Type == EWorldType::PIE; }
+	virtual void OnWorldBeginPlay(UWorld& World) override;
+	virtual void Deinitialize() override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHSoundSubsystem, STATGROUP_Tickables); }
+	/** What it knows, in words, for tests. */
+	UFUNCTION(BlueprintPure, Category = "DH|Sound") FString Report() const;
+
+	/** How often each sound was played since the world began: for tests. */
+	TMap<FName, int32> Played;
+	double LastPast = -1., LastLanded = -1.;
+
+private:
+	enum class ERoom : uint8 { Open, Street, Small, Room, Hall };
+	ERoom Listen() const;
+	void Jets(float DeltaTime);
+
+	ERoom Room = ERoom::Open;
+	float SinceRoom = 0.f;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UReverbEffect>> Echoes;
+	UPROPERTY(Transient) TArray<TObjectPtr<class USubmixEffectDynamicsProcessorPreset>> Glue;
+	UPROPERTY(Transient) TMap<TObjectPtr<ADHMech>, TObjectPtr<UAudioComponent>> Burning;
+};

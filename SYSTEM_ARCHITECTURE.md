@@ -494,3 +494,16 @@ Console: `dh.Sea calm|moderate|rough|storm [s]`, `dh.Sea up [m above the ground]
 - The station does the same in `ADHStation::Burn()` with 14 lights.
 - `dh_fx.Sys(name, True)`: an effect that rides along with what it is attached to or flies on; every effect used aboard needs it. `NS_DH_HitHard` is the hit on steel, wood and plaster and sprays along its +X (turn it to the normal of the surface); `NS_DH_HitSmall` throws up sand and belongs on sand only.
 - Test: `Content/Python/dh_ship_light_test.py`: `look()` 16 places by day and night, `aloft()` in flight with the frame time and hits.
+
+### Cost of the ship's solids (Agent 6, 24 December, build 25)
+- `UDHShipFrame::Build` halves every deck into bodies of at most 64 neighbouring boxes (`Halve`). The engine walks through every box of a body for every ray or sweep, so never put a whole deck into one body again. `Parts[Name]` holds all bodies of a group, `Show()` works on all of them; a body is no longer the same thing as a deck.
+- `ship_light.json`: a room in `sky` keeps the sun and its shadow (6 to 8 ms a picture) burning while it is in sight, one in `ways` only while the hatches are open.
+- Measuring: `dh_ship_light_test.spy(test, seconds...)`, `Saved/Team/agent6/logfps.py`, `trace.sh`, `timers.py`, `costs.py`.
+
+## 13. Sound (Agent 5: `DHSound.h`; 24 December, 22:00, from build 28)
+- **To play something nothing changes:** `FDHStock::Play(Context, TEXT("SW_DH_Name"), At, Volume, Pitch, Reach)`. It goes to `FDHSound::Play`, which picks one of the takes (`Name`, `Name_2`, `Name_3` …, never the same twice), lets walls muffle it (Reach below 600 m), attaches it to the ship where the ship flies, lets it arrive later from far off, and swaps far shots for a far recording. A name that does not exist stays silent.
+- **Bullets:** `FDHSound::Landed(Context, Hit, Weight)`, `Struck(Context, At, Weight)`, `Flew(Context, From, To)`. Weight 1 is a pistol, 1.7 a machine's gun. All three may be called for every ball in every frame: they keep themselves short.
+- **Loops of one's own:** use `FDHSound::Fall(Reach, bWalls)` as attenuation.
+- `UDHSoundSubsystem` listens where the camera is (open, street, small, room, hall) and sets the echo, runs the jets of the machines and holds the master compressor and limiter. `Report()` tells the room and how often each name was played.
+- 64 voices at once (`DefaultEngine.ini`), at most 7 of one name.
+- Recordings: `ArtCollection/Tools/fx_sounds2.py` (kit: `snd_kit.py`), import `dh_sounds.second()`. A new sound: a function with `@snd(takes, …)` there, then import; tests `dh_sound_test`, measuring `snd_heard.py`.

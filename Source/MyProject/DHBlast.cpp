@@ -7,6 +7,7 @@
 #include "DHCombatTypes.h"
 #include "DHCrowdSubsystem.h"
 #include "DHFlashLight.h"
+#include "DHSound.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
@@ -54,48 +55,7 @@ USoundBase* FDHStock::Sound(const TCHAR* Name) { return Name ? DHFind<USoundBase
 
 void FDHStock::Play(const UObject* Context, const TCHAR* Name, const FVector& At, float Volume, float Pitch, float Reach)
 {
-	UWorld* W = Context ? Context->GetWorld() : nullptr;
-	USoundBase* S = W ? Sound(Name) : nullptr;
-	if (!S)
-	{
-		return;
-	}
-	static TMap<int32, USoundAttenuation*> Falls;
-	USoundAttenuation*& A = Falls.FindOrAdd(FMath::RoundToInt(Reach / 1000.f));
-	if (!A)
-	{
-		A = NewObject<USoundAttenuation>();
-		A->AddToRoot();
-		A->Attenuation.bAttenuate = true;
-		A->Attenuation.bSpatialize = true;
-		A->Attenuation.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
-		A->Attenuation.dBAttenuationAtMax = -46.f;
-		A->Attenuation.AttenuationShapeExtents = FVector(Reach * 0.035f, 0, 0);
-		A->Attenuation.FalloffDistance = Reach;
-		A->Attenuation.bAttenuateWithLPF = true;
-		A->Attenuation.LPFRadiusMin = Reach * 0.12f;
-		A->Attenuation.LPFRadiusMax = Reach;
-		A->Attenuation.LPFFrequencyAtMin = 20000.f;
-		A->Attenuation.LPFFrequencyAtMax = 900.f;
-	}
-	const APlayerController* PC = W->GetFirstPlayerController();
-	const float Away = PC && PC->PlayerCameraManager ? FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(), At) : 0.f;
-	if (Away > Reach * 1.05f)
-	{
-		return;
-	}
-	const float Late = Away > 9000.f ? Away / 45000.f : 0.f;
-	const float P = Pitch * FMath::FRandRange(0.95f, 1.05f);
-	if (Late <= 0.f)
-	{
-		UGameplayStatics::PlaySoundAtLocation(W, S, At, Volume, P, 0.f, A);
-		return;
-	}
-	FTimerHandle T;
-	W->GetTimerManager().SetTimer(T, FTimerDelegate::CreateWeakLambda(W, [W, S, At, Volume, P, Fall = A]
-	{
-		UGameplayStatics::PlaySoundAtLocation(W, S, At, Volume, P, 0.f, Fall);
-	}), Late, false);
+	FDHSound::Play(Context, Name, At, Volume, Pitch, Reach);
 }
 
 void FDHStock::Shake(const UObject* Context, const FVector& At, float Strength, float Radius, bool bLong)

@@ -4,6 +4,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHArmsComponent.h"
+#include "DHAvocet.h"
 #include "DHAvocetAnimInstance.h"
 #include "DHCameraShake.h"
 #include "DHGunComponent.h"
@@ -14,6 +15,7 @@
 #include "DHVehicleAnimInstance.h"
 #include "DHWeaponComponent.h"
 #include "DHWeaponData.h"
+#include "DHWheel.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/Character.h"
@@ -89,6 +91,10 @@ ADHSpeeder::ADHSpeeder()
 	Health->Armour = 4.f;
 	Health->ExplosionShake = UDHShakeHeavy::StaticClass();
 	EngineLoop = TEXT("SW_DH_LoopSkim");
+	EngineHigh = TEXT("SW_DH_LoopSkimHigh");
+	WindLoop = TEXT("SW_DH_LoopRush");
+	StartSound = TEXT("SW_DH_SkimStart");
+	BoostSound = TEXT("SW_DH_SkimBurst");
 	Brain->Tactics.bRuns = true;
 	Brain->Tactics.Far = 6500.f;
 	Brain->Tactics.Slack = 4.f;
@@ -192,14 +198,17 @@ void ADHSpeeder::HandGun(APlayerController* Player, float DeltaTime)
 			Arms->Draw(i - 1);
 		}
 	}
-	const int32 Round = (FDHKeys::Hit(Player, EDHAct::NextArm) || Player->WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1 : 0) - (FDHKeys::Hit(Player, EDHAct::LastArm) || Player->WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1 : 0);
+	if (UDHWheelSubsystem* Wheel = UDHWheelSubsystem::Get(this))
+	{
+		Wheel->Listen(Player, Cast<ADHAvocet>(Driver), true);
+	}
 	const bool bWants = FDHKeys::Down(Player, EDHAct::VehicleSecond);
-	if (Round != 0 || (bWants && !IsGun(Arms->GetWanted())))
+	if (bWants && !IsGun(Arms->GetWanted()))
 	{
 		const int32 Count = Arms->Carried.Num();
 		for (int32 k = 1; k <= Count; ++k)
 		{
-			const int32 Slot = ((FMath::Max(Arms->GetWanted(), 0) + k * (Round < 0 ? -1 : 1)) % Count + Count) % Count;
+			const int32 Slot = (FMath::Max(Arms->GetWanted(), 0) + k) % Count;
 			if (IsGun(Slot))
 			{
 				Arms->Draw(Slot);

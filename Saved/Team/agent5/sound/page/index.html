@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Dragon's Heaven sounds, old and new</title>
+<meta name="claude:search" content="A listening page for the redone sounds of the game Dragon's Heaven: guns, bullets landing, takeoff, the speeder and takedowns. Press Old or New beside each sound to compare them; the drawn wave shows how each one starts and rings out. Sound comparison, audio audition board.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Saira:wght@400;600&display=swap">
+<style>
+:root{--bg:#14292f;--ink:#efe2c2;--soft:#a9b7ae;--line:#2d4a50;--old:#7f9a98;--new:#e2683a;--deep:#0d1d22}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Saira,"Segoe UI",sans-serif;overflow-x:clip}
+header{position:relative;min-height:min(46vh,420px);display:flex;align-items:end;background:var(--deep) url(top.jpg) center 35%/cover}
+header::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 20%,#14292fe6 82%,#14292f)}
+header div,main{width:min(1160px,100%);margin:auto;padding:0 20px}
+header div{position:relative;z-index:1;margin-bottom:0;padding-bottom:18px}
+h1,h2{font-family:"Saira Condensed",Saira,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px);font-weight:700}
+header p{margin:10px 0 0;max-width:62ch}
+h2{font-size:30px;font-weight:700;margin:40px 0 6px}
+.row{display:grid;grid-template-columns:190px minmax(0,1fr) auto;gap:18px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.row b{font-weight:600}
+svg{display:block;width:100%;height:58px}
+.o{fill:none;stroke:#c9dedb;stroke-width:1.5;vector-effect:non-scaling-stroke}.n{fill:var(--new)}
+button{font:600 16px Saira,sans-serif;min-height:44px;min-width:84px;border-radius:4px;cursor:pointer;border:2px solid var(--old);background:none;color:var(--ink)}
+button.new{background:var(--new);border-color:var(--new);color:#1a0d06}
+button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.b{display:flex;gap:10px;justify-content:end}.none{color:var(--soft);min-width:84px;text-align:center;align-self:center;line-height:1.15}
+#vol{accent-color:var(--new);width:180px;height:44px;vertical-align:middle}
+#say{min-height:1.5em;color:var(--soft);margin:0}
+footer{color:var(--soft);padding:30px 0 60px}
+@media(max-width:680px){.row{grid-template-columns:minmax(0,1fr) auto}.row svg{grid-column:1/-1;grid-row:2}h2{margin-top:30px}}
+</style></head><body>
+<header><div><h1>Old and new sounds, side by side</h1>
+<p>The pale outline is how the game sounded, orange is how it will sound. Most new sounds have several takes, so press New a few times. Headphones or real speakers help, because much of the weight is in the bass.</p></div></header>
+<main><p><label for="vol">Volume</label> <input id="vol" type="range" min="0" max="1" step=".01" value=".7"></p><p id="say" role="status"></p><div id="all"></div>
+<footer>Every sound was made from scratch for this game. In the game, walls, rooms and distance change them further.</footer></main>
+<script>{
+const $=i=>document.getElementById(i),all=$('all');const at={};let ac,out,live=[],down={},turn={};
+const wave=(e,c)=>`<path class="${c}" d="M0 29`+e.map((v,i)=>`L${i*4} ${29-v*27}`).join('')+`L596 29`+e.map((v,i)=>[i,v]).reverse().map(([i,v])=>`L${i*4} ${29+v*27}`).join('')+'Z"/>';
+const raw=i=>down[i]??=fetch('s'+i+'.wav').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(e=>{delete down[i];throw e});
+const cut={},get=async f=>{if(cut[f])return cut[f];const [i,from,n]=at[f],b=await raw(i),d=new Int16Array(b,44+from*2,n),x=ac.createBuffer(1,n,48000),c=x.getChannelData(0);for(let k=0;k<n;k++)c[k]=d[k]/32768;return cut[f]=x};
+const stop=()=>{live.forEach(s=>{try{s.stop()}catch{}});live=[];document.querySelectorAll('[aria-pressed=true]').forEach(b=>b.setAttribute('aria-pressed','false'))};
+const play=async(b,files,row,loop)=>{const was=b.getAttribute('aria-pressed')==='true';if(!ac){ac=new AudioContext();out=ac.createGain();out.connect(ac.destination)}ac.resume();out.gain.value=+$('vol').value;stop();if(was&&loop)return;b.setAttribute('aria-pressed','true');$('say').textContent='Loading '+row.name+'...';
+try{const n=row.burst>1?files:[files[(turn[files[0]]=(turn[files[0]]??-1)+1)%files.length]];const bufs=await Promise.all(n.map(get));if(b.getAttribute('aria-pressed')!=='true')return;$('say').textContent=row.name+(files.length>1&&row.burst<2?', take '+(files.indexOf(n[0])+1)+' of '+files.length:'');
+const t=ac.currentTime+.03;let last;for(let i=0;i<row.burst;i++){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=bufs[i%bufs.length];s.playbackRate.value=1+(row.burst>1?(Math.random()-.5)*.06:0);g.gain.value=row.burst>1?.6:1;s.connect(g).connect(out);s.loop=loop;s.start(t+i*row.gap);if(loop)s.stop(t+12);live.push(s);last=s}last.onended=()=>{if(live.includes(last))b.setAttribute('aria-pressed','false')}}catch{$('say').textContent='That sound did not load. Press again.';b.setAttribute('aria-pressed','false')}};
+$('vol').oninput=()=>{if(out)out.gain.value=+$('vol').value};
+fetch('sounds.json').then(r=>r.json()).then(G=>{for(const g of G){Object.assign(at,g.at);const s=document.createElement('section'),h=document.createElement('h2');h.textContent=g.title;s.append(h);for(const r of g.rows){const d=document.createElement('div');d.className='row';const n=document.createElement('b');n.textContent=r.name;d.append(n);d.insertAdjacentHTML('beforeend',`<svg viewBox="0 0 596 58" preserveAspectRatio="none" aria-hidden="true">${wave(r.en,'n')}${r.eo.length?wave(r.eo,'o'):''}</svg>`);const b=document.createElement('div');b.className='b';
+if(r.old){const o=document.createElement('button');o.textContent='Old';o.setAttribute('aria-pressed','false');o.setAttribute('aria-label','Old: '+r.name);o.onclick=()=>play(o,[r.old],r,r.old.startsWith('old_Loop'));b.append(o)}else{const o=document.createElement('span');o.className='none';o.textContent='was silent';b.append(o)}
+const w=document.createElement('button');w.className='new';w.textContent='New';w.setAttribute('aria-pressed','false');w.setAttribute('aria-label','New: '+r.name);w.onclick=()=>play(w,r.new,r,r.new[0].startsWith('Loop'));b.append(w);d.append(b);s.append(d)}all.append(s)}}).catch(()=>{$('say').textContent='The list did not load. Reload the page.'});
+}</script></body></html>
