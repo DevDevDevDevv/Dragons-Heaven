@@ -1,6 +1,9 @@
 #include "DHSound.h"
 
+#include "AudioDeviceManager.h"
 #include "AudioMixerBlueprintLibrary.h"
+#include "AudioMixerDevice.h"
+#include "AudioMixerSubmix.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "DHAirship.h"
@@ -329,8 +332,31 @@ void UDHSoundSubsystem::OnWorldBeginPlay(UWorld& World)
 		S.OutputGainDb = 0.f;
 		D->SetSettings(S);
 		Glue.Add(D);
-		UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(&World, D);
 	}
+}
+
+void UDHSoundSubsystem::Hold()
+{
+	// not when play begins: the mix is set up once more just after, and drops whatever was laid on it before. For six builds nothing was held at all
+	Audio::FMixerDevice* Mix = FAudioDeviceManager::GetAudioMixerDeviceFromWorldContext(this);
+	const Audio::FMixerSubmixPtr Main = Mix ? Mix->GetMainSubmix().Pin() : nullptr;
+	if (!Main || Glue.IsEmpty())
+	{
+		return;
+	}
+	for (int32 I = 0; I < Main->GetNumChainEffects(); ++I)
+	{
+		const FSoundEffectSubmixPtr On = Main->GetSubmixEffect(I);
+		if (On.IsValid() && On->GetPreset() == Glue[0])
+		{
+			return;
+		}
+	}
+	for (USubmixEffectDynamicsProcessorPreset* D : Glue)
+	{
+		UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(this, D);
+	}
+	UE_LOG(LogTemp, Log, TEXT("DHSound: the loudness is held"));
 }
 
 void UDHSoundSubsystem::Deinitialize()
@@ -383,6 +409,11 @@ void UDHSoundSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	Jets(DeltaTime);
+	if ((SinceHold += DeltaTime) > 1.5f)
+	{
+		SinceHold = 0.f;
+		Hold();
+	}
 	SinceRoom += DeltaTime;
 	if (SinceRoom < 0.4f || Echoes.IsEmpty())
 	{

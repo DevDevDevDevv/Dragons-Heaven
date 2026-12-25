@@ -50,3 +50,16 @@ def glass():
 
 glass.long = 140
 TESTS = [glass]
+
+
+def colours():
+    """the filmed picture coloured in each way, and the real one: which of them cannot be told apart?"""
+    G.clear()
+    s = [(2.5, lambda: G.update(hook=unreal.register_slate_post_tick_callback(watch)))]
+    for k, mode in enumerate((0, 1, 2, 3)):
+        t = 3 + 7 * k
+        s += [(t, leg('mode%d' % mode, True, ())), (t + .1, lambda m=mode: p.cmd('dh.HangarGlass %d' % m)), (t + .2, press('I')), (t + 5.2, press('I'))]
+    go(s + [(32, lambda: unreal.unregister_slate_post_tick_callback(G.pop('hook'))), (32.1, lambda: p.cmd('dh.HangarGlass 2'))])
+
+
+colours.long = 100

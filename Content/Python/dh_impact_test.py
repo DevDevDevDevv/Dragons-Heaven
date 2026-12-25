@@ -81,3 +81,35 @@ def stages():
 
 
 stages.long = 260
+
+
+def holders():
+    """a limiter of our own on top, set very low (-20 dB = 0.10): which way of setting it really holds? Nothing louder than 0.12 may be left"""
+    E = unreal
+    made = []
+    def add(**kw):
+        def f():
+            d = E.SubmixEffectDynamicsProcessorPreset()
+            s = E.SubmixEffectDynamicsProcessorSettings()
+            base = dict(dynamics_processor_type=E.SubmixEffectDynamicsProcessorType.LIMITER, peak_mode=E.SubmixEffectDynamicsPeakMode.PEAK, link_mode=E.SubmixEffectDynamicsChannelLinkMode.PEAK,
+                threshold_db=-20.0, ratio=20.0, knee_bandwidth_db=0.0, look_ahead_msec=0.5, attack_time_msec=0.02, release_time_msec=120.0, input_gain_db=0.0, output_gain_db=0.0)
+            base.update(kw)
+            for k, v in base.items():
+                s.set_editor_property(k, v)
+            d.set_settings(s)
+            made.append(d)
+            E.AudioMixerLibrary.add_master_submix_effect(p.world(), d)
+        return f
+    def drop():
+        if made:
+            E.AudioMixerLibrary.remove_master_submix_effect(p.world(), made.pop())
+    ways = (('mine', {}), ('knee', dict(knee_bandwidth_db=2.0)), ('slow', dict(attack_time_msec=1.0, look_ahead_msec=3.0)), ('average', dict(link_mode=E.SubmixEffectDynamicsChannelLinkMode.AVERAGE)),
+        ('squeeze', dict(dynamics_processor_type=E.SubmixEffectDynamicsProcessorType.COMPRESSOR)))
+    steps = [(6, m.lay('rifles', 8))]
+    for k, (name, kw) in enumerate(ways):
+        t = 9 + 5 * k
+        steps += [(t - .4, add(**kw)), (t + 4.2, drop)] + tape('hold_' + name, 4)(t)
+    run(sorted(steps, key=lambda q: q[0]), 36)
+
+
+holders.long = 100

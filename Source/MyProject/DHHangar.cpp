@@ -23,14 +23,22 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "HAL/IConsoleManager.h"
+#include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/SLeafWidget.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDHHangar, Log, All);
 
-static TAutoConsoleVariable<int32> CVarGlass(TEXT("dh.HangarGlass"), 1, TEXT("How the filmed picture in the watch's glass is coloured: 1 the picture is kept in sRGB, 2 drawn without gamma, 3 both. The one that cannot be told from the real view is right."));
+static TAutoConsoleVariable<int32> CVarGlass(TEXT("dh.HangarGlass"), 2, TEXT("How the filmed picture in the watch's glass is coloured: 1 the picture is kept in sRGB, 2 drawn without gamma, 3 both. The one that cannot be told from the real view is right."));
+
+namespace DHBay
+{
+	static const TCHAR* const Halls[] = {TEXT("SM_DH_C_hangarbay"), TEXT("SM_DH_C_hangarview")};
+}
 
 namespace DHGlass
 {
@@ -87,8 +95,34 @@ bool UDHHangarSubsystem::EyeBelow(const UObject* Context, FVector& Eye)
 	return true;
 }
 
+void UDHHangarSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	// not in the first moments, when the city itself is being read
+	InWorld.GetTimerManager().SetTimer(Soon, this, &UDHHangarSubsystem::Fetch, 8.f, false);
+}
+
+void UDHHangarSubsystem::Fetch()
+{
+	TArray<FSoftObjectPath> Want;
+	for (const TCHAR* Name : DHBay::Halls)
+	{
+		Want.Emplace(FString::Printf(TEXT("/Game/DragonsHeaven/City/Meshes/%s.%s"), Name, Name));
+	}
+	for (const FDHMachineDef& M : FDHCatalogue::Get().Machines)
+	{
+		if (!M.Class.IsNull())
+		{
+			Want.Add(M.Class);
+		}
+	}
+	// held as long as the world stands: the first look into the hangar cost 1.3 seconds of standing still, all of it reading and none of it building
+	Fetched = UAssetManager::GetStreamableManager().RequestAsyncLoad(Want);
+}
+
 void UDHHangarSubsystem::Deinitialize()
 {
+	Fetched.Reset();
 	bLent = bWant = false;
 	if (UGameViewportClient* V = GetWorld() ? GetWorld()->GetGameViewport() : nullptr; V && Alone)
 	{
@@ -112,7 +146,7 @@ void UDHHangarSubsystem::Build()
 	Root->RegisterComponent();
 	Bay->SetActorLocation(Origin);
 	Kept.Reset();
-	for (const TCHAR* Name : {TEXT("SM_DH_C_hangarbay"), TEXT("SM_DH_C_hangarview")})
+	for (const TCHAR* Name : DHBay::Halls)
 	{
 		UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/City/Meshes/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!M)

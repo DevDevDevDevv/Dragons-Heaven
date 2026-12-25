@@ -95,6 +95,7 @@ class MYPROJECT_API UDHHangarSubsystem : public UTickableWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHHangarSubsystem, STATGROUP_Tickables); }
@@ -133,7 +134,11 @@ protected:
 private:
 	APlayerController* Player() const;
 	void Build();
+	/** Has the hall and the machines read from the disk while nobody waits for them. */
+	void Fetch();
 	void Machine(FName Id);
+	TSharedPtr<struct FStreamableHandle> Fetched;
+	FTimerHandle Soon;
 	void Clear();
 	void Down();
 	void Hide(bool bIn);

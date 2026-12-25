@@ -58,6 +58,9 @@ private:
 	ERoom Room = ERoom::Open;
 	float SinceRoom = 0.f;
 	UPROPERTY(Transient) TArray<TObjectPtr<class UReverbEffect>> Echoes;
+	/** Lays the hand that holds the loudness on the whole mix, and again if the mix has been set up anew since. */
+	void Hold();
+	float SinceHold = 0.f;
 	UPROPERTY(Transient) TArray<TObjectPtr<class USubmixEffectDynamicsProcessorPreset>> Glue;
 	UPROPERTY(Transient) TMap<TObjectPtr<ADHMech>, TObjectPtr<UAudioComponent>> Burning;
 };
