@@ -3,7 +3,7 @@
 	"SignalPistol": {
 		"bGun": true,
 		"bMagazine": false,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashFlare.NS_DH_FlashFlare",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Pistol",
 		"displayName": "Signal Pistol",
@@ -126,7 +126,7 @@
 	"Marshal": {
 		"bGun": true,
 		"bMagazine": true,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashHeavy.NS_DH_FlashHeavy",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Revolver",
 		"displayName": "Marshal",
@@ -173,7 +173,7 @@
 	"Dromedary": {
 		"bGun": true,
 		"bMagazine": true,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashHeavy.NS_DH_FlashHeavy",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Revolver",
 		"displayName": "Dromedary",
@@ -221,7 +221,7 @@
 	"DustGun": {
 		"bGun": true,
 		"bMagazine": true,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashScrap.NS_DH_FlashScrap",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Shotgun",
 		"displayName": "Dust Gun",
@@ -264,7 +264,7 @@
 	"Sweeper": {
 		"bGun": true,
 		"bMagazine": false,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashScrap.NS_DH_FlashScrap",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Shotgun",
 		"displayName": "Sweeper",
@@ -313,7 +313,7 @@
 	"Longreach": {
 		"bGun": true,
 		"bMagazine": true,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashLong.NS_DH_FlashLong",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Rifle",
 		"displayName": "Longreach",
@@ -362,7 +362,7 @@
 	"Levy": {
 		"bGun": true,
 		"bMagazine": true,
-		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_MuzzleLight.NS_DH_MuzzleLight",
+		"muzzleEffect": "/Game/DragonsHeaven/FX/NS_DH_FlashLong.NS_DH_FlashLong",
 		"hitEffect": "/Game/DragonsHeaven/FX/NS_DH_HitSmall.NS_DH_HitSmall",
 		"kind": "Rifle",
 		"displayName": "Levy",

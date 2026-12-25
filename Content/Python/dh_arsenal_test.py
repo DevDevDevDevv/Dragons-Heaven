@@ -4,6 +4,7 @@
     t.page()      # F6 by key: a weapon given, given twice, rounds for it; fired; bought and refused; what the record says afterwards
     t.guns()      # every new gun drawn, aimed, fired and loaded; from the side while it is loaded, from behind when it is put away
     t.bombs()     # both things to throw, thrown among three who stand still
+    t.melee()     # staff by the F6 menu, staff and cleaver used on a man
     t.shop(), then t.kept()    # the counter in the city by key, in a saved game of its own; and what a second start still has of it"""
 import os
 import unreal
@@ -144,11 +145,11 @@ def shop():
     s = [(1.6, lambda: (p.cmd('dh.DaySpeed 0'), p.cmd('dh.Hour 11'), me().earn(3000, 0))), (2.0, there), (7.0, p.shot('sh_desk')), (7.2, press('F')), (7.5, p.shot('sh_going')),
          (8.6, lambda: check(sm().is_open(), 'the counter is open: ' + sm().report())), (8.8, p.shot('sh_open')), (9.0, keep('m', lambda: (me().get_marks(), len([n for n in IDS if ar().owns(n)]))))]
     t = 9.4
-    for i in range(6):                                                       # every kind of goods, the first of each bought
-        s += [(t, tell('kind %d' % i)), (t + .1, press('Enter')), (t + .9, tell('after Enter')), (t + 1.0, p.shot('sh_kind%d' % i)), (t + 1.3, press('E'))]
+    for i in range(7):                                                       # every kind of goods, the first of each bought; of close combat the second, the hook is hers
+        s += [(t, tell('kind %d' % i)), (t + .02, press('D') if i == 6 else lambda: None), (t + .1 + .3 * (i == 6), press('Enter')), (t + .9, tell('after Enter')), (t + 1.0, p.shot('sh_kind%d' % i)), (t + 1.3, press('E') if i < 6 else lambda: check(ar().owns('WardStaff'), 'the Ward Staff bought at the counter'))]
         t += 2.0
     s += [(t, lambda: check(me().get_marks() < S['m'][0] and len([n for n in IDS if ar().owns(n)]) > S['m'][1], 'bought: marks %d, then %d; weapons %d, then %d' % (S['m'][0], me().get_marks(), S['m'][1], len([n for n in IDS if ar().owns(n)])))),
-          (t + .2, lambda: me().pay(me().get_marks())), (t + .4, press('D')), (t + .8, press('Enter')), (t + 1.3, p.shot('sh_no_marks')), (t + 1.4, tell('without marks')),
+          (t + .2, lambda: me().pay(me().get_marks())), (t + .4, press('D')), (t + .8, press('Enter')), (t + 1.2, lambda: check(not ar().owns('Reaver'), 'the Reaver refused without marks')), (t + 1.3, p.shot('sh_no_marks')), (t + 1.4, tell('without marks')),
           (t + 1.8, press('Escape')), (t + 2.8, lambda: check(not sm().is_open(), 'left the counter')), (t + 3.0, p.shot('sh_left')),
           (t + 3.2, lambda: S.update(kept={n: ar().rounds(n) for n in IDS if ar().owns(n)})), (t + 9.0, lambda: check(os.path.isfile(FILE()), 'written down: %s' % S['kept']))]
     _saved(s)
@@ -161,4 +162,30 @@ def kept():
     _saved([(4.0, read), (4.4, lambda: os.path.isfile(FILE()) and os.remove(FILE()))])
 
 
-guns.long, bombs.long, shop.long = 150, 90, 110
+def melee():
+    '''a staff given by the F6 menu, twice asked for; staff and cleaver in hand, and one heavy blow of each at a man who stands still'''
+    men = lambda: [m for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter) if m.get_component_by_class(unreal.DHVitalsComponent).get_fraction() > 0]
+    life = lambda: men() and men()[0].get_component_by_class(unreal.DHVitalsComponent).get_fraction() or 0.
+
+    def near():
+        a, m = p.me(), men()[0]
+        d = (a.get_actor_location() - m.get_actor_location())
+        d.z = 0.
+        d = d.normal()
+        q = m.get_actor_location() + d * 125.
+        yaw = unreal.MathLibrary.find_look_at_rotation(q, m.get_actor_location()).yaw
+        a.set_actor_location_and_rotation(q, unreal.Rotator(0, 0, yaw), False, True)
+        p.pc().set_control_rotation(unreal.Rotator(0, -8, yaw))
+    n = lambda k: sum(w.get_name() == 'DA_' + k for w in p.me().arms.carried if w)
+    s = [(.4, lambda: (p.bench().set_ai(False), p.bench().spawn(0, 1)))] + keys(2.0, ['F6', 'E', 'E']) + keys(3.2, ['S'] * (IDS.index('WardStaff') + 1) + ['Enter'], .14)
+    s += [(5.8, lambda: check(n('WardStaff') == 1, 'given by the menu: Ward Staff')), (5.9, p.shot('ar_f6_staff')), (6.0, press('Enter')), (6.5, lambda: check(n('WardStaff') == 1, 'asked for twice, still one: %d' % n('WardStaff'))), (6.6, press('F6')), (7.0, lambda: ar().grant('Reaver'))]
+    t = 7.2
+    for k in ('WardStaff', 'Reaver'):                                        # the second waits until the first is put away and it is drawn
+        u = t + (0. if k == 'WardStaff' else 2.)
+        s += [(t, draw(k)), (u + 1.4, near), (u + 1.6, keep('h', life)), (u + 1.62, lambda k=k: check(p.me().arms.get_weapon() and p.me().arms.get_weapon().get_name() == 'DA_' + k, 'in hand: ' + k)), (u + 1.65, p.shot('ar_%s_hand' % k)), (u + 1.7, p.key('LeftMouseButton', .08))]
+        s += [(u + 1.8 + .12 * i, p.shot('ar_%s_blow%d' % (k, i))) for i in range(4)] + [(u + 3.0, lambda k=k: check(life() < S['h'], '%s strikes: %.0f%%, then %.0f%% of his life' % (k, 100 * S['h'], 100 * life())))]
+        t = u + 3.6
+    go(s + [(t, lambda: p.bench().set_ai(True))])
+
+
+guns.long, bombs.long, shop.long, melee.long = 150, 90, 110, 60
