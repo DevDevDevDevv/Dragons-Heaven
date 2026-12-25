@@ -115,7 +115,7 @@ def walk(on, points, name, stop=lambda: False, speed=620):
         d = far(on(), *b) - me.get_actor_location()
         k = math.hypot(d.x, d.y) or 1
         me.add_movement_input(V(d.x / k, d.y / k, 0), 1.0, True)
-        me.get_movement_component().set_editor_property('max_walk_speed', speed)
+        me.get_movement_component().set_editor_property('max_walk_speed', speed, unreal.PropertyAccessChangeNotifyMode.NEVER)
         r = p.pc().get_control_rotation()
         p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=r.yaw + max(-6, min(6, (math.degrees(math.atan2(d.y, d.x)) - r.yaw + 180) % 360 - 180))))
         if last:
@@ -317,7 +317,7 @@ def loaded():
         t.safe()()
         yield 3.0
         x = local(t.ship())
-        check(math.dist(x, t.N['half']) < 3, 'she stands %.1f m from where it was written, %s' % (math.dist(x, t.N['half']), t.ship().report()[:60]))
+        check(math.dist(x, t.N['half']) < 3, 'she stands %.1f m from where it was written' % math.dist(x, t.N['half']))
         yield 1.0
     drive(play, i._saved, 30)
 loaded.long = 60
