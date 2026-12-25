@@ -43,6 +43,11 @@ struct FDHMove
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") FName Limb;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Reach = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Height = 0.f;
+	/** What strikes (Fist, Palm, Elbow, Knee, Foot, Shoulder, Shaft, Point, Blade, Butt); none leaves it to the limb. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") FName Tool;
+	/** How far apart the two may stand, middle to middle, for this blow to be the right one, cm; 0 and 0 for any. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Near = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") float Far = 0.f;
 	/** Where the knuckles or the sole are while the blow can land: in the mesh's space, one for each sample of Travel, from HitStart on. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blow") TArray<FVector> Path;
 	/** A blow with a tool: Path is the point of the tool that strikes, Path2 a point further down its shaft, and everything between the

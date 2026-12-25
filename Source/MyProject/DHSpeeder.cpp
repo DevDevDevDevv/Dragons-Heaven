@@ -91,6 +91,10 @@ ADHSpeeder::ADHSpeeder()
 	Health->Armour = 4.f;
 	Health->ExplosionShake = UDHShakeHeavy::StaticClass();
 	EngineLoop = TEXT("SW_DH_LoopSkim");
+	EngineHigh = TEXT("SW_DH_LoopSkimHigh");
+	WindLoop = TEXT("SW_DH_LoopRush");
+	StartSound = TEXT("SW_DH_SkimStart");
+	BoostSound = TEXT("SW_DH_SkimBurst");
 	Brain->Tactics.bRuns = true;
 	Brain->Tactics.Far = 6500.f;
 	Brain->Tactics.Slack = 4.f;

@@ -126,6 +126,8 @@ private:
 	const FDHTaking* Choose(const ADHFighter& Who) const;
 	/** Something solid and upright he faces, within reach of a push; Off: cm more than it was drawn. */
 	bool WallAhead(const ADHFighter& Who, float& Off) const;
+	/** The ground ends before him, deep enough, and nothing stands in the way: how much further off than it was drawn. */
+	bool EdgeAhead(const ADHFighter& Who, float& Off) const;
 	void Taking(ADHFighter& Who, float DeltaTime);
 	/** What she stands on, when it is something that can move. */
 	USceneComponent* Floor() const;

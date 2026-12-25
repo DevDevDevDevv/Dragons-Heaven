@@ -219,14 +219,53 @@ def lever():
         r = str(unreal.DHGrappleSubsystem.report(p.world()))
         say('lever: ' + r)
         check('Lever' in r, 'the staff has its own hold')
+        check(not part(H['men'][0], unreal.DHArmsComponent).get_weapon(), 'his gun is out of his hand')
         check(str(H['men'][0].combat.get_state()).upper().find('DOWN') >= 0 or not H['men'][0].vitals.is_alive(), 'he lies there')
-    s = [(1, p.on_foot), (1.6, tk.staff(True)), (2.6, lambda: p.cmd('dh.DaySpeed 0')), (2.7, lambda: p.cmd('dh.Hour 11')), (5, men(('Loafer', 95, 0),)), (5.1, lambda: f.fighter().set_target(H['men'][0])),
+    s = [(1, p.on_foot), (1.6, tk.staff(True)), (2.6, lambda: p.cmd('dh.DaySpeed 0')), (2.7, lambda: p.cmd('dh.Hour 11')), (5, men(('Trooper', 95, 0),)), (5.05, lambda: part(H['men'][0], unreal.DHArmsComponent).draw(0)), (5.1, lambda: f.fighter().set_target(H['men'][0])),
          (5.2, f.eye(x=60, y=-400, z=30, tx=60, tz=-20, fov=50)), (6., press(IN.GRAB))]
     s += [(6.1 + .2 * k, p.pic('hl_%d' % k, 900, 700)) for k in range(12)]
     go(s + [(7.6, end), (9., tk.staff(False)), (9.3, gone), (9.4, p.view_off), (9.7, p.note('end'))])
 
 
 lever.long = 40
+
+
+def ground():
+    """somebody on his back who is not beaten: light and heavy each go down to him, once, and he gets up again"""
+    was = {}
+
+    def fell():
+        was['b'] = p.me().get_actor_location()
+        check(unreal.DHGrappleSubsystem.do(p.me(), H['men'][0], 'Toss'), 'he is thrown')
+
+    def hit(k):
+        def g():
+            was[k] = H['men'][0].vitals.get_fraction()
+            f.fighter().press(IN.HEAVY if k == 'Hammer' else IN.LIGHT)
+        return g
+
+    def end(k):
+        def g():
+            n = str(f.fighter().get_blow())
+            got.append(n)
+        return g
+
+    def told(k):
+        def g():
+            lost = (was[k] - H['men'][0].vitals.get_fraction()) * 4000
+            check('Ground_' + k in got and lost > 8, '%s: %s, he lost %.0f, he is %s' % (k, [n for n in dict.fromkeys(got) if n != 'None'], lost, state(H['men'][0])))
+            got.clear()
+        return g
+    got, s, t = [], [(1, p.on_foot), (2.6, lambda: p.cmd('dh.DaySpeed 0')), (2.7, lambda: p.cmd('dh.Hour 11'))], 4.
+    for k in ('Fist', 'Hammer'):
+        s += [(t, men(('Raider', 95, 0))), (t + .1, f.eye(x=90, y=-330, z=20, tx=90, tz=-55, fov=60)), (t + .8, fell), (t + 2.4, hit(k)), (t + 3.9, hit('again' + k))]
+        s += [(t + 2.45 + .08 * j, end(k)) for j in range(12)] + [(t + 2.45 + .12 * j, p.pic('hg_%s_%d' % (k, j), 900, 700)) for j in range(6)]
+        s += [(t + 3.55, told(k)), (t + 6.5, lambda: say('then he is ' + state(H['men'][0])))]
+        t += 7.
+    go(sorted(s + [(t, gone), (t + .1, p.view_off), (t + .4, p.note('end'))], key=lambda a: a[0]))
+
+
+ground.long = 60
 
 
 def spear():

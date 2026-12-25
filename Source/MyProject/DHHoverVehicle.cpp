@@ -16,6 +16,7 @@
 #include "DHStreets.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHTitleSubsystem.h"
+#include "DHWardrobe.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
@@ -103,6 +104,10 @@ void ADHHoverVehicle::BeginPlay()
 		Fall->Attenuation.AttenuationShapeExtents = FVector(700.f, 0, 0);
 		Fall->Attenuation.FalloffDistance = EngineReach;
 		Engine = UGameplayStatics::SpawnSoundAttached(S, Body, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, false, 0.001f, 1.f, 0.f, Fall, nullptr, false);
+		if (USoundBase* High = EngineHigh.IsEmpty() ? nullptr : FDHStock::Sound(*EngineHigh))
+		{
+			Scream = UGameplayStatics::SpawnSoundAttached(High, Body, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, false, 0.001f, 1.f, 0.f, Fall, nullptr, false);
+		}
 	}
 	Hover->bBrake = true;
 	if (DustEffect)
@@ -133,24 +138,49 @@ void ADHHoverVehicle::Sing(float DeltaTime)
 	const float Loud = Arriving > 0.f ? 0.9f : Hover->GetPower() * (bManned ? 0.42f + 0.28f * FMath::Min(Push, 1.5f) + 0.2f * Speed : 0.14f);
 	Song = FMath::FInterpTo(Song, Loud, DeltaTime, 3.5f);
 	Singing = FMath::FInterpTo(Singing, EnginePitch * (0.35f + 0.65f * FMath::Max(Hover->GetPower(), Arriving > 0.f ? 1.f : 0.f)) * (0.82f + 0.22f * Speed + 0.16f * Push - (bManned ? 0.f : 0.12f)), DeltaTime, 3.f);
+	// the work it does, quicker up than down: that is what one hears of a foot on the throttle
+	const float Work = bManned && !bWrecked ? FMath::Clamp(0.55f * Push + 0.35f * Speed + (Hover->bBoost ? 0.35f : 0.f) - 0.2f, 0.f, 1.f) : 0.f;
+	Strain = FMath::FInterpTo(Strain, Work, DeltaTime, Work > Strain ? 7.f : 2.2f);
 	if (Engine)
 	{
-		Engine->SetVolumeMultiplier(FMath::Max(Song, 0.001f));
-		Engine->SetPitchMultiplier(FMath::Clamp(Singing, 0.2f, 2.2f));
+		Engine->SetVolumeMultiplier(FMath::Max(Song * (Scream ? 1.25f - 0.45f * Strain : 1.f), 0.001f));
+		Engine->SetPitchMultiplier(FMath::Clamp(Singing + (Scream ? 0.22f * Strain : 0.f), 0.2f, 2.2f));
+	}
+	if (Scream)
+	{
+		Scream->SetVolumeMultiplier(FMath::Max(Song * FMath::SmoothStep(0.12f, 0.95f, Strain) * 1.05f, 0.001f));
+		Scream->SetPitchMultiplier(FMath::Clamp(0.72f + 0.42f * Strain + 0.18f * Speed, 0.4f, 1.8f));
+	}
+	// only the one who drives has the wind in the ears
+	const bool bMine = IsPlayerControlled() && !WindLoop.IsEmpty();
+	if (bMine && !Wind)
+	{
+		if (USoundBase* S = FDHStock::Sound(*WindLoop))
+		{
+			Wind = UGameplayStatics::SpawnSound2D(this, S, 0.001f, 1.f, 0.f, nullptr, false, false);
+		}
+	}
+	if (Wind)
+	{
+		Wind->SetVolumeMultiplier(FMath::FInterpTo(Wind->VolumeMultiplier, bMine ? 0.001f + 0.6f * FMath::Square(FMath::Min(Speed, 1.2f)) : 0.001f, DeltaTime, bMine ? 3.f : 8.f));
+		Wind->SetPitchMultiplier(0.8f + 0.35f * Speed);
 	}
 	const bool bRush = Hover->bBoost && Hover->Throttle > 0.5f && !bWrecked;
 	if (bRush && !bRushed)
 	{
-		FDHStock::Play(this, TEXT("SW_DH_BoostStart"), GetActorLocation(), 0.7f, 1.1f, 14000.f);
+		FDHStock::Play(this, *BoostSound, GetActorLocation(), 0.95f, 1.f, 16000.f);
 	}
 	bRushed = bRush;
 }
 
 void ADHHoverVehicle::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (Engine)
+	for (UAudioComponent* A : {Engine.Get(), Scream.Get(), Wind.Get()})
 	{
-		Engine->Stop();
+		if (A)
+		{
+			A->Stop();
+		}
 	}
 	AHUD::OnHUDPostRender.Remove(HudHandle);
 	Super::EndPlay(Reason);
@@ -339,7 +369,7 @@ void ADHHoverVehicle::Board(APlayerController* Player)
 	Driver = Player->GetPawn();
 	Player->Possess(this);
 	Player->SetControlRotation(FRotator(-9.f, GetActorRotation().Yaw, 0.f));
-	FDHStock::Play(this, TEXT("SW_DH_PowerUp"), GetActorLocation(), 0.55f, 1.15f, 6000.f);
+	FDHStock::Play(this, *StartSound, GetActorLocation(), 0.8f, 1.f, 7000.f);
 	if (Driver)
 	{
 		Driver->SetActorHiddenInGame(true);
@@ -365,6 +395,11 @@ void ADHHoverVehicle::SeatRider(APawn* Who)
 		{
 			A->bSeated = true;
 		}
+	}
+	// she rides in what she wears
+	if (UDHWardrobe* W = UDHWardrobe::Get(this))
+	{
+		bSit ? W->Follow(Rider) : W->Unfollow(Rider);
 	}
 }
 

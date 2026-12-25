@@ -11,6 +11,7 @@ import dh_play as p
 import dh_interact_test as i
 from dh_watch_test import say, press, go
 from dh_interact_test import check, turn
+import dh_fight_test as ft
 from dh_sneak_test import sneak, stand, guard, H
 
 V = unreal.Vector
@@ -130,6 +131,91 @@ def wall(ahead):
         o.set_actor_location_and_rotation(V(at.x + 118 + ahead + 10, at.y, at.z + 120), unreal.Rotator(0, 0, 0), False, True)
         H['wall'] = o
     return f
+
+
+def block(high=300., edge=70.):
+    """a block to stand on whose edge is so many cm before him"""
+    def f():
+        wall(0)()
+        o = H.pop('wall')
+        at = i.SPOT['at']
+        o.set_actor_scale3d(V(4.4, 4, high / 100.))
+        o.set_actor_location_and_rotation(V(at.x + 118 + edge - 220, at.y, at.z + high / 2), unreal.Rotator(0, 0, 0), False, True)
+        H['block'] = o
+        S['floor'] = at
+        i.SPOT['at'] = V(at.x, at.y, at.z + high)
+    return f
+
+
+def aside():
+    """from the side, so that the block, the edge and the ground below are in the picture"""
+    c = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.CameraActor)[0]
+    c.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    at = i.SPOT['at'] + V(190, -640, 40)
+    c.set_actor_location_and_rotation(at, unreal.MathLibrary.find_look_at_rotation(at, i.SPOT['at'] + V(190, 0, -70)), False, True)
+    c.camera_component.set_editor_property('constrain_aspect_ratio', False)
+    c.camera_component.set_editor_property('field_of_view', 58)
+    p.pc().set_view_target_with_blend(c)
+
+
+def edge():
+    """he stands before a drop of three metres, and once 30 cm further from it, and once with no drop there: what does she take, where does he end"""
+    def which(n, want):
+        def f():
+            r = sneak().report()
+            check(('Edge' in r) == want, '%s: %s' % (n, r))
+        return f
+
+    def down(n, want):
+        def f():
+            h = bone(H['t'], 'pelvis').z - S['floor'].z
+            check((h < 120) == want, '%s: his hips are %.0f cm above the ground below' % (n, h))
+            check(p.me().get_actor_location().z > i.SPOT['at'].z + 30, '%s: she stands up there still' % n)
+            check(H['t'].is_subdued(), '%s: he is out of the fight' % n)
+            i.SPOT['at'] = S['floor']
+            H.pop('block').destroy_actor()
+        return f
+    s, t = [(2.4, i.clear), (2.5, lambda: p.cmd('dh.Take ""'))], 2.8
+    for n, gap, want in (('near', 70, True), ('none', 210, False), ('far', 112, True)):
+        s += [(t, block(300., gap)), (t + .2, stand(0, 0, 0)), (t + .3, guard('t', 118, 0, 0)), (t + 1.6, aside), (t + 2.0, press('F')), (t + 2.5, which(n, want)), (t + 5.7, p.view_off)]
+        s += [(t + 2.15 + .14 * k, p.pic('te_%s_%d' % (n, k), 900, 760)) for k in range(10)]
+        s += [(t + 5.6, down(n, want)), (t + 5.8, gone)]
+        t += 6.4
+    go(sorted(s + [(t, p.note('end'))], key=lambda a: a[0]))
+
+
+edge.long = 40
+
+
+def distracted():
+    """a guard hears something nine metres to one side, turns to it and walks there: she comes up behind him and takes him; and one who sees her cannot be taken"""
+    from dh_sneak_test import stealth, V
+    A = unreal.DHAlarm
+
+    def alert():
+        S['mood'] = H['t'].get_component_by_class(unreal.DHSensesComponent).get_mood()
+        check(S['mood'] in (A.SUSPICIOUS, A.INVESTIGATING), 'he has heard it: %s' % S['mood'])
+
+    def behind():
+        """a step and a half behind him, wherever he is by now"""
+        t, m = H['t'], p.me()
+        w = t.get_actor_forward_vector()
+        a = t.get_actor_location() - w * 105.
+        m.set_actor_location(unreal.Vector(a.x, a.y, m.get_actor_location().z), False, True)
+        turn(t.get_actor_rotation().yaw)
+        S['mood'] = t.get_component_by_class(unreal.DHSensesComponent).get_mood()
+
+    def taken():
+        check('Take' in sneak().report(), 'taken while he is %s: %s' % (S['mood'], sneak().report()))
+
+    def out():
+        check(H['t'].is_subdued(), 'he is out of the fight')
+    s = [(2.4, i.clear), (2.5, lambda: p.cmd('dh.Take ""')), (2.8, stand(-600, 0, 0)), (3.0, guard('t', 300, 0, 0)), (4.4, lambda: stealth().test_noise(i.SPOT['at'] + V(700, 900, 0), 16.0)),
+         (6.0, alert), (6.6, behind), (6.8, press('F')), (7.3, taken), (7.6, p.pic('td_0', 900, 760)), (10.6, out), (10.8, gone), (11.0, p.note('end'))]
+    go(s)
+
+
+distracted.long = 25
 
 
 def staff(bon):

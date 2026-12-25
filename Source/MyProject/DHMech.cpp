@@ -18,6 +18,7 @@
 #include "DHKeys.h"
 #include "DHMechBrain.h"
 #include "DHMechWeapon.h"
+#include "DHSky.h"
 #include "DHStreets.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHVitalsComponent.h"
@@ -598,7 +599,10 @@ void ADHMech::Drive(float DeltaTime)
 
 	// ---- what the legs may do
 	const float Slow = (Stiff > 0.f ? 0.25f : 1.f) * (WindUp >= 0.f ? 0.4f : 1.f);
-	M->MaxWalkSpeed = bBoosting ? BoostSpeed : MarchSpeed * Slow * Pace();
+	// even such a machine leans into a sandstorm
+	const UDHSkySubsystem* Sky = UDHSkySubsystem::Get(this);
+	const float Wind = Sky ? 1.f - 0.2f * Sky->Against(Want) : 1.f;
+	M->MaxWalkSpeed = (bBoosting ? BoostSpeed : MarchSpeed * Slow * Pace()) * Wind;
 	M->MaxAcceleration = bBoosting ? BoostAccel : MarchAccel;
 	M->GroundFriction = bBoosting ? 1.6f : 3.4f;
 	M->BrakingDecelerationWalking = bHeld ? Brake * 1.8f : Brake;

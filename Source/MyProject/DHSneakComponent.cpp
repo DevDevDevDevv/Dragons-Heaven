@@ -48,7 +48,7 @@ struct FDHTaking
 	/** Where she begins, as To, and how she is turned there; what it takes; and how gladly it is used where it can be. */
 	FVector2D From = FVector2D(46, 0);
 	float FromTurn = 0.f;
-	enum ENeed { Back, Beside, AWall, Down, AStaff } Need = Back;
+	enum ENeed { Back, Beside, AWall, Down, AStaff, AnEdge } Need = Back;
 	float Glad = 1.f;
 };
 
@@ -76,11 +76,16 @@ namespace DHSneakLocal
 		{TEXT("Shaft"), 2.42f, FVector2D(74, -24), 0.f, 2.45f, 2.95f, 0.f,
 			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.24f, TEXT("SW_DH_TakeGrab"), 0.35f}, {0.62f, TEXT("SW_DH_TakeChoke"), 0.f}, {2.10f, TEXT("SW_DH_TakeDrop"), 0.45f}},
 			FVector2D(53, 0), 0.f, FDHTaking::AStaff, 6.f},
+		{TEXT("Edge"), 0.60f, FVector2D(76, 2), 0.f, 0.95f, 1.45f, 0.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.16f, TEXT("SW_DH_TakeGrab"), 0.35f}, {0.40f, TEXT("SW_DH_TakeBlow"), 1.1f}},
+			FVector2D(66, 0), 0.f, FDHTaking::AnEdge, 14.f},
 	};
 	/** The wall he is thrown at, ahead of him as it was drawn, how much nearer or further it may be, cm; and when he goes that way, seconds. */
 	constexpr float WallAt = 44.f, WallNear = 6.f, WallFar = 42.f, WallFrom = 0.20f, WallTo = 0.40f;
+	/** The same for the edge he is sent over, and how deep it has to be. */
+	constexpr float EdgeAt = 62.f, EdgeNear = 14.f, EdgeFar = 60.f, EdgeDeep = 240.f;
 	/** For tests: always this one. */
-	TAutoConsoleVariable<FString> CVarTake(TEXT("dh.Take"), TEXT(""), TEXT("Hold, Kick, Throw, Side, SideR, Wall, Low or Shaft: the takedown she uses, whether there is room or not. Empty: she chooses."));
+	TAutoConsoleVariable<FString> CVarTake(TEXT("dh.Take"), TEXT(""), TEXT("Hold, Kick, Throw, Side, SideR, Wall, Low, Shaft or Edge: the takedown she uses, whether there is room or not. Empty: she chooses."));
 
 	/** Seconds: to step up behind him, to kneel down beside him or at a lock; and the moments of the lift at which he leaves the ground and is up. */
 	constexpr float Steps = 0.18f, Kneels = 0.35f, Leaves = 0.42f, Up = 0.86f;
@@ -271,10 +276,50 @@ bool UDHSneakComponent::Take(ADHFighter* Who)
 		{
 			WallAhead(*Who, Further);
 		}
+		else if (How->Need == FDHTaking::AnEdge)
+		{
+			EdgeAhead(*Who, Further);
+		}
 		Reaches = FMath::Clamp(FVector::Dist2D(To, A->GetActorLocation()) / 380.f, 0.1f, 0.4f);
 	}
 	FDHNoise::Make(this, Who->GetActorLocation(), 2.2f, A);
 	return true;
+}
+
+bool UDHSneakComponent::EdgeAhead(const ADHFighter& Who, float& Off) const
+{
+	using namespace DHSneakLocal;
+	const FVector Way = Who.GetActorForwardVector().GetSafeNormal2D();
+	const FVector Feet_ = Who.GetActorLocation() - FVector(0, 0, Who.GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHTake), false, GetOwner());
+	Q.AddIgnoredActor(&Who);
+	FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FHitResult H;
+	// no railing, no parapet
+	for (const double High : {42., 88., 140.})
+	{
+		const FVector Eye = Feet_ + FVector(0, 0, High);
+		if (GetWorld()->SweepSingleByObjectType(H, Eye, Eye + Way * (EdgeAt + EdgeFar + 50.f), FQuat::Identity, Solid, FCollisionShape::MakeSphere(20.f), Q))
+		{
+			return false;
+		}
+	}
+	const auto Deep = [&](float Ahead)
+	{
+		const FVector Top = Feet_ + Way * Ahead + FVector(0, 0, 40);
+		return !GetWorld()->LineTraceSingleByObjectType(H, Top, Top - FVector(0, 0, 40.f + EdgeDeep), Solid, Q);
+	};
+	for (float Ahead = EdgeAt - EdgeNear; Ahead <= EdgeAt + EdgeFar; Ahead += 6.f)
+	{
+		if (Deep(Ahead))
+		{
+			Off = FMath::Max(Ahead - EdgeAt, 0.f);
+			// a gap he would only stumble over is none
+			return Deep(Ahead + 25.f) && Deep(Ahead + 50.f) && !Deep(0.f);
+		}
+	}
+	return false;
 }
 
 bool UDHSneakComponent::WallAhead(const ADHFighter& Who, float& Off) const
@@ -325,6 +370,8 @@ const FDHTaking* UDHSneakComponent::Choose(const ADHFighter& Who) const
 		const FVector End = His.TransformPosition(FVector(To, 0));
 		return GetWorld()->LineTraceSingleByObjectType(H, End + FVector(0, 0, 42), End - FVector(0, 0, 32), Solid, Q);
 	};
+	// not the same twice running, unless it is the place itself that asks for it
+	const auto Glad = [&](const FDHTaking& W) { return W.Glad * (&W != Last ? 1.f : W.Need == FDHTaking::AnEdge || W.Need == FDHTaking::AWall ? 0.6f : 0.1f); };
 	const FDHTaking* Can[UE_ARRAY_COUNT(Ways)];
 	int32 Num = 0;
 	float Sum = 0.f;
@@ -345,6 +392,7 @@ const FDHTaking* UDHSneakComponent::Choose(const ADHFighter& Who) const
 		}
 		float Off = 0.f;
 		if ((W.Need == FDHTaking::Beside) != bBeside || (bBeside && (W.From.Y > 0.f) != (Comes.Y > 0.f)) || (W.Need == FDHTaking::AWall && !WallAhead(Who, Off))
+			|| (W.Need == FDHTaking::AnEdge && !EdgeAhead(Who, Off))
 			|| (W.Need == FDHTaking::Down && !IsLow()) || (W.Need == FDHTaking::AStaff && !bStaff))
 		{
 			continue;
@@ -354,7 +402,7 @@ const FDHTaking* UDHSneakComponent::Choose(const ADHFighter& Who) const
 			continue;
 		}
 		Can[Num++] = &W;
-		Sum += W.Glad * (&W == Last ? 0.1f : 1.f);
+		Sum += Glad(W);
 	}
 	if (!Num && bBeside)
 	{
@@ -364,7 +412,7 @@ const FDHTaking* UDHSneakComponent::Choose(const ADHFighter& Who) const
 	float At = FMath::FRand() * Sum;
 	for (int32 i = 0; i < Num; ++i)
 	{
-		At -= Can[i]->Glad * (Can[i] == Last ? 0.1f : 1.f);
+		At -= Glad(*Can[i]);
 		if (At <= 0.f || i == Num - 1)
 		{
 			return Can[i];

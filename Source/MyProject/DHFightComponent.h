@@ -75,6 +75,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BodyRadius = 15.f;
 	/** Without a lock, a blow goes for the nearest enemy within this many cm of where it is aimed. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float SoftRange = 300.f;
+	/** Nobody held in view: somebody who is after her counts as meant from as far as this, and she runs in on him as if he were. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float MeantRange = 340.f;
 	/** For a player with an enemy held in view: a blow that would fall short is run in from as far as RushRange, at RushSpeed; the step of a
 	 *  blow may be AimStep cm longer than drawn, it is drawn in by up to AimPull cm/s after someone who gives ground, and it lands this
 	 *  much further round the fist or the weapon, in cm. */
@@ -85,6 +87,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float AimRadius = 16.f;
 	/** What a blow with a weapon in her hands does, against one drawn for everybody: for a player only. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float ArmedDamage = 2.5f;
+	/** And what a player's bare hands do, against what is written for a blow: ordinary men fall to six or seven of them, not to ten. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float HandDamage = 1.35f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float ArmedStagger = 1.35f;
 	/** Seconds a press is remembered when it comes too early. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float BufferTime = 0.32f;
@@ -166,7 +170,7 @@ public:
 	bool IsFighting() const { return Heat > 0.f || bBlock; }
 	/** On the ground after a fall, and not yet getting up. */
 	bool IsLying() const;
-	/** Keeps someone who lies on the ground there for this long from now. */
+	/** Keeps someone who lies on the ground, or is on the way there, down for this long from now. */
 	void Pin(float Seconds);
 	const FDHFightPose& GetPose() const { return Pose; }
 	const UDHMoveSet* GetMoves() const { return Set; }
@@ -194,6 +198,13 @@ private:
 	bool Blow(FName Name, AActor* At);
 	/** Someone a player holds in view: blows go after them. */
 	bool Homes(const AActor* At) const;
+	/** Whom the next blow is for, chosen once for each press: the one held in view; else the one she is at, while he stands within reach and the
+	 *  stick does not say another; else the best one the way the stick points, or the camera looks when it is at rest. Remembered as Soft. */
+	AActor* Meant(AActor* Who);
+	/** The one held in view, or else the one the last press was for. */
+	AActor* Goal() const;
+	/** Out of a blow already under way: he is out of its reach, so she leaves it and runs in on him. */
+	bool RunOn(EDHFightInput Input);
 	/** How far off someone may stand for this blow to arrive, middle to middle, cm. */
 	float Covers(const FDHMove& Move, float Longer) const;
 	/** Starts to run in when the blow asked for would fall short. */
@@ -222,7 +233,13 @@ private:
 	bool IsThreatened() const;
 	bool TakeHold(AActor* At);
 	/** The heavy key with momentum to spend and somebody open for it: an end made of him (DHMomentum). */
-	bool MakeEnd(AActor* At);
+	bool MakeEnd(AActor* At, bool bRan = false);
+	/** Down on one knee over somebody who lies there and is not beaten yet: one blow for each time he falls, then he may get up. */
+	bool FollowDown(bool bHeavy);
+	/** This one has had his. */
+	bool bFollowed = false;
+	/** Until when he is kept on the ground, in the world's time. */
+	double PinnedUntil = -1.0;
 	/** Everyone a blow could land on, looked up once when it begins. */
 	void Gather();
 	/** What is heard, seen and felt when a blow lands. */
@@ -245,13 +262,15 @@ private:
 	float CrossRate = 12.f, FadeRate = 6.f;
 	bool bFading = false;
 
-	TWeakObjectPtr<AActor> Target, Aim, Victim;
+	TWeakObjectPtr<AActor> Target, Aim, Victim, Soft;
 	FName Style;
 	FVector Intent = FVector::ZeroVector, AimWay = FVector::ZeroVector;
 	bool bSprint = false, bBlock = false, bSight = false;
 	EDHFightInput RushFor = EDHFightInput::None;
 	/** Seconds into it, how near she has to come, and where she was a moment ago against the one she runs at. */
 	float RushTime = 0.f, RushGap = 0.f, RushWas = 0.f, RushStuck = 0.f;
+	/** Whom this one is run at when it is not the one held in view: somebody a finisher waits for. */
+	TWeakObjectPtr<AActor> RushAt;
 	FVector SightWay = FVector::ZeroVector;
 	EDHFightInput Held = EDHFightInput::None;
 	float HeldFor = 0.f;

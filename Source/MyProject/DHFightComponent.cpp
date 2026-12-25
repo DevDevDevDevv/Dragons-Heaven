@@ -190,6 +190,8 @@ bool UDHFightComponent::IsLying() const
 
 void UDHFightComponent::Pin(float Seconds)
 {
+	// whoever has not come to rest yet hears of it when he does
+	PinnedUntil = FMath::Max(PinnedUntil, GetWorld()->GetTimeSeconds() + Seconds);
 	if (IsLying())
 	{
 		const FDHMove* Up = Find(GetUp);
@@ -329,7 +331,7 @@ FName UDHFightComponent::Pick(bool bHeavy, FName Plain) const
 	{
 		return Plain;
 	}
-	const AActor* T = Now.Move && !bFading && Aim.IsValid() ? Aim.Get() : Target.IsValid() ? Target.Get() : Nearest(Intent.IsNearlyZero() ? Body->GetActorForwardVector() : Intent);
+	const AActor* T = Goal() ? Goal() : Now.Move && !bFading && Aim.IsValid() ? Aim.Get() : Target.IsValid() ? Target.Get() : Nearest(Intent.IsNearlyZero() ? Body->GetActorForwardVector() : Intent);
 	TConstArrayView<FName> From = bSpear ? (!bHeavy ? MakeArrayView(Points) : Plain == HeavyAhead ? MakeArrayView(Lunges) : MakeArrayView(Shafts)) : bGun ? MakeArrayView(Guns) : !bHeavy ? MakeArrayView(Lights) : Plain == HeavyAhead ? MakeArrayView(Ahead) : MakeArrayView(Heavies);
 	// a slip to the side or back was asked for with the feet, and stays what it is
 	if (!T || (!bGun && !From.Contains(Plain)))
@@ -411,11 +413,29 @@ bool UDHFightComponent::TakeHold(AActor* At)
 	return Blow(Find(Shove) ? Shove : HeavyAhead, T);
 }
 
-bool UDHFightComponent::MakeEnd(AActor* At)
+bool UDHFightComponent::MakeEnd(AActor* At, bool bRan)
 {
-	if (!Body->IsPlayerControlled() || !UDHMomentumSubsystem::Finisher(Body, At))
+	if (!Body->IsPlayerControlled())
 	{
 		return false;
+	}
+	if (!UDHMomentumSubsystem::Finisher(Body, At))
+	{
+		// thrown back by the blow before: a step or two after him, on her feet, and then the same press once more. Only once.
+		ACharacter* Far = bRan || bSight ? nullptr : UDHMomentumSubsystem::Beyond(Body, At);
+		if (!Far)
+		{
+			return false;
+		}
+		RushAt = Far;
+		RushFor = EDHFightInput::Heavy;
+		RushGap = 104.f;
+		RushWas = FVector::Dist2D(Far->GetActorLocation(), Body->GetActorLocation());
+		RushTime = RushStuck = 0.f;
+		Held = EDHFightInput::None;
+		Finish(0.1f);
+		Combat->Enter(EDHCombatState::Free);
+		return true;
 	}
 	Held = EDHFightInput::None;
 	Finish(0.15f);
@@ -466,7 +486,85 @@ AActor* UDHFightComponent::Nearest(const FVector& Way) const
 
 bool UDHFightComponent::Homes(const AActor* At) const
 {
-	return At && At == Target.Get() && Body && Body->IsPlayerControlled();
+	return At && At == Goal() && Body && Body->IsPlayerControlled();
+}
+
+AActor* UDHFightComponent::Goal() const
+{
+	if (Target.IsValid())
+	{
+		return Target.Get();
+	}
+	const UDHVitalsComponent* V = UDHVitalsComponent::Of(Soft.Get());
+	return V && V->IsAlive() ? Soft.Get() : nullptr;
+}
+
+AActor* UDHFightComponent::Meant(AActor* Who)
+{
+	if (!Body->IsPlayerControlled())
+	{
+		return Who;
+	}
+	Soft = nullptr;
+	if (Target.IsValid())
+	{
+		return Target.Get();
+	}
+	const FVector Here = Body->GetActorLocation();
+	const bool bStick = !Intent.IsNearlyZero();
+	const FVector Way = bStick ? Intent.GetSafeNormal2D() : FRotator(0, Body->GetControlRotation().Yaw, 0).Vector();
+	AActor* Best = nullptr;
+	float Least = TNumericLimits<float>::Max();
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		const FVector To = It->GetActorLocation() - Here;
+		const float Gap = To.Size2D();
+		if (*It == Body || Gap > MeantRange || FMath::Abs(To.Z) > 120.f)
+		{
+			continue;
+		}
+		const UDHVitalsComponent* V = UDHVitalsComponent::Of(*It);
+		const UDHFightComponent* F = V && V->IsAlive() && !(Vitals && V->Team == Vitals->Team) ? It->FindComponentByClass<UDHFightComponent>() : nullptr;
+		if (!F)
+		{
+			continue;
+		}
+		const float Facing = Gap > 1.f ? static_cast<float>(To.GetSafeNormal2D() | Way) : 1.f;
+		// she only runs at, or turns about for, somebody who is after her
+		const bool bAfter = F->Target.Get() == Body;
+		if (Gap > SoftRange * 0.6f && !bAfter)
+		{
+			continue;
+		}
+		if (Facing < 0.35f && (bStick || !bAfter || Gap > 230.f))
+		{
+			continue;
+		}
+		// whoever she is at keeps her, and whoever lies there comes last
+		const float Score = Gap * (1.5f - Facing) - (*It == Who && Gap < 230.f ? 90.f : 0.f) + (F->IsLying() ? 400.f : 0.f);
+		if (Score < Least)
+		{
+			Least = Score;
+			Best = *It;
+		}
+	}
+	Soft = Best;
+	return Best;
+}
+
+bool UDHFightComponent::RunOn(EDHFightInput Input)
+{
+	const AActor* T = Goal();
+	const FName Name = Input != EDHFightInput::Heavy ? Light1 : Intent.IsNearlyZero() ? HeavyStand : HeavyAhead;
+	const FDHMove* M = Find(Name);
+	if (!M || !T || !Homes(T) || bSight || FVector::Dist2D(T->GetActorLocation(), Body->GetActorLocation()) <= Covers(*M, AimStep))
+	{
+		return false;
+	}
+	Finish(0.12f);
+	Combat->Enter(EDHCombatState::Free);
+	Rush(Input, Name);
+	return true;
 }
 
 float UDHFightComponent::Covers(const FDHMove& Move, float Longer) const
@@ -483,7 +581,7 @@ bool UDHFightComponent::Rush(EDHFightInput Input, FName Name)
 		return true;
 	}
 	const FDHMove* M = Find(Name);
-	const AActor* T = Target.Get();
+	const AActor* T = Goal();
 	if (!M || !Homes(T) || bSight || Combat->GetState() != EDHCombatState::Free)
 	{
 		return false;
@@ -495,6 +593,7 @@ bool UDHFightComponent::Rush(EDHFightInput Input, FName Name)
 	{
 		return false;
 	}
+	RushAt = nullptr;
 	RushFor = Input;
 	RushGap = Near;
 	RushWas = Gap;
@@ -505,12 +604,12 @@ bool UDHFightComponent::Rush(EDHFightInput Input, FName Name)
 
 void UDHFightComponent::Rushing(float DeltaTime)
 {
-	const AActor* T = Target.Get();
+	const AActor* T = RushAt.IsValid() ? RushAt.Get() : Goal();
 	UDHFootMovement* Feet = Cast<UDHFootMovement>(Body->GetCharacterMovement());
 	const EDHCombatState State = Combat->GetState();
 	const FVector To = T ? T->GetActorLocation() - Body->GetActorLocation() : FVector::ZeroVector;
 	const FVector Way = To.GetSafeNormal2D();
-	if (!Homes(T) || !Feet || State != EDHCombatState::Free || bBlock || bSight || Held == EDHFightInput::Dodge || !CanStep() || (Intent | Way) < -0.4f || RushTime > 1.6f)
+	if ((T != RushAt.Get() && !Homes(T)) || !T || !Feet || State != EDHCombatState::Free || bBlock || bSight || Held == EDHFightInput::Dodge || !CanStep() || (Intent | Way) < -0.4f || RushTime > 1.6f)
 	{
 		RushFor = EDHFightInput::None;
 		return;
@@ -628,6 +727,71 @@ bool UDHFightComponent::Execute(AActor* Who)
 	Held = EDHFightInput::None;
 	Combat->Enter(EDHCombatState::Attack);
 	Theirs->Pin(M->Kill + 0.5f);
+	return true;
+}
+
+bool UDHFightComponent::FollowDown(bool bHeavy)
+{
+	static const FName Fist(TEXT("Ground_Fist")), Hammer(TEXT("Ground_Hammer"));
+	const FName Name = bHeavy ? Hammer : Fist;
+	const FDHMove* M = Body->IsPlayerControlled() && Style.IsNone() ? Find(Name) : nullptr;
+	if (!M || M->Path.Num() == 0)
+	{
+		return false;
+	}
+	const FVector Here = Body->GetActorLocation();
+	// down there, whether his body has come to rest yet or not
+	const auto Down_ = [](const UDHFightComponent* F)
+	{
+		return F && (F->IsLying() || (F->Combat && F->Combat->GetState() == EDHCombatState::Down && F->Now.Role == ERole::Fall && F->Physique && F->Physique->IsLow()));
+	};
+	const auto Lies = [&](const AActor* Who) { return Down_(Who ? Who->FindComponentByClass<UDHFightComponent>() : nullptr); };
+	// somebody on his feet and near is the one that is meant
+	const AActor* T = Target.Get();
+	if (T && !Lies(T) && FVector::DistSquared2D(T->GetActorLocation(), Here) < FMath::Square(230.f))
+	{
+		return false;
+	}
+	const float Down = M->HitEnd - 0.01f, Point = M->PathAt(Down).X, Made = M->TravelAt(Down).X;
+	const float Near = Point - Made * FinishBack, Far = Point + Made * FinishStep;
+	const FVector Way = Intent.IsNearlyZero() ? Body->GetActorForwardVector() : Intent.GetSafeNormal2D();
+	ACharacter* Best = nullptr;
+	UDHFightComponent* Theirs = nullptr;
+	float Least = 1.e4f;
+	for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
+	{
+		const UDHVitalsComponent* V = *It != Body && FVector::DistSquared(It->GetActorLocation(), Here) < FMath::Square(400.f) ? UDHVitalsComponent::Of(*It) : nullptr;
+		UDHFightComponent* F = V && V->IsAlive() && !V->bInvulnerable && !(Vitals && V->Team == Vitals->Team) ? It->FindComponentByClass<UDHFightComponent>() : nullptr;
+		if (!F || F->bFollowed || !Down_(F))
+		{
+			continue;
+		}
+		const FVector To = ChestOf(*It) - Here;
+		const float Gap = To.Size2D(), Worth = Gap - (*It == T ? 60.f : 0.f);
+		if (Worth < Least && Gap >= Near && Gap <= Far && FMath::Abs(To.Z) < 160.f && (*It == T || (To.GetSafeNormal2D() | Way) > 0.25f))
+		{
+			Least = Worth;
+			Best = *It;
+			Theirs = F;
+		}
+	}
+	if (!Best)
+	{
+		return false;
+	}
+	const FVector To = ChestOf(Best) - Here;
+	AimWay = To.GetSafeNormal2D(UE_SMALL_NUMBER, Body->GetActorForwardVector());
+	if (!Start(Name, ERole::Attack, 0.1f, Made > 1.f ? FMath::Clamp((To.Size2D() - Point) / Made, -FinishBack, FinishStep) : 1.f))
+	{
+		return false;
+	}
+	Aim = Best;
+	Held = EDHFightInput::None;
+	Combat->Enter(EDHCombatState::Attack);
+	Gather();
+	// long enough for the blow, and not a moment longer
+	Theirs->Pin(M->HitEnd + 0.25f);
+	Theirs->bFollowed = true;
 	return true;
 }
 
@@ -806,7 +970,7 @@ void UDHFightComponent::Strike(const FDHMove& Move, float Old, float New)
 		const UDHDamageType* Kind = GetDefault<UDHDamageType>(Move.Kind == EDHHitKind::Heavy ? UDHDamageHeavy::StaticClass() : UDHDamageLight::StaticClass());
 		FDHHit H;
 		const bool bArmed = Move.HasTool() && Body->IsPlayerControlled();
-		H.Damage = Move.Damage * (bArmed ? ArmedDamage : 1.f);
+		H.Damage = Move.Damage * (bArmed ? ArmedDamage : Body->IsPlayerControlled() ? HandDamage : 1.f);
 		H.Kind = Move.Kind;
 		H.Stagger = Move.Stagger * (bArmed ? ArmedStagger : 1.f);
 		H.Push = Move.Push;
@@ -1262,24 +1426,25 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 			}
 			else if (Held == EDHFightInput::Grab && Now.Time >= M.Chain)
 			{
-				TakeHold(Aim.Get());
+				TakeHold(Meant(Aim.Get()));
 			}
 			else if ((Held == EDHFightInput::Light || Held == EDHFightInput::Heavy) && Now.Time >= M.Chain)
 			{
 				const FName Next = !M.Next.IsNone() ? M.Next : Now.Time >= M.Free ? Opening() : NAME_None;
+				AActor* For = Meant(Aim.Get());
 				if (Held == EDHFightInput::Heavy)
 				{
 					// out of a light blow she is in close already: the heavy one comes up from under, unless she is told to go forward or someone lies there to be finished
 					const FDHMove* Up = Style.IsNone() && !Body->IsPlayerControlled() && M.Kind == EDHHitKind::Light && HeavyNow() == HeavyStand ? Find(HeavyUp) : nullptr;
 					AActor* Down = Up ? Beaten() : nullptr;
-					if (!MakeEnd(Aim.Get()) && !(Down && Execute(Down)) && !(Up && Blow(HeavyUp, Aim.Get())))
+					if (!MakeEnd(For) && !(Down && Execute(Down)) && (Beaten() || !FollowDown(true)) && !(Up && Blow(HeavyUp, For)) && (Beaten() || !RunOn(EDHFightInput::Heavy)))
 					{
-						Heavy(Aim.Get());
+						Heavy(For);
 					}
 				}
-				else if (!Next.IsNone())
+				else if (!Next.IsNone() && !FollowDown(false) && !RunOn(EDHFightInput::Light))
 				{
-					Blow(Pick(false, Next), Aim.Get());
+					Blow(Pick(false, Next), For);
 				}
 			}
 			else if (Now.Time >= M.Length || (Now.Time >= M.Free && bWants))
@@ -1309,7 +1474,7 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 				FDHStock::Play(this, TEXT("SW_DH_BodyFall"), ChestOf(Body), .7f, FMath::FRandRange(.93f, 1.05f), 2200.f);
 				const FDHMove* Up = Find(Physique->IsProne() ? GetUpFront : GetUp);
 				const bool bBeaten = Vitals && Vitals->GetFraction() <= FinishBelow && !Body->IsPlayerControlled();
-				RiseAt = Combat->GetStateTime() + (bBeaten ? BeatenTime : LieTime);
+				RiseAt = Combat->GetStateTime() + FMath::Max(bBeaten ? BeatenTime : LieTime, float(PinnedUntil - GetWorld()->GetTimeSeconds()));
 				Combat->SetStateLength(RiseAt + (Up ? Up->Free : 0.6f));
 			}
 			if (State == EDHCombatState::Down && Combat->GetStateTime() >= RiseAt)
@@ -1344,6 +1509,8 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	const bool bIdle = Tired > 0.f ? false : !Now.Move || bFading || ((Now.Role == ERole::React || Now.Role == ERole::Rise) && Now.Time >= Now.Move->Free);
 	if ((State == EDHCombatState::Free || State == EDHCombatState::Block) && bIdle && bGround && Held != EDHFightInput::None)
 	{
+		// whom she ran in on is whom the blow is for
+		AActor* For = Held != EDHFightInput::Dodge ? Meant(bRan ? Goal() : nullptr) : nullptr;
 		if (Held == EDHFightInput::Dodge)
 		{
 			Dodge();
@@ -1351,21 +1518,21 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		else if (Held == EDHFightInput::Heavy)
 		{
 			// after a run in she is as near as she gets: a second one would never end
-			if (!MakeEnd(Target.Get()) && (bRan || Beaten() || !Rush(EDHFightInput::Heavy, HeavyNow())))
+			if (!MakeEnd(For, bRan) && (Beaten() || !FollowDown(true)) && (bRan || Beaten() || !Rush(EDHFightInput::Heavy, HeavyNow())))
 			{
-				Heavy(nullptr);
+				Heavy(For);
 			}
 		}
 		else if (Held == EDHFightInput::Grab)
 		{
 			if (bRan || !Rush(EDHFightInput::Grab, TEXT("Shove")))
 			{
-				TakeHold(nullptr);
+				TakeHold(For);
 			}
 		}
-		else if (bRan || !Rush(EDHFightInput::Light, Opening()))
+		else if (!FollowDown(false) && (bRan || !Rush(EDHFightInput::Light, Opening())))
 		{
-			Blow(Pick(false, Opening()), nullptr);
+			Blow(Pick(false, Opening()), For);
 		}
 		State = Combat->GetState();
 	}
@@ -1379,6 +1546,7 @@ void UDHFightComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	}
 	State = Combat->GetState();
 
+	bFollowed &= State == EDHCombatState::Down;
 	// ---- how she stands and steps between moves
 	AActor* T = Target.Get();
 	const bool bCalm = State == EDHCombatState::Free || State == EDHCombatState::Block;

@@ -2,6 +2,7 @@
 and on what stands round him. Phase 4 of the combat redesign.
   Side   she comes from his side: a hand shut over his mouth, the forearm into the back of his neck, and she lets him down by the collar
   Wall   there is a wall before him: his own head meets it, and he slides down it
+  Edge   the ground ends before him: taken by the back, drawn in short, and both palms between his shoulders. She stays, he does not
   Shaft  the staff laid over his head from behind and drawn in across his throat, a hand on either side: for when she carries it
   Low    she is down behind him: both ankles pulled away, he falls his whole length on his face, and she is on his back before he has his breath
 He stands at the middle and faces -Y, as there. START says where she stands (x to his left, y behind him) and how she is turned. She is drawn in the
@@ -17,13 +18,14 @@ from av_take import tr, on, way, body, sole, arm, hang, kick_him, hold_him, hold
 from av_fight import key, GUARD, foot
 from ck import v3, unit, sm
 
-START = dict(Side=(.70, .10, -90.), Wall=(-.06, .56, 0.), Low=(0., .66, 0.), Shaft=(0., .53, 0.))
-LONG = dict(Side=1.75, Wall=1.70, Low=2.10, Shaft=3.0)
-LET = dict(Side=.86, Wall=.92, Low=.70, Shaft=2.42)
+START = dict(Side=(.70, .10, -90.), Wall=(-.06, .56, 0.), Low=(0., .66, 0.), Shaft=(0., .53, 0.), Edge=(0., .66, 0.))
+LONG = dict(Side=1.75, Wall=1.70, Low=2.10, Shaft=3.0, Edge=1.70)
+LET = dict(Side=.86, Wall=.92, Low=.70, Shaft=2.42, Edge=.60)
+EDGE = .62                                                              # metres before him the ground ends
 WALL = .44                                                              # metres before him
 # her own root, in her space at the start: (ahead, to her right, turned left), between two seconds
-ROOT = dict(Side=(-.02, -.06, 20., .50, 1.20), Wall=(-.06, .10, 0., .90, 1.40), Low=(.62, .42, 0., .90, 1.95), Shaft=(-.21, -.24, 0., 2.45, 2.95))
-CUES = dict(Side=[(.10, 'Reach'), (.18, 'Grab'), (.43, 'Blow'), (1.00, 'Slam')], Wall=[(.10, 'Reach'), (.16, 'Grab'), (.40, 'Wall'), (.98, 'Slam')],
+ROOT = dict(Side=(-.02, -.06, 20., .50, 1.20), Wall=(-.06, .10, 0., .90, 1.40), Low=(.62, .42, 0., .90, 1.95), Shaft=(-.21, -.24, 0., 2.45, 2.95), Edge=(-.10, .02, 0., .95, 1.45))
+CUES = dict(Edge=[(.10, 'Reach'), (.16, 'Grab'), (.40, 'Blow')], Side=[(.10, 'Reach'), (.18, 'Grab'), (.43, 'Blow'), (1.00, 'Slam')], Wall=[(.10, 'Reach'), (.16, 'Grab'), (.40, 'Wall'), (.98, 'Slam')],
             Low=[(.10, 'Reach'), (.18, 'Grab'), (.62, 'Slam'), (1.24, 'Blow')],
             Shaft=[(.10, 'Reach'), (.24, 'Grab'), (.62, 'Scrape'), (.90, 'Scrape'), (1.42, 'Limp'), (2.10, 'Down')])
 
@@ -186,6 +188,51 @@ def wall_her(t):
     return end(p, 'Wall', t)
 
 
+# ================================================================ over the edge
+def edge_him(t):
+    p = Pose()
+    # drawn back on his heels, then driven out over his toes: one foot looks for ground and finds none
+    at = tr(t, (.12, (0, .008, .945)), (.27, (0, .035, .938)), (.40, (0, -.150, .930)), (.50, (0, -.370, .905)), (.60, (0, -.600, .820)), (.75, (0, -.880, .560)), (1.7, (0, -1.0, .2)))
+    pel = tr(t, (.12, 0), (.27, -8), (.40, 10), (.50, 22), (.60, 38), (.75, 62), (1.7, 88))
+    bow = tr(t, (.12, 0), (.27, -5), (.36, -9), (.42, -12), (.60, 0), (1.7, 4))
+    nod = tr(t, (.12, 0), (.27, 8), (.37, -26), (.44, -34), (.60, -12), (1.7, -10))
+    body(p, at, (pel, 0, 0), (bow,), (bow,), (bow,), (nod * .45, 0, 0), (nod * .55, 0, 0))
+    sole(p, 'l', .120, tr(t, (.27, -.030), (.42, -.34), (.54, -.72), (.75, -1.0)), tr(t, (.27, 0), (.35, .10), (.44, .10), (.56, .02), (.75, -.20)), tr(t, (.27, 0), (.40, 14), (.56, 26), (.75, 50)))
+    sole(p, 'r', .120, tr(t, (.27, .045), (.46, .045), (.60, -.02), (.75, -.30)), tr(t, (.44, 0), (.60, .06), (.75, .16)), tr(t, (.12, 0), (.27, 0), (.42, 26), (.60, 58), (.75, 80)))
+    for S in 'lr':
+        s, m = side(S)
+        hang(p, S)
+        # thrown out and up, as arms do that look for something to hold
+        k = sm(.34, .50, t)
+        a = tr(t, (.34, (.34, -.10, 1.05)), (.46, (.52, -.12, 1.42)), (.60, (.50, -.86, 1.52)), (.75, (.40, -1.30, 1.10)), (1.7, (.36, -1.5, .6)))
+        arm(p, S, k, a * v3(s, 1, 1), tr(t, (.34, (.3 * s, -.4, .4)), (.46, (.7 * s, -.1, .7)), (.60, (.3 * s, -.8, .5))), (-.2 * s, -.6, -.7), (.7 * s, .5, -.4), 16, 14)
+    return p
+
+
+def _edge_her():
+    ks = [(0, key(GUARD, hip=(0, .02, -.110), sp=(-6, 0, 14), gaze=(0, 2, 0))),
+          (.13, key(GUARD, root=(.02, 0), hip=(0, .00, -.080), hipr=(-10, 0, 6), sp=(-4, 0, 8), gaze=(0, 0, 0), hl=('u', .12, -.34, .04), hr=('u', -.12, -.34, .04))),
+          (.27, key(GUARD, root=(.00, 0), hip=(0, .100, -.120), hipr=(-6, 0, -4), sp=(-4, 0, -4), gaze=(0, 0, 0), fr=foot('r', pitch=6), hl=('u', .12, -.24, .06), hr=('u', -.12, -.24, .06))),
+          (.41, key(GUARD, root=(.16, 0), hip=(0, -.060, -.140), hipr=(-4, 0, 14), sp=(-2, 0, 12), gaze=(0, 6, 0), fl=foot('l', .22, -.06, yaw=14), fr=foot('r', .02, pitch=40, yaw=16), hl=('u', .10, -.52, .10), hr=('u', -.10, -.52, .10), sh=(12, 14, 4, 4)), .5),
+          (.50, key(GUARD, root=(.18, 0), hip=(0, -.100, -.145), hipr=(-4, 0, 16), sp=(-2, 0, 14), gaze=(0, 8, 0), fl=foot('l', .22, -.06, yaw=14), fr=foot('r', .02, pitch=42, yaw=16), hl=('u', .10, -.54, .10), hr=('u', -.10, -.54, .10), sh=(14, 14, 4, 4))),
+          (.72, key(GUARD, root=(.14, 0), hip=(0, -.030, -.150), hipr=(-4, 0, 8), sp=(-2, 0, 10), gaze=(0, 22, 0), fl=foot('l', .22, -.06, yaw=14), fr=foot('r', .02, pitch=36, yaw=16), hl=('u', .16, -.38, -.04), hr=('u', -.18, -.36, -.06))),
+          (1.15, key(GUARD, root=(.04, 0), hip=(0, .02, -.230), hipr=(-8, 0, 12), sp=(-4, 0, 18), gaze=(0, 28, 0), fl=foot('l', .16, -.06, yaw=14), fr=foot('r', .02, pitch=40, yaw=16), hl=('u', .14, -.32, -.08), hr=('u', -.14, -.30, -.10))),
+          (1.70, key(GUARD, root=(.00, 0), hip=(0, .02, -.300), hipr=(-14, 0, 14), sp=(-4, 0, 20), gaze=(0, 0, 0), fl=foot('l', .10, -.10, yaw=24), fr=foot('r', .02, pitch=40, yaw=16), hl=('u', .12, -.32, -.06), hr=('u', -.12, -.30, -.06)))]
+    return F.Clip(ks, LONG['Edge'], lead=dict(hips=.02, trunk=.008))
+
+
+def edge_her(t):
+    h = Him('Edge', edge_him(t))
+    p = her('Edge', C_(_edge_her), t)
+    # both hands in the cloth of his back, then flat against his shoulder blades until he is out of reach
+    k = sm(.04, .16, t) * (1 - sm(.47, .56, t))
+    flat = sm(.27, .34, t)
+    for S in 'lr':
+        s, m = side(S)
+        arm(p, S, k, h.on('spine_03', v3(.095 * s, .175, 1.385)), h.way('spine_03', (.12 * s, -.35 + .25 * flat, .75 + .2 * flat)), h.way('spine_03', (0, -.97, -.2)), v3(.62 * s, .25, -.7), 52 - 40 * flat, 30 - 14 * flat)
+    return end(p, 'Edge', t)
+
+
 # ================================================================ the ankles
 def low_him(t):
     p = Pose()
@@ -296,7 +343,7 @@ START['SideR'] = (-START['Side'][0], START['Side'][1], -START['Side'][2])
 LONG['SideR'], LET['SideR'], CUES['SideR'] = LONG['Side'], LET['Side'], CUES['Side']
 ROOT['SideR'] = (ROOT['Side'][0], -ROOT['Side'][1], -ROOT['Side'][2]) + ROOT['Side'][3:]
 PAIRS = {}
-for _n, _g, _h in (('Side', side_her, side_him), ('Wall', wall_her, wall_him), ('Low', low_her, low_him), ('SideR', lambda t: mirrored(side_her(t)), lambda t: mirrored(side_him(t))), ('Shaft', shaft_her, hold_him)):
+for _n, _g, _h in (('Side', side_her, side_him), ('Wall', wall_her, wall_him), ('Low', low_her, low_him), ('SideR', lambda t: mirrored(side_her(t)), lambda t: mirrored(side_him(t))), ('Shaft', shaft_her, hold_him), ('Edge', edge_her, edge_him)):
     A.CLIPS['Sneak_Take' + _n] = ((lambda t, f=_g, T=LONG[_n]: f(t * T)), LONG[_n], 0)
     A.CLIPS['Sneak_Taken' + _n] = ((lambda t, f=_h, T=LONG[_n]: f(t * T)), LONG[_n], 0)
     PAIRS['Quiet_' + _n] = ('Sneak_Take' + _n, 'Sneak_Taken' + _n, (lambda t, n=_n: place(n, t * LONG[n])))

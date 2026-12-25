@@ -5,6 +5,8 @@
 #include "DHFlashLight.h"
 #include "DHMech.h"
 #include "DHMechWeapon.h"
+#include "DHImpact.h"
+#include "DHSound.h"
 #include "DHVitalsComponent.h"
 
 #include "Camera/CameraShakeBase.h"
@@ -157,11 +159,11 @@ void UDHWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 			H = FHitResult(Struck, Cast<UPrimitiveComponent>(Struck->GetRootComponent()), On, -S.V.GetSafeNormal());
 			bHit = true;
 		}
-		ULineBatchComponent* L = TracerWidth > 0.f ? GetWorld()->GetLineBatcher(UWorld::ELineBatcherType::World) : nullptr;
-		if (L)
+		FDHImpact::Streak(this, From, bHit ? FVector(H.ImpactPoint) : S.P, 900.f, TracerColour, TracerWidth, DeltaTime * 1.5f);
+		UDHSuppression::Line(this, GetOwner(), From, bHit ? FVector(H.ImpactPoint) : S.P, BlastRadius > 60.f ? 3.5f : 1.6f);
+		if (!(GetOwner()->GetInstigatorController() && GetOwner()->GetInstigatorController()->IsPlayerController()))
 		{
-			const FVector To = bHit ? FVector(H.ImpactPoint) : S.P;
-			L->DrawLine(To - (To - From).GetClampedToMaxSize(900.f), To, TracerColour * 4.f, SDPG_World, TracerWidth, DeltaTime * 1.5f);
+			FDHSound::Flew(this, From, bHit ? FVector(H.ImpactPoint) : S.P);
 		}
 		if (bHit)
 		{
@@ -186,10 +188,20 @@ void UDHWeaponComponent::Hit(const FHitResult& H, const FVector& Dir)
 		UGameplayStatics::ApplyPointDamage(A, Damage * (bPerson && bSmall && !(By && By->IsPlayerController()) ? 0.2f : 1.f), Dir, H, By, GetOwner(), bSmall ? TSubclassOf<UDamageType>(UDHDamageBullet::StaticClass()) : nullptr);
 		if (bPerson && bSmall)
 		{
+			FDHSound::Struck(this, H.ImpactPoint, 1.2f);
 			Blast(this, H.ImpactPoint - Dir * 6.f, 220.f, FDHStock::Fx(TEXT("NS_DH_HitBody")), nullptr, FlashLight, (-Dir).Rotation());
 			return;
 		}
 	}
+	if (BlastRadius > 60.f)
+	{
+		FDHStock::Play(this, BlastRadius > 400.f ? TEXT("SW_DH_BlastShell") : TEXT("SW_DH_BlastSmall"), H.ImpactPoint, 1.f, 1.f, FMath::Clamp(BlastRadius * 90.f, 14000.f, 90000.f));
+	}
+	else
+	{
+		FDHSound::Landed(this, H, 1.7f);
+	}
+	UDHSuppression::Near(this, GetOwner(), H.ImpactPoint, FMath::Max(BlastRadius * 2.4f, 320.f), BlastRadius > 60.f ? 0.45f : 0.1f);
 	if (BlastRadius > 60.f)
 	{
 		UGameplayStatics::ApplyRadialDamageWithFalloff(this, Damage * 0.6f, Damage * 0.08f, H.ImpactPoint, BlastRadius * 0.25f, BlastRadius, 1.f, nullptr, {GetOwner(), H.GetActor()}, GetOwner(), By);

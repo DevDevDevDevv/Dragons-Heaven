@@ -43,10 +43,14 @@ public:
 	/** What a full strip of momentum buys (DHMomentum.h): he is ended standing, against the wall behind him, with his own gun, or in the open. He has
 	 *  to be off his balance, veterans and better broken. bAsk: only whether it would go. */
 	static bool Finish(ACharacter* Lead, ACharacter* Him, bool bAsk);
+	/** The part of that which has nothing to do with where they stand: her hands are free for it and he is off his balance. */
+	static bool Endable(const ACharacter* Lead, const ACharacter* Him);
 	/** His blow, turned aside just in time, is caught instead: the wrist held, an elbow for it. */
 	static bool Catch(ACharacter* Lead, ACharacter* Him, const FDHMove& Blow);
 	/** Both have hold of his gun: pulled round at the right moment it ends her way instead of his. True when the press was meant for that. */
 	static bool Struggle(ACharacter* Lead);
+	/** For the sign on the screen: both have his gun, and a press would win it NOW. Who it would be won from, or nobody. */
+	static ACharacter* Winnable(const ACharacter* Lead);
 	/** 0 lets everything happen, 1 nothing: by his rank, by what he is doing, and by how often it was tried on him of late. */
 	UFUNCTION(BlueprintPure, Category = "DH|Combat") static float Resists(const ACharacter* Him);
 	UFUNCTION(BlueprintPure, Category = "DH|Combat") static FString Report(const UObject* World);
@@ -75,6 +79,8 @@ private:
 	void Mark(ACharacter* Lead, ACharacter* Him, FName Name, FName What);
 	void Harm(ACharacter* Lead, ACharacter* Him, FName Name, FName What);
 	void Take(ACharacter* Lead, ACharacter* Him);
+	/** His weapon is struck out of his hand and falls where it is: with a staff she has no hand free to take it. */
+	void Knock(ACharacter* Lead, ACharacter* Him, FName Name);
 	void Drop();
 	/** Somebody he could be thrown at, and how far the throw has to be turned for that. */
 	bool Aim(const ACharacter* Lead, const ACharacter* Him, float& Turn) const;

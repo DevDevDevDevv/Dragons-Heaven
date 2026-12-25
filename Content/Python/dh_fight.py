@@ -45,6 +45,9 @@ BLOWS = dict(
     Pistol_Shove=(2., K.LIGHT, 1.2, 620., 0.050, 0.60, ''),
     Pistol_Kick=(16., K.HEAVY, 1.7, 520., 0.120, 1.20, ''),
     Finish=(0., K.HEAVY, 0., 0., 0.12, 1.2, ''),
+    # down on one knee over somebody who lies there: once for each time he falls
+    Ground_Fist=(14., K.LIGHT, 0.1, 30., 0.090, 0.90, ''),
+    Ground_Hammer=(24., K.HEAVY, 0.1, 30., 0.120, 1.30, ''),
     # the ward staff used as a spear: the point far off, the butt end and the shaft near
     Spear_Light_1=(15., K.LIGHT, 0.9, 140., 0.070, 0.60, 'Light_2'),
     Spear_Light_2=(9., K.LIGHT, 0.6, 80., 0.050, 0.45, 'Light_3'),

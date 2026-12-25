@@ -70,6 +70,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") FString EngineLoop;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") float EnginePitch = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") float EngineReach = 9000.f;
+	/** The same engine under full load, heard instead of the other the harder it works; and the air, for whoever sits in the open. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") FString EngineHigh;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") FString WindLoop;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") FString StartSound = TEXT("SW_DH_PowerUp");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vehicle|Effects") FString BoostSound = TEXT("SW_DH_BoostStart");
 
 	UFUNCTION(BlueprintCallable, Category = "Vehicle") void Board(APlayerController* Player);
 	UFUNCTION(BlueprintCallable, Category = "Vehicle") void Leave();
@@ -113,6 +118,8 @@ protected:
 	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Dust;
 	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Jets;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Engine;
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Scream;
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Wind;
 	UPROPERTY(Transient) TObjectPtr<APawn> Driver;
 	/** A wreck is cleared away, but not while somebody is looking at it. */
 	virtual void LifeSpanExpired() override;
@@ -126,7 +133,7 @@ private:
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 	void Sing(float DeltaTime);
 	bool bAwake = false, bRushed = false;
-	float Song = 0.f, Singing = 1.f;
+	float Song = 0.f, Singing = 1.f, Strain = 0.f;
 	FVector ArriveFrom = FVector::ZeroVector, ArriveAt = FVector::ZeroVector;
 	float Arriving = 0.f, ArriveTime = 1.f, ArriveYaw = 0.f;
 	float SinceBoarding = 0.f;

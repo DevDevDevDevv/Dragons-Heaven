@@ -119,6 +119,7 @@ void UDHMechSword::BeginPlay()
 		Trail = NewObject<UProceduralMeshComponent>(GetOwner());
 		Trail->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Trail->SetCastShadow(false);
+		Trail->SetVisibleInRayTracing(false);
 		Trail->SetUsingAbsoluteLocation(true);
 		Trail->SetUsingAbsoluteRotation(true);
 		Trail->SetUsingAbsoluteScale(true);

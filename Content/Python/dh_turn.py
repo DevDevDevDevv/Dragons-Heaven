@@ -18,7 +18,7 @@ import dh_play as p
 ROOT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 HERE, LOG, LOCK, BOOK = ROOT + 'Saved/Team/turn/', ROOT + 'Saved/Logs/MyProject.log', ROOT + 'Saved/Locks/editor.txt', ROOT + 'COORDINATION.md'
 LONG = 200.0
-T = {'h': None, 'since': None, 'long': LONG}
+T = globals().get('T') or {'h': None, 'since': None, 'long': LONG}      # kept when somebody reloads this while a turn is running: its end was lost otherwise
 BAD = ('WRONG', 'failed', 'Traceback', 'Error:', 'TOO LONG')
 
 
@@ -86,7 +86,7 @@ def _read(n):
 
 
 def go(*only):
-    if dh_chain.Q['h'] or p.world():
+    if p.world() or (dh_chain.Q['h'] and dh_chain.Q['left']):      # with nothing left, the chain only counts its last seconds: a new one may take its place
         # a second start would throw away what is left of the first one's list (happened twice on 24 December)
         print('TURN REFUSED: another turn or a play is running, nothing was started. Wait for its TURN OVER.')
         return []
