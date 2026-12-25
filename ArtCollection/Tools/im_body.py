@@ -6,6 +6,7 @@
   steward   white shirt, waistcoat, a long apron
   medic     the ship's surgeon: a long white coat, spectacles, a bag
   guard     of the archive: the trooper in blue and cream with a crest on the helmet and a crimson cloth before him
+  gunner    the heavy one: the trooper in iron and oxblood, broad shoulders, a collar of plate, cartridges across the chest and their drum on his back
 Clothes are cut from the trooper's patterns (tp_body), faces and hair are those of the people of the city (dh_people), all on Avocet's skeleton"""
 import os, sys
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dh_people')]
@@ -291,6 +292,72 @@ def tabard():
     return P
 
 
+def broad(P, k=1.20, out=.005, up=.005):
+    """the trooper's shoulder plates, larger and standing further off"""
+    from av_rig import J
+    for p in P:
+        p.done()
+        s = 1. if p.V[:, 0].mean() > 0 else -1.
+        o = np.array(J['upperarm'], float) * [s, 1, 1]
+        p.V = o + (p.V - o) * k + [s * out, 0, up]
+    return P
+
+
+def gorget():
+    """a collar of plate, open before the mask"""
+    L = Loft([(0, .012, 1.392), (0, .012, 1.425), (0, .012, 1.462), (0, .014, 1.500)], [(.158, .158, .118, .128), (.146, .146, .120, .132), (.143, .143, .124, .142), (.150, .150, .130, .152)], 2.2, x=(1, 0, 0), y=(0, -1, 0))
+    P = []
+    for nm, u0, u1, mat, t in (('gorget', .04, .96, 'plate', .0052), ('gorget_rim', .90, 1., 'plate2', .0085)):
+        p = Part(nm, 'Gear', mat, 'A', 1.3)
+        ring_band(p, L, u0, u1, 5 if t < .006 else 2, 34, t, mat, v0=.385, v1=1.115)
+        P.append(weld(p, {'spine_03': 1.}))
+    g = bolts_on(L, [(.35, .42), (.35, .08), (.35, .60), (.35, .90), (.35, .75)], .0044, .0042, 'bronze', rivet)
+    P.append(hard('gorget_set', g, {'spine_03': 1.}, 'bronze'))
+    return P
+
+
+def bandolier():
+    """a belt of cartridges across the breastplate"""
+    S_ = B.fix_out(RG_.Path(TB.TORSO, [(.90, .120), (.72, .170), (.52, .245), (.32, .325), (.12, .420)], .062, .0300), (0, .012, 1.2))
+    p = Part('bandolier', 'Gear', 'strap', 'A', 1.2)
+    panel(p, S_, 26, 4, t=.0040, hem=.0010)
+    g = Geo()
+    for u in np.linspace(.05, .95, 15):
+        F = S_.frame(u, .5, .0085)
+        e = unit(S_.frame(u, .85, .0085)[:3, 3] - S_.frame(u, .15, .0085)[:3, 3])
+        if e[2] < 0:
+            e = -e
+        g.add(lathe([(0, -.036), (.0080, -.036), (.0080, -.032), (.0072, -.030), (.0072, .014), (.0052, .022), (.0052, .025, 'steel'), (.0030, .038), (0, .041)], 9, frame(F[:3, 3], e, F[:3, 2]), 'bronze'))
+    return [weld(p, CHEST), hard('cartridges', g, CHEST, 'bronze')]
+
+
+def magazine():
+    """the drum of cartridges on his back, and the chute that brings them round to the right hip"""
+    W_ = {'spine_03': .6, 'spine_02': .4}
+    M = frame(v3(0, .182, 1.225), (0, 1, 0), (-1, 0, 0))
+    X = T(0, 0, .128) @ R('Y', 90)
+    g = box(.230, .300, .024, .007, M, 'frame')
+    r = .122
+    g.add(lathe([(0, -.150), (.030, -.150, 'bronze'), (.036, -.142, 'plate2'), (.100, -.138), (r, -.124), (r, .124), (.100, .138), (.036, .142), (.030, .150, 'bronze'), (0, .150)], 30, M @ X, 'plate2'))
+    for z in (-.100, 0, .100):
+        g.add(ring(r - .001, r + .005, z - .010, z + .010, .002, 30, M @ X, 'plate'))
+    for s in (1, -1):
+        for k in range(6):
+            a = TAU * k / 6
+            g.add(cyl(.0060, .136, .1445, .001, 8, M @ X @ (R('X', 180) if s < 0 else T(0, 0, 0)) @ T(.074 * math.cos(a), .074 * math.sin(a), 0), 'bronze'))
+    g.add(box(.060, .040, .070, .008, M @ T(.085, .110, .070), 'steel'))
+    for x in (-.075, .075):
+        g.add(box(.026, .018, .150, .004, M @ T(x, .124, .070), 'strap'))
+    P = [hard('magazine', g, W_, 'frame', 1.1)]
+    h = Part('chute', 'Gear', 'hose', 'A', 1.1)
+    h.geo(tube([(-.120, .300, 1.190), (-.178, .270, 1.150), (-.204, .190, 1.100), (-.206, .090, 1.060), (-.196, .010, 1.036), (-.176, -.060, 1.030)], .0210, 10, 'hose', rib=.0150, ribh=.18))
+    k = sm(1.08, 1.17, h.done().V[:, 2])
+    h.W = {'spine_02': k, 'pelvis': 1 - k}
+    f = Geo()
+    f.add(box(.050, .066, .040, .006, frame(v3(-.170, -.074, 1.028), unit(v3(-.7, -.7, 0)), (0, 0, 1)), 'steel'))
+    return P + [h, hard('chute_end', f, {'pelvis': 1.}, 'steel')]
+
+
 def gloves(bare=False):
     return cv_wear.hands() + cv_wear.wrists() if bare else B.glove(1) + B.glove(-1)
 
@@ -315,7 +382,10 @@ def build():
     B.SURF.clear()
     SURF.clear() if SURF is not B.SURF else None
     K = KIND.split('_')[0]
-    if K == 'guard':
+    if K == 'gunner':
+        P = TB.build()
+        P += TG.helmet() + [q for q in TG.mask() if q.name != 'hose'] + TG.cuirass() + broad(TG.pauldron()) + TG.vambrace() + TG.legs() + TG.belt() + gorget() + bandolier() + magazine()
+    elif K == 'guard':
         P = TB.build()
         Q = TG.build()
         P += [q for q in Q if not q.name.startswith(('hose',))] + [crest()] + tabard()

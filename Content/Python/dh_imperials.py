@@ -10,15 +10,15 @@ import dh_ruffians as rf
 from dhkit import *
 
 WHO = dict(ImpOfficer='Character07_Officer', ImpCaptain='Character08_Captain', ImpColonel='Character09_Colonel', ImpEngineer='Character10_Engineer', ImpSteward='Character11_Steward', ImpMedic='Character12_Medic',
-           ImpGuard='Character13_Guard', ImpOfficerB='Character07_OfficerB', ImpOfficerC='Character07_OfficerC', ImpEngineerB='Character10_EngineerB', ImpEngineerC='Character10_EngineerC', ImpStewardB='Character11_StewardB')
+           ImpGuard='Character13_Guard', ImpGunner='Character14_Gunner', ImpOfficerB='Character07_OfficerB', ImpOfficerC='Character07_OfficerC', ImpEngineerB='Character10_EngineerB', ImpEngineerC='Character10_EngineerC', ImpStewardB='Character11_StewardB')
 # who of factions.json wears which of them: with commas between them they are several faces of one kind
-UNITS = dict(Guard='ImpGuard', Officer='ImpOfficer,ImpOfficerB,ImpOfficerC', Technician='ImpEngineer,ImpEngineerB,ImpEngineerC', Steward='ImpSteward,ImpStewardB', Medic='ImpMedic', Captain='ImpCaptain', Colonel='ImpColonel')
+UNITS = dict(Guard='ImpGuard', Gunner='ImpGunner', Officer='ImpOfficer,ImpOfficerB,ImpOfficerC', Technician='ImpEngineer,ImpEngineerB,ImpEngineerC', Steward='ImpSteward,ImpStewardB', Medic='ImpMedic', Captain='ImpCaptain', Colonel='ImpColonel')
 
 
 def model(short, grade=(1.6, 0.98)):
     folder = '%s/Characters/%s' % (ROOT, short)
     tx = dv.textures(WHO[short], folder, src=dc.SRC, small=(), grade=grade)
-    face = short != 'ImpGuard'
+    face = short not in ('ImpGuard', 'ImpGunner')
     mats = [dv.instance('MI_DH_%s_%s' % (short, s), folder, tx, k, p) for s, k, p in (('Cloth', 'B', 'M_DH_Mech'), ('Gear', 'A', 'M_DH_Mech'), ('Skin', 'A', 'M_DH_Face'))[:3 if face else 2]]
     if face:
         dc.face_tone(mats[2], .70, 1.05)

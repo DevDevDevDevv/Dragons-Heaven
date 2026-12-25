@@ -8,7 +8,7 @@ import sys, os
 W = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [W, os.path.join(W, 'dh_people')]
 import av_build as AB, im_body, rd_build
 KINDS = dict(officer=('Character07_Officer', 'ImpOfficer'), captain=('Character08_Captain', 'ImpCaptain'), colonel=('Character09_Colonel', 'ImpColonel'), engineer=('Character10_Engineer', 'ImpEngineer'),
-             steward=('Character11_Steward', 'ImpSteward'), medic=('Character12_Medic', 'ImpMedic'), guard=('Character13_Guard', 'ImpGuard'),
+             steward=('Character11_Steward', 'ImpSteward'), medic=('Character12_Medic', 'ImpMedic'), guard=('Character13_Guard', 'ImpGuard'), gunner=('Character14_Gunner', 'ImpGunner'),
              # the same coats with other people in them
              officer_b=('Character07_OfficerB', 'ImpOfficerB'), officer_c=('Character07_OfficerC', 'ImpOfficerC'), engineer_b=('Character10_EngineerB', 'ImpEngineerB'), engineer_c=('Character10_EngineerC', 'ImpEngineerC'),
              steward_b=('Character11_StewardB', 'ImpStewardB'))

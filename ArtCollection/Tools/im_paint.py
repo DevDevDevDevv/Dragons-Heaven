@@ -8,11 +8,11 @@ TAU = 2 * math.pi
 trooper = paint
 # GREEN is the coat, INDIGO its facings, OCHRE the plates, DEEP what is painted on them, CREAM the piping
 COAT = dict(officer=('#C9BE9C', '#2F4A3A', '#B8923E', '#2A3D33', '#B08A3A'), captain=('#3B5244', '#7C2B2A', '#C29A42', '#2A3D33', '#D8CBA6'), colonel=('#2B3458', '#8C2F2B', '#B8923E', '#2A3D33', '#D0A548'),
-            medic=('#E2DAC4', '#3F6A54', '#B8923E', '#2A3D33', '#8FA58E'), guard=('#2F3A60', '#8C2F2B', '#D6C79E', '#7C2B2A', '#D0A548')).get(KIND)
+            medic=('#E2DAC4', '#3F6A54', '#B8923E', '#2A3D33', '#8FA58E'), guard=('#2F3A60', '#8C2F2B', '#D6C79E', '#7C2B2A', '#D0A548'), gunner=('#4B463C', '#8C2F2B', '#74301F', '#34363A', '#C9A24C')).get(KIND)
 if COAT:
     GREEN, INDIGO, OCHRE, DEEP, CREAM = COAT
-TROUSER = dict(officer='#33473B', captain='#2F3A30', colonel='#C4B896', engineer='#5B6A5C', steward='#34353E', medic='#4C5A50', guard='#C4B896')[KIND]
-STRIPE = dict(officer='#B8923E', captain='#A8432F', colonel='#8C2F2B', guard='#8C2F2B').get(KIND)
+TROUSER = dict(officer='#33473B', captain='#2F3A30', colonel='#C4B896', engineer='#5B6A5C', steward='#34353E', medic='#4C5A50', guard='#C4B896', gunner='#33343A')[KIND]
+STRIPE = dict(officer='#B8923E', captain='#A8432F', colonel='#8C2F2B', guard='#8C2F2B', gunner='#8C2F2B').get(KIND)
 CLOTH = dict(main=dict(engineer='#5F7060', steward='#E4DCC6').get(KIND, '#C9BB98'), vest='#3A2E3C', cape=dict(captain='#8C2F2B', colonel='#2B3458').get(KIND, '#8C2F2B'), wrap='#A03830', sash='#A03830', tabard='#8C2F2B', hood='#2A2C30',
              acc=dict(medic='#3F6A54', steward='#EDE6D2').get(KIND, '#8E8460'), second='#D8CEB4', trim='#4A3A34')
 LINING = dict(captain='#4A1E1C', colonel='#A8803A').get(KIND, '#3A2C26')

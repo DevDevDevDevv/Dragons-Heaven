@@ -696,10 +696,10 @@ float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKno
 	Share *= FMath::Max(1.f - 0.09f * Fired, 0.5f);
 	const UDHCombatComponent* Hers = E->FindComponentByClass<UDHCombatComponent>();
 	Share *= Hers && Hers->GetState() == EDHCombatState::Dodge ? 0.3f : 1.f;
-	Share *= UDHCombatDirector::IsSeen(Me, E) ? 1.f : 0.6f;
+	Share *= UDHCombatDirector::IsSeen(Me, E) ? 1.f : 0.42f;
 	if (const UDHCombatDirector* Turns = UDHCombatDirector::Get(Me); Turns && Turns->IsBlowDue(E))
 	{
-		Share *= 0.25f;		// one of his own is at her just now
+		Share *= 0.1f;		// one of his own is at her just now
 	}
 	// and bullets about his own ears
 	Share *= 1.f - 0.5f * UDHSuppression::GetShare(Me);

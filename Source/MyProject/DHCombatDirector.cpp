@@ -327,7 +327,7 @@ bool UDHCombatDirector::MayStrike(const ADHFighter* Who, const AActor* On, float
 bool UDHCombatDirector::IsBlowDue(const AActor* On) const
 {
 	const double Now = GetWorld()->GetTimeSeconds();
-	return Turns.ContainsByPredicate([On, Now](const FTurn& T) { return T.On == On && T.What == EDHClaim::Blow && T.bStruck && FMath::Abs(T.Lands - Now) < DHDirector::Apart; });
+	return Turns.ContainsByPredicate([On, Now](const FTurn& T) { return T.On == On && T.What == EDHClaim::Blow && T.bStruck && FMath::Abs(T.Lands - Now) < 0.65; });
 }
 
 bool UDHCombatDirector::IsFair(const ADHFighter* Who, const AActor* On) const
