@@ -125,6 +125,7 @@ def walk(on, points, name, stop=lambda: False, speed=620):
         last = (x, y, z)
         if stuck > 1.5:
             sticks.append('%.1f %.1f %.1f' % (x, y, z))
+            check(False, '%s: held up at %.1f %.1f %.1f, set past it (somebody in her way, or the way is shut?)' % (name, x, y, z))
             me.set_actor_location(far(on(), b[0], b[1], b[2] + 1.0), False, True)
             at, stuck, last = at + 1, 0.0, None
         yield
