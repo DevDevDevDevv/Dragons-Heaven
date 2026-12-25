@@ -89,9 +89,16 @@ MOVES = dict(
                  K(.62, (-.42, -2.25, 6.20), (.03, -.77, -.64), (0, .64, -.77), two=1, chest=(5, 25, 0), hip=(.70, -.76, 0, 18)),
                  K(1, (-1.30, -1.90, 6.40), (.24, -.86, -.44), (.08, .10, -.92), two=.2, chest=(-4, 8, 0), hip=(.15, -.40, 0, 5))]),
     thrust=(.85, [K(0, *READY, chest=(-8, 3, 0), hip=(0, -.22, 0, 1), L=COVER, pole=(1, .2, -.6), left=.55),
-                  K(.24, (-2.35, -.55, 7.55), (.10, -.99, .06), (.25, 0, -.96), chest=(-38, 2, 0), hip=(-.25, -.36, -12, 3), L=(2.0, -1.7, 6.9), pole=(1, .1, -.5)),
-                  K(.42, (-1.30, -3.35, 7.85), (.10, -.99, -.04), (.45, 0, -.89), chest=(26, 13, 0), hip=(.70, -.60, 12, 11), L=(2.7, 1.1, 6.1)),
-                  K(.62, (-1.30, -3.30, 7.80), (.10, -.99, -.04), (.45, 0, -.89), chest=(24, 12, 0), hip=(.65, -.56, 11, 10), L=(2.7, 1.0, 6.1)),
+                  K(.24, (-2.25, -.75, 7.55), (.58, -.81, .06), (.22, .12, -.96), chest=(-38, 2, 0), hip=(-.25, -.36, -12, 3), L=(2.0, -1.7, 6.9), pole=(1, .1, -.5)),
+                  K(.42, (-1.93, -2.80, 7.85), (-.59, -.80, -.04), (.33, -.30, -.89), chest=(26, 13, 0), hip=(.70, -.60, 12, 11), L=(2.7, 1.1, 6.1)),
+                  K(.62, (-1.90, -2.76, 7.80), (-.57, -.82, -.04), (.34, -.28, -.89), chest=(24, 12, 0), hip=(.65, -.56, 11, 10), L=(2.7, 1.0, 6.1)),
+                  K(1, *READY, chest=(-8, 3, 0), hip=(0, -.22, 0, 1), L=COVER, pole=(1, .2, -.6), left=.55)]),
+    # the finishing blow: from over the head back beside the hip, in through the middle of the other one, leant upon, drawn out again
+    finish=(1.8, [K(0, (-1.58, -1.38, 9.35), (-.34, .66, .67), (.0, -.75, .66), two=1, chest=(-28, -15, 0), hip=(-.40, .02, -8, -10)),
+                  K(.20, (-2.25, -.75, 7.55), (.58, -.81, .06), (.22, .12, -.96), chest=(-38, 2, 0), hip=(-.40, -.44, -12, 3), L=(2.0, -1.7, 6.9), pole=(1, .1, -.5)),
+                  K(.31, (-1.93, -2.80, 7.85), (-.59, -.80, -.04), (.33, -.30, -.89), chest=(26, 13, 0), hip=(.78, -.66, 12, 12), L=(2.7, 1.1, 6.1)),
+                  K(.52, (-1.96, -2.84, 7.70), (-.63, -.77, -.04), (.31, -.32, -.89), chest=(30, 17, 0), hip=(.92, -.78, 12, 15), L=(2.7, 1.1, 6.1)),
+                  K(.68, (-2.25, -.75, 7.55), (.50, -.86, .06), (.23, .10, -.96), chest=(-34, 2, 0), hip=(-.30, -.42, -11, 3), L=(2.0, -1.7, 6.9), pole=(1, .1, -.5)),
                   K(1, *READY, chest=(-8, 3, 0), hip=(0, -.22, 0, 1), L=COVER, pole=(1, .2, -.6), left=.55)]),
     guard=(1.0, [K(0, (-1.55, -2.10, 6.85), (.52, -.30, .80), (-.25, -.95, -.18), chest=(-4, 5, 0), hip=(-.05, -.42, 0, 3), L=(1.20, -2.10, 7.35), pole=(1, -.35, -.18)),
                  K(1, (-1.55, -2.10, 6.85), (.52, -.30, .80), (-.25, -.95, -.18), chest=(-4, 5, 0), hip=(-.05, -.42, 0, 3), L=(1.20, -2.10, 7.35), pole=(1, -.35, -.18))]),
@@ -228,7 +235,7 @@ def pose(name, t, say=False):
         kids.setdefault(p, []).append(n)
     H = {n: np.asarray(h, float) for n, h, _, p in B}
     pel = (c[17], 0, c[16], 0, -c[14], c[15])
-    up = 0 if name in ('ready', 'guard', 'draw', 'sheathe', 'thrust', 'parry', 'missed', 'deflected', 'flinch', 'broken', 'bind', 'won', 'lost', 'parted') else -14 * min(t / .15, 1, max((1 - t) / .15, 0) if name != 'raise_' else 1)
+    up = 0 if name in ('ready', 'guard', 'draw', 'sheathe', 'thrust', 'finish', 'parry', 'missed', 'deflected', 'flinch', 'broken', 'bind', 'won', 'lost', 'parted') else -14 * min(t / .15, 1, max((1 - t) / .15, 0) if name != 'raise_' else 1)
     q = dict(pelvis=pel, chest=(c[12], c[13], c[11]), rack=(0, 0, -c[10]), gun_L=(up, 0, 0), gun_R=(up, 0, 0))
     W = mp.world(B, q)
     feet = dict(ik_foot_L=(0, 0, 0, .15, -.55 - .4 * max(c[14], 0), 0), ik_foot_R=(0, 0, 0, -.15, .45, 0))
@@ -302,7 +309,7 @@ def rotm(ax, a):
 
 
 # where the point has to be at some of the keys: on the sand for the blows that end there, level for the thrust. The blade is tipped until it is
-POINT = {('cut3', 4): .45, ('cut3', 5): .45, ('slam', 3): -.30, ('slam', 4): -.25, ('thrust', 1): 7.3, ('thrust', 2): 6.7, ('thrust', 3): 6.6,
+POINT = {('cut3', 4): .45, ('cut3', 5): .45, ('slam', 3): -.30, ('slam', 4): -.25, ('thrust', 1): 7.3, ('thrust', 2): 6.7, ('thrust', 3): 6.6, ('finish', 1): 7.3, ('finish', 2): 6.7, ('finish', 3): 6.3, ('finish', 4): 7.0,
          ('broken', 3): .15, ('broken', 4): .05, ('broken', 5): .10, ('lost', 3): .25, ('lost', 4): .35, ('deflected', 3): .9}
 for (_n, _i), _z in POINT.items():
     _t, _v = MOVES[_n][1][_i]

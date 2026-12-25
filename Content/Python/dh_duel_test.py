@@ -420,3 +420,26 @@ def count_ends(kinds=('Castellan', 'Courser', 'Thresher', 'Castellan', 'Courser'
 
 
 count_ends.long = 90
+
+
+def aim(moves=('8 .28', '8 .42', '12 .31', '12 .45')):
+    """does the blade point at the middle of the other one? From above and from behind, with the place of the blade written down"""
+    blade = lambda: M['a'].get_components_by_class(unreal.DHMechSword)[0]
+
+    def where(x):
+        def f():
+            a, b, m = M['a'], M['b'], M['a'].mesh
+            o, r = a.get_actor_location(), a.get_actor_transform()
+            for n in ('edge_1', 'edge_2'):
+                v = r.inverse_transform_location(m.get_socket_location(n))
+                tell('%s %s: %.0f ahead, %.0f to the right, %.0f up; the other one %.0f ahead' % (x, n, v.x, v.y, v.z, (b.get_actor_location() - o).length()))
+        return f
+    s, t = [(2.4, away), (3, put('Castellan', 'Tollkeeper', hulls=120)), (4.2, lambda: p.view(around=Middle, yaw=10, dist=1500, high=1500, up=0, fov=60)())], 5.0
+    for i, x in enumerate(moves):
+        n, at = x.split()
+        s += [(t, lambda n=n, at=at: blade().show(int(n), float(at))), (t + .7, where(x)), (t + .75, p.pic('duel_aim_%d' % i))]
+        t += 1.2
+    w.go(s + [(t, clear)])
+
+
+aim.long = 40

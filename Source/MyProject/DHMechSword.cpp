@@ -28,16 +28,6 @@ struct FDHSwordBlow
 	float From, To, Damage, Reach, Arc, Push, Lunge, LungeTime, Next, Heat;
 };
 
-/** Down from over the head, back beside the hip, in to the guard and leant upon, and drawn out again: made of the poses of the raised blade and the thrust. */
-static const FDHSwordKey DHSwordFinish[] = {
-	{0.f, {138.f, 158.f, 935.f, 0.9835f, -0.1115f, -0.07674f, 0.1197f, 1.f, 0.f, 1.f, 0.f, 28.f, 15.f, 0.f, -40.f, 2.f, 8.f, 10.f, 1.f, -50.f, -312.f, 580.f, -0.5025f, -0.7035f, -0.5025f}},
-	{0.20f, {55.f, 235.f, 755.f, -0.3705f, 0.1331f, 0.9189f, 0.02703f, 0.f, 0.f, 1.f, 0.f, 38.f, -2.f, 0.f, -40.f, -44.f, 12.f, -3.f, 1.f, 170.f, -200.f, 690.f, -0.08909f, -0.8909f, -0.4454f}},
-	{0.31f, {335.f, 130.f, 785.f, -0.5592f, 0.2233f, 0.7966f, 0.0538f, 0.f, 0.f, 1.f, 0.f, -26.f, -13.f, 0.f, 78.f, -66.f, -12.f, -12.f, 1.f, -110.f, -270.f, 610.f, -0.5025f, -0.7035f, -0.5025f}},
-	{0.52f, {335.f, 130.f, 785.f, -0.5592f, 0.2233f, 0.7966f, 0.0538f, 0.f, 0.f, 1.f, 0.f, -30.f, -17.f, 0.f, 92.f, -78.f, -12.f, -15.f, 1.f, -110.f, -270.f, 610.f, -0.5025f, -0.7035f, -0.5025f}},
-	{0.68f, {55.f, 235.f, 755.f, -0.3705f, 0.1331f, 0.9189f, 0.02703f, 0.f, 0.f, 1.f, 0.f, 38.f, -2.f, 0.f, -34.f, -40.f, 12.f, -3.f, 1.f, 170.f, -200.f, 690.f, -0.08909f, -0.8909f, -0.4454f}},
-	{1.f, {145.f, 195.f, 630.f, -0.1019f, 0.02352f, 0.9743f, 0.1994f, 0.f, 0.f, 1.f, 0.f, 8.f, -3.f, 0.f, 0.f, -22.f, 0.f, -1.f, 0.55f, 125.f, -205.f, 675.f, -0.169f, -0.8452f, -0.5071f}},
-};
-
 static const FDHSwordMoveDef& DHMoveOf(EDHSwordMove M)
 {
 #define DH_MOVE(N, S) {N, UE_ARRAY_COUNT(N), S}
