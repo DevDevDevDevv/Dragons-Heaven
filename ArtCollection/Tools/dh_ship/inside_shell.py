@@ -13,6 +13,7 @@ from citykit import Kit, KIND, PAINT, TAU, PI, V, rot, hexrgb, frame
 from hull import labyrinth
 
 BONE, BRASS, SOOT, WARM, REDS = '#C9BFA0', '#B08A4A', '#2B2A30', 'lamp', '#A33A2E'
+IRON_ = '#5B5F63'
 # the colours of each part of the ship: the lower wall, the upper wall, floor, ceiling, ribs, pipes, the line between lower and upper wall
 LOOK = dict(
     Hold=dict(lo=['#476A78', '#4F7480', '#3F6070', '#557C86', '#42667A'], hi=['#5F8790', '#6A9096', '#577E8A'], floor=['#7F7B75', '#75716C', '#88837C'], ceil=['#3E5A68', '#466472', '#37505E'], rib='#94A396', pipe='bronze', line=REDS),
@@ -815,7 +816,102 @@ def along(b, q, x, y):
     return {'y+': x - b[0], 'y-': b[2] - x, 'x+': b[3] - y, 'x-': y - b[1]}[q]
 
 
-def stair_house(s):
+def carve(k, lo, hi):
+    """takes everything that lies in a box out of what has been drawn so far; a face that reaches over its edge is cut there"""
+    P = np.concatenate(k.v)
+    lo, hi = np.array(lo, float), np.array(hi, float)
+    k.v = [P]                                                                 # the points one after the other, as the faces count them
+    new, n = [], len(P)
+    F, C, UV, W_, Z_, B_ = [], [], [], [], [], []
+    for f, c, u, w, z, b in zip(k.f, k.c, k.uv, k.wid, k.wsz, k.big):
+        q = P[list(f)]
+        if (q.max(0) <= lo).any() or (q.min(0) >= hi).any():
+            F.append(f), C.append(c), UV.append(u), W_.append(w), Z_.append(z), B_.append(b)
+            continue
+        if (q.min(0) >= lo).all() and (q.max(0) <= hi).all():
+            continue
+        rest, out = q, []                                                     # what is left of the face lies in the box on every side looked at so far
+        for i in range(3):
+            for g, e in ((1, lo[i]), (-1, hi[i])):
+                d = (rest[:, i] - e) * g                                      # > 0: still inside
+                A, Z = [], []
+                for a, b_, da, db in zip(rest, np.roll(rest, -1, 0), d, np.roll(d, -1)):
+                    (A if da >= 0 else Z).append(a)
+                    if da * db < 0:
+                        m = a + (b_ - a) * da / (da - db)
+                        A.append(m), Z.append(m)
+                if len(Z) > 2:
+                    out.append(np.array(Z))
+                rest = np.array(A)
+                if len(rest) < 3:
+                    break
+            if len(rest) < 3:
+                break
+        for o in ([q] if len(rest) < 3 else out):
+            F.append(tuple(range(n, n + len(o)))), C.append(c), UV.append(None if len(rest) >= 3 else u), W_.append(w), Z_.append(z), B_.append(b)
+            new.append(o)
+            n += len(o)
+    P = np.concatenate([P] + new)
+    use = np.zeros(n, bool)
+    for f in F:
+        use[list(f)] = True
+    at = np.cumsum(use) - 1                                                   # points no face needs any more go
+    k.v = [P[use]]
+    k.f, k.c, k.uv, k.wid, k.wsz, k.big, k.n = [tuple(int(at[i]) for i in f) for f in F], C, UV, W_, Z_, B_, int(use.sum())
+
+
+def outer(k, s, q, L, zb, H, rooms):
+    """the outer wall of a stair house as a wall of the rooms it stands in: foot, two colours with a line between, ribs, a cornice, a lamp and a sign by the door.
+    Frame of the wall from inside; the rooms lie at +y, .3 off"""
+    sinks = []
+    for r, look in rooms:
+        f = r['z'] - zb                                                       # its floor and its ceiling, from the foot of the house
+        c = min(f + r['h'], s['top'] - zb + .5)
+        D = [e for e in H if f - .5 < e[2] < f + 1.]
+        g = r['h'] > 7.5
+        rr = .16 if not g else .22
+        B = [u for u in np.linspace(0, L, max(1, int(round(L / 3.1))) + 1)[1:-1]]
+        for a, b, *_ in D:                                                    # a rib stands beside a door, not in it
+            B = [(a - .55 if u < (a + b) / 2 else b + .55) if a - .5 < u < b + .5 else u for u in B]
+        B = [u for i, u in enumerate(sorted(B)) if .8 < u < L - .8]
+        B = [u for i, u in enumerate(B) if i == 0 or u - B[i - 1] > 1.]
+        k.quiet += 1
+        for u in B + [-.3, L + .3]:
+            end = u < 0 or u > L
+            y = .30 if end else .36
+            sweep(k, [(u, y, max(f, 0) + .02), (u, y, (max(f, 0) + c) / 2), (u, y, c)], [rr * 1.25, rr, rr * .8], look['rib'], up=(1, 0, 0), n=8, kind='paint')
+            k.box((u, y + .03, max(f, 0) + .14), (rr * 2.9, rr * 2.4 if end else .34, .28), '#55504C')
+        for z in ([c - .10] if c < f + r['h'] - .02 or not g else []) + ([c - .10] if g else []):
+            sweep(k, [(-.3, .34, z), (L / 2, .34, z), (L + .3, .34, z)], .13, look['rib'], up=(0, 1, 0), n=8, kind='paint')
+        k.quiet -= 1
+        for a, b, d0, d1 in D:
+            u = b + .42 if b + .9 < L else a - .42                            # the sign: steps and an arrow
+            if .3 < u < L - .3:
+                z = d0 + 1.75
+                k.box((u, .37, z), (.52, .05, .52), '#2F4E8C', 'paint'), k.box((u, .362, z), (.58, .04, .58), 'cream')
+                for i in range(4):
+                    k.box((u + .15 - i * .10, .40, z - .16 + i * .045), (.10, .012, .09 + i * .09), 'cream')
+                k.box((u + .10, .40, z + .15), (.05, .012, .12), 'cream', R=rot(0, 45)), k.box((u + .06, .40, z + .17), (.13, .012, .04), 'cream')
+            m = (a + b) / 2
+            if d1 + .5 < c:                                                   # a lamp over the door
+                k.lathe([(.10, 0), (.12, .05), (.05, .09)], 'bronze', (m, .33, d1 + .34), 10, (0, 1, 0)), k.cyl((m, .36, d1 + .34), (m, .52, d1 + .30), .02, 'bronze', n=6)
+                k.lathe([(.03, 0), (.11, .06), (.12, .14), (.02, .24)], WARM, (m, .52, d1 + .14), 12, kind='lamp'), k.ring((m, .52, d1 + .22), .135, .012, BRASS, n=14, m=5)
+        if not D and L > 5:                                                   # a long wall without a door: pipes with a valve, and a lamp
+            w = sorted([0.] + B + [L])
+            j = max(range(len(w) - 1), key=lambda i: w[i + 1] - w[i])
+            m = (w[j] + w[j + 1]) / 2
+            for i, (o, t) in enumerate(((-.16, .055), (.02, .04), (.17, .05))):
+                k.cyl((m + o + .7, .40, max(f, 0) + .02), (m + o + .7, .40, c - .1), t, (look['pipe'], '#6E7F78', look['pipe'])[i], n=8, cap=False)
+                for z in np.arange(max(f, 0) + .5 + .2 * i, c - .4, 1.4):
+                    k.flange((m + o + .7, .40, z), (0, 0, 1), t * 1.5, 'bronze' if i != 1 else 'steel', 8)
+            k.ring((m + .54, .52, max(f, 0) + 1.25), .13, .018, REDS, (0, 1, 0), 16, 6), k.cyl((m + .54, .40, max(f, 0) + 1.25), (m + .54, .53, max(f, 0) + 1.25), .016, 'steel', n=6)
+            z = max(f, 0) + 1.75
+            k.box((m - .45, .355, z), (1.1, .05, .74), '#8A6240'), k.box((m - .45, .38, z), (1.0, .012, .64), '#3F5A48')      # a board with papers
+            for i, (x, y_, p) in enumerate(((-.30, .08, 'paper'), (.02, -.06, '#F1ECDF'), (.30, .05, '#E6C9A0'))):
+                k.box((m - .45 + x, .392, z + y_), (.24, .008, .32), p, R=rot(0, (-4, 3, 6)[i]))
+
+
+def stair_house(s, rooms=None):
     """a stair of its own: walls inside and outside, landings, two flights side by side along X"""
     k = Kit(len(s['id']) * 31 + 7)
     k.zones, k.indoor = (), 1
@@ -838,8 +934,20 @@ def stair_house(s):
             plane = lambda y, n: (lambda u, w: (np.stack([u, np.full(len(u), y), w], 1), np.broadcast_to([0., n, 0.], (len(u), 3)).copy()))
             tone = lambda w: look['lo'] if any(-.1 < w - (f - zb) < 1.4 for f in s['floors']) else look['hi']
             plating(k, plane(0, -1), U, R, look['hi'], 11 + L, H, tone=tone, snakes=.4)
-            U = lines(-.3, L + .3, 1.2, [a for e in H for a in e[:2]])
-            plating(k, plane(.3, 1), U, R, ['#6E8088', '#64757E', '#7A8C92'], 17 + L, H, snakes=.5, rise=(0, .02, .05))
+            U = lines(-.3, L + .3, .9, [a for e in H for a in e[:2]])
+            near_ = (rooms or {}).get(q, [])
+            cut = [a for e in H for a in e[2:]]
+            Z = sorted({0., h} | {round(r_['z'] - zb + d, 3) for r_, _ in near_ for d in (0, .34, 1.38, 1.52, r_['h']) if .02 < r_['z'] - zb + d < h - .02})
+
+            def skin(w, near_=near_):
+                for r_, l_ in near_:
+                    d = w + zb - r_['z']
+                    if 0 < d < r_['h']:
+                        return ['#4B4644', '#544E4B'] if d < .34 else l_['lo'] if d < 1.38 else [l_['line']] if d < 1.52 else l_['hi']
+                return ['#6E8088', '#64757E', '#7A8C92']
+            for i, (a, b) in enumerate(zip(Z, Z[1:])):                       # each colour a sheet of its own, so that no plate grows from one into the next
+                plating(k, plane(.3, 1), U, lines(a, b, .75, cut, .02), skin((a + b) / 2), 17 + L + i, H, snakes=.45, rise=(0, .012, .026) if b - a > .4 else (.02,))
+            outer(k, s, q, L, zb, H, near_)
             for a, b, c, d in H:
                 with k.push(((a + b) / 2, 0, c)):
                     rim(k, b - a, d - c, BONE, r=.1, y=-.05)
@@ -912,7 +1020,7 @@ def stair_house(s):
     return k
 
 
-def ladder(l):
+def ladder(l, walls=()):
     """rungs from one floor to the next, the well they go up in, and a rail round the hole above"""
     k = Kit(int(l['at'][0]) + 300)
     k.zones, k.indoor = (), 1
@@ -920,12 +1028,26 @@ def ladder(l):
     with k.push((x, y, 0), l['yaw']):                                        # one climbs looking along +x
         k.quiet += 1
         for s in (-.24, .24):
-            k.cyl((.30, s, z0), (.30, s, z1 + 1.15), .032, BRASS, n=8)
+            k.cyl((.30, s, z0), (.30, s, z1 + 1.15), .036, BRASS, n=8), k.ball((.30, s, z1 + 1.15), .05, BRASS, 8, 6, 'metal')
+            k.box((.30, s, z0 + .015), (.16, .13, .03), IRON_, 'metal'), k.lathe([(.055, 0), (.055, .10), (.04, .12)], IRON_, (.30, s, z0 + .03), 9, kind='metal')      # its feet
         for z in np.arange(z0 + .3, z1 + .02, .3):
             k.cyl((.30, -.24, z), (.30, .24, z), .02, 'steel', n=6)
-        for z in np.arange(z0 + 1.2, z1, 2.4):
+        for z in [q - .10 for q in l.get('stops', ())] + [z1 - .10]:          # held by the edge of every floor it goes through
+            k.box((.42, 0, z), (.26, .62, .035), IRON_, 'metal')
             for s in (-.24, .24):
-                k.cyl((.30, s, z), (.5, s, z), .02, 'charcoal', n=5)
+                k.lathe([(.055, -.03), (.055, .03)], IRON_, (.30, s, z), 8, kind='metal')
+        for a, b, d in walls:                                                 # and by the wall, where there is one within reach
+            for z in np.arange(max(a, z0) + 1.2, min(b, z1) - .5, 2.4):
+                for s in (-.24, .24):
+                    k.cyl((.30, s, z), (d + .04, s, z), .02, IRON_, n=6), k.box((d - .02, s, z), (.03, .12, .12), IRON_, 'metal')
+        if not any(b - a > (z1 - z0) * .5 for a, b, _ in walls):             # free in the room: two stays from the floor to the first deck
+            t = min([q for q in l.get('stops', ()) if q > z0 + 1] + [z1]) - .10
+            for s in (-.24, .24):
+                sweep(k, [(.95, s * 1.6, z0 + .02), (.62, s * 1.25, z0 + (t - z0) * .45), (.46, s * 1.1, t)], .032, IRON_, n=7)
+                k.box((.95, s * 1.6, z0 + .015), (.18, .14, .03), IRON_, 'metal')
+                for f in (.25, .5, .75):
+                    z, x = z0 + (t - z0) * f, .95 - .49 * min(1, f * 1.4)
+                    k.cyl((.30, s, z), (x, s * (1.6 - .5 * f), z), .016, IRON_, n=5)
         k.quiet -= 1
     return k
 

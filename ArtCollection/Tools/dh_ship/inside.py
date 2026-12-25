@@ -19,6 +19,7 @@ import inside_things as T
 import inside_marks
 import inside_more
 import inside_third
+from cloths import flag_wall
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(W)))
 DATA = os.path.join(ROOT, 'Content', 'DragonsHeaven', 'Data')
@@ -37,9 +38,11 @@ SHAPE = {r['id']: Shape(r) for r in P['rooms']}
 GLASS = (-8.4, -56.6, 32.4, -37.4)                                          # the glass vault over the winter garden belongs to the hull
 # panes from one room into the next: rooms, where, how wide, from which height above the floor, how high
 VIEWS = [dict(rooms=('enginecontrol', 'engine'), x=(-60, -62), y=(0, 0), w=13., z=21.1, h=2.3),
-         dict(rooms=('gangworks', 'laboratory'), x=(36.5, 36.5), y=(3, 5), w=5.4, z=33.0, h=1.9),
+         dict(rooms=('gangworks', 'laboratory'), x=(38.3, 38.3), y=(3, 5), w=5.0, z=33.0, h=1.9),
          dict(rooms=('gangworks', 'laboratory'), x=(28.5, 28.5), y=(3, 5), w=5.4, z=33.0, h=1.9)]
 
+# the flag hangs in the middle of the longest wall that looks this way, so wide
+FLAGS = dict(mess=('x-', 3.6), training=('x+', 3.6), command=('x+', 0), inner=('x+', 3.0), adjutant=('x-', 3.0), crewhall=('x+', 3.6), hold=('x-', 7.0), trophy=('y-', 6.0), gallery=('x-', 3.4))
 
 class Shaft:
     """one side of a part that goes up further, where no wall of the room stands under it"""
@@ -237,6 +240,15 @@ def fill(k, what, data, w, h, z0, look, r, floor_z):
             k.quiet -= 1
 
 
+def flagged(r, sh):
+    """the wall the flag hangs on"""
+    w = FLAGS.get(r['id'])
+    if not w or not w[1]:
+        return None
+    face = lambda e: max((('x+', e.n[0]), ('x-', -e.n[0]), ('y+', e.n[1]), ('y-', -e.n[1])), key=lambda q: q[1])[0]
+    return max((e for e in sh.E if face(e) == w[0]), key=lambda e: e.L, default=None)
+
+
 def shell(k, r):
     box, z, h = r['box'], r['z'], r['h']
     x0, y0, x1, y1 = box
@@ -256,7 +268,8 @@ def shell(k, r):
         with on(k, e, z):
             q = [a[:4] for a in O.H[e.i]]
             hi = sec.h > 7.5
-            B = [u for u in bones(L, step if L > 2 * step else max(2.4, L / 2), q, ends=(max(.5, e.m0 * sec.c * .8), max(.5, e.m1 * sec.c * .8))) if not in_stair(e, u)]
+            qf = q + ([(L / 2 - FLAGS[r['id']][1] / 2 - .25, L / 2 + FLAGS[r['id']][1] / 2 + .25)] if flagged(r, sh) is e else [])       # no rib before the flag
+            B = [u for u in bones(L, step if L > 2 * step else max(2.4, L / 2), qf, ends=(max(.5, e.m0 * sec.c * .8), max(.5, e.m1 * sec.c * .8))) if not in_stair(e, u)]
             wall(k, L, sec, look, q, seed + e.i, cell=1.0 if hi else .8, ribs=B, rib_r=.24 if hi else .15, pipes=pipes and L > 2.5, edge=e, bands=[d for d in decks if 2 < d < sec.h - sec.c - 1.5])
             for a, b, c, d, what, data in O.H[e.i]:
                 with k.push(((a + b) / 2, 0, 0)):
@@ -268,6 +281,13 @@ def shell(k, r):
                     zz = (h - 2.6) * .5 + 1.1 if hi else 2.55
                     if not any(q_[0] - g / 2 - .3 < u < q_[1] + g / 2 + .3 for q_ in q) and all(abs(u - b) > g * .55 for b in B) and all(abs(d - zz) > g / 2 + .3 for d in decks):
                         glyph(k, (u, zz), g, seed + j * 7 + e.i, y=-.10)
+    for a, b in zip(sh.E, sh.E[1:] + sh.E[:1]):                               # behind every corner a dark post, so that no light comes through where two walls meet
+        if math.dist(a.b, b.a) < .01 and abs(a.d @ b.d) < .95:
+            o = (a.n + b.n) / np.linalg.norm(a.n + b.n)                       # out of the room
+            if a.m1 > 0:                                                      # not where a corner stands out into it
+                k.quiet += 1
+                k.cyl((*(a.b + o * .085), z - .05), (*(a.b + o * .085), max(a.top or 0, b.top or 0, z + h) + .05), .08, SOOT, n=8, kind='dark', cap=False)
+                k.quiet -= 1
     n = len(sh.P)
     for a, b in zip(sh.E, sh.E[1:]):                                          # where a wall goes on higher
         if math.dist(a.b, b.a) < .01 and abs(a.d @ b.d) > .99 and (a.top or 0) != (b.top or 0):
@@ -614,6 +634,32 @@ def dome_room(k, r):
     k.quiet -= 1
 
 
+def rooms_round(s):
+    """for each side of a stair house: the rooms its outer wall is seen from"""
+    out = {}
+    for q, ((ox, oy), yaw, L) in S.sides(s['box']).items():
+        a = math.radians(yaw)
+        for r in P['rooms']:
+            if r['id'] == 'roof' or r['z'] > s['top'] or r['z'] + r['h'] < s['floors'][0]:
+                continue
+            m = [(ox + math.cos(a) * L * t - math.sin(a) * .7, oy + math.sin(a) * L * t + math.cos(a) * .7) for t in (.2, .5, .8)]
+            if sum(SHAPE[r['id']].has(*p) for p in m) >= 2:
+                out.setdefault(q, []).append((r, look_of(r)))
+    return out
+
+
+def ahead(l):
+    """the walls before whoever climbs a ladder: (from height, to height, how far)"""
+    a, out = math.radians(l['yaw']), []
+    for n in dict.fromkeys((l['a'], l['b'])):
+        r = ROOMS[n]
+        for t in np.arange(.4, 1.5, .02):
+            if not SHAPE[n].has(l['at'][0] + math.cos(a) * t, l['at'][1] + math.sin(a) * t):
+                out.append((r['z'], r['z'] + r['h'], float(t)))
+                break
+    return out
+
+
 def room(r, export=True):
     k = Kit(sum(map(ord, r['id'])))
     z = r['z']
@@ -634,9 +680,14 @@ def room(r, export=True):
     if r['id'] != 'roof':
         dress(k, r)
     k.col = []                                                               # what stands in the way comes from the boxes of the plan
-    n = 'SM_DH_S_' + r['id']
     if export:
-        note_lamps(k, r)
+        note_lamps(k, r)                                                      # before the cutting: it goes by the pieces as they were drawn
+    x0, y0, x1, y1 = r['box']
+    for s in P['stairs']:                                                     # nothing of the room may be seen in a stair house that stands in it or at its edge
+        b, zb, zt = s['box'], s['floors'][0], s['top']
+        if b[0] < x1 + .4 and b[2] > x0 - .4 and b[1] < y1 + .4 and b[3] > y0 - .4 and zb < max([z + r['h']] + [u[4] for u in r.get('up', ())]) and zt > z:
+            carve(k, (b[0] - .06, b[1] - .06, zb - .30), (b[2] + .06, b[3] + .06, zt + .06))
+    n = 'SM_DH_S_' + r['id']
     return own_cloth(k).build(n, export)
 
 
@@ -817,13 +868,8 @@ def notice(k, x, z, seed):
 
 
 def flag(k, x, z, w, h):
-    """green, a yellow lozenge, a blue disc, a band: the flag over the end wall"""
-    k.box((x, -.09, z), (w, .02, h), '#3F7A4A', 'cloth')
-    P_ = [(x - w * .44, -.106, z), (x, -.106, z - h * .42), (x + w * .44, -.106, z), (x, -.106, z + h * .42)]
-    k.add(P_, [(0, 1, 2, 3)], '#D9A93A', 'cloth')
-    k.lathe([(h * .22, 0), (h * .22, .012)], '#3E5478', (x, -.108, z), 28, (0, -1, 0), 'cloth')
-    k.box((x, -.124, z), (h * .43, .01, .06), 'cream', 'cloth', R=rot(0, 12))
-    k.cyl((x - w / 2 - .2, -.1, z + h / 2 + .04), (x + w / 2 + .2, -.1, z + h / 2 + .04), .035, BRASS, n=8)
+    """the flag of the Empire over the end wall"""
+    flag_wall(k, x, z, w, h, int(abs(x) * 10))
 
 
 def dress(k, r):
@@ -911,10 +957,10 @@ def dress(k, r):
             for s_, p in ((1, '#D9A93A'), (-1, '#8E3A2E' if j % 4 == 0 else '#C9BFA0')):
                 q = [(c[0] + C_ * 5.2, c[1] + S_ * 5.2, c[2] + .004), (c[0] + C_ * (5.2 + L_), c[1] + S_ * (5.2 + L_), c[2] + .004), (c[0] + C_ * 5.2 - s_ * S_ * .34, c[1] + S_ * 5.2 + s_ * C_ * .34, c[2] + .004)]
                 k.add(q, [(0, 2, 1) if s_ < 0 else (0, 1, 2)], p)
-    flags = dict(mess=('x-', 4.2), training=('x+', 3.6), command=('x+', 0), inner=('x+', 3.0), adjutant=('x-', 3.0), crewhall=('x+', 3.6), hold=('x-', 7.0), trophy=('y-', 7.0), gallery=('x-', 3.4))
+    flags = FLAGS
     if i in flags and flags[i][1]:
         s, w = flags[i]
-        wall_items([longest(s)], lambda u, j: flag(k, u, 3.2 if h < 7 else 8.4, w, w * .58), 99, w, 1.5 if h < 7 else 6.4, 4.6 if h < 7 else 10.4)
+        wall_items([longest(s)], lambda u, j: flag(k, u, min(3.2, h - 1.76 - w * .29) if h < 7 else 6.5 if i == 'hold' else 8.1, w, w * .58), 99, w + .6, 1.2 if h < 7 else 4.3 if i == 'hold' else 6.3, 3.4 if h < 7 else 8.7 if i == 'hold' else 9.9)
     if i == 'portraits':                                                      # nine emperors, and the tenth frame
         E = sorted(X, key=lambda e: -e.L)[:2]
         n = 0
@@ -1074,10 +1120,10 @@ def meshes(what):
     if all_ or 'stairs' in what:
         for s in P['stairs']:
             clear()
-            ob, i = bare(stair_house(s)).build('SM_DH_S_stair_' + s['id'])
+            ob, i = bare(stair_house(s, rooms_round(s))).build('SM_DH_S_stair_' + s['id'])
             write(i, ob.name, None)
         for l in P['ladders']:
-            ob, i = bare(ladder(l)).build('SM_DH_S_ladder_' + l['id'])
+            ob, i = bare(ladder(l, ahead(l))).build('SM_DH_S_ladder_' + l['id'])
             write(i, ob.name, None)
         for l in P['lifts']:
             c, m = lift_parts(l, [ROOMS[q]['z'] + ROOMS[q]['h'] for q in l['rooms']])

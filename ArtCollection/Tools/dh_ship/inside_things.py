@@ -4,6 +4,7 @@ import math
 import numpy as np
 from citykit import TAU, PI, V, rot
 import cityrooms as R
+from cloths import arms
 from inside_shell import plating, lines, flat, sweep, quads, BONE, BRASS, SOOT, WARM, REDS
 
 THINGS = {}
@@ -84,8 +85,10 @@ def tank_cradle(k, l, w, h):
     k.cyl((.7, 0, 2.62), (l * .46, 0, 2.80), .17, STEEL, r1=.13, n=12)
     k.cyl((l * .43, 0, 2.785), (l * .49, 0, 2.81), .21, '#4C5A58', n=12)
     k.lathe([(.34, 0), (.36, .2), (.22, .4)], '#4C5A58', (.6, 0, 2.61), 14, (1, 0, .05))
+    k.cyl((L * .5 - .30, -.72, 1.5), (L * .5 - .30, .72, 1.5), .07, '#4C5A58', n=8)      # the bar that carries both lamps
     for y in (-.5, .5):
-        k.lathe([(.16, 0), (.16, .06), (.05, .1)], WARM, (L * .44, y * 1.4, 1.5), 12, (1, 0, 0), 'lamp')
+        k.lathe([(.10, 0), (.12, .50), (.17, .72), (.17, .78)], '#4C5A58', (L * .5 - .78, y * 1.4, 1.5), 12, (1, 0, 0), 'metal')
+        k.lathe([(.16, 0), (.16, .06), (.05, .1)], WARM, (L * .5, y * 1.4, 1.5), 12, (1, 0, 0), 'lamp')
     R.ladder(k, (-l * .5 + .05, w * .3, 0), 1.7, 90, 14)
 
 
@@ -264,6 +267,14 @@ def shelf(k, l, w, h):
                 x = x1
 
 
+def spokes(k, c, r, axis=1, paint=REDS, n=4):
+    """what holds the ring of a hand wheel to its axle; axis: 0 along x, 1 along y"""
+    for i in range(n // 2):
+        a = PI * i / (n // 2) + .4
+        d = (0, math.cos(a) * r, math.sin(a) * r) if axis == 0 else (math.cos(a) * r, 0, math.sin(a) * r)
+        k.cyl(tuple(p - q for p, q in zip(c, d)), tuple(p + q for p, q in zip(c, d)), r * .07, paint, n=5)
+
+
 @thing('shell_rack')
 def shell_rack(k, l, w, h):
     for sx in (-1, 0, 1):
@@ -285,6 +296,8 @@ def meat_rack(k, l, w, h):
             k.cyl((sx * (l / 2 - .05), sy * (w / 2 - .05), 0), (sx * (l / 2 - .05), sy * (w / 2 - .05), h), .04, STEEL, n=8)
     for sy in (-1, 1):
         k.cyl((-l / 2, sy * w * .25, h - .05), (l / 2, sy * w * .25, h - .05), .04, STEEL, n=8)
+    for x in (-l / 2 + .05, 0, l / 2 - .05):                                  # the bars rest on these
+        k.cyl((x, -w / 2 + .02, h - .05), (x, w / 2 - .02, h - .05), .035, STEEL, n=8)
     for i, x in enumerate(np.linspace(-l / 2 + .4, l / 2 - .4, 6)):
         y = (-1) ** i * w * .22
         k.cyl((x, y, h - .1), (x, y, h - .4), .012, 'charcoal', n=5)
@@ -401,11 +414,12 @@ def engine_block(k, l, w, h):
         k.lathe([(h * .30, 0), (h * .30, .28)], '#D9A93A' if i % 2 else REDS, (x - d * .52, 0, zc), 24, (1, 0, 0), 'metal')
         for s in (-1, 1):
             sweep(k, [(x, s * w * .43, zc + .6), (x, s * w * .52, zc - .6), (x, s * w * .46, .9), (x, s * w * .30, .5)], [.30, .36, .33, .26], '#B49868', up=(1, 0, 0), n=10)
-            k.lathe([(.46, 0), (.46, .12), (.40, .18)], 'bronze', (x + d * .24, s * w * .455, zc + .2), 16, (0, s, 0))
+            k.lathe([(.46, 0), (.46, .12), (.40, .18)], 'bronze', (x + d * .24, s * w * .455, zc + .2), 16, (0, s, 0)), k.cyl((x + d * .24, s * w * .26, zc + .2), (x + d * .24, s * w * .456, zc + .2), .34, '#7E8C80', n=14)
+            k.cyl((x, s * w * .24, h * .74), (x, s * w * .285, h * .95), .20, 'bronze', n=10), k.box((x, s * w * .287, h * .945), (.55, .86, .30), '#6E4A34', 'metal')      # a saddle under the long pipe
             k.lathe([(.36, .10), (.34, .20)], '#FF9A3C', (x + d * .24, s * w * .455, zc + .2), 16, (0, s, 0), 'lamp')
             if i % 2 == 0:
                 R.gauge(k, (x - d * .22, s * w * .49, 1.55), .22, (0, s, 0))
-                k.cyl((x - d * .22, s * w * .40, 1.55), (x - d * .22, s * w * .48, 1.55), .08, 'bronze', n=8)
+                k.cyl((x - d * .22, s * w * .22, 1.55), (x - d * .22, s * w * .488, 1.55), .08, 'bronze', n=8), k.cyl((x - d * .22, s * w * .39, .9), (x - d * .22, s * w * .39, 1.55), .06, 'bronze', n=8)
         k.lathe([(.55, 0), (.45, .5), (.62, .7), (.40, 1.1)], '#6E7F78', (x, 0, h * .92), 16)
     for s in (-1, 1):
         sweep(k, [(-l / 2 + .6, s * w * .28, h * .93), (0, s * w * .30, h * .99), (l / 2 - .6, s * w * .28, h * .93)], .34, '#7E8C80', n=12)
@@ -422,8 +436,8 @@ def pump_block(k, l, w, h):
     k.lathe([(r * .7, 0), (r, .25), (r, l * .42), (r * .7, l * .5)], '#6E7F78', (-l * .42, -w * .18, .3 + r), 20, (1, 0, 0), 'metal')
     k.lathe([(r * .8, 0), (r * .86, h * .42), (r * .5, h * .58), (.05, h * .62)], '#A5673A', (l * .26, w * .12, .3), 18, kind='metal')
     k.tube([(-l * .1, -w * .18, .3 + 2 * r), (-l * .1, -w * .18, h * .92), (l * .26, -w * .1, h * .92), (l * .26, w * .1, h * .8)], .13, 'bronze', 10)
-    k.ring((l * .26, -w * .42, h * .42), .3, .035, REDS, (0, 1, 0), 20, 6)
-    k.cyl((l * .26, -w * .42, h * .42), (l * .26, -w * .1, h * .42), .05, 'bronze', n=8)
+    k.ring((l * .26, -w * .42, h * .42), .3, .035, REDS, (0, 1, 0), 20, 6), spokes(k, (l * .26, -w * .42, h * .42), .3)
+    k.cyl((l * .26, -w * .43, h * .42), (l * .26, 0, h * .42), .05, 'bronze', n=8)
     dials(k, -l * .42 - .01, -w * .18 - r * .34, -w * .18 + r * .34, .3 + r * 1.1, .14, 2)
     for x in (-l * .3, 0):
         k.ring((x, -w * .18, .3 + r), r * 1.03, .06, 'bronze', (1, 0, 0), 20, 5)
@@ -449,10 +463,12 @@ def boiler(k, l, w, h):
     y = -(w * .5 if lie else r) * .98
     dials(k, 0, 0, 0, 0, .001, 0)
     for i, x in enumerate((-.5, 0, .5)):
-        R.gauge(k, (x, y, h * .56), .15, (0, -1, 0))
-    k.tube([(l * .3, 0, h * .9), (l * .3, 0, h * 1.12), (l * .3, w * .4, h * 1.12)], .12, 'bronze', 10)
-    k.ring((l * .30, y - .12, h * .42), .22, .03, REDS, (0, 1, 0), 18, 6)
-    k.cyl((l * .30, y - .12, h * .42), (l * .30, y * .6, h * .42), .04, 'bronze', n=6)
+        q = y if lie else -math.sqrt(max(.01, r * r - x * x)) - .10          # on a standing one they follow its round belly
+        R.gauge(k, (x, q, h * .56), .15, (0, -1, 0)), k.cyl((x, q + .02, h * .56), (x, q + (1.2 if lie else .5), h * .56), .05, 'bronze', n=7)
+    k.tube([(l * .3, 0, h * (.8 if lie else .55)), (l * .3, 0, h * 1.12), (l * .3, w * .4, h * 1.12), (l * .3, w * .46, h * (.7 if lie else 1.0))][:3], .12, 'bronze', 10)
+    k.lathe([(.20, 0), (.20, .08)], BRASS, (l * .3, w * .4, h * 1.12), 12, (0, 1, 0), 'metal')
+    k.ring((l * .30, y - .12, h * .42), .22, .03, REDS, (0, 1, 0), 18, 6), spokes(k, (l * .30, y - .12, h * .42), .22)
+    k.cyl((l * .30, y - .13, h * .42), (l * .30, y * .4, h * .42), .04, 'bronze', n=6)
 
 
 @thing('cable_drum')
@@ -477,7 +493,10 @@ def drum(k, l, w, h):
     for x in np.linspace(-l * .3, l * .3, 4):
         k.ring((x, 0, h * .54), r * 1.01, .05, 'bronze', (1, 0, 0), 24, 5)
     k.box((0, -r * .98, h * .60), (l * .34, .08, h * .26), '#8A5230', 'metal')
-    k.ring((-l * .5, 0, h * .54), .3, .035, REDS, (1, 0, 0), 20, 6)
+    k.ring((-l * .5, 0, h * .54), .3, .035, REDS, (1, 0, 0), 20, 6), k.cyl((-l * .52, 0, h * .54), (-l * .36, 0, h * .54), .05, IRON, n=8)
+    for a in range(3):                                                        # the spokes of its wheel
+        c, q = math.cos(a * PI / 3) * .3, math.sin(a * PI / 3) * .3
+        k.cyl((-l * .5, -c, h * .54 - q), (-l * .5, c, h * .54 + q), .018, REDS, n=5)
     k.tube([(l * .3, 0, h * .54 + r), (l * .3, 0, h), (l * .3, w * .4, h)], .07, 'bronze', 8)
 
 
@@ -563,9 +582,10 @@ def workbench(k, l, w, h):
                 R.gauge(k, (x, y - .11, h + .08), .05, (0, -1, 0))
     else:
         R._parts(k, 0, 0, h, l * .4, 0, 0) if False else None
-        k.box((-l * .36, -w * .3, h + .09), (.22, .16, .18), '#4F6B74', 'metal')
-        k.box((-l * .36, -w * .42, h + .16), (.20, .06, .10), STEEL, 'metal')
-        k.cyl((-l * .36, -w * .36, h + .10), (-l * .36, -w * .62, h + .10), .02, STEEL, n=6)
+        v = -w / 2 + .19                                                      # the vice at the edge
+        k.box((-l * .36, v, h + .09), (.22, .16, .18), '#4F6B74', 'metal')
+        k.box((-l * .36, v - .11, h + .16), (.20, .06, .10), STEEL, 'metal')
+        k.cyl((-l * .36, v - .02, h + .13), (-l * .36, v - .30, h + .13), .02, STEEL, n=6)
         R.gear(k, (l * .05, 0, h + .04), .16, .06, 'bronze', (0, 0, 1), 12)
         R.oilcan(k, (l * .22, .1, h), .085)
         R.spring(k, (l * .33, -.1, h), .06, .2)
@@ -582,15 +602,15 @@ def lathe_(k, l, w, h):
     k.cyl((-l * .2, 0, h * .78), (l * .24, 0, h * .78), .07, 'bronze', n=12)
     k.lathe([(.12, 0), (.12, .3), (.03, .42)], STEEL, (l * .36, 0, h * .78), 14, (-1, 0, 0))
     k.box((l * .38, 0, h * .66), (.4, w * .3, .3), '#7E5A58')
-    k.ring((l * .5, 0, h * .78), .16, .02, 'bronze', (1, 0, 0), 16, 6)
-    k.ring((0, -w * .36, h * .56), .13, .018, 'bronze', (0, 1, 0), 16, 6)
+    k.ring((l * .5, 0, h * .78), .16, .02, 'bronze', (1, 0, 0), 16, 6), spokes(k, (l * .5, 0, h * .78), .16, 0, 'bronze'), k.cyl((l * .36, 0, h * .78), (l * .5, 0, h * .78), .03, STEEL, n=7)
+    k.ring((0, -w * .36, h * .56), .13, .018, 'bronze', (0, 1, 0), 16, 6), spokes(k, (0, -w * .36, h * .56), .13, 1, 'bronze'), k.cyl((0, -w * .2, h * .56), (0, -w * .37, h * .56), .025, STEEL, n=7)
 
 
 @thing('engine_stand', 'arm_stand')
 def stand(k, l, w, h):
     for x in (-l * .36, l * .36):
         for s in (-1, 1):
-            k.cyl((x, s * w * .44, 0), (x, s * w * .1, h * .42), .08, '#D9A93A', n=8)
+            k.cyl((x, s * w * .44, 0), (x, s * w * .03 if h <= 2.6 else s * w * .1, h * .42), .08, '#D9A93A', n=8)
         k.cyl((x, -w * .44, .1), (x, w * .44, .1), .07, '#D9A93A', n=8)
     if h > 2.6:                                                               # an arm of a machine
         t = np.linspace(0, 1, 9)
@@ -606,6 +626,10 @@ def stand(k, l, w, h):
         k.tube([(-l * .3, .4, h * .4), (-l * .1, .6, h * .2), (l * .1, .7, .05)], .04, 'charcoal', 6)
         return
     zc = h * .62
+    k.cyl((-l * .36, 0, h * .42), (l * .36, 0, h * .42), .09, '#D9A93A', n=9)  # the beam the engine lies on
+    for x in (-l * .22, l * .12):
+        k.box((x, 0, h * .42 + .08), (.30, .62, .16), '#6E4A34')
+    k.lathe([(.30, 0), (.20, .24), (.05, .34)], REDS, (l * .27, 0, zc), 14, (1, 0, 0), 'metal')
     k.lathe([(.35, 0), (.62, .2), (.7, .8), (.62, 1.6), (.45, 2.2), (.55, 2.6), (.3, 3.0)], '#6E7F78', (-l * .32, 0, zc), 22, (1, 0, 0), 'metal')
     for i in range(9):
         a = TAU * i / 9
@@ -614,7 +638,7 @@ def stand(k, l, w, h):
         a = TAU * i / 12
         k.box((l * .30, math.cos(a) * .36, zc + math.sin(a) * .36), (.05, .10, .5), TIN, 'metal', R=rot(0, 0, math.degrees(a) - 90))
     for i in range(4):
-        R.gear(k, (-l * .1 + i * .5, -w * .38, .04 + .03 * i), .16, .06, 'bronze', (0, 0, 1), 12)
+        R.gear(k, (-l * .1 + i * .5, -w * .38, .03), .16, .06, 'bronze', (0, 0, 1), 12)
 
 
 @thing('weapon_rack')
@@ -744,6 +768,9 @@ def sofa(k, l, w, h):
         k.rbox((-l / 2 + l * (i + .5) / n, w * .38), (l / n - .04, w * .2), .08, h, h + .5, '#A33A2E', .06, solid=False)
     for s in (-1, 1):
         k.rbox((s * (l / 2 - .07), 0), (.16, w), .07, .1, h + .22, '#7E2B27', .05, solid=False)
+    for sx in (-1, 1):                                                        # its feet
+        for sy in (-1, 1):
+            k.lathe([(.035, 0), (.05, .05), (.045, .14)], BRASS, (sx * (l / 2 - .16), sy * (w / 2 - .14), 0), 9, kind='metal')
     k.block((0, 0, h / 2), (l, w, h)), k.block((0, w * .4, h * .9), (l, w * .2, h * 1.2))
 
 
@@ -773,7 +800,7 @@ def bunk(k, l, w, h):
         k.rbox((-l * .38, 0), (.34, w * .6), .1, z + .08, z + .20, '#F1ECDF', .05, solid=False)
     k.box((-l * .46, w * .3, h - .75), (.08, .12, .12), WARM)
     for z in np.arange(.6, h - .3, .3):
-        k.cyl((l / 2 - .02, -.2, z), (l / 2 - .02, .2, z), .016, STEEL, n=5)
+        k.cyl((l / 2 - .04, -w / 2 + .04, z), (l / 2 - .04, w / 2 - .04, z), .018, STEEL, n=5)       # from post to post
 
 
 @thing('locker', 'locker_row')
@@ -929,6 +956,8 @@ def files(k, l, w, h):
                 k.box((x, s * (D / 2 + .008), z), (L / n - .04, .03, (h - .2) / m - .04), c)
                 k.box((x, s * (D / 2 + .026), z + .02), (.14, .008, .07), 'paper')
         k.cyl((-L / 2, s * (D / 2 + .14), h - .15), (L / 2, s * (D / 2 + .14), h - .15), .025, BRASS, n=7)
+        for x in np.linspace(-L / 2 + .1, L / 2 - .1, max(2, int(L / 1.2) + 1)):
+            k.cyl((x, s * D / 2, h - .15), (x, s * (D / 2 + .14), h - .15), .018, BRASS, n=6)
     k.pop()
 
 
@@ -959,6 +988,8 @@ def drawing_table(k, l, w, h):
         k.cyl((.15, s * w * .36, 0), (.05, s * w * .36, h * .72), .04, IRON, n=7)
         k.cyl((-.2, s * w * .36, .03), (.42, s * w * .36, .03), .035, IRON, n=7)
     k.cyl((.05, -w * .36, h * .7), (.05, w * .36, h * .7), .035, BRASS, n=8)
+    for s in (-1, 1):                                                         # the board is held by two arms
+        k.cyl((.05, s * w * .28, h * .7), (0, s * w * .28, h * .81), .03, IRON, n=7), k.lathe([(.06, -.02), (.06, .02)], BRASS, (.05, s * w * .28, h * .7), 10, (0, 1, 0), 'metal')
     with k.push((0, 0, h * .80), 0, -34):
         k.box((0, 0, 0), (l * .95, w * .9, .05), '#A97C4E')
         k.box((0, 0, .03), (l * .8, w * .76, .01), ('#F1ECDF', '#6FA8C9')[int(k.r.integers(2))], 'cloth')
@@ -1015,7 +1046,7 @@ def surgery_table(k, l, w, h):
     k.rbox((0, 0), (l, w * .75), .25, h - .16, h, '#CFE0D6', .05, solid=False)
     k.rbox((-l * .4, 0), (.34, w * .5), .12, h - .02, h + .08, '#F1ECDF', .04, solid=False)
     z = 3.2                                                                   # the lamp with many arms
-    k.cyl((0, 0, z), (0, 0, z + 1.5), .07, STEEL, n=8)
+    k.cyl((0, 0, z), (0, 0, z + 1.8), .07, STEEL, n=8), k.lathe([(.26, 0), (.26, -.06), (.12, -.16)], STEEL, (0, 0, z + 1.8), 16)
     k.lathe([(.5, 0), (.42, .16), (.1, .22)], '#CFD8D2', (0, 0, z - .2), 22)
     k.lathe([(.02, -.002), (.44, -.005)], '#F4F7E8', (0, 0, z - .2), 22, cap=False, kind='lamp')
     for i in range(6):
@@ -1059,9 +1090,14 @@ def barrel(k, l, w, h):
         if cut:                                                               # inside: coils that glow a little
             for x in np.linspace(a + .2, b - .2, 4):
                 k.ring((x, 0, zc), r * .74, .07, ('#A5673A', '#C94F3F')[int(k.r.integers(2))], (1, 0, 0), 22, 6)
+            x = (a + b) / 2                                                   # the core and its coils are held from the skin
+            for t in (math.radians(210), math.radians(270), math.radians(330)):
+                k.cyl((x, 0, zc), (x, math.cos(t) * r, zc + math.sin(t) * r), .05, 'bronze', n=7)
+            for t in (math.radians(210), math.radians(330)):
+                k.cyl((a, math.cos(t) * r * .74, zc + math.sin(t) * r * .74), (b, math.cos(t) * r * .74, zc + math.sin(t) * r * .74), .05, 'bronze', n=7)
             k.cyl((a, 0, zc), (b, 0, zc), r * .30, '#FF7A33', n=14, kind='lamp')
     k.ring((l / 2, 0, zc), r * 1.12, .14, 'bronze', (1, 0, 0), 28, 7)
-    k.lathe([(r * .8, 0), (r * .78, .03)], SOOT, (l / 2 - .1, 0, zc), 24, (1, 0, 0), 'dark')
+    k.lathe([(r * 1.04, 0), (r * 1.02, .03)], SOOT, (l / 2 - .1, 0, zc), 24, (1, 0, 0), 'dark')
     R.ladder(k, (0, -w * .5, 0), h * .75, 0, 14)
 
 
@@ -1154,7 +1190,7 @@ def dais(k, l, w, h):
 @thing('throne')
 def throne(k, l, w, h):
     """looks along +x"""
-    k.lathe([(.5, 0), (.5, .08), (.18, .2), (.18, .4)], BRASS, n=16, kind='metal')
+    k.lathe([(.5, -.26), (.5, .08), (.18, .2), (.18, .36), (.30, .44)], BRASS, n=16, kind='metal')
     k.rbox((0, 0), (l * .66, w * .62), .15, .4, .56, '#7E2B27', .05, solid=False)
     t = np.linspace(-1, 1, 11)
     for i in range(7):
@@ -1162,6 +1198,8 @@ def throne(k, l, w, h):
         sweep(k, [(-l * .30, math.sin(a) * .24, .5), (-l * .36, math.sin(a) * .46, 1.2), (-l * .32, math.sin(a) * .56, h - .1 - .5 * abs(math.sin(a)))], [.07, .085, .03], BONE, n=7)
     k.rbox((-l * .30, 0), (.12, w * .46), .05, .56, 1.5, '#8A322C', .05, solid=False)
     for s in (-1, 1):
+        for x in (-l * .26, l * .14):
+            k.cyl((x, s * w * .28, .50), (x, s * w * .37, .91), .035, BRASS, n=7)
         sweep(k, [(-l * .3, s * w * .36, .9), (l * .1, s * w * .38, .92), (l * .30, s * w * .36, .82)], [.07, .08, .06], BRASS, n=8, kind='metal')
         for j in range(3):
             k.lathe([(.03, 0), (.03, .03)], (WARM, REDS, '#7FD0B8')[j], (l * .1 - j * .1, s * w * .38, .99), 8, kind='lamp')
@@ -1214,6 +1252,7 @@ def machine_model(k, l, w, h):
         sweep(k, [(0, s * .52, h * .80), (.05, s * .72, h * .64), (.35, s * .7, h * .52)], [.15, .12, .09], '#DAD2BC', n=9)
         k.ball((0, s * .52, h * .82), .2, REDS, 12, 8)
     k.rbox((0, 0), (.6, .9), .2, h * .56, h * .86, '#DAD2BC', .12, solid=False)
+    k.rbox((0, 0), (.42, .80), .12, h * .46, h * .60, STEEL, .05, solid=False)            # its hips, so that the body rests on the legs
     k.box((.31, 0, h * .72), (.05, .4, .3), '#3E5478')
     k.lathe([(.14, 0), (.17, .14), (.1, .28), (.02, .32)], '#DAD2BC', (0, 0, h * .87), 14)
     k.box((.14, 0, h * .92), (.06, .2, .05), '#7FD0B8', 'lamp')
@@ -1228,11 +1267,10 @@ def banner(k, l, w, h):
     k.cyl((-l / 2 - .1, -.06, z), (l / 2 + .1, -.06, z), .04, BRASS, n=8)
     P = [(-l / 2, -.08, z), (-l / 2, -.08, z - h + .5), (0, -.08, z - h), (l / 2, -.08, z - h + .5), (l / 2, -.08, z)]
     k.add(P, [(0, 1, 2, 3, 4)], c, 'cloth')
-    k.lathe([(l * .30, 0), (l * .30, .012)], '#D9A93A', (0, -.085, z - h * .4), 24, (0, -1, 0), 'cloth')
-    k.lathe([(l * .20, 0), (l * .20, .02)], '#3E5478', (0, -.085, z - h * .4), 20, (0, -1, 0), 'cloth')
+    arms(k, lambda u, v, e: (u, -.084 - e, z - h * .42 + v), (0, 0), l * .44, e=.004)
     k.box((0, -.09, z - h * .74), (l * .7, .012, .1), 'cream', 'cloth'), k.box((0, -.09, z - .3), (l * .9, .012, .08), '#D9A93A', 'cloth')
     for q in (-1, 1):
-        k.ball((q * (l / 2 + .12), -.06, z), .07, BRASS, 10, 6)
+        k.ball((q * (l / 2 + .12), -.06, z), .07, BRASS, 10, 6), k.cyl((q * l * .40, -.06, z), (q * l * .40, .55, z), .025, BRASS, n=7)      # held from the wall
 
 
 @thing('case')

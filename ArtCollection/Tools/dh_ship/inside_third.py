@@ -6,6 +6,7 @@ from citykit import TAU, PI, V, rot
 from inside_shell import sweep, quads, BONE, BRASS, SOOT, WARM, REDS
 from inside_things import thing, body, STEEL, IRON, legs
 from inside_more import bricks, books, WOOD, WOOD2, OAK
+from cloths import cover
 
 BLUE, COWL = '#3E6C9C', '#E9E6DA'
 
@@ -152,24 +153,45 @@ def dragon_mock(k, l, w, h):
 
 @thing('ice_stack')
 def ice_stack(k, l, w, h):
-    """blocks of ice from the machine, half under sacking, water round their feet, tongs on top"""
-    k.box((0, 0, .06), (l, w, .12), WOOD2)
-    for i in range(5):
-        k.box((-l * .40 + l * .2 * i, 0, .13), (l * .14, w * .96, .03), OAK)
+    """blocks of ice from the machine, half under sacks that hang down over their sides, water round their feet, the tongs on top"""
+    k.box((0, 0, .05), (l, .10, .10), WOOD2)
+    for s in (-1, 1):
+        k.box((0, s * w * .40, .05), (l, .10, .10), WOOD2)
+    for i in range(6):
+        k.box((-l / 2 + l * (i + .5) / 6, 0, .125), (l / 6 - .05, w * .98, .05), OAK)
     n, m, o = max(2, int(l / .75)), max(1, int(w / .55)), max(1, int((h - .15) / .38))
+    H = (h - .17) / o
+    split = max(1, n // 2)                                                    # from this row on the sacks lie over it
+    lay = {}
     for a in range(n):
         for b in range(m):
             for c in range(o):
-                if c == o - 1 and k.r.random() < .35:
+                if o > 1 and c == o - 1 and a < split and (a, b) != (0, 0) and k.r.random() < .5:
                     continue
-                s = float(k.r.uniform(.90, .97))
-                x, y, z = -l / 2 + l * (a + .5) / n, -w / 2 + w * (b + .5) / m, .15 + .38 * (c + .5)
-                k.rbox((x, y), (l / n * s, w / m * s), .05, z - .18, z + .18, ('#BFE0EA', '#A9D2E2', '#D3ECF0')[int(k.r.integers(3))], .03, solid=False, kind='metal')
-    k.sheet(((l * .10, -w * .52, h + .02), (l * .52, -w * .52, h + .01)), ((l * .08, w * .52, h + .02), (l * .52, w * .52, h)), '#B39A6C', 6, .02, 'cloth', .03, .02)
-    k.sheet(((l * .10, -w * .52, h + .02), (l * .52, -w * .52, h + .01)), ((l * .12, -w * .54, h * .42), (l * .50, -w * .55, h * .5)), '#A98F60', 5, 0, 'cloth', .03, .02)
-    with k.push((-l * .26, 0, h + .03), 25):
+                s = float(k.r.uniform(.93, .975))
+                x, y, z = -l / 2 + l * (a + .5) / n, -w / 2 + w * (b + .5) / m, .15 + H * (c + .5)
+                L, W = l / n * s, w / m * s
+                lay[a, b] = z + H / 2 - .01
+                k.rbox((x, y), (L, W), .05, z - H / 2 + .008, z + H / 2 - .01, ('#BFE0EA', '#A9D2E2', '#D3ECF0')[int(k.r.integers(3))], .035, solid=False, kind='metal')
+                for i in range(2):                                            # cracks and air in the ice, on the side one sees
+                    q = float(k.r.uniform(-.3, .3)) * L
+                    if b == 0:
+                        k.box((x + q, y - W / 2 - .001, z + float(k.r.uniform(-.2, .2)) * H), (.012, .006, H * float(k.r.uniform(.25, .5))), '#EAF6F8', 'metal', R=rot(0, float(k.r.uniform(-35, 35))))
+    top = .15 + H * o - .01
+    x0 = -l / 2 + l * split / n + .02
+    q = (x0 + l / 2 + .02) / 2                                                # two sacks, the second a little over the first
+    cover(k, x0, x0 + q - x0 + .04, -w / 2, w / 2, top, (.15 + (h - .15) * .34, .15 + (h - .15) * .25), '#B39A6C', int(l * 100 + h * 10), '#7C6840')
+    cover(k, q - .04, l / 2 + .02, -w / 2, w / 2, top + .014, (.15 + (h - .15) * .52, .15 + (h - .15) * .4), '#A58C5C', int(l * 100 + h * 10) + 1, '#7C6840')
+    x, y, z = -l / 2 + l * .5 / n, -w / 2 + w * .5 / m, lay[0, 0]
+    r = min(l / n, w / m) * .5
+    with k.push((x, y, z + .022), 28):                                        # tongs: two bows that cross in a rivet, a grip on each, points turned in
         for s in (-1, 1):
-            sweep(k, [(-.30, s * .05, 0), (0, s * .01, .02), (.18, s * .14, .02), (.30, s * .08, 0)], .014, IRON, n=6)
+            e = .012 * s
+            sweep(k, [(-r * .92, s * r * .34, e * .3), (-r * .60, s * r * .30, e * .5), (-r * .16, 0, e), (r * .24, -s * r * .46, e * .5), (r * .62, -s * r * .44, 0), (r * .84, -s * r * .12, 0)], [.020, .020, .024, .022, .018, .006], IRON, n=7)
+            k.ring((-r * 1.02, s * r * .36, 0), r * .13, .013, IRON, n=14, m=5)
+        k.lathe([(.034, -.03), (.034, .03), (.02, .04)], BRASS, (-r * .16, 0, 0), 10, kind='metal')
+    for a, b, d in ((-l * .33, -w * .5 - .16, .22), (l * .05, -w * .5 - .10, .16), (-l * .5 - .08, w * .1, .18)):      # water on the floor
+        k.lathe([(d, .004), (d * .6, .010), (.01, .012)], '#9FC4D0', (a, b, 0), 14, kind='metal', squash=.6)
 
 
 @thing('wind_tunnel')
@@ -281,6 +303,8 @@ def valve_tree(k, l, w, h):
     n = max(3, int(l / .55))
     C = ('#A5673A', '#5F7F88', '#8E4E2C', '#6F8A7E')
     k.box((0, .10, .08), (l, w * .7, .16), '#6E6A64')
+    for x in (-l * .40, 0, l * .40):                                          # the saddles the lower pipe lies in
+        k.box((x, .12, .23), (.16, .30, .30), '#55524F')
     for z in (.42, h - .22):
         k.cyl((-l / 2, .12, z), (l / 2, .12, z), .13, C[1 if z < 1 else 0], n=12, kind='metal')
         for s in (-1, 1):

@@ -5,6 +5,7 @@ import numpy as np
 from citykit import TAU, PI, V, rot, hexrgb
 import cityrooms as R
 from inside_shell import plating, lines, flat, sweep, quads, BONE, BRASS, SOOT, WARM, REDS
+from cloths import flag_on
 from inside_things import thing, body, STEEL, IRON, OLIVE, TIN, GLASSY, legs, lamps, dials
 
 WOOD, WOOD2, OAK = '#7C4A34', '#5E3A2C', '#A97C4E'
@@ -145,6 +146,8 @@ def rope_coils(k, l, w, h):
             k.ring((x + float(g.uniform(-.02, .02)), float(g.uniform(-.02, .02)) - w * .12, .055 + j * .10), r, .052, c, n=20, m=6)
         x += r * 2 + .12
     k.box((0, w * .42, h + .28), (l, .05, .14), WOOD)
+    for s in (-1, 1):                                                         # what the board with the pegs stands on
+        k.box((s * (l / 2 - .08), w * .42 + .05, (h + .36) / 2), (.09, .07, h + .36), WOOD), k.box((s * (l / 2 - .08), w * .42 - .06, .04), (.09, .34, .08), WOOD)
     for i in range(int(l / .45)):
         x = -l / 2 + .22 + i * .45
         k.cyl((x, w * .42, h + .28), (x, w * .20, h + .34), .02, IRON, n=6)
@@ -337,7 +340,10 @@ def low_table(k, l, w, h):
 def lamp_stand(k, l, w, h):
     k.lathe([(l * .42, 0), (l * .42, .03), (.05, .07)], BRASS, n=16, kind='metal'), k.cyl((0, 0, .05), (0, 0, h - .30), .02, BRASS, n=8)
     k.lathe([(l * .46, h - .42), (l * .30, h - .10), (l * .16, h)], '#C9573A', n=18, cap=False), k.lathe([(l * .15, h - .005), (l * .29, h - .11), (l * .44, h - .41)], WARM, n=18, kind='lamp', cap=False)
-    k.ball((0, 0, h - .26), .07, WARM, 10, 7, 'lamp')
+    k.ball((0, 0, h - .26), .07, WARM, 10, 7, 'lamp'), k.cyl((0, 0, h - .32), (0, 0, h - .06), .012, BRASS, n=6)
+    for a in (0, 60, 120):                                                    # the wires that carry the shade
+        c, s = math.cos(math.radians(a)) * l * .235, math.sin(math.radians(a)) * l * .235
+        k.cyl((-c, -s, h - .06), (c, s, h - .06), .006, BRASS, n=4)
 
 
 @thing('dummy')
@@ -461,23 +467,15 @@ def fuel_wall(k, l, w, h):
 @thing('flag')
 def flagpole(k, l, w, h):
     k.lathe([(.5, 0), (.5, .2), (.2, .35)], '#C9BFA8', n=18), k.cyl((0, 0, .2), (0, 0, h), .10, STEEL, .05, 10), k.ball((0, 0, h + .1), .16, BRASS, 12, 8, 'metal')
-    # green, a yellow lozenge, a blue round: the Empire
-    n, W_, H_ = 14, min(5.4, h * .45), min(3.6, h * .30)
-    z0 = h - .3 - H_
-    f = lambda u, v, o=0: (.06 + u * W_, math.sin(u * 7) * .22 * u + o, z0 + v * H_ - .25 * u * u)
-    for s in (-1, 1):
-        for i in range(n):
-            a, b = i / n, (i + 1) / n
-            Q = [f(a, 0, s * .01), f(b, 0, s * .01), f(b, 1, s * .01), f(a, 1, s * .01)]
-            k.add(Q, [(0, 1, 2, 3) if s < 0 else (3, 2, 1, 0)], '#3F7A4A', 'cloth')
-            p, q = max(0, .44 - abs(a - .5)), max(0, .44 - abs(b - .5))
-            if p or q:
-                Q = [f(a, .5 - p, s * .03), f(b, .5 - q, s * .03), f(b, .5 + q, s * .03), f(a, .5 + p, s * .03)]
-                k.add(Q, [(0, 1, 2, 3) if s < 0 else (3, 2, 1, 0)], '#D9A93A', 'cloth')
-            p, q = (math.sqrt(max(0, .04 - (c - .5) ** 2)) * 1.3 for c in (a, b))
-            if p or q:
-                Q = [f(a, .5 - p, s * .05), f(b, .5 - q, s * .05), f(b, .5 + q, s * .05), f(a, .5 + p, s * .05)]
-                k.add(Q, [(0, 1, 2, 3) if s < 0 else (3, 2, 1, 0)], '#3E5478', 'cloth')
+    W_, H_ = min(5.4, h * .45), min(3.6, h * .30)
+    z0 = h - .3 - H_ / 2
+    for s in (-1, 1):                                                         # the same flag from both sides
+        def f(u, v, e, s=s):
+            q = u / W_ + .5
+            return (.06 + q * W_, math.sin(q * 7) * .22 * q + s * (.012 + e), z0 + v - .25 * q * q)
+        flag_on(k, f, W_, H_, back=s > 0, e=.008)
+    for z in (z0 - H_ * .47, z0 + H_ * .47):
+        k.ring((0, 0, z), .13, .02, BRASS, n=12, m=5)
 
 
 @thing('watch_tower')
@@ -745,7 +743,12 @@ def boxing_ring(k, l, w, h):
             for p, q in zip(P, P[1:]):
                 k.cyl(p, q, .020, c, n=6)
     for i in range(3):                                                        # the steps up to it
-        k.box((l / 2 + .16 - i * 0 + (.25 * (2 - i)) * .5, 0, h * (i + 1) / 4 - .03), (.25 * (3 - i), .9, .05), WOOD)
+        x, z = l / 2 + .16 + .125 * (2 - i), h * (i + 1) / 4 - .03
+        k.box((x, 0, z), (.25 * (3 - i), .9, .05), WOOD)
+        for s in (-1, 1):                                                     # and what they stand on
+            k.box((x + .125 * (3 - i) - .04, s * .38, z / 2), (.06, .06, z), WOOD)
+    for s in (-1, 1):
+        k.box((l / 2 + .07, s * .38, h * .375), (.06, .06, h * .75), WOOD)
     k.lathe([(.12, 0), (.15, .22), (.13, .22), (.11, .03)], STEEL, (-a + .42, -b - .16 + .5, h), 14, kind='metal')
 
 

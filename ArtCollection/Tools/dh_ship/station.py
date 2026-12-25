@@ -547,10 +547,20 @@ def gangway(n, w, kind):
         k.box((L / 2, s * w / 2, -.05), (L, .16, .42), '#5F7F88', 'metal')
         for i in range(int(L / 2.4) + 1):
             x = min(i * 2.4, L)
-            sweep(k, [(x, s * w / 2, 0), (x, s * (w / 2 + .10), .55), (x, s * w / 2, 1.1)], [.07, .05, .06], BONE, n=7)
+            sweep(k, [(x, s * w / 2, 0), (x, s * (w / 2 + .10), .55), (x, s * w / 2, 1.07)], [.07, .05, .045], BONE, n=7)
+            k.lathe([(.075, -.05), (.075, .05)], BRASS, (x, s * w / 2, 1.1), 10, (1, 0, 0), 'metal')
         k.cyl((0, s * w / 2, 1.1), (L, s * w / 2, 1.1), .05, BRASS, n=8), k.cyl((0, s * (w / 2 + .09), .58), (L, s * (w / 2 + .09), .58), .025, BRASS, n=6)
-        for i in range(int(L / 7)):
-            k.lathe([(.10, 0), (.12, .08), (.03, .16)], WARM, (i * 7 + 2.4, s * w / 2, 1.14), 10, kind='lamp')
+        for x in (0, L):                                                      # the rail ends in a knob
+            k.ball((x, s * w / 2, 1.1), .075, BRASS, 10, 7, 'metal')
+        k.box((L / 2, s * (w / 2 - .06), .10), (L, .025, .16), '#D9A93A', 'metal')      # a board along the feet
+        for i in range(int(L / 4.8)):                                         # lamps in cages, outside on every second post, below the hand rail
+            x, y = i * 4.8 + 2.4, s * (w / 2 + .27)
+            k.cyl((x, s * (w / 2 + .08), .80), (x, y, .86), .022, IRON, n=6), k.lathe([(.03, .10), (.09, .05), (.10, .03), (.10, 0)], IRON, (x, y, .78), 12, kind='metal')
+            k.lathe([(.02, -.24), (.06, -.21), (.075, -.10), (.06, 0)], WARM, (x, y, .78), 12, kind='lamp')
+            for j in range(6):
+                a = TAU * j / 6
+                sweep(k, [(x + .095 * math.cos(a), y + .095 * math.sin(a), .79), (x + .10 * math.cos(a), y + .10 * math.sin(a), .66), (x + .03 * math.cos(a), y + .03 * math.sin(a), .52)], .007, IRON, n=4)
+            k.ring((x, y, .67), .10, .007, IRON, n=12, m=4)
     k.pop()
     for i in range(1, int(n / 8) + 1):                                        # legs under it
         x = i * n / (int(n / 8) + 1)
