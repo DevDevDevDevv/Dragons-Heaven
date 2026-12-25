@@ -259,4 +259,39 @@ def second():
     drive(play, i._saved, 640)
 second.long = 720
 
+def thresholds():
+    """over the sill of every door that leads through the skin of a hull, there and back, and up the loading bridge"""
+    def play():
+        t.safe()()
+        for q in t.PLAN['doors']:
+            a, b = q['from'], q['to']
+            ys = sorted((abs(a[1]), abs(b[1])))
+            if not ys[0] < 34.5 < ys[1] or q.get('lock'):
+                continue
+            k = math.dist(a, b)
+            u = [(b[n] - a[n]) / k for n in range(2)]
+            A, B = [[c[0] + g * u[0] * 1.6, c[1] + g * u[1] * 1.6, c[2]] for c, g in ((a, -1), (b, 1))]
+            for name, A, B in ((q['id'], A, B), (q['id'] + ' back', B, A)):
+                t.to(A[0], A[1], A[2], math.degrees(math.atan2(B[1] - A[1], B[0] - A[0])))()
+                yield 1.2
+                for n in walk(t.ship, [A, B], name, speed=420):
+                    yield n
+    drive(play, lambda s: t.go([(2.4, t.at('Climb'))] + [(q[0] + 2, q[1]) for q in s]), 200)
+thresholds.long = 260
+
+
+def bridge():
+    """up the loading bridge into the ship, nobody helps her over the edge"""
+    def play():
+        t.safe()()
+        q = next(k for k in t.PLAN['ways'] if k['id'] == 'bridge')
+        t.to(q['at'][0], q['out'][1] + 40, 3.2, 90)()
+        yield 1.0
+        for n in walk(t.ship, [[q['at'][0], q['out'][1] + 40], [q['at'][0], q['at'][1] + 3, 5]], 'bridge', state('Stowed')):
+            yield n
+        yield ('aboard', lambda: t.tale().has('Aboard'), 4)
+    drive(play, lambda s: t.go([(2.4, t.at('Infiltrate'))] + [(q[0] + 2, q[1]) for q in s]), 60)
+bridge.long = 90
+
+
 TESTS = [first, second]
