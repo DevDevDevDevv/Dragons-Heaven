@@ -576,18 +576,21 @@ void UDHSuppression::DrawGlints(UCanvas* Canvas) const
 			On = Mid + Way * Long;
 		}
 		// four thin points that grow and turn a little: light on a lens
-		const float R = Canvas->SizeY * (0.010f + 0.020f * K) * (bSeen ? 1.f : 0.7f) * (0.92f + 0.08f * FMath::Sin(float(Now) * 40.f)), Turn = 0.35f * K;
+		const float R = Canvas->SizeY * (0.010f + 0.020f * K) * (bSeen ? 1.f : 1.3f) * (0.92f + 0.08f * FMath::Sin(float(Now) * 40.f)), Turn = 0.35f * K;
 		const FLinearColor Lit(1.f, 0.93f, 0.74f, 0.35f + 0.6f * K), Gone(1.f, 0.78f, 0.42f, 0.f);
-		for (int32 I = 0; I < 4; ++I)
+		const FLinearColor Under(0.07f, 0.05f, 0.05f, 0.5f * K), UnderGone(0.07f, 0.05f, 0.05f, 0.f);
+		// a dark one beneath it, or it is lost against sand and sky
+		for (int32 I = 0; I < 8; ++I)
 		{
-			const float W = Turn + I * PI * 0.5f;
+			const bool bUnder = I < 4;
+			const float W = Turn + I * PI * 0.5f, Wide = bUnder ? 0.30f : 0.15f, Far = bUnder ? 1.12f : 1.f;
 			const FVector2D Out(FMath::Cos(W), FMath::Sin(W)), Across(-Out.Y, Out.X);
 			FCanvasUVTri& T = Star.AddDefaulted_GetRef();
-			T.V0_Pos = On + Out * R * (I & 1 ? 1.f : 1.7f);
-			T.V1_Pos = On + Across * R * 0.13f;
-			T.V2_Pos = On - Across * R * 0.13f;
-			T.V0_Color = Gone;
-			T.V1_Color = T.V2_Color = Lit;
+			T.V0_Pos = On + Out * R * Far * (I & 1 ? 1.f : 1.7f);
+			T.V1_Pos = On + Across * R * Wide;
+			T.V2_Pos = On - Across * R * Wide;
+			T.V0_Color = bUnder ? UnderGone : Gone;
+			T.V1_Color = T.V2_Color = bUnder ? Under : Lit;
 		}
 	}
 	if (Star.Num())
