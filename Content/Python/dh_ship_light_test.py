@@ -76,3 +76,11 @@ def aloft(hour=21, spots=('hold', 'cargo_up', 'cargo_far', 'engine', 'lab'), csv
     for k, at in enumerate((.02, .08, .2, .45)):
         st += [(t + 2 + k * 1.5, hit(46, 2.85, 21.6, -90)), (t + 2 + k * 1.5 + at, p.pic('lf_hit%d' % k))]
     p.run(st + [(t + 9, s.say), (t + 9.2, s.mine)], watch=s.where, every=5.0)
+
+
+def record(hour=21):
+    """which function costs what aboard, with the crew awake around her: Saved/Team/agent6/crew.utrace. Read it with Saved/Team/agent6/trace.sh"""
+    out = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()) + 'Team/agent6/crew.utrace'
+    x = next(at for n, at, yaw in SPOTS if n == 'lab')
+    p.run([(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour %s' % hour)), (.2, s.cmd('dh.Ship come')), (.6, s.cmd('dh.Aboard ship')), (2, s.put(80, 14, 5)), (9, s.cmd('dh.Ship off')), (10, s.cmd('dh.Ship skip 66')), (13, s.put(*x, yaw=30)),
+           (16, s.cmd('stat namedevents')), (16.5, s.cmd('Trace.File "%s" cpu,frame' % out)), (20.5, s.cmd('Trace.Stop')), (21, s.cmd('stat namedevents')), (22, s.say), (22.1, s.cmd('dh.Aboard report'))], watch=s.where, every=5.0)
