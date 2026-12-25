@@ -839,6 +839,27 @@ def OnWall(i):
     return x
 
 
+@snd(2, 1.1)
+def Whistle(i):
+    """an officer's whistle: two hard blasts, the pea chopping the note, breath in it, and the street answering"""
+    x = np.zeros(N(1.1))
+    for at, long, g in ((0., .15, .9), (.21 + .02 * i, .36, 1.)):
+        t = T(long)
+        rate = 38 + 5 * i + 9 * np.minimum(t / .12, 1) + 1.5 * smooth(len(t), 14)
+        pea = np.cumsum(rate) / R
+        chop = .5 + .5 * np.cos(2 * np.pi * pea)
+        lift = 1 - .10 * np.exp(-t / .012) - .05 * np.clip((t - long + .035) / .035, 0, 1)      # it jumps up to its note and sags at the end
+        hz = (2870 + 60 * i) * lift * (1 + .022 * chop)
+        ph = 2 * np.pi * np.cumsum(hz) / R
+        y = np.sin(ph) + .55 * np.sin(ph * 1.064 + 1.) + .16 * np.sin(2 * ph) + .06 * np.sin(3 * ph)
+        y += .35 * band(noise(long), 2200, 6500)
+        y *= (.30 + .70 * chop ** 1.4) * np.minimum(t / .006, 1) * np.minimum((long - t) / .022, 1)
+        put(x, y, at, .5 * g)
+    for d, g, hi in ((.071, .16, 4200), (.128, .10, 3600), (.213, .06, 3000)):
+        put(x, band(x[:N(1.1 - d)], 900, hi), d, g)
+    return x
+
+
 # ------------------------------------------------------------------------------- hands, cloth and air
 @snd(3, 1.2)
 def MoveGrip(i):
