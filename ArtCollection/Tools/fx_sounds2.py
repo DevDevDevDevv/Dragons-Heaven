@@ -570,6 +570,33 @@ def ShotStone(i):
     return gate(x, .25, .09, 8000, 300)
 
 
+@snd(3, 1.5)
+def ShotWood(i):
+    """a crate or a counter: a hollow knock with the board in it, and splinters that come down after"""
+    s = .7
+    x = np.zeros(N(s))
+    put(x, crack(.12), 0, .55)
+    put(x, sub(.2, 235 + 18 * i, 105, .014, .045), 0, 1.15)
+    put(x, struck(.3, 410 * (1, 1.17, .86)[i], .034, 160 + i, 6, .4), 0, .8)
+    put(x, torn(.2, 5200, 620, .02, .028, 220), 0, 1.0)
+    put(x, shocks(.3, 700 * np.exp(-T(.3) / .05), 1., .03, .4), .006, .22)       # the fibres giving way
+    for j in range(5):
+        put(x, struck(.05, rnd(900, 2100), .009, 170 + 9 * i + j, 4), .08 + .34 * rnd(0, 1) ** 1.4, rnd(.05, .15))
+    return gate(x, .24, .09, 7000, 180)
+
+
+@snd(3, 1.3)
+def ShotCloth(i):
+    """a sail or a cushion: one dull flap, the hole, nothing that rings"""
+    s = .5
+    x = np.zeros(N(s))
+    put(x, sub(.2, 150 + 12 * i, 62, .018, .05), 0, .45)
+    put(x, band(noise(.18), 260, 2100) * dec(.18, .03, .002), 0, 1.5)
+    put(x, torn(.16, 6500, 1400, .012, .03, 700), .002, .5)
+    put(x, band(noise(.4), 180, 1300) * np.exp(-((T(.4) - .11) / .05) ** 2), .02, .35)     # it swings back
+    return x
+
+
 @snd(4, 1.7)
 def ShotBody(i):
     """a hit one feels: a thick slap and the cloth, no more"""
@@ -1217,6 +1244,154 @@ def LoopPulse():
             beat[j:j + len(b)] += b
     beat[:N(.6)] += beat[n:]
     return x + beat[:n]
+
+
+# =============================================================================== machines hand to hand (DHMechDuel, DHMechClash)
+def oil(s, f0, f1, amp=1.):
+    """hydraulics: a pump that whines from f0 to f1 under load, and the oil hissing past the valve"""
+    t = T(s) / s
+    f = f0 + (f1 - f0) * t ** 1.4
+    e = np.minimum(T(s) / .04, 1) * np.minimum((s - T(s)) / .05, 1)
+    x = sat(tone(s, f) + .5 * tone(s, f * 2.01) + .22 * tone(s, f * 4.97), 1.6) * (.8 + .2 * tone(s, 31))
+    return (x * .5 + band(noise(s), 900, 5200) * .10 * (.4 + t)) * e * amp
+
+
+def ton(s, f, tau, sd, deep=1.):
+    """tons of steel that are struck: the plate, the hollow machine behind it, the ground"""
+    x = np.zeros(N(s))
+    put(x, blast(3.2 * deep), 0, 1.6)
+    put(x, sub(min(s, .9), 128 / deep ** .3, 31, .05, .17 * deep, 2.5), 0, 1.5)
+    put(x, struck(s, f, tau, sd, 16, .6), 0, .55)
+    put(x, struck(s, f * .47, tau * 1.3, sd + 1, 9, .45), .002, .5)
+    put(x, torn(.5, 5200, 210, .04, .07), .001, .9)
+    return x
+
+
+@snd(3, 1.7)
+def FistSwing(i):
+    """an arm as long as a tram goes past: the joint first, then the air it pushes"""
+    s = 1.0
+    x = np.zeros(N(s))
+    t = T(s)
+    put(x, clack(.2, 640 + 60 * i, .03, 700 + i, .8), 0, .4)
+    put(x, oil(.42, 105, 260 + 30 * i, .55), .01)
+    w = moving(band(noise(s), 45, 6000), 130 + 1700 * np.exp(-((t - .40) / .09) ** 2)) * np.exp(-((t - .40) / .12) ** 2)
+    put(x, w, 0, 1.1)
+    put(x, sub(.5, 66, 38, .1, .13), .32, .5)
+    return x
+
+
+@snd(4, 2.3)
+def FistHit(i):
+    """no blade: a steel fist into steel plate. Dent, not ring"""
+    s = 1.5
+    x = ton(s, 172 * (1, 1.14, .9, 1.25)[i], .13, 710 + 3 * i, 1.15)
+    put(x, voice(.5, 640, 262 + 14 * i, .03, .09, 2.4), .001, .8)
+    for j in range(6):                                                            # rivets and what was loose
+        put(x, struck(.12, rnd(1300, 3600), .02, 720 + 9 * i + j, 5), .10 + .5 * rnd(0, 1) ** 1.3, rnd(.04, .13))
+    return open_air(gate(press(x, .3, 4.5), .5, .19, 5200), .2)
+
+
+@snd(1, 1.8)
+def MechCharge(i):
+    """two seconds: the pumps climb, plates rattle ever faster, and it locks with a knock at the top"""
+    s = 2.3
+    t = T(2.0)
+    x = np.zeros(N(s))
+    put(x, clack(.3, 420, .05, 740, 1.), 0, .6)
+    put(x, oil(2.0, 62, 415) * (.25 + .75 * t / 2.), .02, 1.0)
+    put(x, tone(2.0, 41 + 30 * (t / 2) ** 2) * (t / 2) * np.minimum((2. - t) / .05, 1), .02, .8)
+    at, gap = .25, .23
+    k = 0
+    while at < 1.95:
+        put(x, struck(.09, 1500 + 60 * k, .012, 742 + k % 5, 6), at, .05 + .16 * at / 2)
+        at += gap
+        gap = max(gap * .86, .035)
+        k += 1
+    put(x, clack(.3, 560, .05, 749, 1.2), 1.98, 1.1)
+    return x
+
+
+@snd(3, 2.1)
+def MechBlock(i):
+    """the guard holds: short, shut, heavy. Nothing sings"""
+    s = 1.1
+    x = ton(s, 214 * (1, 1.12, .91)[i], .075, 750 + 3 * i, .9)
+    put(x, clack(.25, 930 + 70 * i, .03, 760 + i, .8), .055, .35)
+    put(x, oil(.35, 230, 120, .4), .07)
+    return gate(press(x, .3, 5), .45, .13, 4600)
+
+
+@snd(2, 1.9)
+def MechParry(i):
+    """the brightest of them: the blow is turned aside, and the whole arm rings for a long time"""
+    s = 2.6
+    x = np.zeros(N(s))
+    put(x, crack(.3), 0, 1.)
+    put(x, blast(2.2), .001, .6)
+    put(x, sub(.5, 150, 48, .03, .09, 2.), 0, .35)
+    put(x, struck(s, 930 * (1, 1.12)[i], .62, 770 + i, 12, .72), 0, 1.0)
+    put(x, struck(s, 1396 * (1, 1.12)[i], .48, 774 + i, 8, .66), .004, .55)
+    d = .34                                                                       # edge along edge
+    put(x, band(noise(d), 2200, 11000) * np.sin(np.pi * T(d) / d) ** 2 * (.6 + .4 * tone(d, 74 + 90 * T(d))), .02, .35)
+    return open_air(gate(x, .3, .14, 9000, 400), .22)
+
+
+@snd(2, 2.4)
+def GuardBreak(i):
+    """the guard gives way: the blow, a tearing, bolts that go, and the machine sagging down"""
+    s = 2.4
+    x = ton(s, 138 * (1, 1.1)[i], .2, 780 + 3 * i, 1.4)
+    d = .5
+    put(x, band(noise(d), 240, 3400) * (.35 + .65 * smooth(N(d), 60) ** 2) * dec(d, .2, .01), .05, 1.0)
+    put(x, tone(d, fall(d, 720, 205, .16) * (1 + .03 * tone(d, 23))) * dec(d, .2, .02), .06, .35)
+    for j in range(5):
+        put(x, clack(.15, rnd(1100, 2300), .018, 790 + 7 * i + j, .4), .09 + .07 * j + rnd(0, .03), rnd(.25, .5))
+    put(x, oil(1.1, 330, 48, .7), .35)
+    put(x, sub(.6, 80, 34, .06, .15), 1.32, .55)
+    return open_air(gate(press(x, .3, 4), .45, .2, 5000), .24)
+
+
+@snd(2, 2.5)
+def ClashHit(i):
+    """both blows meet: the loudest thing two machines can do. A beat of nothing, then it rolls away over the sand"""
+    s = 2.8
+    x = ton(s, 118 * (1, 1.09)[i], .34, 800 + 3 * i, 1.8)
+    put(x, struck(s, 505 * (1, 1.09)[i], .42, 806 + i, 14, .62), 0, .55)
+    put(x, blast(2.4), .006, 1.1)
+    put(x, voice(.7, 880, 330, .04, .13, 2.6), .001, .8)
+    put(x, shocks(.9, 1300 * np.exp(-T(.9) / .22), 1., .04, .4), .01, .30)          # a rain of sparks
+    return open_air(gate(press(x, .28, 5), .6, .24, 6000), .34)
+
+
+@snd(4, 1.6)
+def ClashStrain(i):
+    """steel under load, neither gives: it groans, slips a finger's breadth, and holds again. Called again before it is over, so it begins and ends softly"""
+    s = 1.15
+    t = T(s)
+    e = np.sin(np.pi * np.clip(t / s, 0, 1)) ** .8
+    f = (92, 104, 84, 112)[i] * (1 + .10 * smooth(N(s), 5) + .02 * smooth(N(s), 40))
+    saw = sum(tone(s, f * k, k * .7) / k ** .8 for k in (1, 2, 3, 4, 6, 7, 9, 11))   # stick and slip
+    x = sat(saw * (.45 + .55 * smooth(N(s), 34)), 1.5) * e * .6
+    x = x + band(noise(s), 700, 4200) * smooth(N(s), 26) ** 2 * e * .55
+    put(x, oil(1.05, 150 + 20 * i, 235 + 20 * i, .35), .05)
+    for j in range(2):
+        put(x, clack(.2, 520 * rnd(.9, 1.3), .05, 820 + 4 * i + j, .9), rnd(.2, .85), rnd(.25, .5))
+    return x
+
+
+@snd(1, 2.2)
+def ClashWon(i):
+    """she has him: his weapon is thrown wide, a long bright sweep of steel, and the ground takes the step after it"""
+    s = 2.6
+    x = np.zeros(N(s))
+    d = .42
+    put(x, band(noise(d), 1500, 9500) * (T(d) / d) ** 1.5 * (.55 + .45 * tone(d, 60 + 160 * T(d))), 0, .6)
+    put(x, ton(2.0, 150, .24, 840, 1.4), .40, 1.)
+    put(x, struck(2.0, 742, .55, 846, 12, .64), .40, .55)
+    put(x, oil(.7, 120, 340, .5), .45)
+    put(x, sub(.7, 92, 32, .06, .2), 1.05, .8)
+    return open_air(gate(press(x, .3, 4), .45, .2, 6500), .28)
 
 
 def write(name, x):

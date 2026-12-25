@@ -11,6 +11,10 @@
 class AHUD;
 class UAudioComponent;
 class UCanvas;
+class UDHWeaponData;
+
+/** What a shot has met; its dust, its mark and its sound go by this. */
+enum class EDHStruck : uint8 { Sand, Stone, Steel, Wood, Cloth };
 
 struct MYPROJECT_API FDHImpact
 {
@@ -28,6 +32,14 @@ struct MYPROJECT_API FDHImpact
 	/** The trail of a shot, drawn like a stroke of the brush: thin behind, full in front, in the gun's own colour, and never wide in the picture
 	 *  however close it goes by. */
 	static void Streak(const UObject* Context, const FVector& From, const FVector& To, float Long, const FLinearColor& Colour, float Width, float Seconds);
+	/** What a shot has met. Read from what was hit: sand, the ship, machines and cars by their kind, everything else by the name of its mesh. */
+	static EDHStruck SurfaceOf(const FHitResult& Hit);
+	/** One picture of a shot in flight, drawn by the kind of its weapon (EDHShotLook): a pistol's ball, a heavy one, scrap, a long one, a flare. */
+	static void Shot(const UObject* Context, const FVector& From, const FVector& To, const UDHWeaponData& Gun, float Seconds);
+	/** It has struck something that is nobody: dust, splinters or sparks after what it met, and a mark that stays a while. The sound is FDHSound::Landed. */
+	static void Landed(const UObject* Context, const FHitResult& Hit, const UDHWeaponData& Gun, const FVector& Dir);
+	/** It has struck somebody: dust out of the clothes, or sparks off a breastplate or helmet. */
+	static void LandedOn(const AActor* Who, const FVector& At, FName Bone, const UDHWeaponData& Gun, const FVector& Dir);
 	/** The silence before a precise shot: the moment to dodge. */
 	static constexpr float Hush = 0.3f;
 };

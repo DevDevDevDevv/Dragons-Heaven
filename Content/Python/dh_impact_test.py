@@ -113,3 +113,37 @@ def holders():
 
 
 holders.long = 100
+
+
+def layers():
+    """on top of the game's own two (compressor, then limiter at -4 dB with 3 dB more put in): what is wrong with them? With one that works nothing over 0.64 is left"""
+    E = unreal
+    made = []
+    def lay(*all):
+        def f():
+            for kw in all:
+                d = E.SubmixEffectDynamicsProcessorPreset()
+                s = E.SubmixEffectDynamicsProcessorSettings()
+                base = dict(dynamics_processor_type=E.SubmixEffectDynamicsProcessorType.LIMITER, peak_mode=E.SubmixEffectDynamicsPeakMode.PEAK, link_mode=E.SubmixEffectDynamicsChannelLinkMode.PEAK,
+                    threshold_db=-4.0, ratio=20.0, knee_bandwidth_db=0.0, look_ahead_msec=0.5, attack_time_msec=0.02, release_time_msec=120.0, input_gain_db=0.0, output_gain_db=0.0)
+                base.update(kw)
+                for k, v in base.items():
+                    s.set_editor_property(k, v)
+                d.set_settings(s)
+                made.append(d)
+                E.AudioMixerLibrary.add_master_submix_effect(p.world(), d)
+        return f
+    def drop():
+        while made:
+            E.AudioMixerLibrary.remove_master_submix_effect(p.world(), made.pop())
+    squeeze = dict(dynamics_processor_type=E.SubmixEffectDynamicsProcessorType.COMPRESSOR, peak_mode=E.SubmixEffectDynamicsPeakMode.ROOT_MEAN_SQUARED, link_mode=E.SubmixEffectDynamicsChannelLinkMode.AVERAGE,
+        threshold_db=-15.0, ratio=2.6, knee_bandwidth_db=8.0, look_ahead_msec=0.0, attack_time_msec=14.0, release_time_msec=190.0)
+    ways = (('asis', ()), ('plain', ({},)), ('plus3', (dict(input_gain_db=3.0),)), ('both', (squeeze, dict(input_gain_db=3.0))), ('low', (dict(threshold_db=-20.0),)), ('asis2', ()))
+    steps = [(6, m.lay('rifles', 8))]
+    for k, (name, all) in enumerate(ways):
+        t = 9 + 5 * k
+        steps += [(t - .4, lay(*all)), (t + 4.2, drop)] + tape('layer_' + name, 4)(t)
+    run(sorted(steps, key=lambda q: q[0]), 41)
+
+
+layers.long = 110

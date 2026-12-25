@@ -78,3 +78,18 @@ ride.long = 90
 def lift():
     go([(2.4, a.at('Infiltrate')), (2.8, a.safe()), (5.4, a.put('hold.start')), (7.0, a.st('Stowed'))] + [q for i in range(3) for q in tape('lift_%d' % i, 9.6)(9.0 + 10 * i)] + [(39.2, fired('ShipLiftIn')), (39.4, lambda: check(a.ship().is_flying(), 'under way: ' + a.am().report())), (39.6, lambda: say('over'))])
 lift.long = 120
+
+
+def melee():
+    """she sits in the Tollkeeper and boxes a Castellan (dh_duel_test.hers), recorded: blows, the great blow, the guard, then the clash"""
+    import dh_duel_test as d
+    first = d.w.go
+
+    def also(steps, *more, **kw):
+        return first(sorted(steps + tape('melee_blows', 9.5)(9.0) + tape('melee_clash', 10.0)(22.0) + [(33.9, fired('FistHit', 'MechCharge', 'ClashHit', 'ClashStrain'))], key=lambda q: q[0]), *more, **kw)
+    d.w.go = also
+    try:
+        d.hers('Tollkeeper', 'Castellan')
+    finally:
+        d.w.go = first
+melee.long = 90

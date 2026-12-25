@@ -45,6 +45,10 @@ public:
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHSoundSubsystem, STATGROUP_Tickables); }
 	/** What it knows, in words, for tests. */
 	UFUNCTION(BlueprintPure, Category = "DH|Sound") FString Report() const;
+	/** Lays an effect on the whole mix, before the hand that holds the loudness, and lays it on again when the mix is set up anew: whatever is added
+	 *  by itself while a world begins is lost a moment later. */
+	void Lay(class USoundEffectSubmixPreset* Effect);
+	void Lift(class USoundEffectSubmixPreset* Effect);
 
 	/** How often each sound was played since the world began: for tests. */
 	TMap<FName, int32> Played;
@@ -61,6 +65,7 @@ private:
 	/** Lays the hand that holds the loudness on the whole mix, and again if the mix has been set up anew since. */
 	void Hold();
 	float SinceHold = 0.f;
-	UPROPERTY(Transient) TArray<TObjectPtr<class USubmixEffectDynamicsProcessorPreset>> Glue;
+	/** In the order they work: what others laid on, then the compressor, last the limiter. */
+	UPROPERTY(Transient) TArray<TObjectPtr<class USoundEffectSubmixPreset>> Glue;
 	UPROPERTY(Transient) TMap<TObjectPtr<ADHMech>, TObjectPtr<UAudioComponent>> Burning;
 };

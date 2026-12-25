@@ -9,6 +9,7 @@
 #include "DHAirship.h"
 #include "DHBlast.h"
 #include "DHHoverVehicle.h"
+#include "DHImpact.h"
 #include "DHMech.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -254,10 +255,8 @@ void FDHSound::Landed(const UObject* Context, const FHitResult& Hit, float Weigh
 	}
 	Me->LastLanded = W->GetTimeSeconds();
 	const FVector At = Hit.ImpactPoint;
-	const ADHAirship* Ship = ADHAirship::Get(W);
-	const AActor* A = Hit.GetActor();
-	const bool bSteel = (Ship && Ship->Holds(At, 200.f)) || Cast<ADHMech>(A) || Cast<ADHHoverVehicle>(A);
-	Play(W, bSteel ? TEXT("SW_DH_ShotSteel") : FDHStock::IsSand(Hit) ? TEXT("SW_DH_ShotSand") : TEXT("SW_DH_ShotStone"), At + Hit.ImpactNormal * 10.f, FMath::Min(0.5f * Weight, 1.f), 1.f / FMath::Pow(Weight, 0.3f), 5500.f * Weight);
+	const TCHAR* const Names[] = {TEXT("SW_DH_ShotSand"), TEXT("SW_DH_ShotStone"), TEXT("SW_DH_ShotSteel"), TEXT("SW_DH_ShotWood"), TEXT("SW_DH_ShotCloth")};
+	Play(W, Names[FMath::Min(int32(FDHImpact::SurfaceOf(Hit)), 4)], At + Hit.ImpactNormal * 10.f, FMath::Min(0.5f * Weight, 1.f), 1.f / FMath::Pow(Weight, 0.3f), 5500.f * Weight);
 }
 
 void FDHSound::Struck(const UObject* Context, const FVector& At, float Weight)
@@ -330,7 +329,8 @@ void UDHSoundSubsystem::OnWorldBeginPlay(UWorld& World)
 		S.ReleaseTimeMsec = I ? 120.f : 190.f;
 		S.InputGainDb = I ? 3.f : 0.f;          // whoever makes it louder must also be the one who holds it: eight guns broke through by just these 3 dB
 		S.OutputGainDb = 0.f;
-		D->SetSettings(S);
+		// not SetSettings: in play it only reaches effects that run already, and the first to be made begins with what stands here
+		D->Settings = S;
 		Glue.Add(D);
 	}
 }
@@ -352,16 +352,33 @@ void UDHSoundSubsystem::Hold()
 			return;
 		}
 	}
-	for (USubmixEffectDynamicsProcessorPreset* D : Glue)
+	for (USoundEffectSubmixPreset* D : Glue)
 	{
+		UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, D);
 		UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(this, D);
 	}
 	UE_LOG(LogTemp, Log, TEXT("DHSound: the loudness is held"));
 }
 
+void UDHSoundSubsystem::Lay(USoundEffectSubmixPreset* Effect)
+{
+	if (Effect && !Glue.Contains(Effect))
+	{
+		Glue.Insert(Effect, 0);
+	}
+}
+
+void UDHSoundSubsystem::Lift(USoundEffectSubmixPreset* Effect)
+{
+	if (Glue.Remove(Effect) > 0)
+	{
+		UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(GetWorld(), Effect);
+	}
+}
+
 void UDHSoundSubsystem::Deinitialize()
 {
-	for (USubmixEffectDynamicsProcessorPreset* D : Glue)
+	for (USoundEffectSubmixPreset* D : Glue)
 	{
 		UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(GetWorld(), D);
 	}
