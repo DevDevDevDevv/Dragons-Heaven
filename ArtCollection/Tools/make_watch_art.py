@@ -17,6 +17,13 @@ MACHINES = dict(Castellan=('Mecha/Blender/Mech07_Castellan.blend', -32, 5), Whim
 WEAPONS = dict(SalvageHook=('Weapons/Blender/Weapon01_SalvageHook.blend', -14, 6, -38, 1.18), SignalPistol=('Weapons/Blender/Weapon02_SignalPistol.blend', -12, 10, -8, 'shell'),
                DustGun=('Weapons/Blender/Weapon05_DustGun.blend', -12, 10, -8, 'shell'), Repeater=('Weapons/Blender/Weapon06_Repeater.blend', -12, 10, -8, 'shell'),
                Reaver=('Weapons/Blender/Weapon07_Reaver.blend', -14, 6, -38, .92), WardStaff=('Weapons/Blender/Weapon08_WardStaff.blend', -14, 6, -38, 1.075),
+               Courier=('Weapons/Blender/Weapon09_Courier.blend', -12, 10, -8, 'shell'),
+               Marshal=('Weapons/Blender/Weapon10_Marshal.blend', -12, 10, -8, 'shell'),
+               Dromedary=('Weapons/Blender/Weapon11_Dromedary.blend', -12, 10, -8, 'shell'),
+               Sweeper=('Weapons/Blender/Weapon12_Sweeper.blend', -12, 10, -30, 'shell'),
+               Longreach=('Weapons/Blender/Weapon13_Longreach.blend', -12, 10, -30, 'shell'),
+               Levy=('Weapons/Blender/Weapon14_Levy.blend', -12, 10, -30, 'shell'),
+               HandBomb=('Weapons/Blender/Weapon15_HandBomb.blend', -20, 14, -14, None), RamCharge=('Weapons/Blender/Weapon16_RamCharge.blend', -20, 14, -24, None),
                DragonsFire=('Weapons/Blender/Weapon03_DragonsFire.blend', -62, 14, -14, None))
 
 

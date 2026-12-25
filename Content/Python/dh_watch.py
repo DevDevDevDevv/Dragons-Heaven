@@ -17,8 +17,8 @@ PICS = ROOT + '/Textures/Watch'
 AVOCET = dc.DIR + '/BP_DH_Avocet'
 
 
-def pictures():
-    for f in sorted(glob.glob(ART + 'UI/Watch/*.png')):
+def pictures(like='*'):
+    for f in sorted(glob.glob(ART + 'UI/Watch/%s.png' % like)):
         n = os.path.basename(f)[:-4]
         t = dv.task(f.replace('\\', '/'), PICS, n)
         for k, v in dict(srgb=True, compression_settings=unreal.TextureCompressionSettings.TC_EDITOR_ICON, lod_group=unreal.TextureGroup.TEXTUREGROUP_UI,

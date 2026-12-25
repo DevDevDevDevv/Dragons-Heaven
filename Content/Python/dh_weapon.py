@@ -18,12 +18,22 @@ WEAPONS = dict(SalvageHook=('Weapon01_SalvageHook', 'Salvage Hook', dict(Head='A
                DustGun=('Weapon05_DustGun', 'Dust Gun', dict(Metal='A', Stock='B')),
                Repeater=('Weapon06_Repeater', 'Garrison Repeater', dict(Metal='A', Stock='B')),
                Reaver=('Weapon07_Reaver', 'Reaver', dict(Head='A', Shaft='B')),
-               WardStaff=('Weapon08_WardStaff', 'Ward Staff', dict(Head='A', Shaft='B')))
+               WardStaff=('Weapon08_WardStaff', 'Ward Staff', dict(Head='A', Shaft='B')),
+               Courier=('Weapon09_Courier', 'Courier', dict(Metal='A', Stock='B')),
+               Marshal=('Weapon10_Marshal', 'Marshal', dict(Metal='A', Stock='B')),
+               Dromedary=('Weapon11_Dromedary', 'Dromedary', dict(Metal='A', Stock='B')),
+               Sweeper=('Weapon12_Sweeper', 'Sweeper', dict(Metal='A', Stock='B')),
+               Longreach=('Weapon13_Longreach', 'Longreach', dict(Metal='A', Stock='B')),
+               Levy=('Weapon14_Levy', 'Levy', dict(Metal='A', Stock='B')),
+               HandBomb=('Weapon15_HandBomb', 'Hand Bomb', dict(Metal='A', Stock='B')),
+               RamCharge=('Weapon16_RamCharge', 'Ram Charge', dict(Metal='A', Stock='B')))
 # what sort each is: the wheel and the belongings are sorted by it
-KINDS = dict(SignalPistol='PISTOL', Repeater='RIFLE', DustGun='FIREARM')
+KINDS = dict(SignalPistol='PISTOL', Courier='PISTOL', Marshal='REVOLVER', Dromedary='REVOLVER', DustGun='SHOTGUN', Sweeper='SHOTGUN',
+             Repeater='RIFLE', Longreach='RIFLE', Levy='RIFLE', HandBomb='GRENADE', RamCharge='GRENADE')
 # a gun has pieces of its own that move: each is a mesh beside the main one
-PIECES = dict(SignalPistol=('Barrel', 'Shell'), DustGun=('Barrel', 'Shell'), Repeater=('Shell',))
-# what a gun does, where it differs from what the code assumes
+PIECES = dict(SignalPistol=('Barrel', 'Shell'), DustGun=('Barrel', 'Shell'), Repeater=('Shell',),
+              Courier=('Slide', 'Shell'), Marshal=('Crane', 'Drum', 'Shell'), Dromedary=('Barrel', 'Drum', 'Shell'), Sweeper=('Pump', 'Shell'), Longreach=('Bolt', 'Shell'), Levy=('Bolt', 'Shell'))
+# What a gun does stands in Content/DragonsHeaven/Data/weapons.json, which is read when a game begins; what is here is only what it is made with.
 GUNS = dict(SignalPistol=dict(capacity=1, spare=12, damage=55., stagger=1.7, push=380., shot_speed=15000., shot_gravity=.5, flash=.35, shot_sound='SW_DH_FootPistol',
                               muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall'),
             # both barrels one after the other, a handful of scrap each: murder at arm's length, a sting across the street
@@ -32,6 +42,8 @@ GUNS = dict(SignalPistol=dict(capacity=1, spare=12, damage=55., stagger=1.7, pus
             # as long as the finger is down
             Repeater=dict(capacity=14, spare=84, damage=9., pellets=1, stagger=.34, push=70., shot_speed=19000., shot_gravity=.4, range=9000., spread=.9, spread_quick=2.6, climb=.55, shake=.5, flash=.2, magazine=True, refire=.11,
                           tracer_width=3., tracer_colour=unreal.LinearColor(1., .8, .3, 1.), muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall', shot_sound='SW_DH_FootRepeater'))
+for _n in ('Courier', 'Marshal', 'Dromedary', 'Sweeper', 'Longreach', 'Levy'):
+    GUNS[_n] = dict(muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall', shot_sound='SW_DH_Foot' + _n)
 
 
 def mesh(short):
@@ -94,6 +106,21 @@ def data(short):
                  shell_mesh=unreal.load_asset('%s/SM_%s_Shell' % (folder, short)), chamber=seat(s['chamber']), feed_bone=s['shell_hand']['bone'], shell_in_hand=seat(s['shell_hand']))
         for k, v in g.items():
             w.set_editor_property(k, v)
+    # what moves on it, whether it takes both hands, and what is thrown
+    parts = []
+    for q in s.get('pieces', ()):
+        g = unreal.DHGunPiece()
+        for k, v in dict(mesh=unreal.load_asset('%s/SM_%s_%s' % (folder, short, q['name'].capitalize())), at=seat(q['at']), on=q['on'], move=unreal.Vector(*q['move']),
+                         turn=unreal.Rotator(pitch=q['turn'][0], yaw=q['turn'][1], roll=q['turn'][2]), by=getattr(unreal.DHPieceBy, q['by'].upper()), after=q['after'], takes=q['takes']).items():
+            g.set_editor_property(k, v)
+        parts.append(g)
+    w.set_editor_property('pieces', parts)
+    if hasattr(w, 'shell_on'):                                       # (from build 47 on)
+        w.set_editor_property('shell_on', s.get('shell_on', -1))
+    w.set_editor_property('two_hands', bool(s.get('two')))
+    if 'left' in s:
+        w.set_editor_property('left_hand', seat(s['left']))
+    w.set_editor_property('thrown', KINDS.get(short) == 'GRENADE')
     dv.eal.save_loaded_asset(w, False)
     print('DA_' + short, w.get_editor_property('prefix'), w.get_editor_property('hand'))
     return w
@@ -107,6 +134,13 @@ def carry(shorts=('SalvageHook', 'SignalPistol')):
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     dv.eal.save_loaded_asset(bp, False)
     print('carried', [w.get_name() for w in unreal.get_default_object(bp.generated_class()).get_editor_property('arms').get_editor_property('carried')])
+
+
+def more(shorts=('Courier', 'Marshal', 'Dromedary', 'Sweeper', 'Longreach', 'Levy', 'HandBomb', 'RamCharge')):
+    """the weapons that came with the Gunsmith's"""
+    for s in shorts:
+        mesh(s)
+        data(s)
 
 
 def all():

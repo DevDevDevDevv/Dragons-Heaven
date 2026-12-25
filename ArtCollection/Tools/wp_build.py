@@ -15,6 +15,14 @@ KITS = dict(hook=dict(name='Weapon01_SalvageHook', short='SalvageHook', mod='wp_
             repeater=dict(name='Weapon06_Repeater', short='Repeater', mod='wp_repeater', slots=dict(Metal='A', Stock='B')),
             reaver=dict(name='Weapon07_Reaver', short='Reaver', mod='wp_reaver', slots=dict(Head='A', Shaft='B')),
             staff=dict(name='Weapon08_WardStaff', short='WardStaff', mod='wp_staff', slots=dict(Head='A', Shaft='B')),
+            courier=dict(name='Weapon09_Courier', short='Courier', mod='wp_courier', slots=dict(Metal='A', Stock='B')),
+            marshal=dict(name='Weapon10_Marshal', short='Marshal', mod='wp_marshal', slots=dict(Metal='A', Stock='B')),
+            dromedary=dict(name='Weapon11_Dromedary', short='Dromedary', mod='wp_dromedary', slots=dict(Metal='A', Stock='B')),
+            sweeper=dict(name='Weapon12_Sweeper', short='Sweeper', mod='wp_sweeper', slots=dict(Metal='A', Stock='B')),
+            longreach=dict(name='Weapon13_Longreach', short='Longreach', mod='wp_longreach', slots=dict(Metal='A', Stock='B')),
+            levy=dict(name='Weapon14_Levy', short='Levy', mod='wp_levy', slots=dict(Metal='A', Stock='B')),
+            handbomb=dict(name='Weapon15_HandBomb', short='HandBomb', mod='wp_handbomb', slots=dict(Metal='A', Stock='B')),
+            ramcharge=dict(name='Weapon16_RamCharge', short='RamCharge', mod='wp_ramcharge', slots=dict(Metal='A', Stock='B')),
             watch=dict(name='Gear01_Watch', short='Watch', mod='wp_watch', slots=dict(Metal='A', Strap='B')))
 KIT = None
 
@@ -131,7 +139,47 @@ def seats():
         else:
             J['barrel'] = put(M.PIECES['barrel'][0], M.RT.T)
             J['chamber'] = put(M.CHAMBER, np.eye(3))
+    if AB.SHORT == 'WardStaff':
+        J['prefix'] = 'Spear_'                                           # blows of its own: av_spear.py
+    if hasattr(M, 'KIT'):
+        more(J, M, put if gun else None)
     json.dump(J, open(os.path.join(E, 'SM_' + AB.SHORT + '.json'), 'w'), indent=1)
+
+
+def more(J, M, put):
+    """what the gunsmith's own (wp_more.py) have besides: pieces that move, a place on the back for the long ones and one for the left hand"""
+    import numpy as np
+    k = M.KIT
+    import json
+    import av_guns
+
+    def worn(seat, bone):
+        """a seat of the clips (axes, grip in the figure's space) as the game reads it, like fight_bake.seat"""
+        R = np.array([[0, -1, 0], [-1, 0, 0], [0, 0, 1.]]) @ seat[0] @ np.diag([1., -1, 1])
+        at = np.array([[0, -1, 0], [-1, 0, 0], [0, 0, 1.]]) @ np.asarray(seat[1], float)
+        return dict(bone=bone, at=[round(float(v) * 100, 3) for v in at], **{n: [round(float(v), 5) for v in R[:, i]] for i, n in enumerate('xyz')})
+    P = json.load(open(os.path.join(os.path.dirname(W), 'Weapons', 'Exports', 'SM_SignalPistol.json')))
+    J['hand'], J['shell_hand'] = P['hand'], P['shell_hand']
+    if put:
+        J['pieces'], J['shell_on'] = [], k.on
+        for m in k.moves:
+            on = m.get('on', -1)
+            if on < 0:
+                q = put(M.PIECES[m['name']][0], M.RT.T)
+            else:                                                            # in the axes of the piece it sits on, which are the gun's as well
+                q = put(np.subtract(m['at'], k.moves[on]['at']), np.eye(3))
+            J['pieces'].append(dict(name=m['name'], by=m['by'], on=on, at=q, move=list(m.get('move', (0, 0, 0))), turn=list(m.get('turn', (0, 0, 0))), after=m.get('after', 0.), takes=m.get('takes', .12)))
+        if k.on >= 0:
+            J['chamber'] = put((0, 0, 0), np.eye(3))                         # a drum's rounds: about its own middle
+    if k.long:
+        J['prefix'], J['two'] = 'Long_', True
+        J['left'] = put(M.wp_more.hand(k.left), M.RT.T)
+        J['back'] = worn(av_guns.LSEAT, 'spine_03')                          # across her back, where the clips for drawing it reach
+    if not put:                                                             # thrown: on the belt behind her left hip, upright
+        for n in ('chamber', 'barrel', 'open', 'muzzle'):
+            J.pop(n, None)
+        J['prefix'] = 'Bomb_'
+        J['back'] = worn(av_guns.BSEAT, 'pelvis')
 
 
 if __name__ == '__main__' and '--' in sys.argv:
@@ -140,8 +188,10 @@ if __name__ == '__main__' and '--' in sys.argv:
         use(a.pop(0))
     if a[0] == 'pack':
         pack(a[1], int(a[2]))
-        if AB.SHORT in ('DustGun', 'Repeater', 'Reaver', 'WardStaff'):
+        if AB.SHORT not in ('SalvageHook', 'SignalPistol', 'Watch'):
             seats()
+    elif a[0] == 'seats':
+        seats()
     else:
         # the studio's floor is at z = 0 and a pistol's grip hangs below the hand: stand it clear for its picture
         made = AB.parts

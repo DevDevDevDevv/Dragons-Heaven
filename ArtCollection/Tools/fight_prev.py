@@ -116,12 +116,18 @@ hook = barrel = None
 if any(n.startswith('Hook') for n in names):
     import wp_hook as WH
     hook = tool([p.done() for p in WH.build()], 'Tool', (0, 0, WH.GRIP))
+elif any(n.startswith(('Long', 'Bomb')) for n in names) or os.environ.get('GUN'):
+    # one of the gunsmith's, all in one piece: GUN=sweeper, longreach, levy, courier, marshal, dromedary, handbomb, ramcharge
+    import importlib
+    gun_ = importlib.import_module('wp_' + (os.environ.get('GUN') or ('handbomb' if names[0].startswith('Bomb') else 'sweeper'))).build()
+    hook = tool([p for p in gun_ if getattr(p, 'piece', '') != 'shell'], 'Tool', 0.)
 elif any(n.startswith('Pistol') for n in names):
     import wp_pistol as WG
     P = WG.build()
     hook = tool([p for p in P if p.piece == 'frame'], 'Tool', 0.)
     barrel = tool([p for p in P if p.piece == 'barrel'], 'Barrel', 0.)
-SEATS = dict(back=(F.BSEAT, 'spine_03'), holster=(F.PSEAT, 'holster'))
+import av_guns
+SEATS = dict(back=(F.BSEAT, 'spine_03'), holster=(F.PSEAT, 'holster'), long=(av_guns.LSEAT, 'spine_03'), bomb=(av_guns.BSEAT, 'pelvis'))
 rig = AB.armature('Rig')
 AB.bind(ob, rig)
 ground(post)
