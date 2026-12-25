@@ -216,8 +216,21 @@ def second():
         s = t.ship().seconds_to_landing()
         check(100 < s < 122, '%.0f s to the landing' % s)
         pic('shaft')
+        # the grille before her is the locked archive's: nobody may get out there, and she looks along the shaft to the pantry
+        x = local(t.ship())
+        check(t.vents().is_barred('v.archive', 1), 'the grille of the archive is barred')
         i.press('F')()
-        yield ('out of the shaft', lambda: not t.vents().is_inside(), 10)
+        yield 1.5
+        check(t.vents().is_inside(), 'F at the grille lets nobody into the locked archive')
+        long = 0
+        while local(t.ship())[0] > -42.4 and long < 30:
+            p.key('W', .5)()
+            long += 1
+            yield .5
+        y = local(t.ship())
+        check(y[0] < -42.4, 'with W alone along the shaft in %.0f s, from %.1f to %.1f' % (long * .5, x[0], y[0]))
+        i.press('F')()
+        yield ('out of the shaft in the pantry', lambda: not t.vents().is_inside(), 10)
         way = way_of('escape')
         x = local(t.ship())
         k = min(range(len(way)), key=lambda n: math.dist(x, way[n]))

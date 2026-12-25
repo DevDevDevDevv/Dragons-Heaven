@@ -46,7 +46,7 @@ namespace DHAirshipLocal
 	static const FName Archive(TEXT("archive")), Anteroom(TEXT("anteroom")), RoofRoom(TEXT("roof"));
 	static const FName ArchiveLock(TEXT("ship.archive")), HatchLock(TEXT("ship.hatch")), ArchiveVent(TEXT("v.archive"));
 	/** Which opening of that shaft is the one in the archive, and what the plans are in the catalogue. */
-	constexpr int32 VentHere = 1;
+	constexpr int32 VentHere = 1, VentOn = 2;		// the archive's own grille, and the cover in the pantry
 	static const FName Plans(TEXT("DragonPlans"));
 	/** Seconds until the ship casts off once she is aboard, seconds she has to reach the shaft by herself, and the way home. */
 	constexpr float CastsOff = 10.f, ToHide = 13.f, Home = 120.f;
@@ -131,6 +131,11 @@ void UDHAirshipMission::OnWorldBeginPlay(UWorld& InWorld)
 			if (Scene == EScene::Over)
 			{
 				Say(TEXT("SceneOver"));
+				// the picture is hers again: she looks along the shaft, to where it goes on
+				if (UDHVentSubsystem* V = UDHVentSubsystem::Get(this); V && V->IsInside() && V->Where() == DHAirshipLocal::ArchiveVent)
+				{
+					V->Face(DHAirshipLocal::VentOn);
+				}
 			}
 		});
 	}
@@ -518,7 +523,7 @@ void UDHAirshipMission::Register()
 	// ---- what can be found
 	for (const FDHShipChest& C : Plan.Chests)
 	{
-		Loot->AddChest(C.Id, C.Table, FTransform(FRotator(0, C.Yaw, 0), C.At), C.bStation ? Ground : Aboard, C.Paper);
+		Loot->AddChest(C.Id, C.Table, FTransform(FRotator(0, C.Yaw, 0), C.At), C.bStation ? Ground : Aboard, C.Paper, !C.bStation);
 	}
 	Use->Ask(this, [this](const ADHAvocet& Her, const FVector& HerFeet, TArray<FDHUse>& Out)
 	{
@@ -674,6 +679,18 @@ void UDHAirshipMission::Arrange()
 	StationCrew->SetOnDuty(bNear);
 	Watch->SetOnDuty(bNear);
 	ShipFrame->Seal(ArchiveLock, Page.bShut && Scene != EScene::Plays);
+	// once the archive is shut its grille leads nowhere: whoever climbed out there would stand in a locked room while the clock runs
+	if (UDHVentSubsystem* V = UDHVentSubsystem::Get(this))
+	{
+		if (Page.bShut)
+		{
+			V->Bar(ArchiveVent, VentHere, LOCTEXT("ArchiveShut", "The archive is locked"), LOCTEXT("CrawlOn", "Crawl on along the shaft, to the pantry"));
+		}
+		else
+		{
+			V->Unbar(ArchiveVent, VentHere);
+		}
+	}
 	const bool bQuiet = Page.bShut || State() == TEXT("Discovery");
 	ShipCrew->KeepOut(bQuiet ? Archive : NAME_None);
 }
@@ -1390,6 +1407,10 @@ FText UDHAirshipMission::Second() const
 	if (Now == TEXT("Away") && Me && IsValid(Ship) && Ship->Holds(Me->GetActorLocation(), 500.f))
 	{
 		return LOCTEXT("GetOff", "Get off the ship, she is casting off");
+	}
+	if (const UDHVentSubsystem* V = Now == TEXT("Escape") ? UDHVentSubsystem::Get(this) : nullptr; V && V->IsInside() && V->Where() == DHAirshipLocal::ArchiveVent)
+	{
+		return LOCTEXT("ThroughShaft", "The archive is locked. The shaft leads on to the pantry");
 	}
 	if (S && S->After() > 0)
 	{
