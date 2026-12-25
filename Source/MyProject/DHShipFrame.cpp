@@ -1,11 +1,16 @@
 #include "DHShipFrame.h"
 
+#include "DHAirship.h"
 #include "DHAvocet.h"
 #include "DHFighter.h"
 #include "DHInteract.h"
+#include "DHSky.h"
 #include "DHVents.h"
 #include "DHVitalsComponent.h"
+#include "Algo/Sort.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/AssetManager.h"
@@ -14,6 +19,7 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
@@ -21,6 +27,7 @@
 #include "PhysicsEngine/BodySetup.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "TimerManager.h"
 
 #define LOCTEXT_NAMESPACE "DHShipFrame"
 
@@ -77,6 +84,31 @@ void UDHBoxesComponent::SetBoxes(const TArray<FDHShipBox>& Boxes, TFunctionRef<b
 	}
 	UpdateBounds();
 	RecreatePhysicsState();
+}
+
+namespace
+{
+	/** Whoever asks for the ground or fires a shot is told about every box of a body he comes near, one after the other. A whole deck
+		in one body made one single question cost 0.15 ms, so a deck is halved until few enough neighbours are left in each part. */
+	void Halve(TArrayView<FDHShipBox> All, int32 Most, TArray<TArrayView<FDHShipBox>>& Out)
+	{
+		if (All.Num() <= Most)
+		{
+			Out.Add(All);
+			return;
+		}
+		FBox Room(ForceInit);
+		for (const FDHShipBox& B : All)
+		{
+			Room += B.At;
+		}
+		const FVector Size = Room.GetSize();
+		const int32 Axis = Size.X >= Size.Y && Size.X >= Size.Z ? 0 : Size.Y >= Size.Z ? 1 : 2;
+		Algo::Sort(All, [Axis](const FDHShipBox& A, const FDHShipBox& B) { return A.At[Axis] < B.At[Axis]; });
+		const int32 Half = All.Num() / 2;
+		Halve(All.Left(Half), Most, Out);
+		Halve(All.RightChop(Half), Most, Out);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------- the frame
@@ -567,25 +599,32 @@ void UDHShipFrame::Build(bool bStation)
 		// panes stop people and shots but not the eyes of guards, who ask for what stands fast; a railing stops people only
 		for (const int32 Pass : {-1, int32(DHShipSolid::Glass), int32(DHShipSolid::Rail)})
 		{
-			const auto Take = [Pass](const FDHShipBox& B) { return Pass >= 0 ? B.Kind == Pass : B.Kind != DHShipSolid::Glass && B.Kind != DHShipSolid::Rail; };
-			if (!Boxes.ContainsByPredicate(Take))
+			TArray<FDHShipBox> Mine = Boxes.FilterByPredicate([Pass](const FDHShipBox& B)
 			{
-				continue;
-			}
-			UDHBoxesComponent* C = NewObject<UDHBoxesComponent>(GetOwner());
-			C->SetupAttachment(Base());
-			C->SetBoxes(Boxes, Take);
-			if (Pass >= 0)
+				return !B.bThin && (Pass >= 0 ? B.Kind == Pass : B.Kind != DHShipSolid::Glass && B.Kind != DHShipSolid::Rail);
+			});
+			TArray<TArrayView<FDHShipBox>> Cells;
+			if (!Mine.IsEmpty())
 			{
-				C->SetCollisionObjectType(ECC_WorldDynamic);
-				C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+				Halve(Mine, 64, Cells);
 			}
-			if (Pass == DHShipSolid::Rail)
+			for (const TArrayView<FDHShipBox>& Cell : Cells)
 			{
-				C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+				UDHBoxesComponent* C = NewObject<UDHBoxesComponent>(GetOwner());
+				C->SetupAttachment(Base());
+				C->SetBoxes(TArray<FDHShipBox>(Cell), [](const FDHShipBox&) { return true; });
+				if (Pass >= 0)
+				{
+					C->SetCollisionObjectType(ECC_WorldDynamic);
+					C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+				}
+				if (Pass == DHShipSolid::Rail)
+				{
+					C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+				}
+				C->RegisterComponent();
+				Parts.FindOrAdd(Name).Add(C);
 			}
-			C->RegisterComponent();
-			Parts.FindOrAdd(Name).Add(C);
 		}
 		Grey(Boxes, Name);
 	}
@@ -1001,6 +1040,106 @@ void ADHStation::BeginPlay()
 {
 	Super::BeginPlay();
 	Frame->Build(true);
+	ReadLamps();
+	if (Lamps.Num())
+	{
+		GetWorldTimerManager().SetTimer(Watch, this, &ADHStation::Burn, 0.05f, true);
+	}
+}
+
+void ADHStation::ReadLamps()
+{
+	FString Text;
+	TSharedPtr<FJsonObject> O;
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("DragonsHeaven/Data/ship_station.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), O) || !O.IsValid()
+		|| !O->TryGetArrayField(TEXT("lamps"), List))
+	{
+		return;
+	}
+	for (const TSharedPtr<FJsonValue>& V : *List)
+	{
+		const TSharedPtr<FJsonObject>* P = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+		if (!V->TryGetObject(P) || !(*P)->TryGetArrayField(TEXT("at"), At) || At->Num() < 3)
+		{
+			continue;
+		}
+		double Power = 1., Reach = 15.;
+		FString Room, Colour;
+		(*P)->TryGetNumberField(TEXT("power"), Power);
+		(*P)->TryGetNumberField(TEXT("reach"), Reach);
+		(*P)->TryGetStringField(TEXT("room"), Room);
+		(*P)->TryGetStringField(TEXT("colour"), Colour);
+		FLamp& L = Lamps.AddDefaulted_GetRef();
+		L.At = FVector((*At)[0]->AsNumber(), (*At)[1]->AsNumber(), (*At)[2]->AsNumber()) * 100.;
+		L.Reach = float(Reach) * 100.f;
+		// as aboard: a lamp in a hall has further to shine than one in a small room
+		L.Strength = float(Power * 2.2 * FMath::Pow(FMath::Max(Reach, 8.) / 15., 1.4)) * (Room == TEXT("yard") ? 1.f : 0.42f);		// in the houses several shine on one floor
+		L.Tint = Colour == TEXT("cold") ? FLinearColor(0.62f, 0.84f, 1.f) : Colour == TEXT("red") ? FLinearColor(1.f, 0.24f, 0.14f) : FLinearColor(1.f, 0.552f, 0.188f);		// the lamps of the city, whose light the paint knows
+		L.bYard = Room == TEXT("yard");
+	}
+}
+
+void ADHStation::Burn()
+{
+	static constexpr int32 Most = 14;
+	static constexpr double Far = 6000.;
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const FVector World = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : FVector(0, 0, -1e7);
+	TArray<TPair<double, int32>, TInlineAllocator<128>> Near;
+	const ADHAirship* Ship = ADHAirship::Get(this);                         // aboard, the ship has lamps of its own
+	if (Holds(World) && !(Ship && Ship->Holds(World)))
+	{
+		const UDHSkySubsystem* Sky = UDHSkySubsystem::Get(this);
+		const bool bEvening = !Sky || Sky->LampsBurn();
+		const FVector Eye = ToStation(World);
+		const FBox* House = nullptr;
+		for (const TPair<FBox, float>& H : FDHShipPlan::Get().Houses)
+		{
+			House = H.Key.ExpandBy(40.).IsInside(Eye) ? &H.Key : House;
+		}
+		for (int32 I = 0; I < Lamps.Num(); ++I)
+		{
+			// a house is lit as a whole while one is in it
+			const double D = FVector::Dist(Lamps[I].At, Eye) * (House && !Lamps[I].bYard && House->IsInside(Lamps[I].At) ? 0.35 : 1.);
+			if (D < Far && (bEvening || !Lamps[I].bYard))
+			{
+				Near.Emplace(D, I);
+			}
+		}
+		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	}
+	while (Near.Num() && Lights.Num() < Most)
+	{
+		UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetupAttachment(RootComponent);
+		L->SetCastShadows(false);
+		L->SetIntensityUnits(ELightUnits::Unitless);
+		L->bUseInverseSquaredFalloff = false;
+		L->LightFalloffExponent = 2.2f;
+		L->SetIntensity(0.f);
+		L->SetVisibility(false);
+		L->RegisterComponent();
+		Lights.Add(L);
+	}
+	const double Edge = Near.Num() > Lights.Num() ? Near[Lights.Num()].Key : Far;
+	for (int32 I = 0; I < Lights.Num(); ++I)
+	{
+		UPointLightComponent* L = Lights[I];
+		// it has gone out by the time another takes its place
+		const float On = I < Near.Num() ? float(FMath::Clamp((Edge - Near[I].Key) / 350., 0., 1.)) : 0.f;
+		if (On > 0.01f)
+		{
+			const FLamp& B = Lamps[Near[I].Value];
+			L->SetRelativeLocation(B.At);
+			L->SetAttenuationRadius(B.Reach);
+			L->SetLightColor(B.Tint);
+			L->SetIntensity(B.Strength * On);
+		}
+		L->SetVisibility(On > 0.01f);
+	}
 }
 
 bool ADHStation::Holds(const FVector& World, float Slack) const

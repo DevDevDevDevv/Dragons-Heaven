@@ -231,6 +231,12 @@ for r in R:
         box(g, x0 - T, y0 - T, t, x1 + T, y1 + T, t + T, 'ceiling')
         for al, at, o, u0, u1 in (('y', x0, -1, y0 - T, y1 + T), ('y', x1, 1, y0 - T, y1 + T), ('x', y0, -1, x0, x1), ('x', y1, 1, x0, x1)):
             hs = [((y if al == 'y' else x) - w_ / 2, lo, (y if al == 'y' else x) + w_ / 2, hi) for x, y, lo, hi, w_ in tall if abs((x if al == 'y' else y) - at) < .06]
+            for s in stairs:                                                 # a stair house that stands against this wall brings a wall of its own
+                B = s['box']
+                if min(abs(B[k] - at) for k in ((0, 2) if al == 'y' else (1, 3))) < .06 and s['floors'][0] < t and s['top'] > top:
+                    a_, b_ = (B[1], B[3]) if al == 'y' else (B[0], B[2])
+                    if a_ < u1 and b_ > u0:
+                        hs.append((a_, max(top, s['floors'][0]), b_, min(t, s['top'])))
             wall(g, al, at, o, u0, u1, top, t, hs)
     # the shaft of a well between the ceiling below and the floor here, and its railing
     for q in r.get('wells', ()):
@@ -329,7 +335,8 @@ for s in stairs:
         q_ = e + o * land
         box(g, q_ - .03, y0 + T, s['floors'][-1], q_ + .03, m - .06, s['floors'][-1] + 1.05, 'rail')
     # the wall between the two flights is a rail only, up to the knee, so that one can see and shoot across
-    box(g, min(b, c), m - .04, z0, max(b, c), m + .04, z0 + .6, 'stair')
+    q_ = sorted((a, b, c, d))[1:3]                  # between the landings, whichever end the doors are at
+    box(g, q_[0], m - .04, z0, q_[1], m + .04, z0 + .6, 'stair')
 
 # ---- between two decks: whoever climbs a ladder or rides a lift past the ceiling below must not step into the hollow over it
 for l in ladders:
