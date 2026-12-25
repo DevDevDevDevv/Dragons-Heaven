@@ -572,6 +572,10 @@ void UDHCombatDirector::Count()
 	{
 		return;
 	}
+	if (bShot && Found.Num() > 0 && Found.Last().bShot && Found.Last().By == Hit.Causer && At - Found.Last().At < 0.05)
+	{
+		return;		// the pellets of one shot are one hit
+	}
 	++Sums[bShot ? 1 : 0];
 	for (const FFound& F : Found)
 	{

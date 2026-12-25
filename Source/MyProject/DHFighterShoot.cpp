@@ -533,6 +533,10 @@ bool UDHFighterBrain::Open(ADHFighter* Me, AActor* E, bool bMayPin)
 		bRolled = false;
 		return true;
 	}
+	if (bSees && bPerson && W->Pellets > 1 && !UDHCombatDirector::IsSeen(Me, E) && OnTarget < Shooting.Aim + 2.2f)
+	{
+		return false;		// a whole load of shot in the back leaves her no answer: he waits until she could see him, though not for ever
+	}
 	const bool bWants = bSees && !(Role == EDHRole::Gunner && FMath::FRand() < 0.5f) && !(KeepDown > 0.f && FMath::FRand() < 0.6f);
 	const int32 Shots = FMath::Max(1, FMath::RoundToInt(Shooting.Burst * FMath::FRandRange(0.7f, 1.3f)));
 	if (bWants && D->Ask(Me, E, EDHClaim::Burst, 0.1f, Shots * 0.12f))
@@ -638,7 +642,10 @@ void UDHFighterBrain::HoldOff(ADHFighter* Me, AActor* E, const FVector& Dir, flo
 	}
 	G->SetAim(!bLoading);
 	OnTarget = bSees && !bLoading ? OnTarget + DeltaTime : 0.f;
-	Go(Me, (-Dir + Dir.RotateAngleAxis(90.f * Side, FVector::UpVector) * 0.45f).GetSafeNormal2D(), bFiring ? 130.f : 260.f, DeltaTime);
+	// he gives ground, but not for ever and not faster than she can follow: a few steps back, then he stands to her. Her blow finds him where he is
+	const FVector Round = Dir.RotateAngleAxis(90.f * Side, FVector::UpVector);
+	const bool bBack = FMath::Fmod(Clock + Me->GetUniqueID() * 0.37f, 3.2f) < 1.3f;
+	Go(Me, bSeenBlow ? FVector::ZeroVector : bBack ? (-Dir + Round * 0.45f).GetSafeNormal2D() : Round, bFiring ? 130.f : bBack ? 200.f : 110.f, DeltaTime);
 	if (bCareful || bLoading)
 	{
 		CeaseFire(0.3f);
