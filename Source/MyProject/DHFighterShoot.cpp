@@ -285,6 +285,7 @@ void UDHFighterBrain::PickSpot(ADHFighter* Me, const AActor* E, bool bHide)
 		}
 		const float Away = FVector::Dist2D(G, Foe);
 		float Cost = FMath::Abs(Away - Mid) * 0.05f + FMath::Max(Shooting.Near - Away, 0.f) * 0.5f + FMath::Max(Away - Shooting.Far, 0.f) * 0.3f + FVector::Dist2D(G, At) * 0.06f + FMath::FRand() * 30.f;
+		Cost += I == 0 && Me->Gun && Me->Gun->IsReloading() ? 90.f : 0.f;		// staying put is no answer while he loads
 		FHitResult H;
 		if (I > 0 && W->LineTraceSingleByObjectType(H, At, G + FVector(0, 0, Feet), FCollisionObjectQueryParams(ECC_WorldStatic), Q))
 		{
@@ -991,10 +992,14 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 	G->SetAim(!bLoading);
 	OnTarget = bSees && !bLoading ? OnTarget + DeltaTime : 0.f;
 	// a step or two to the side while there is nothing else to do
-	Go(Me, bSees && ShotsLeft <= 0 && FMath::Fmod(Clock + Me->GetUniqueID() * 0.61f, 5.f) < 1.6f ? Dir.RotateAngleAxis(90.f * Side, FVector::UpVector) * 0.8f : FVector::ZeroVector, 150.f, DeltaTime);
+	Go(Me, bSees && ShotsLeft <= 0 && FMath::Fmod(Clock + Me->GetUniqueID() * 0.61f, 5.f) < (Role == EDHRole::Gunner || Role == EDHRole::Marksman ? 1.2f : 2.8f) ? Dir.RotateAngleAxis(90.f * Side, FVector::UpVector) * 0.8f : FVector::ZeroVector, 150.f, DeltaTime);
 	if (bLoading || !G->GetGun())
 	{
 		CeaseFire(0.3f);
+		if (bLoading && Role != EDHRole::Gunner && SpotAge > 0.4f && !bSeeking)
+		{
+			PickSpot(Me, E, false);		// nobody stands in the open with an empty gun; only the heavy one has to
+		}
 		return;
 	}
 	if (bCareful)
