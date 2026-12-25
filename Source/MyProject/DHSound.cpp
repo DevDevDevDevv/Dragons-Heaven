@@ -291,7 +291,7 @@ void UDHSoundSubsystem::OnWorldBeginPlay(UWorld& World)
 		S.Ratio = I ? 20.f : 2.6f;
 		S.KneeBandwidthDb = I ? 0.f : 8.f;
 		S.LookAheadMsec = I ? 4.f : 0.f;
-		S.AttackTimeMsec = I ? 0.3f : 14.f;
+		S.AttackTimeMsec = I ? 0.02f : 14.f;     // a crack is over in a few samples: at 0.3 the limiter had not seen it yet (Saved/Team/agent5/sound/after.py)
 		S.ReleaseTimeMsec = I ? 60.f : 190.f;
 		S.OutputGainDb = I ? 0.f : 3.f;
 		D->SetSettings(S);
