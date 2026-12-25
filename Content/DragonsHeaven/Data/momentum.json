@@ -1,0 +1,6 @@
+{
+	"blow": 0.05, "vary": 0.015, "most": 0.10, "memory": 2, "same": 0.25, "chain": 3.0,
+	"dodge": 0.18, "counter": 0.22, "disarm": 0.28, "grapple": 0.22, "environment": 0.30, "again": 0.55,
+	"flinch": 0.06, "stagger": 0.25, "fall": 0.50, "bullet": 0.5,
+	"rest": 5.0, "restFull": 12.0, "sink": 0.08
+}
