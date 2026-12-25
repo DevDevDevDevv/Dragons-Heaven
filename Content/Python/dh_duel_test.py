@@ -236,14 +236,14 @@ bound.long = 150
 
 
 # ---------------------------------------------------------------- minds against each other, nobody told what to do
-def minds():
-    pairs = [('Castellan', 'Tollkeeper'), ('Courser', 'Carillon'), ('Tollkeeper', 'Thresher'), ('Theodolite', 'Courser')]
+def minds(pairs=(('Castellan', 'Tollkeeper'), ('Courser', 'Carillon'), ('Tollkeeper', 'Thresher'), ('Thresher', 'Theodolite'))):
+    # not Theodolite and Courser: both like their distance and never come within reach of each other
     s, t = [(2.4, away)], 3.0
     for i, (a, b) in enumerate(pairs):
         def tally(a=a, b=b):
             for q, n in (('a', a), ('b', b)):
                 tell('%s: %s' % (n, ', '.join('%s %d' % (x, since('0', q, x)) for x in WORDS if since('0', q, x))))
-            say(sum(since('0', q, x) for q in 'ab' for x in ('washit', 'blocked', 'wasparried')) > (0 if a == 'Theodolite' else 4), '%s and %s fight hand to hand by themselves' % (a, b))
+            say(sum(since('0', q, x) for q in 'ab' for x in ('washit', 'blocked', 'wasparried')) > (1 if b == 'Theodolite' else 4), '%s and %s fight hand to hand by themselves' % (a, b))
         s += [(t, put(a, b, 1600, False)), (t + .1, clash(-1)), (t + 1.6, mark('0')), (t + 5, cam())] + [(t + 3 + k * 3, heal) for k in range(12)]
         s += [(t + 6 + k * 7, p.pic('duel_minds_%d_%d' % (i, k))) for k in range(5)] + [(t + 40, tally)]
         t += 42
