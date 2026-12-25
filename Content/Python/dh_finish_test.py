@@ -3,6 +3,7 @@
     import dh_finish_test as t
     t.ends()      # by her own heavy key: in the open, at a wall, an armed man, and with the staff; each with its marks, pictures, and what is left of him and of the strip
     t.limits()    # when it must NOT come: a strip not full, a man who stands firm, an elite with his balance; what it takes of a broken elite; she can be hurt in it
+    t.reach()     # from how far off it still begins
     t.signs()     # the keys on the screen, for a finisher and for the struggle over a gun
     t.crowd8() t.crowd12() t.crowd16()     # a whole fight, everybody as strong as in the world, she varies what she does: how often the strip fills, what she makes of it
 Pictures: Saved/Pics/en_<what>_<n>.png"""
@@ -144,6 +145,14 @@ KEYS = (IN.LIGHT, IN.LIGHT, IN.HEAVY, IN.GRAB, IN.LIGHT, IN.HEAVY, IN.LIGHT)
 C = {}
 
 
+def stands(m):
+    """the dead are taken away after a while, and then there is nobody to ask"""
+    try:
+        return m.vitals.is_alive()
+    except Exception:
+        return False
+
+
 def crowd(n, secs=45):
     import collections
     import math
@@ -191,7 +200,7 @@ def crowd(n, secs=45):
             if c[2] is None and C['t'] > c[0] + 1.7:
                 c[2] = lost() - c[1]
         C['was'] = now
-        men = [m for m in G['men'] if m.vitals.is_alive()]
+        men = [m for m in G['men'] if stands(m)]
         if not men or C['t'] - C['hit'] < .36:
             return
         at = me.get_actor_location()
@@ -208,7 +217,7 @@ def crowd(n, secs=45):
 
     def tell():
         C['on'] = False
-        left = sum(1 for m in G['men'] if m.vitals.is_alive())
+        left = sum(1 for m in G['men'] if stands(m))
         done, price = sum(C['ends'].values()), [c[2] for c in C['cost'] if c[2] is not None]
         say('against %d: %.0f s, %d of them down; the strip was full %d times, first after %.0f s; finishers %s; %.1f health a second; in the finishers she lost %s' % (
             C['begun'], C['t'], C['begun'] - left, C['full'], C['first'] or -1, dict(C['ends']), lost() / max(C['t'], 1.), ' '.join('%.0f' % x for x in price) or 'nothing'))
@@ -237,10 +246,25 @@ for _t in (crowd8, crowd12, crowd16):
     _t.long = 150
 
 
+def reach():
+    """he stands off from her as after a good blow: from how far does she still get him, and does he end where he should"""
+    s, t = list(START), 4.0
+    for d in (105, 130, 155, 175, 230):
+        s += [(t, h.men(('Loafer', d, 0))), (t + .1, whole(110)), (t + .2, f.eye(x=95, y=-460, z=35, tx=95, tz=-12, fov=52)), (t + .9, full()), (t + 1.0, knock(1.2)),
+              (t + 1.14, lambda: S.update(begun=h.count('begun'), gap=(him().get_actor_location() - p.me().get_actor_location()).length(), mark='marked' in mo().report())), (t + 1.16, lambda: f.fighter().press(IN.HEAVY)),
+              (t + 1.5, lambda d=d: say('from %.0f cm (put at %d): %s, marked %s' % (S['gap'], d, h.last() if h.count('begun') > S['begun'] else 'nothing', S['mark'])))]
+        s += [(t + 1.16 + m, p.pic('en_reach%d_%d' % (d, k), 1000, 800)) for k, m in enumerate((.06, .14, .22, .30))]
+        t += 3.6
+    go(sorted(s + [(t, h.gone), (t + .1, p.view_off), (t + .4, p.note('end'))], key=lambda a: a[0]))
+
+
+reach.long = 45
+
+
 def signs():
     """what is seen of it with the player's own view: the key over whoever can be finished, the key at his gun while a press would win it"""
     s, t = list(START), 4.0
-    s += [(t, h.men(('Loafer', 130, 0))), (t + .9, full()), (t + 1.0, knock(1.2)), (t + 1.2, p.shot('en_sign_end')), (t + 2.6, unwall)]
+    s += [(t, h.men(('Loafer', 105, 0))), (t + .9, full()), (t + 1.0, knock(1.2)), (t + 1.2, p.shot('en_sign_end')), (t + 2.6, unwall)]
     t += 3.
     s += [(t, h.men(('Trooper', 100, 0))), (t + .1, lambda: h.part(him(), unreal.DHArmsComponent).draw(0)), (t + .2, full(0))]
     s += [(t + 1.4, lambda: check(unreal.DHGrappleSubsystem.do(p.me(), him(), 'TussleLost'), 'both have hold of his gun'))]

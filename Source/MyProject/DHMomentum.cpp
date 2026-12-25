@@ -24,6 +24,8 @@ namespace DHMomentumLocal
 	constexpr int32 Back = 4;
 	/** So near he has to be for a finisher, cm. */
 	constexpr float Reach = 150.f;
+	/** And from so far she steps up to him first. */
+	constexpr float StepUp = 270.f;
 
 	void Lozenge(UCanvas* Canvas, const FVector2D& Middle, float Side, const FLinearColor& Colour)
 	{
@@ -141,7 +143,7 @@ bool UDHMomentumSubsystem::Spend(const AActor* Who, AActor* On)
 	return true;
 }
 
-ACharacter* UDHMomentumSubsystem::Choose(ACharacter* Her, const AActor* First)
+ACharacter* UDHMomentumSubsystem::Choose(ACharacter* Her, const AActor* First, bool bBeyond)
 {
 	const FVector Here = Her->GetActorLocation(), Way = Her->GetActorForwardVector();
 	ACharacter* Best = nullptr;
@@ -149,19 +151,29 @@ ACharacter* UDHMomentumSubsystem::Choose(ACharacter* Her, const AActor* First)
 	for (TActorIterator<ACharacter> It(Her->GetWorld()); It; ++It)
 	{
 		const FVector To = It->GetActorLocation() - Here;
-		if (*It == Her || To.SizeSquared2D() > FMath::Square(DHMomentumLocal::Reach))
+		if (*It == Her || To.SizeSquared2D() > FMath::Square(bBeyond ? DHMomentumLocal::StepUp : DHMomentumLocal::Reach))
 		{
 			continue;
 		}
 		// whoever she looks at, unless the one she has chosen is there
 		const float Score = To.Size2D() * (1.6f - (To.GetSafeNormal2D() | Way)) - (*It == First ? 1000.f : 0.f);
-		if (Score < Least && UDHGrappleSubsystem::Finish(Her, *It, true))
+		if (Score >= Least)
+		{
+			continue;
+		}
+		// for a step she has to be turned to him, on the same ground
+		if (bBeyond ? (To.GetSafeNormal2D() | Way) > 0.5f && FMath::Abs(To.Z) < 60. && UDHGrappleSubsystem::Endable(Her, *It) : UDHGrappleSubsystem::Finish(Her, *It, true))
 		{
 			Least = Score;
 			Best = *It;
 		}
 	}
 	return Best;
+}
+
+ACharacter* UDHMomentumSubsystem::Beyond(ACharacter* Who, const AActor* First)
+{
+	return IsFull(Who) && !Choose(Who, First) ? Choose(Who, First, true) : nullptr;
 }
 
 bool UDHMomentumSubsystem::Finisher(ACharacter* Who, AActor* At)
@@ -283,7 +295,9 @@ void UDHMomentumSubsystem::Tick(float DeltaSeconds)
 		if (AskedAgo > 0.1f)
 		{
 			AskedAgo = 0.f;
-			Marked = Choose(Her, Her->Fight ? Her->Fight->GetAim() : nullptr);
+			const AActor* First = Her->Fight ? Her->Fight->GetAim() : nullptr;
+			ACharacter* Near = Choose(Her, First);
+			Marked = Near ? Near : Choose(Her, First, true);
 		}
 		SinceMark = Marked.IsValid() ? 0.f : SinceMark;
 	}

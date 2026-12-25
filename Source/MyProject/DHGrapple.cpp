@@ -201,26 +201,31 @@ EDHGrab UDHGrappleSubsystem::Grab(ACharacter* Lead, AActor* At)
 	return EDHGrab::None;
 }
 
+bool UDHGrappleSubsystem::Endable(const ACharacter* Lead, const ACharacter* Him)
+{
+	using namespace DHGrappleLocal;
+	const UDHVitalsComponent* Hers = Lead ? Part<UDHVitalsComponent>(Lead) : nullptr;
+	const UDHVitalsComponent* His = Him ? Part<UDHVitalsComponent>(Him) : nullptr;
+	const UDHFightComponent* F = Him ? Part<UDHFightComponent>(Him) : nullptr;
+	const UDHCombatComponent* My = Lead ? Part<UDHCombatComponent>(Lead) : nullptr;
+	const UDHCombatComponent* C = Him ? Part<UDHCombatComponent>(Him) : nullptr;
+	// not while something else has her hands
+	if (!Hers || !His || !F || !My || !C || !His->IsAlive() || Hers->Team == His->Team
+		|| (My->GetState() != EDHCombatState::Free && My->GetState() != EDHCombatState::Block && My->GetState() != EDHCombatState::Attack))
+	{
+		return false;
+	}
+	return His->IsBroken() || (His->Rank < EDHRank::Veteran && (F->IsOpen() || C->GetState() == EDHCombatState::Hit));
+}
+
 bool UDHGrappleSubsystem::Finish(ACharacter* Lead, ACharacter* Him, bool bAsk)
 {
 	using namespace DHGrappleLocal;
 	UWorld* W = Lead && Him ? Lead->GetWorld() : nullptr;
 	UDHGrappleSubsystem* Me = W ? W->GetSubsystem<UDHGrappleSubsystem>() : nullptr;
 	const UDHPairSubsystem* Pairs = W ? W->GetSubsystem<UDHPairSubsystem>() : nullptr;
-	const UDHVitalsComponent* Hers = Part<UDHVitalsComponent>(Lead);
-	const UDHVitalsComponent* His = Part<UDHVitalsComponent>(Him);
 	const UDHFightComponent* Mine = Part<UDHFightComponent>(Lead);
-	const UDHFightComponent* F = Part<UDHFightComponent>(Him);
-	const UDHCombatComponent* My = Part<UDHCombatComponent>(Lead);
-	const UDHCombatComponent* C = Part<UDHCombatComponent>(Him);
-	// not while something else has her hands
-	if (!Me || !Pairs || !Hers || !His || !Mine || !F || !My || !C || !His->IsAlive() || Hers->Team == His->Team
-		|| (My->GetState() != EDHCombatState::Free && My->GetState() != EDHCombatState::Block && My->GetState() != EDHCombatState::Attack))
-	{
-		return false;
-	}
-	const bool bLost = His->IsBroken() || (His->Rank < EDHRank::Veteran && (F->IsOpen() || C->GetState() == EDHCombatState::Hit));
-	if (!bLost)
+	if (!Me || !Pairs || !Mine || !Endable(Lead, Him))
 	{
 		return false;
 	}
@@ -291,6 +296,20 @@ bool UDHGrappleSubsystem::Catch(ACharacter* Lead, ACharacter* Him, const FDHMove
 	}
 	Me->Caught = Me->GetWorld()->GetTimeSeconds();
 	return true;
+}
+
+ACharacter* UDHGrappleSubsystem::Winnable(const ACharacter* Lead)
+{
+	using namespace DHGrappleLocal;
+	const UDHPairSubsystem* Pairs = Lead && Lead->GetWorld() ? Lead->GetWorld()->GetSubsystem<UDHPairSubsystem>() : nullptr;
+	if (!Pairs || !Pairs->IsIn(Lead) || Pairs->Which(Lead) != TussleLost)
+	{
+		return nullptr;
+	}
+	const float T = Pairs->Clock(Lead);
+	ACharacter* Him = T >= TurnFrom && T <= TurnTo ? Pairs->Other(Lead) : nullptr;
+	const UDHVitalsComponent* V = Him ? Part<UDHVitalsComponent>(Him) : nullptr;
+	return V && V->Rank == EDHRank::Heavy && !V->IsBroken() && V->GetBalance() > 0.5f ? nullptr : Him;
 }
 
 bool UDHGrappleSubsystem::Struggle(ACharacter* Lead)
@@ -516,6 +535,10 @@ void UDHGrappleSubsystem::Mark(ACharacter* Lead, ACharacter* Him, FName Name, FN
 	else if (M == TEXT("Slam"))
 	{
 		FDHImpact::Move(TEXT("Floor"), Him, Chest, Name == Toss ? 1.f : 0.75f);
+		if (Name == Lever)
+		{
+			Knock(Lead, Him, Name);
+		}
 		Harm(Lead, Him, Name, What);
 	}
 	else if (M == TEXT("Wall"))
@@ -613,6 +636,32 @@ void UDHGrappleSubsystem::Take(ACharacter* Lead, ACharacter* Him)
 	Taken = Gun;
 	Holder = Lead;
 	DropIn = 1.2f;
+}
+
+void UDHGrappleSubsystem::Knock(ACharacter* Lead, ACharacter* Him, FName Name)
+{
+	using namespace DHGrappleLocal;
+	UDHArmsComponent* Arms = Part<UDHArmsComponent>(Him);
+	const UDHVitalsComponent* His = UDHVitalsComponent::Of(Him);
+	// who has been through many fights keeps hold of it even on his back
+	if (!Arms || !Arms->GetWeapon() || !His || His->Rank >= EDHRank::Elite)
+	{
+		return;
+	}
+	const FVector Hand = Him->GetMesh()->GetBoneLocation(TEXT("hand_r"));
+	Drop();
+	UStaticMeshComponent* Gun = Arms->Rob();
+	if (!Gun)
+	{
+		return;
+	}
+	++Guns;
+	Told.Add(TEXT("Knock"));
+	Taken = Gun;
+	Holder = Lead;
+	Drop();
+	FDHImpact::Move(TEXT("Disarm"), Lead, Hand, 0.6f);
+	UDHMomentumSubsystem::Feed(Lead, EDHFeat::Disarm, Name, Him);
 }
 
 void UDHGrappleSubsystem::Drop()

@@ -92,6 +92,9 @@ public:
 	/** The heavy key, with a full strip: ends whoever is off his balance within reach, At before all others. Veterans and elites only once their
 	 *  balance is broken. True when it has begun; then the strip is empty and the press used up. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Momentum") static bool Finisher(ACharacter* Who, AActor* At);
+	/** Whom she would have to step up to first: off his balance, but thrown back too far to be taken hold of. Nobody while somebody stands near enough,
+	 *  or the strip is not full. */
+	static ACharacter* Beyond(ACharacter* Who, const AActor* First);
 	/** Said every frame while a finisher could begin on somebody: he is marked. Nothing shows unless it is full. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Momentum") static void Mark(const AActor* Who, AActor* On);
 
@@ -112,7 +115,7 @@ private:
 	void Watch(UDHVitalsComponent* Hers);
 	UFUNCTION() void Struck(const FDHHit& Hit, EDHReaction Reaction);
 	/** Whom it would be, with nothing begun. */
-	static ACharacter* Choose(ACharacter* Her, const AActor* First);
+	static ACharacter* Choose(ACharacter* Her, const AActor* First, bool bBeyond = false);
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
 
 	FDHMomentumRules Rules;
