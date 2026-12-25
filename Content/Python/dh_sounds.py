@@ -55,7 +55,7 @@ def build(names=None):
 
 # how loud a recording is played, on top of what the game asks for: measured in play (dh_sound_test, snd_heard.py). Needs no import and no build.
 LOUDER = (('FootPistol', 1.9), ('FootRepeater', 1.6), ('FootGun', 1.8), ('ShotPast', 1.3), ('Shot', 1.25), ('SkimStart', 2.6), ('SkimBurst', 1.7), ('BoostStart', 1.6), ('Jump', 1.5),
-    ('GunAuto', 1.4), ('GunShell', 1.5), ('GunMortar', 1.5), ('GunSiege', 1.5), ('Missile', 1.3), ('Blast', 1.4), ('Blow', 1.6), ('On', 1.4), ('Swing', 0.8), ('MoveAir', 0.8), ('Take', 1.4))
+    ('GunAuto', 1.4), ('GunShell', 1.5), ('GunMortar', 1.5), ('GunSiege', 1.5), ('Missile', 1.3), ('Blast', 1.4), ('BlowHeavy', 1.2), ('Blow', 1.6), ('On', 2.4), ('Swing', 0.8), ('MoveAir', 0.8), ('Take', 1.4))
 
 
 def loud():

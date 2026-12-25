@@ -14,14 +14,17 @@ def mix(name,parts,t0=0,secs=0):
 BL=[('Fist on cloth','Fist','Cloth',0),('Fist on a helmet','Fist','Helmet',0),('Palm on skin','Palm','Skin',0),('Elbow on leather','Elbow','Leather',1),('Knee on cloth','Knee','Cloth',1),('Kick on plate','Foot','Plate',1),('Staff on plate','Shaft','Plate',1),('Shoulder into somebody','Shoulder','Leather',1)]
 for nm,t,o,h in BL:
     for i in range(2):
-        e='_2' if i else ''; mix('Mix%s%s%s'%(t,o,e),[(N%('Blow'+t+e),1.),(N%('On'+o+e),.7)]+([(N%('BlowHeavy'+e),.85)] if h else []))
-G=[('Guns in the hand',[('Signal pistol','FootPistol','FootPistol',3),('Dust gun','FootGun','FootGun',3),('Repeater, a burst','FootRepeater','FootRepeater',5)]),
+        e='_2' if i else ''; mix('Mix%s%s%s'%(t,o,e),[(N%('Blow'+t+e),1.),(N%('On'+o+e),1.)]+([(N%('BlowHeavy'+e),.85)] if h else []))
+HEARD='Saved/BouncedWavFiles/sound/%s.wav'
+for nm,src,t0,n in [('HeardFire','fire',1.,11),('HeardPistol','gun_pistol',0,3.1),('HeardRepeater','gun_repeater',0,3.1),('HeardDust','gun_dust',0,3.1),('HeardMech','mech_guns',0,4.9),('HeardJets','mech_jets',0,5.9),('HeardRide','ride_go',2.,5.8),('HeardLift','lift_0',5.,4.5)]: mix(nm,[(HEARD%src,1.)],t0,n)
+G=[('Recorded while playing',[(a,'',b,1) for a,b in [('Eight soldiers shoot at you','HeardFire'),('Your signal pistol','HeardPistol'),('Your repeater','HeardRepeater'),('Your dust gun','HeardDust'),('Your mech shoots','HeardMech'),('Your mech jumps and boosts','HeardJets'),('Your speeder, then the boost','HeardRide'),('Aboard when the airship lifts off','HeardLift')]]),
+('Guns in the hand',[('Signal pistol','FootPistol','FootPistol',3),('Dust gun','FootGun','FootGun',3),('Repeater, a burst','FootRepeater','FootRepeater',5)]),
 ('Guns of the machines',[('Autocannon, a burst','GunAuto','GunAuto',4),('Shell gun','GunShell','GunShell',3),('Siege gun','GunSiege','GunSiege',2),('Missile','MissileOut','MissileOut',3),('Beam','Beam','Beam',2)]),
 ('Where shots land',[('On steel','', 'ShotSteel',4),('In sand','','ShotSand',4),('On stone','','ShotStone',3),('In somebody','','ShotBody',4),('Past your head','','ShotPast',4),('Shell blast','BlastShell','BlastShell',3)]),
 ('Takeoff',[('Airship, from outside','ShipLift','ShipLift',1),('Airship, from inside','ShipLift','ShipLiftIn',1),('Airship lands','ShipLand','ShipLand',1),('Your machine jumps','Jump','Jump',2),('Your machine boosts','BoostStart','BoostStart',2),('It lands','LandHeavy','LandHeavy',2)]),
 ('Speeder',[('Start','PowerUp','SkimStart',1),('Riding, slow','LoopSkim','LoopSkim',1),('Riding, full load','LoopSkim','LoopSkimHigh',1),('Boost','BoostStart','SkimBurst',2),('Wind in your ears','','LoopRush',1)]),
 ('Takedowns',[('Grab','','TakeGrab',3),('Blow','HitHeavy1','TakeBlow',4),('Joint','','TakeBone',3),('Hold','','TakeChoke',2),('He drops','BodyFall','TakeDrop',3)]),
-('Blows, coming with build 30',[(nm,'HitHeavy1' if h else 'HitLight1','Mix'+t+o,2) for nm,t,o,h in BL]+[('Into a wall','','OnWall',3)])]
+('Blows, by what strikes and what it hits',[(nm,'HitHeavy1' if h else 'HitLight1','Mix'+t+o,2) for nm,t,o,h in BL]+[('Into a wall','','OnWall',3)])]
 def env(p,span,n=150):
     w=wave.open(p); a=array.array('h',w.readframes(w.getnframes())); r=w.getframerate(); k=int(span*r/n)
     return [round(max((abs(v) for v in a[i*k:(i+1)*k]),default=0)/32768,2) for i in range(n)]

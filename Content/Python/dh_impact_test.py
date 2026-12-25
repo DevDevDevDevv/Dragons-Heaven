@@ -8,7 +8,7 @@ import unreal
 import dh_play as p
 import dh_fight_test as f
 import dh_many_test as m
-from dh_watch_test import say
+from dh_watch_test import say, go
 from dh_interact_test import check
 from dh_sound_test import tape
 
@@ -24,9 +24,9 @@ def watch(dt):
     G['top'] = max(G.get('top', 0), share)
     G['over'] = G.get('over', 0) + (dt if share > .6 else 0)
     G['all'] = G.get('all', 0) + dt
-    for name, now in (('hot', share > .5), ('aimed', num('aiming') > 0 and share < .3)):
+    for name, now in (('hot', share > .5), ('aimed', num('aiming') > 0)):
         G[name + '_t'] = G.get(name + '_t', 0) + dt if now else 0
-        if G[name + '_t'] > .3 and G.get(name, 0) < 2:
+        if G[name + '_t'] > (.3 if name == 'hot' else .6) and G.get(name, 0) < 3:
             G[name] = G.get(name, 0) + 1
             G[name + '_t'] = -2
             p.shot('impact_%s_%d_' % (name, G[name]))()
@@ -43,8 +43,8 @@ def watch(dt):
 
 def run(steps, end):
     G.clear()
-    f._go(sorted([(.3, lambda: f.put(p.me(), 0, 0, 0)), (.4, lambda: m.strong(True)), (.5, lambda: G.update(hook=unreal.register_slate_post_tick_callback(watch)))] + steps
-        + [(end, lambda: say(str(nerves().report()))), (end + .1, m.gone), (end + .2, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), m.strong(False))), (end + .6, lambda: None)], key=lambda q: q[0]), game=False)
+    go(sorted([(2.5, lambda: f.put(p.me(), 0, 0, 0)), (2.6, lambda: m.strong(True)), (2.7, lambda: G.update(hook=unreal.register_slate_post_tick_callback(watch)))] + steps
+        + [(end, lambda: say(str(nerves().report()))), (end + .1, m.gone), (end + .2, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), m.strong(False)))], key=lambda q: q[0]))
 
 
 def fire():
