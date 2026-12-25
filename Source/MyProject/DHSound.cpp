@@ -285,6 +285,8 @@ void UDHSoundSubsystem::OnWorldBeginPlay(UWorld& World)
 		FSubmixEffectDynamicsProcessorSettings S;
 		S.DynamicsProcessorType = I ? ESubmixEffectDynamicsProcessorType::Limiter : ESubmixEffectDynamicsProcessorType::Compressor;
 		S.PeakMode = I ? ESubmixEffectDynamicsPeakMode::Peak : ESubmixEffectDynamicsPeakMode::RootMeanSquared;
+		// the louder ear decides: averaged, a gun at one side counts for half and breaks through
+		S.LinkMode = I ? ESubmixEffectDynamicsChannelLinkMode::Peak : ESubmixEffectDynamicsChannelLinkMode::Average;
 		S.ThresholdDb = I ? -3.f : -15.f;
 		S.Ratio = I ? 20.f : 2.6f;
 		S.KneeBandwidthDb = I ? 0.f : 8.f;

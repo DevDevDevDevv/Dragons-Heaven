@@ -7,7 +7,8 @@ import numpy as np
 for f in sorted(glob.glob('Saved/BouncedWavFiles/sound/*.wav')):
     w = wave.open(f)
     c, r = w.getnchannels(), w.getframerate()
-    x = np.frombuffer(w.readframes(w.getnframes()), '<i2').reshape(-1, c).astype(float).mean(1) / 32768
+    both = np.frombuffer(w.readframes(w.getnframes()), '<i2').reshape(-1, c).astype(float) / 32768     # mixed together the two ears hide what is clipped in one
+    x = both.mean(1)
     if len(x) < r // 4:
         print(os.path.basename(f), 'too short')
         continue
@@ -16,6 +17,6 @@ for f in sorted(glob.glob('Saved/BouncedWavFiles/sound/*.wav')):
     S, q = np.abs(np.fft.rfft(x)) ** 2, np.fft.rfftfreq(len(x), 1 / r)
     p = [100 * S[(q >= a) & (q < b)].sum() / S.sum() for a, b in ((20, 150), (150, 600), (600, 2500), (2500, 20000))]
     hits = [i for i in range(2, len(e)) if e[i] - e[i - 2] > 8 and e[i] > -45]
-    print('%-14s %4.1f s peak %.2f  quiet %4.0f  middle %4.0f  loud %4.0f dB  bass/low/mid/high %s  strikes %d  over 0.98: %d' % (
-        os.path.basename(f)[:-4], len(x) / r, np.abs(x).max(), *np.percentile(e, (10, 50, 98)), '/'.join('%.0f' % v for v in p), len(hits), (np.abs(x) > .98).sum()))
+    print('%-14s %4.1f s peak %.2f  quiet %4.0f  middle %4.0f  loud %4.0f dB  bass/low/mid/high %s  strikes %d  clipped in one ear: %d' % (
+        os.path.basename(f)[:-4], len(x) / r, np.abs(both).max(), *np.percentile(e, (10, 50, 98)), '/'.join('%.0f' % v for v in p), len(hits), (np.abs(both) > .995).sum()))
     print('   ', ' '.join('%.0f' % v for v in e[::4]))
