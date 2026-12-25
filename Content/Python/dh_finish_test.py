@@ -1,13 +1,14 @@
 """What a full strip of momentum buys (UDHMomentumSubsystem::Finisher, UDHGrappleSubsystem::Finish; drawn in av_finish.py), on the level avenue.
 
     import dh_finish_test as t
-    t.ends()      # by her own heavy key: in the open, at a wall, an armed man; each with its marks, pictures, and what is left of him and of the strip
+    t.ends()      # by her own heavy key: in the open, at a wall, an armed man, and with the staff; each with its marks, pictures, and what is left of him and of the strip
     t.limits()    # when it must NOT come: a strip not full, a man who stands firm, an elite with his balance; what it takes of a broken elite; she can be hurt in it
 Pictures: Saved/Pics/en_<what>_<n>.png"""
 import unreal
 import dh_play as p
 import dh_fight_test as f
 import dh_hold_test as h
+import dh_take_test as tk
 from dh_watch_test import say, go
 from dh_interact_test import check
 
@@ -93,17 +94,19 @@ def dead():
 
 def ends():
     s, t = list(START), 4.0
-    for what, unit, marks in (('EndOpen', 'Loafer', (.10, .29, .45, .61, .85, 1.06, 1.30)), ('EndWall', 'Loafer', (.20, .43, .60, .79, 1.0, 1.17, 1.45)), ('EndGun', 'Trooper', (.25, .45, .73, .95, 1.10, 1.22, 1.45))):
+    for what, unit, marks in (('EndOpen', 'Loafer', (.10, .29, .45, .61, .85, 1.06, 1.30)), ('EndWall', 'Loafer', (.20, .43, .60, .79, 1.0, 1.17, 1.45)), ('EndGun', 'Trooper', (.25, .45, .73, .95, 1.10, 1.22, 1.45)),
+                              ('EndShaft', 'Loafer', (.18, .35, .49, .70, .88, .99, 1.25))):
         s += [(t, h.men((unit, 105, 0))), (t + .1, whole(110)), (t + .2, f.eye(x=20, y=-350, z=30, tx=20, tz=-8, fov=50))]
         s += [(t + .3, wall(80))] if what == 'EndWall' else []
+        s += [(t - 1.6, tk.staff(True))] if what == 'EndShaft' else []
         s += [(t + .9, full()), (t + 1.0, knock(1.2)), (t + 1.24, ask(what)), (t + 1.5, came(what))]
         s += [(t + 1.24 + m, p.pic('en_%s_%d' % (what[3:].lower(), k), 1000, 800)) for k, m in enumerate(marks)]
         s += [(t + 3.6, dead), (t + 3.7, p.pic('en_%s_after' % what[3:].lower(), 1000, 800)), (t + 3.9, unwall)]
-        t += 4.4
-    go(sorted(s + [(t, h.gone), (t + .1, p.view_off), (t + .4, p.note('end'))], key=lambda a: a[0]))
+        t += 6.0 if what == 'EndGun' else 4.4
+    go(sorted(s + [(t - .3, tk.staff(False)), (t, h.gone), (t + .1, p.view_off), (t + .4, p.note('end'))], key=lambda a: a[0]))
 
 
-ends.long = 40
+ends.long = 50
 
 
 def limits():

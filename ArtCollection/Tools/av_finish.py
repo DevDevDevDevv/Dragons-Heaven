@@ -3,6 +3,7 @@ three are over in less than two seconds, and from the last blow on he is a falli
   EndOpen   held by the collar: a fist under his ribs, the uppercut as he folds over it, and as he totters back the heel of her boot
   EndWall   driven back against the wall behind him, a blow in the belly, and as he comes forward off it a palm under the chin that puts him back
   EndGun    his gun out of his hands, the butt of it across his jaw, and a kick that he takes with him
+  EndShaft  with the staff: the foot of it in his ribs, up under his chin, and the whole swing of it takes him off his feet
 Taken in by av_grab.py, drawn the way that file explains (read its head first). Look and measure: av_pair.py look <png> EndOpen, touch EndOpen"""
 import numpy as np
 import av_fight as F
@@ -11,16 +12,17 @@ from av_fight import key, GUARD, AT, foot, stand
 from av_take import tr
 from ck import v3, unit, sm
 
-NAMES = ('EndOpen', 'EndWall', 'EndGun')
-GAP = dict(EndOpen=.90, EndWall=.80, EndGun=.95)
-LONG = dict(EndOpen=1.85, EndWall=1.90, EndGun=2.00)
-CUT = dict(EndOpen=1.62, EndWall=1.66, EndGun=1.78)
-LET = dict(EndOpen=1.07, EndWall=1.18, EndGun=1.23)
-SPEED = dict(EndOpen=(-430, 0, 170), EndWall=(50, 0, 0), EndGun=(-420, 0, 150))
-ROOM = dict(EndOpen=[[-70, 0], [-140, 0], [-210, 0]], EndWall=[], EndGun=[[-70, 0], [-140, 0], [-200, 0]])
+NAMES = ('EndOpen', 'EndWall', 'EndGun', 'EndShaft')
+GAP = dict(EndOpen=.90, EndWall=.80, EndGun=.95, EndShaft=.95)
+LONG = dict(EndOpen=1.85, EndWall=1.90, EndGun=2.00, EndShaft=1.72)
+CUT = dict(EndOpen=1.62, EndWall=1.66, EndGun=1.78, EndShaft=1.60)
+LET = dict(EndOpen=1.07, EndWall=1.18, EndGun=1.23, EndShaft=.99)
+SPEED = dict(EndOpen=(-430, 0, 170), EndWall=(50, 0, 0), EndGun=(-420, 0, 150), EndShaft=(-190, 330, 150))
+ROOM = dict(EndOpen=[[-70, 0], [-140, 0], [-210, 0]], EndWall=[], EndGun=[[-70, 0], [-140, 0], [-200, 0]], EndShaft=[[-70, 10], [-140, 60]])
 CUES = dict(EndOpen=[(.09, 'Grab'), (.28, 'Blow'), (.60, 'Blow'), (1.05, 'Blow')],
             EndWall=[(.09, 'Grab'), (.42, 'Wall'), (.78, 'Blow'), (1.16, 'Blow')],
-            EndGun=[(.09, 'Grab'), (.44, 'Take'), (.72, 'Blow'), (1.21, 'Blow')])
+            EndGun=[(.09, 'Grab'), (.44, 'Take'), (.72, 'Blow'), (1.21, 'Blow')],
+            EndShaft=[(.17, 'Blow'), (.48, 'Blow'), (.98, 'Blow')])
 
 
 def kicked(at, f, r):
@@ -140,6 +142,40 @@ def _gun_her(G):
     return F.Clip(ks + after(1.21, f + .04, r, LONG['EndGun']), LONG['EndGun'], lead=dict(hips=.02, trunk=.008))
 
 
+# ================================================================ with the staff
+def _shaft_him():
+    from av_grab import splice, moved, farther
+    b = dict(hl=('u', .22, -.28, -.02), hr=('u', -.22, -.24, -.06), al=(0, .4), ar=(0, .4))
+    S, W = farther(F.stagger_up(), .75), F.stagger_spin(-1)
+    ks = [(0, GUARD),
+          (.16, key(GUARD, hip=(0, .020, -.090), sp=(-6, 0, 6), gaze=(0, 2, 0), **b), .4),
+          (.22, key(GUARD, root=(-.05, 0), hip=(0, .110, -.090), hipr=(-24, 0, 16), sp=(-6, 0, 28), gaze=(0, 22, 0), sh=(10, 12, 10, 12), fr=foot('r', -.05, pitch=26), hl=('u', .15, -.32, -.08), hr=('u', -.15, -.28, -.12), al=(0, .4), ar=(0, .4))),
+          (.36, key(GUARD, root=(-.07, 0), hip=(0, .100, -.120), hipr=(-22, 0, 14), sp=(-6, 0, 26), gaze=(0, 4, 0), sh=(8, 10, 8, 10), fr=foot('r', -.10, pitch=18), hl=('u', .12, -.26, -.16), hr=('u', -.12, -.22, -.18), al=(0, .5), ar=(0, .5))),
+          (.47, key(GUARD, root=(-.07, 0), hip=(0, .090, -.110), hipr=(-22, 0, 12), sp=(-6, 0, 20), gaze=(0, -4, 0), sh=(8, 8, 8, 8), fr=foot('r', -.10, pitch=18), hl=('u', .14, -.26, -.14), hr=('u', -.14, -.22, -.16), al=(0, .5), ar=(0, .5)), .4)]
+    ks += [k for k in splice(S, .05, .52, -.07, 0) if k[0] < .95]
+    e = -.07 + S.root(.48)[0] - S.root(.05)[0]
+    ks.append((.97, moved(S.row(.50), e - S.root(.50)[0], 0)))
+    for t, q in ((1.02, .06), (1.12, .16), (LONG['EndShaft'], .20)):
+        k = W.row(q)
+        g, a = W.root(q)
+        ks.append((t, moved(k, e - .06 - g, .06 - a)))
+    return F.Clip(ks, LONG['EndShaft'], lead=dict(head=.010))
+
+
+def _shaft_her():
+    from av_grab import moved
+    import av_spear as W
+    ks = []
+    # the clips one after another, each from the ground the last one has won: its second, when it is now, how far she stands ahead then
+    for C, rows in ((W.butt(), ((0, 0, 0), (.08, .09, .06), (.16, .17, .14), (.21, .23, .15))),
+                    (W.light_3(), ((.11, .37, .18), (.21, .475, .29), (.29, .56, .30))),
+                    (W.heavy(), ((.24, .84, .30), (.36, .95, .36), (.44, 1.03, .40), (.53, 1.11, .42), (.60, 1.17, .42), (.88, 1.42, .42), (1.16, LONG['EndShaft'], .42)))):
+        for q, t, f in rows:
+            k = C.row(q) if q else F.HGUARD
+            ks.append((t, moved(k, f - k[AT['root']][0], 0)))
+    return F.Clip(ks, LONG['EndShaft'], lead=dict(hips=.020))
+
+
 def into(G):
     """into the tables of av_grab.py"""
     for k in ('GAP', 'LONG', 'LET', 'CUT', 'ROOM', 'CUES', 'SPEED'):
@@ -149,6 +185,8 @@ def into(G):
     made['EndOpen', 0], made['EndOpen', 1] = _open_her(), _open_him()
     made['EndWall', 0], made['EndWall', 1] = _wall_her(G), _wall_him(G)
     made['EndGun', 0], made['EndGun', 1] = _gun_her(G), _gun_him(G)
+
+    made['EndShaft', 0], made['EndShaft', 1] = _shaft_her(), _shaft_him()
 
     def fist(p, S, k, at, d, palm, pole, curl=84):
         # the knuckles there, going the way d; two centimetres in, for it is a blow
@@ -193,4 +231,5 @@ def into(G):
             return G['disarm_her'](t)
         return p
 
-    G['DRAWN'].update(EndOpen=(open_her, him('EndOpen')), EndWall=(wall_her, him('EndWall')), EndGun=(gun_her, him('EndGun')))
+    G['DRAWN'].update(EndOpen=(open_her, him('EndOpen')), EndWall=(wall_her, him('EndWall')), EndGun=(gun_her, him('EndGun')), EndShaft=(lambda t: F.pose(C_('EndShaft', 0).row(t)), him('EndShaft')))
+    G['LOCAL'].add(('EndShaft', 0))                                       # over her own root already, and the staff with her
