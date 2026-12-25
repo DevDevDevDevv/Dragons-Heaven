@@ -19,6 +19,7 @@
 #include "DHMomentum.h"
 #include "DHVitalsComponent.h"
 #include "DHWeaponData.h"
+#include "DHSound.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -613,7 +614,7 @@ void UDHFighterBrain::HoldOff(ADHFighter* Me, AActor* E, const FVector& Dir, flo
 	}
 	bMoving = bSeeking = false;
 	const bool bLoading = G->IsReloading() || G->GetLoaded() <= 0;
-	if (!bFiring && !bCareful && D && Gap < 170.f && NextAttack <= 0.f && Me->Combat->CanAct() && D->Ask(Me, E, EDHClaim::Blow, 0.35f, 0.2f))
+	if (!bFiring && !bCareful && D && Gap < 170.f && NextAttack <= 0.f && Me->Combat->CanAct() && D->Ask(Me, E, EDHClaim::Blow, 0.35f, 0.2f) && D->MayStrike(Me, E, 0.35f))
 	{
 		G->SetAim(false);
 		Me->Fight->SetTarget(E);
@@ -748,6 +749,8 @@ void UDHFighterBrain::Command(ADHFighter* Me, const AActor* E, float DeltaTime)
 		O->Brain->KeepDown = O == Sent ? 0.f : 4.f;
 	}
 	KeepDown = 4.f;
+	// two short blasts: his men know what it means, and so will she before long
+	FDHSound::Play(Me, TEXT("SW_DH_Whistle"), Me->GetActorLocation() + FVector(0.f, 0.f, 60.f), 0.7f, FMath::FRandRange(0.95f, 1.06f), 9000.f);
 }
 
 void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaTime)

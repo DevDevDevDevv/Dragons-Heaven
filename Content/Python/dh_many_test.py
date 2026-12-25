@@ -183,7 +183,56 @@ def rifles():
     bout('rifles', (12,))
 def blades():
     bout('blades', (12,))
+def close():
+    """she stays within arm's reach of a rifleman, then of the gunner, then of a guard: what do they do, and do they keep their guns? At last the gun is taken from one of them"""
+    G['men'], G['seen'] = [], collections.Counter()
+
+    def one(unit):
+        def go():
+            gone()
+            f.put(p.me(), 0, 0, 0)
+            at = p.me().get_actor_location()
+            m = p.sub(unreal.DHForceSubsystem).spawn(unit, feet(at.x + 180, at.y, at.z), 180, 3)
+            G['men'] = [m]
+            m.vitals.set_editor_property('team', 7)
+            m.vitals.set_max_health(4000, True)
+            G['men'], G['seen'], G['was'], G['unit'], G['far'] = [m], collections.Counter(), '', unit, 0.0
+        return go
+
+    def tick(dt):
+        if not p.world() or not G['men'] or 'unit' not in G:
+            return
+        m, me = G['men'][0], p.me()
+        b = str(m.get_component_by_class(unreal.DHFightComponent).get_blow())
+        if b != G['was'] and b != 'None':
+            G['seen'][b] += 1
+        G['was'] = b
+        to = m.get_actor_location() - me.get_actor_location()
+        G['far'] = max(G['far'], to.length())
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=math.degrees(math.atan2(to.y, to.x))))
+        if to.length() > 130:
+            me.add_movement_input(to.normal(), 1.0, True)
+
+    def read(robbed=False):
+        def go():
+            u, seen = G['unit'], dict(G['seen'])
+            say('--- %s crowded%s: %s, never further off than %.1f m' % (u, ', his gun taken' if robbed else '', seen, G['far'] / 100))
+            check(sum(seen.values()) >= 2, '%s%s defends himself, %d times' % (u, ' without his gun' if robbed else '', sum(seen.values())))
+        return go
+
+    def rob():
+        G['seen'].clear()
+        ok = unreal.DHGrappleSubsystem.do(p.me(), G['men'][0], 'Disarm')
+        say('his gun is taken: %s' % ok)
+    st, t = [(.3, lambda: f.put(p.me(), 0, 0, 0)), (.4, lambda: strong(True)), (.5, lambda: G.update(hook=unreal.register_slate_post_tick_callback(tick)))], 1.0
+    for u in ('Trooper', 'Gunner', 'Guard'):
+        st += [(t, one(u)), (t + 6, p.shot('many_close_%s_' % u)), (t + 11, read())]
+        t += 11.5
+    st += [(t, rob), (t + 9, p.shot('many_robbed_')), (t + 13, read(True)), (t + 13.2, gone), (t + 13.3, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), strong(False)))]
+    f._go(st + [(t + 13.8, lambda: None)], game=False)
+
+
 # the clock of a test goes slower than the one on the wall when the picture rate is low: 50 s take 90
-TESTS = [mixed8, mixed12, mixed16, rifles, blades]
+TESTS = [mixed8, mixed12, mixed16, rifles, blades, close]
 for _t in TESTS:
     _t.long = 170
