@@ -79,7 +79,7 @@ ADHFighter::ADHFighter(const FObjectInitializer& Initializer)
 void ADHFighter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	if (!bHeld)
+	if (!bHeld && GetMesh() && GetMesh()->WasRecentlyRendered(0.4f))
 	{
 		ADHAvocet::ShadeUnder(this, GroundShadow, true);
 	}
@@ -90,7 +90,12 @@ void ADHFighter::Tick(float DeltaTime)
 		const bool bRests = bMoves && !(Brain && Brain->GetEnemy()) && !M->WasRecentlyRendered(0.4f);
 		// from twelve metres off every other frame will do for his limbs, as with the people of the city
 		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-		M->bEnableUpdateRateOptimizations = bMoves && PC && PC->PlayerCameraManager && FVector::DistSquared(PC->PlayerCameraManager->GetCameraLocation(), GetActorLocation()) > FMath::Square(1200.);
+		const bool bFar = PC && PC->PlayerCameraManager && FVector::DistSquared(PC->PlayerCameraManager->GetCameraLocation(), GetActorLocation()) > FMath::Square(1200.);
+		M->bEnableUpdateRateOptimizations = bMoves && bFar;
+		if (UDHFootMovement* Feet = Cast<UDHFootMovement>(GetCharacterMovement()))
+		{
+			Feet->bLight = bRests && bFar;
+		}
 		M->VisibilityBasedAnimTickOption = bRests ? EVisibilityBasedAnimTickOption::AlwaysTickPose : EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	}
 }

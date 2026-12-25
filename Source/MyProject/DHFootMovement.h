@@ -44,6 +44,32 @@ public:
 		Super::FindFloor(CapsuleLocation, OutFloorResult, bCanUseCachedLocation, DownwardSweepResult);
 	}
 
+	/** Nobody sees him: he feels for the floor with a stick instead of with both feet. */
+	bool bLight = false;
+
+	virtual bool FloorSweepTest(FHitResult& OutHit, const FVector& Start, const FVector& End, ECollisionChannel TraceChannel, const FCollisionShape& CollisionShape,
+		const FCollisionQueryParams& Params, const FCollisionResponseParams& ResponseParam) const override
+	{
+		if (!bLight || !IsMovingOnGround() || !CollisionShape.IsCapsule())
+		{
+			return Super::FloorSweepTest(OutHit, Start, End, TraceChannel, CollisionShape, Params, ResponseParam);
+		}
+		// one line from his middle, told as if the whole capsule had come down there
+		const FVector Way = End - Start;
+		const double Long = FMath::Max(Way.Size(), 1.), Half = CollisionShape.GetCapsuleHalfHeight();
+		if (!GetWorld()->LineTraceSingleByChannel(OutHit, Start, End + Way * (Half / Long), TraceChannel, Params, ResponseParam))
+		{
+			return false;
+		}
+		OutHit.bStartPenetrating = false;
+		OutHit.Time = static_cast<float>(FMath::Clamp((OutHit.Distance - Half) / Long, 0., 1.));
+		OutHit.Distance = static_cast<float>(OutHit.Time * Long);
+		OutHit.Location = Start + Way * OutHit.Time;
+		OutHit.TraceStart = Start;
+		OutHit.TraceEnd = End;
+		return true;
+	}
+
 private:
 	FVector Driven = FVector::ZeroVector;
 	bool bDriven = false;
