@@ -10,7 +10,7 @@ A movement is a clock from 0 to 1 and tracks of [time, x, y, z]:
 Hit is the part of the clock in which it can land."""
 import json, os
 
-RULES = dict(ClashChance=.24, ClashRest=24.)          # what differs from the numbers in DHMechDuel.h: a clash stays something special
+RULES = dict(ClashChance=.24, ClashRest=24., BreakTime=3., FinishCharge=.5)          # what differs from the numbers in DHMechDuel.h: a clash stays something special
 
 MECHS = dict(
     # light, quick, reads blows well, does not stand and be hit
@@ -289,6 +289,12 @@ def finishes(books):
         'L': T((0, -.22, -.42, .80), (.10, .10, -.42, .84), (.18, .34, -.10, .86), (.27, .05, -.20, .92), (.33, -.05, -.34, .90), (.39, .62, -.10, .62), (.445, .93, .08, -.10), (.60, .86, .1, -.34), (.82, .4, -.3, -.3), (1, .30, -.55, -.20)), 'L.pole': still((-.4, -.85, .1)),
         'L.point': T((0, -.62, -.10, .78), (.07, -.55, -.75, .36), (.13, .30, -.92, .24), (.19, .92, .05, .30), (.25, .10, .90, .40), (.32, -.68, .10, .72), (.38, .30, .02, .95), (.445, .97, .02, -.20), (.60, .84, .02, -.54), (.82, .3, -.1, -.92), (1, .1, -.15, -1))},
         Hit=[.365, .53], Damage=660, Push=3100, Lunge=2800, LungeTime=.32, Next=.96, Heat=8, Way='Over', Heavy=True, Ground=True, Limb='L', Heel='staff')
+
+    # the jaws close, and shake what they hold
+    j = json.loads(json.dumps(books['Thresher.Jaws']['Moves']['heavy']))
+    j.update(Seconds=1.7, Damage=840, Next=1.0, Hit=[.15, .42])
+    j['Tracks']['lean'] = T((0, -8, 0, 0), (.22, -7, 0, 0), (.42, 6, 0, 0), (.50, 6, 13, 6), (.58, 6, -13, -6), (.66, 5, 10, 4), (.74, 4, -6, -2), (1, 0, 0, 0))
+    books['Thresher.Jaws']['Moves']['finish'] = j
 
 
 BOOKS = {'Tollkeeper': tollkeeper(), 'Carillon': carillon(), 'Courser': courser(), 'Thresher': thresher(), 'Thresher.Jaws': jaws(), 'Theodolite': theodolite()}

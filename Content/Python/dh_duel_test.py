@@ -378,7 +378,7 @@ ends.long = 160
 
 def open_then(it, who):
     """as soon as that one stands with its guard broken, the other charges to the full"""
-    return lambda: state(it) == 'BROKEN' and S.get('sent') != id(M[it]) and (S.update(sent=id(M[it])), M[who].duel.bid('heavy', 1.15))
+    return lambda: state(it) == 'BROKEN' and M[who].duel.bid('heavy', 1.15)
 
 
 def finish(kinds=('Castellan', 'Tollkeeper', 'Courser')):
@@ -386,7 +386,7 @@ def finish(kinds=('Castellan', 'Tollkeeper', 'Courser')):
     s, t = [(2.4, away)], 3.0
     for k in kinds:
         s += [(t, put(k, 'Tollkeeper', hulls=300)), (t + 1.2, lambda: p.view(around=Middle, yaw=80, dist=2300, high=260, up=60, fov=54)()), (t + 1.6, mark('0')), (t + 1.7, bid('b', 'guard', 3.4)), (t + 2.4, bid('a', 'heavy', 1.3))]
-        s += [(t + 2.6 + i * .1, open_then('b', 'a')) for i in range(45)] + [(t + 4.6 + i * .3, p.pic('duel_fin_%s_%02d' % (k, i))) for i in range(12)]
+        s += [(t + 2.6 + i * .1, open_then('b', 'a')) for i in range(45)] + [(t + 5.2 + i * .3, p.pic('duel_fin_%s_%02d' % (k, i))) for i in range(9)]
         s += [(t + 10, lambda k=k: say(since('0', 'a', 'finish') > 0 and since('0', 'b', 'washit') > 0, '%s ends it: guard broken %d, finishing blow %d, %d of its health' % (k, since('0', 'a', 'broke'), since('0', 'a', 'finish'), since('0', 'b', 'hp'))))]
         t += 11
     w.go(sorted(s, key=lambda x: x[0]) + [(t, clear)])
@@ -406,3 +406,17 @@ def close():
 
 
 close.long = 60
+
+
+def count_ends(kinds=('Castellan', 'Courser', 'Thresher', 'Castellan', 'Courser')):
+    """the finishing blows without pictures, with every number written down"""
+    s, t = [(2.4, away)], 3.0
+    for k in kinds:
+        s += [(t, put(k, 'Tollkeeper', hulls=300)), (t + 1.2, cam()), (t + 1.6, mark('0')), (t + 1.7, bid('b', 'guard', 3.4)), (t + 2.4, bid('a', 'heavy', 1.3))]
+        s += [(t + 2.6 + i * .1, open_then('b', 'a')) for i in range(45)] + [(t + 3.4 + i * .15, note) for i in range(28)]
+        s += [(t + 8, lambda k=k: say(since('0', 'a', 'finish') > 0 and since('0', 'b', 'washit') > 0, '%s ends it: guard broken %d, finishing blow %d, %d of its health' % (k, since('0', 'a', 'broke'), since('0', 'a', 'finish'), since('0', 'b', 'hp'))))]
+        t += 9
+    w.go(sorted(s, key=lambda x: x[0]) + [(t, clear)])
+
+
+count_ends.long = 90

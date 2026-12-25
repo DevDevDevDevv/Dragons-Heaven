@@ -101,6 +101,8 @@ struct FDHDuelRules
 	/** Held longer than this it lets go by itself. */
 	UPROPERTY() float ChargeMost = 2.6f;
 	UPROPERTY() float ChargeLeast = 0.35f;
+	/** Share of the charge from which a great blow on somebody who cannot answer becomes the finishing blow. */
+	UPROPERTY() float FinishCharge = 0.5f;
 	UPROPERTY() float ChargePace = 0.55f;
 	UPROPERTY() float HeavyLeast = 1.6f;
 	UPROPERTY() float HeavyMost = 2.6f;

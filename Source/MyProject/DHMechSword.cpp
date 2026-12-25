@@ -494,7 +494,7 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 			{
 				Duel->Wish.bHeavy = false;
 				// somebody who cannot answer is run through
-				const bool bLast = Charge > 0.7f && Duel->GetFoe() && Duel->GetFoe()->Duel->IsOpen();
+				const bool bLast = Charge > UDHMechDuel::Rules().FinishCharge && Duel->GetFoe() && Duel->GetFoe()->Duel->IsOpen();
 				if (bLast)
 				{
 					Duel->Note(TEXT("finish"));

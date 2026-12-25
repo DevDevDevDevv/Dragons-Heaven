@@ -372,7 +372,7 @@ void UDHMechFists::Strike(bool bChain)
 	bCharging = false;
 	Step = bHeavy ? 0 : bChain ? (Step + 1) % B->Chain.Num() : 0;
 	FName N = bHeavy ? FName(TEXT("heavy")) : B->Chain[Step];
-	if (bHeavy && Charge > 0.7f && B->Find(TEXT("finish")) && Mech->Duel->GetFoe() && Mech->Duel->GetFoe()->Duel->IsOpen())
+	if (bHeavy && Charge > UDHMechDuel::Rules().FinishCharge && B->Find(TEXT("finish")) && Mech->Duel->GetFoe() && Mech->Duel->GetFoe()->Duel->IsOpen())
 	{
 		N = TEXT("finish");		// somebody who cannot answer gets the great one
 		Mech->Duel->Note(TEXT("finish"));
