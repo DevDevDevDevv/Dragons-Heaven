@@ -711,7 +711,8 @@ float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKno
 	Share *= FMath::Max(1.f - 0.09f * Fired, 0.5f);
 	const UDHCombatComponent* Hers = E->FindComponentByClass<UDHCombatComponent>();
 	Share *= Hers && Hers->GetState() == EDHCombatState::Dodge ? 0.3f : 1.f;
-	Share *= UDHCombatDirector::IsSeen(Me, E) ? 1.f : 0.42f;
+	// from behind her back they hit less, and hardly at all for a while after somebody has: one hit tells her that she is shot at, the next must leave her time to turn
+	Share *= UDHCombatDirector::IsSeen(Me, E) ? 1.f : 0.42f * FMath::GetMappedRangeValueClamped(FVector2f(0.8f, 3.5f), FVector2f(0.25f, 1.f), V->SinceHit());
 	if (const UDHCombatDirector* Turns = UDHCombatDirector::Get(Me); Turns && Turns->IsBlowDue(E))
 	{
 		Share *= 0.1f;		// one of his own is at her just now

@@ -127,6 +127,14 @@ def walk(on, points, name, stop=lambda: False, speed=620):
         last = (x, y, z)
         if stuck > 1.5:
             sticks.append('%.1f %.1f %.1f' % (x, y, z))
+            try:
+                q, w = me.get_actor_location(), V(d.x / k * 90, d.y / k * 90, 0)
+                h = unreal.SystemLibrary.capsule_trace_single(p.world(), q, q + w, 30, 60, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [me], unreal.DrawDebugTrace.NONE, True)
+                near = sorted(((m.get_actor_location() - q).length() / 100, str(m.unit), m.vitals.is_alive()) for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter) if m)[:3]
+                x9 = h.to_tuple() if h else None
+                say('   in her way: %s; nearest %s' % ([str(o.get_name()) for o in x9 if isinstance(o, unreal.Object)] if x9 else 'nothing the eye channel sees', near))
+            except Exception as e:
+                say('   in her way: not known, %s' % e)
             check(False, '%s: held up at %.1f %.1f %.1f, set past it (somebody in her way, or the way is shut?)' % (name, x, y, z))
             me.set_actor_location(far(on(), b[0], b[1], b[2] + 1.0), False, True)
             at, stuck, last = at + 1, 0.0, None
