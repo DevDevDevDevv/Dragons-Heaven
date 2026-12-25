@@ -48,6 +48,17 @@ def tick(dt):
         n = BIG
     C['has'] = n
     b = str(F.get_blow())
+    if C.get('close') and C['men'] and alive(C['men'][0]):
+        q = C['men'][0]
+        g = lambda: (q.get_actor_location() - me.get_actor_location()).length()
+        if b != C['blow'] and b != 'None':
+            C['begin'] = (C['t'], b, g(), g(), 0., left(q))
+        if C.get('begin') and C['begin'][1] == b:
+            a = C['begin']
+            C['begin'] = a[:3] + (min(a[3], g()), max(a[4], q.get_velocity().length()), a[5])
+        elif C.get('begin'):
+            a = C.pop('begin')
+            say('   %.1f %s: he was %.0f cm away, nearest %.0f, moved at up to %.0f cm/s, lost %.0f, is %s' % (a[0], a[1], a[2], a[3], a[4], a[5] - left(q), state(q)))
     if b != C['blow'] and b != 'None':
         C['begun'][b] += 1
     C['blow'] = b
@@ -58,6 +69,7 @@ def tick(dt):
             C['dealt'] += C['left'][i] - n
             if n <= 0:
                 C['fell'].append(round(C['t'], 1))
+                C['who'].append('%s %.0f' % (C['units'][i], C['t']))
         C['left'][i] = n
     men = [m for m in C['men'] if alive(m)]
     if not men:
@@ -84,17 +96,20 @@ def tick(dt):
     F.press(k)
 
 
-def bout(kind, n, secs=50):
+def bout(kind, n, secs=50, close=False):
     hers = lambda: part(p.me(), unreal.DHVitalsComponent)
 
     def lay():
         many.gone()
+        many.KIND.update({k: (lambda n, u=u: [u] * n) for k, u in ALONE.items()})
+        many.KIND.setdefault('elites', ELITES)          # the other module is read anew before each run
         many.lay(kind, n)()
         for m in many.G['men']:
             m.vitals.set_max_health(REAL.get(str(m.unit), 90), True)
         hers().set_max_health(BIG, True)
         men = list(many.G['men'])
-        C.update(men=men, left=[left(m) for m in men], t=0., on=True, hit=0., n=0, at=None, far=0., blow='', hits=0, dealt=0., cost=0., has=BIG, fell=[], time=collections.Counter(), begun=collections.Counter(), keys=collections.Counter())
+        C.pop('begin', None)
+        C.update(close=close, men=men, left=[left(m) for m in men], t=0., on=True, hit=0., n=0, at=None, far=0., blow='', hits=0, dealt=0., cost=0., has=BIG, fell=[], who=[], units=[str(m.unit) for m in men], time=collections.Counter(), begun=collections.Counter(), keys=collections.Counter())
 
     def tell():
         C['on'] = False
@@ -104,8 +119,9 @@ def bout(kind, n, secs=50):
         say('HERS %s %d: %.0f s, %d of %d down at %s; %d keys %s; %d moves begun, %d hits, %.0f damage (%.1f a second); it cost her %.1f a second' % (
             kind, n, t, len(C['fell']), len(C['men']), C['fell'], C['n'], dict(C['keys']), blows, C['hits'], C['dealt'], C['dealt'] / t, cost / t))
         say('   her time: ' + ', '.join('%s %.0f %%' % (k, 100 * v / T) for k, v in C['time'].most_common()) + '; nobody within reach %.0f %%' % (100 * C['far'] / t))
+        say('   down: %s' % ', '.join(C['who']))
         say('   begun: %s' % dict(C['begun'].most_common()))
-        check(len(C['fell']) >= 3, '%s %d: she brings men down, %d in %.0f s' % (kind, n, len(C['fell']), t))
+        check(len(C['fell']) >= min(3, n), '%s %d: she brings men down, %d in %.0f s' % (kind, n, len(C['fell']), t))
     hook = []
     s = [(1, p.on_foot), (2.6, lambda: p.cmd('dh.DaySpeed 0')), (2.7, lambda: p.cmd('dh.Hour 11')), (4, lay), (4.1, lambda: hook.append(unreal.register_slate_post_tick_callback(tick)))]
     s += [(4.1 + secs * a, p.shot('hers_%s%d_%d_' % (kind, n, k))) for k, a in enumerate((.15, .4, .7))]
@@ -121,6 +137,19 @@ def blades6():
     bout('blades', 6)
 def blades8():
     bout('blades', 8)
+# two of the Emperor's guards and a sergeant among ordinary men: she needs longer for them, and they do not stand for ever
+ELITES = lambda n: [('Guard', 'Trooper', 'Sergeant', 'TrooperShot', 'Guard', 'Trooper', 'Officer', 'Trooper')[i % 8] for i in range(n)]
+
+
+ALONE = {'trooper': 'Trooper', 'guard': 'Guard', 'raider': 'Raider'}
+
+
+def alone():
+    bout('trooper', 1, 20, True)
+def alone_guard():
+    bout('guard', 1, 20, True)
+def elites5():
+    bout('elites', 5, 60)
 def mixed8():
     bout('mixed', 8)
 def mixed12():
@@ -129,5 +158,5 @@ def mixed16():
     bout('mixed', 16)
 
 
-for _t in (blades6, blades8, mixed8, mixed12, mixed16):
+for _t in (alone, alone_guard, elites5, blades6, blades8, mixed8, mixed12, mixed16):
     _t.long = 150

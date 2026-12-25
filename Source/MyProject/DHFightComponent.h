@@ -76,12 +76,12 @@ public:
 	/** Without a lock, a blow goes for the nearest enemy within this many cm of where it is aimed. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float SoftRange = 300.f;
 	/** Nobody held in view: somebody who is after her counts as meant from as far as this, and she runs in on him as if he were. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float MeantRange = 340.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float MeantRange = 500.f;
 	/** For a player with an enemy held in view: a blow that would fall short is run in from as far as RushRange, at RushSpeed; the step of a
 	 *  blow may be AimStep cm longer than drawn, it is drawn in by up to AimPull cm/s after someone who gives ground, and it lands this
-	 *  much further round the fist or the weapon, in cm. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float RushRange = 400.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float RushSpeed = 540.f;
+	 *  much further round the fist or the weapon, in cm. A gunman runs to his next cover at 470: slower than she sprints, or she never gets to him. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float RushRange = 520.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float RushSpeed = 680.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float AimStep = 52.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float AimPull = 220.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fight") float AimRadius = 16.f;

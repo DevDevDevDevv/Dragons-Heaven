@@ -7,6 +7,7 @@
 #include "DHBlast.h"
 #include "DHCameraShake.h"
 #include "DHCrowdSubsystem.h"
+#include "DHFighterBrain.h"
 #include "DHFootMovement.h"
 #include "DHImpact.h"
 #include "DHMomentum.h"
@@ -531,7 +532,9 @@ AActor* UDHFightComponent::Meant(AActor* Who)
 		}
 		const float Facing = Gap > 1.f ? static_cast<float>(To.GetSafeNormal2D() | Way) : 1.f;
 		// she only runs at, or turns about for, somebody who is after her
-		const bool bAfter = F->Target.Get() == Body;
+		// (one who shoots at her has her for an enemy, though his hands are not meant for her)
+		const UDHFighterBrain* Mind = It->FindComponentByClass<UDHFighterBrain>();
+		const bool bAfter = F->Target.Get() == Body || (Mind && Mind->GetEnemy() == Body);
 		if (Gap > SoftRange * 0.6f && !bAfter)
 		{
 			continue;
@@ -609,7 +612,7 @@ void UDHFightComponent::Rushing(float DeltaTime)
 	const EDHCombatState State = Combat->GetState();
 	const FVector To = T ? T->GetActorLocation() - Body->GetActorLocation() : FVector::ZeroVector;
 	const FVector Way = To.GetSafeNormal2D();
-	if ((T != RushAt.Get() && !Homes(T)) || !T || !Feet || State != EDHCombatState::Free || bBlock || bSight || Held == EDHFightInput::Dodge || !CanStep() || (Intent | Way) < -0.4f || RushTime > 1.6f)
+	if ((T != RushAt.Get() && !Homes(T)) || !T || !Feet || State != EDHCombatState::Free || bBlock || bSight || Held == EDHFightInput::Dodge || !CanStep() || (Intent | Way) < -0.4f || RushTime > 1.9f)
 	{
 		RushFor = EDHFightInput::None;
 		return;
@@ -627,7 +630,7 @@ void UDHFightComponent::Rushing(float DeltaTime)
 	const float Beat = FMath::Min(DeltaTime, 1.f / 30.f);
 	RushStuck = RushWas - Gap < RushSpeed * 0.15f * Beat ? RushStuck + Beat : 0.f;
 	RushWas = Gap;
-	if (Gap <= RushGap || RushTime > 1.1f || RushStuck > 0.22f)
+	if (Gap <= RushGap || RushTime > 1.4f || RushStuck > 0.22f)
 	{
 		Held = RushFor;
 		HeldFor = 0.f;
