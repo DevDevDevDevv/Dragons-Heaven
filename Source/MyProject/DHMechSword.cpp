@@ -384,7 +384,7 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 		if (!bThrown && T > FMath::Max(B->From - 0.16f, 0.f))
 		{
 			bThrown = true;
-			Mech->Lunge(Front(), B->Lunge, B->LungeTime);
+			Mech->Lunge(Front(), Duel->Stride(B->Lunge, B->LungeTime), B->LungeTime);
 			Mech->AddHeat(B->Heat);
 			const float Pitch = Do == EDHSwordMove::Slam || Do == EDHSwordMove::CutThree ? 0.82f : Do == EDHSwordMove::CutTwo ? 1.08f : 1.f;
 			FDHStock::Play(this, TEXT("SW_DH_SwordSwing"), Mech->GetActorLocation(), 1.f, Pitch, 14000.f);

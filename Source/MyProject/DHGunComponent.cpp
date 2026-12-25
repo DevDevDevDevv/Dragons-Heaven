@@ -745,7 +745,7 @@ void UDHGunComponent::Fly(float DeltaTime)
 		{
 			To = From + Dir * FMath::Sqrt(Best);
 		}
-		FDHImpact::Streak(this, From, To, 700.f, Gun->TracerColour, Gun->TracerWidth, DeltaTime * (S.Carry.IsNearlyZero(100.) ? 1.5f : 0.7f));
+		FDHImpact::Shot(this, From, To, *Gun, DeltaTime * (S.Carry.IsNearlyZero(100.) ? 1.5f : 0.7f));
 		AController* By = Boss();
 		UDHSuppression::Line(this, Body, From, To, 1.f);
 		if (!By || !By->IsPlayerController())
@@ -772,7 +772,7 @@ void UDHGunComponent::Fly(float DeltaTime)
 			UDHVitalsComponent::Of(Struck)->ApplyHit(Hit);
 			FDHSound::Struck(this, To);
 			// a hit on somebody is a hand's breadth of dust: she must stay visible under fire
-			UDHWeaponComponent::Blast(this, To - Dir * 6.f, 220.f, FDHStock::Fx(TEXT("NS_DH_HitBody")), nullptr, Gun->Flash * 0.8f, (-Dir).Rotation());
+			FDHImpact::LandedOn(Struck, To, Hit.Bone, *Gun, Dir);
 			if (APlayerController* P = Cast<APlayerController>(By))
 			{
 				P->ClientStartCameraShake(UDHShakeLight::StaticClass(), Gun->Shake * 0.5f);
@@ -788,9 +788,7 @@ void UDHGunComponent::Fly(float DeltaTime)
 			}
 			FDHSound::Landed(this, H);
 			UDHSuppression::Near(this, Body, H.ImpactPoint, 300.f, 0.06f);
-			// sand is thrown up in a cloud; steel, planks and plaster give sparks and a few chips, sprayed along +X
-			UNiagaraSystem* Hard = FDHStock::IsSand(H) ? nullptr : FDHStock::Fx(TEXT("NS_DH_HitHard"));
-			UDHWeaponComponent::Blast(this, H.ImpactPoint + H.ImpactNormal * 8.f, 260.f, Hard ? Hard : Gun->HitEffect.Get(), nullptr, Gun->Flash, Hard ? H.ImpactNormal.Rotation() : FRotationMatrix::MakeFromZ(H.ImpactNormal).Rotator());
+			FDHImpact::Landed(this, H, *Gun, Dir);
 			Shots.RemoveAtSwap(i);
 		}
 		else if (S.Gone > Gun->Range)

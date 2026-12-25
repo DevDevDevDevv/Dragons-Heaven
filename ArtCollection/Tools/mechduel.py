@@ -10,7 +10,7 @@ A movement is a clock from 0 to 1 and tracks of [time, x, y, z]:
 Hit is the part of the clock in which it can land."""
 import json, os
 
-RULES = {}          # what differs from the numbers in DHMechDuel.h
+RULES = dict(ClashChance=.24, ClashRest=24.)          # what differs from the numbers in DHMechDuel.h: a clash stays something special
 
 MECHS = dict(
     # light, quick, reads blows well, does not stand and be hit

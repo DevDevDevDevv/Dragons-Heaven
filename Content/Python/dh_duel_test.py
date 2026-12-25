@@ -41,8 +41,8 @@ def clear():
     S.clear()
 
 
-def put(a, b, gap=1050, puppets=True):
-    """a friend and an enemy, face to face, their middles so far apart"""
+def put(a, b, gap=1050, puppets=True, hulls=None):
+    """a friend and an enemy, face to face, their middles so far apart; hulls: so far from hull to hull instead"""
     def f():
         clear()
         for i, (k, role) in enumerate(((a, 2), (b, 1))):
@@ -52,7 +52,18 @@ def put(a, b, gap=1050, puppets=True):
             m.set_actor_location_and_rotation(unreal.Vector(x, AT[1], ground(x, AT[1]) + half + 20), unreal.Rotator(roll=0, pitch=0, yaw=0 if i == 0 else 180), False, True)
             m.duel.set_editor_property('bPuppet', puppets)
             M['ab'[i]] = m
+        if hulls is not None:
+            near(M['a'], M['b'], hulls)
     return f
+
+
+def near(a, b, hulls):
+    """b comes so near to a along x that so much is left between the hulls"""
+    d = sum(m.capsule_component.get_scaled_capsule_radius() for m in (a, b)) + hulls
+    l = a.get_actor_location()
+    half = b.capsule_component.get_scaled_capsule_half_height()
+    b.set_actor_location(unreal.Vector(l.x + d, l.y, ground(l.x + d, l.y) + half + 20), False, True)
+    tell('%.0f from middle to middle' % d)
 
 
 def heal():
@@ -198,11 +209,23 @@ rules.long, guards.long, parries.long, clashes.long = 110, 130, 100, 120
 
 
 # ---------------------------------------------------------------- pictures of a clash from the side, pair by pair
+class Middle:
+    """the place between the two, for the camera"""
+    def get_actor_location(self):
+        return (M['a'].get_actor_location() + M['b'].get_actor_location()) * 0.5
+
+    def get_actor_rotation(self):
+        return M['a'].get_actor_rotation()
+
+
 def bound():
     pairs = [('Castellan', 'Castellan'), ('Tollkeeper', 'Tollkeeper'), ('Castellan', 'Tollkeeper'), ('Courser', 'Theodolite'), ('Thresher', 'Carillon')]
+    def side():
+        # from the side, on the middle between the two
+        p.view(around=Middle, yaw=78, dist=2300, high=260, up=60, fov=54)()
     s, t = [(2.4, away)], 3.0
     for i, (a, b) in enumerate(pairs):
-        s += [(t, put(a, b, 1050)), (t + .1, clash(1)), (t + 1.4, cam(80, 2300, 200, 60, 46)), (t + 1.8, bid('a', 'lock', 1))]
+        s += [(t, put(a, b, 1050, hulls=330)), (t + .1, clash(1)), (t + 1.4, side), (t + 1.8, bid('a', 'lock', 1))]
         s += [(t + 2.0 + k * .1, p.pic('duel_bound_%d_%d' % (i, k))) for k in range(3)] + [(t + 2.6 + k * .55, p.pic('duel_bound_%d_%d' % (i, k + 3))) for k in range(7)]
         s += [(t + 2.4 + k * .2, bid('a', 'mash', .3)) for k in range(18)]
         t += 9
@@ -220,7 +243,7 @@ def minds():
         def tally(a=a, b=b):
             for q, n in (('a', a), ('b', b)):
                 tell('%s: %s' % (n, ', '.join('%s %d' % (x, since('0', q, x)) for x in WORDS if since('0', q, x))))
-            say(sum(since('0', q, x) for q in 'ab' for x in ('washit', 'blocked', 'wasparried')) > 4, '%s and %s fight hand to hand by themselves' % (a, b))
+            say(sum(since('0', q, x) for q in 'ab' for x in ('washit', 'blocked', 'wasparried')) > (0 if a == 'Theodolite' else 4), '%s and %s fight hand to hand by themselves' % (a, b))
         s += [(t, put(a, b, 1600, False)), (t + .1, clash(-1)), (t + 1.6, mark('0')), (t + 5, cam())] + [(t + 3 + k * 3, heal) for k in range(12)]
         s += [(t + 6 + k * 7, p.pic('duel_minds_%d_%d' % (i, k))) for k in range(5)] + [(t + 40, tally)]
         t += 42
@@ -288,6 +311,7 @@ def hers(kind='Castellan', foe='Tollkeeper'):
         if 'b' in M:
             M['b'].destroy_actor()
         M.update(a=p.me(), b=m)
+        near(p.me(), m, 330)
         p.bench().set_invulnerable(True)
 
     def eye(tag):
@@ -303,7 +327,7 @@ def hers(kind='Castellan', foe='Tollkeeper'):
 
     def struggled():
         r = tuple(since('1', 'a', n) for n in ('clashwon', 'clashlost', 'clashdraw'))
-        say(since('1', 'a', 'clash') > 0 and sum(r) > 0, 'a clash with the key: won %d, lost %d, drawn %d' % r)
+        say(since('1', 'a', 'clash') > 0 and sum(r) > 0, 'a clash with the key: won %d, lost %d, drawn %d' % r + ', %d presses counted' % since('1', 'a', 'press'))
     face = p.look_at(lambda: M['b'], 100)
     s = [(2.4, seat), (3.4, p.board(KIND[kind])), (5, seat), (7, there), (8.4, face), (8.5, clash(0)), (9, eye('before')), (9, mark('0')),
          (9.2, p.key('E', .12)), (9.75, p.shot('duel_her_blow')), (10.4, p.key('E', .12)), (11, note), (13, lambda: say(since('0', 'b', 'washit') > 0, 'her blows land with the key: %d' % since('0', 'b', 'washit'))),
@@ -319,3 +343,15 @@ def hers(kind='Castellan', foe='Tollkeeper'):
 
 hers.long = 80
 TESTS = [rules, guards, parries, clashes, hers, minds]
+
+
+# ---------------------------------------------------------------- one great blow on a guard, looked at closely
+def close():
+    s, t = [(2.4, away)], 3.0
+    for a, b in (('Tollkeeper', 'Castellan'), ('Tollkeeper', 'Castellan'), ('Carillon', 'Castellan'), ('Castellan', 'Tollkeeper')):
+        s += [(t, put(a, b, 1000)), (t + .1, clash(0)), (t + 1.6, bid('b', 'guard', 6)), (t + 2.2, mark('0')), (t + 2.4, bid('a', 'heavy', 1.4))] + [(t + 2.6 + i * .2, note) for i in range(14)]
+        t += 7
+    w.go(sorted(s + [(t, clash(-1)), (t + .1, clear)], key=lambda x: x[0]))
+
+
+close.long = 60

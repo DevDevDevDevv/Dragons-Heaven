@@ -226,6 +226,8 @@ public:
 	bool IsNear() const { return Foe.IsValid(); }
 	/** Room between the two bodies. */
 	float Gap() const;
+	/** The speed of the step into a blow, so that it ends an arm before the other machine instead of short of it or inside it. */
+	float Stride(float Speed, float Seconds) const;
 	bool MayStrike() const { return State == EDHDuel::Free || State == EDHDuel::Guard; }
 	/** Neither walks nor shoots. */
 	bool IsHelpless() const;

@@ -131,6 +131,17 @@ float UDHMechDuel::Gap() const
 	return E && Mech ? FVector::Dist2D(E->GetActorLocation(), Mech->GetActorLocation()) - E->GetSimpleCollisionRadius() - Mech->GetSimpleCollisionRadius() : 99999.f;
 }
 
+float UDHMechDuel::Stride(float Speed, float Seconds) const
+{
+	if (!Foe.IsValid() || Seconds <= 0.f || Speed <= 0.f || !Faces(Foe->GetActorLocation() - Mech->GetActorLocation()))
+	{
+		return Speed;
+	}
+	// a quarter of a lunge is lost in getting under way and in stopping
+	const float Way = Gap() - Kind().Room, Most = Speed * 1.35f, Goes = Seconds * 0.75f;
+	return Way > Most * Goes + 500.f ? Speed : FMath::Clamp(Way / Goes, 0.f, Most);
+}
+
 bool UDHMechDuel::Faces(const FVector& Way) const
 {
 	const FVector Look = (Mech->AimPoint - Mech->GetActorLocation()).GetSafeNormal2D(UE_SMALL_NUMBER, Mech->GetActorForwardVector());
@@ -428,6 +439,7 @@ void UDHMechDuel::Step(float DeltaTime)
 			if (const APlayerController* P = Cast<APlayerController>(Mech->GetController()); P && FDHKeys::Hit(P, EDHAct::MechClash))
 			{
 				Pressed += 1.f;
+				Note(TEXT("press"));
 			}
 			O = FDHMechOrder();
 			if (const UDHMechDuel* You = Held->Other(this))
@@ -804,17 +816,25 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 		const FVector Way = Lock->WayOf(this), Side = FVector(-Way.Y, Way.X, 0.f);
 		if (SeenAt.IsZero())
 		{
-			// it goes round to the side it is on already
-			Lock->SideOf = ((Out.Location - Lock->Middle) | Side) >= 0. ? 1.f : -1.f;
+			// from the left of a swordsman, whose blade lies across to that side; for the others the side it is on already
+			const double Beside = (Out.Location - Lock->Middle).GetSafeNormal2D() | Side;
+			Lock->SideOf = Beside >= (Hands && !Hands->IsA<UDHMechFists>() ? 0.5 : 0.) ? 1.f : -1.f;
 			SeenAt = Lock->Point;
 		}
 		const float Wide = FMath::Tan(FMath::DegreesToRadians(R.ViewFov * 0.5f)), Half = You ? FVector::Dist2D(You->Mech->GetActorLocation(), Mech->GetActorLocation()) * 0.5f + 260.f : 700.f;
-		const float Dist = FMath::Max(Half / Wide, 430.f * 1.78f / Wide) * (1.04f - 0.10f * FMath::Clamp(Lock->Seconds / 3.f, 0.f, 1.f));
+		// the higher of the two heads stays under the upper bar, the point where they are locked in the lower half
+		double Top = Lock->Point.Z + 330.;
+		for (const UDHMechDuel* D : {static_cast<const UDHMechDuel*>(this), You})
+		{
+			Top = D ? FMath::Max(Top, D->Mech->GetActorLocation().Z + D->Mech->GetSimpleCollisionHalfHeight()) : Top;
+		}
+		const float Up = FMath::Clamp(static_cast<float>(Top - Lock->Point.Z) + 70.f, 400.f, 750.f), Rise = Up * 0.28f;
+		const float Dist = FMath::Max(Half / Wide, (Up - Rise) * 1.78f / (Wide * 0.8f)) * (1.04f - 0.10f * FMath::Clamp(Lock->Seconds / 3.f, 0.f, 1.f));
 		// from beside, a little behind the player's own machine, and low, so that both stand against the sky
 		const float Turned = FMath::DegreesToRadians(R.ViewTurn - 7.f * FMath::Clamp(Lock->Seconds / 4.f, 0.f, 1.f));
 		const FVector Dirs = (Side * Lock->SideOf * FMath::Cos(Turned) - Way * FMath::Sin(Turned));
-		const FVector Mid = Lock->Point - FVector(0, 0, 70.f);
-		FVector Eye = Mid + Dirs * Dist - FVector(0, 0, 190.f), G, N;
+		const FVector Mid = Lock->Point + FVector(0, 0, Rise);
+		FVector Eye = Mid + Dirs * Dist - FVector(0, 0, 190.f + Rise), G, N;
 		if (FDHStock::Ground(GetWorld(), Eye, G, N, 1500.f, 3000.f))
 		{
 			Eye.Z = FMath::Max(Eye.Z, G.Z + 160.);

@@ -389,7 +389,7 @@ void UDHMechFists::Strike(bool bChain)
 	Since = 0.f;
 	Mech->AddHeat(M->Heat);
 	const float Low = 1.08f - 0.16f * Mech->Heft;
-	FDHStock::Play(this, bHeavy ? TEXT("SW_DH_SwingHeavy") : TEXT("SW_DH_Swing"), Mech->GetActorLocation(), bHeavy ? 1.f : 0.8f, Low + 0.08f * FMath::FRandRange(-1.f, 1.f), 12000.f);
+	FDHStock::Play(this, FDHStock::Sound(TEXT("SW_DH_FistSwing")) ? TEXT("SW_DH_FistSwing") : bHeavy ? TEXT("SW_DH_SwingHeavy") : TEXT("SW_DH_Swing"), Mech->GetActorLocation(), bHeavy ? 1.f : 0.8f, Low + 0.08f * FMath::FRandRange(-1.f, 1.f), 12000.f);
 }
 
 void UDHMechFists::Advance(float DeltaTime, bool bTrigger)
@@ -500,7 +500,7 @@ void UDHMechFists::Advance(float DeltaTime, bool bTrigger)
 				const float Gap = Duel->GetFoe() ? Duel->Gap() : 9999.f;
 				if (Gap > Duel->Kind().Room)
 				{
-					Mech->Lunge(Duel->Front(), M->Lunge * (M->bHeavy ? 1.f + 0.4f * Charge : 1.f), M->LungeTime);
+					Mech->Lunge(Duel->Front(), Duel->Stride(M->Lunge * (M->bHeavy ? 1.f + 0.4f * Charge : 1.f), M->LungeTime), M->LungeTime);
 				}
 			}
 			if (T >= M->From && Was <= M->To)
