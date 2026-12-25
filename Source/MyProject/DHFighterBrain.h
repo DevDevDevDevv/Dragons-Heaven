@@ -161,6 +161,8 @@ private:
 	void BeginSeek();
 	void Drop();
 	bool Burst(ADHFighter* Me, bool bFree);
+	/** How many degrees his shots at this enemy may be off. */
+	float Unsteady(const ADHFighter* Me, const AActor* E, bool bKnown, float By) const;
 	bool StepTo(ADHFighter* Me, const FVector& Feet, float Speed, float Near, float DeltaTime);
 	void Along(ADHFighter* Me, float DeltaTime) const;
 	void Show(const TCHAR* Name, float DeltaTime);

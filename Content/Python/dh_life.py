@@ -1,0 +1,82 @@
+"""What a fight would do to a player with a hundred points of health, while the one in the test cannot be hurt; and how many of the shots at her find her.
+
+    import dh_life as l
+    l.begin()        # from now on, in every picture
+    l.tell('hall')   # what it was since begin() or the last tell(): hits, shots, health a second, how often she would have fallen
+    l.end()
+She must stand with a.safe() (a million points), and the shots counted are those of everybody with a gun within 60 m of her."""
+import unreal
+import dh_play as p
+from dh_watch_test import say
+
+L = {}
+FULL, BACK, WAIT = 100.0, 9.0, 5.0
+
+
+def _new():
+    L.update(t=0.0, lost=0.0, hits=0, shots=0, life=FULL, since=99.0, falls=[], far=0.0, low=FULL)
+
+
+def _tick(dt):
+    me = p.me() if p.world() else None
+    if not me:
+        return
+    v = me.get_component_by_class(unreal.DHVitalsComponent)
+    if not v:
+        return
+    L['t'] += dt
+    L['since'] += dt
+    now = v.get_editor_property('health')
+    was, L['h'] = L.get('h', now), now
+    down = was - now
+    if 0.05 < down < 5000:
+        L['hits'] += 1
+        L['lost'] += down
+        L['life'] -= down
+        L['since'] = 0.0
+        L['low'] = min(L['low'], L['life'])
+        if L['life'] <= 0:
+            L['falls'].append(L['t'])
+            L['life'] = FULL
+    elif L['since'] > WAIT:
+        L['life'] = min(FULL, L['life'] + BACK * dt)
+    at = me.get_actor_location()
+    L['wait'] = L.get('wait', 0) - dt
+    if L['wait'] <= 0:
+        L['wait'] = .5
+        L['men'] = [m for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter) if m and m.vitals.is_alive() and (m.get_actor_location() - at).length() < 6000]
+    for m in L.get('men', []):
+        try:
+            n, k = m.gun.get_loaded(), m.get_name()
+        except Exception:
+            continue
+        old = L['guns'].get(k, n)
+        L['guns'][k] = n
+        if n < old:
+            L['shots'] += old - n
+            L['far'] += (old - n) * (m.get_actor_location() - at).length() / 100.0
+
+
+def begin():
+    end()
+    L.clear()
+    L['guns'] = {}
+    _new()
+    L['hook'] = unreal.register_slate_post_tick_callback(_tick)
+
+
+def tell(what):
+    s, h, t = L['shots'], L['hits'], max(L['t'], .01)
+    say('LIFE %s: %.0f s, %d shots from %.0f m on average, %d hits (%.0f %%), %.1f health a second, lowest %.0f, fallen %d times%s' % (
+        what, t, s, L['far'] / max(s, 1), h, 100.0 * h / max(s, 1), L['lost'] / t, L['low'], len(L['falls']), ' at ' + ', '.join('%.0f' % f for f in L['falls'][:8]) if L['falls'] else ''))
+    r = dict(shots=s, hits=h, share=h / max(s, 1), rate=L['lost'] / t, falls=len(L['falls']))
+    keep = L['guns']
+    _new()
+    L['guns'] = keep
+    return r
+
+
+def end():
+    if L.get('hook'):
+        unreal.unregister_slate_post_tick_callback(L['hook'])
+        L['hook'] = None

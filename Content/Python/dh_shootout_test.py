@@ -9,6 +9,7 @@ import collections
 import unreal
 import dh_play as p
 import dh_airship_test as a
+import dh_life as life
 from dh_watch_test import say, go
 from dh_interact_test import check
 
@@ -160,7 +161,27 @@ def research():
     bout('research', OPEN['research'], HIDDEN['research'])
 
 
+def aim():
+    """How often they hit her and what it costs: she stands in the open, by the old way (dh.EnemyAim 0) and by the new; then she runs to and fro."""
+    R = {}
+
+    def told(name):
+        return lambda: R.__setitem__(name, life.tell(name))
+
+    def judge():
+        old, new, run = R['old'], R['stands'], R['runs']
+        check(new['shots'] >= 20 and .12 < new['share'] < .42, 'standing in the open one shot in %.1f hits her' % (1 / max(new['share'], .01)))
+        check(run['share'] < new['share'], 'running, one in %.1f' % (1 / max(run['share'], .01)))
+        check(new['rate'] < .5 * old['rate'] / .65, 'health a second: %.1f before, %.1f now, %.1f running' % (old['rate'] / .65, new['rate'], run['rate']))
+    s = [(2.4, a.at('Climb')), (2.8, a.safe()), (3.6, a.to(*OPEN['cargo'])), (4.2, before), (5.0, lambda: p.cmd('dh.EnemyAim 0')), (12.0, life.begin), (30.0, told('old')),
+         (30.1, lambda: p.cmd('dh.EnemyAim 1')), (32.0, told('between')), (56.0, told('stands')), (80.0, told('runs')), (80.2, judge), (80.4, life.end)]
+    s += [(6.0 + 2 * k, turn) for k in range(25)] + [(56.2 + 1.5 * k, p.key('D' if k % 2 else 'A', 1.35)) for k in range(15)]
+    s += [(q, p.shot('so_aim_%d' % q)) for q in (40.3, 62.3)] + [(q, lines('distances')) for q in (12.0, 30.5, 55.0, 70.0)]
+    go(sorted(s, key=lambda q: q[0]))
+aim.long = 110
+
+
 OPEN = {'cargo': (36, -8, 5, 0), 'research': (8, -6, 38, 90)}
 HIDDEN = {'cargo': (48.5, 24, 5, 180), 'research': (0, 25, 38, 270)}
 cargo.long = research.long = 100
-TESTS = [cargo, research]
+TESTS = [cargo, research, aim]

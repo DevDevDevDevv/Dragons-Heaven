@@ -280,7 +280,7 @@ void UDHHoverBrain::Think(float DeltaTime)
 		Mark.Z -= 0.5f * V->GetWorld()->GetGravityZ() * Gun->ShellGravity * T * T;
 	}
 	// a person is small: spread as wide as for a machine, nothing would ever come near
-	const float Loose = Tactics.Wander * Away / 10000.f * (UDHVitalsComponent::Of(Enemy.Get()) ? 0.45f : 2.f);
+	const float Loose = Tactics.Wander * Away / 10000.f * (UDHVitalsComponent::Of(Enemy.Get()) ? 1.1f : 2.f);
 	Mark += FVector(FMath::PerlinNoise1D(Clock * 0.6f), FMath::PerlinNoise1D(Clock * 0.6f + 50.f), FMath::PerlinNoise1D(Clock * 0.7f + 90.f) * 0.4f) * Loose;
 	Held = Held.IsZero() ? Mark : FMath::Lerp(Held, Mark, 1.f - FMath::Exp(-5.f * DeltaTime));
 	V->AimPoint = Held;

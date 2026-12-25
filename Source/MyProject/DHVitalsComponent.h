@@ -34,6 +34,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") uint8 Team = 0;
 	/** Feels every hit and loses no health. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") bool bInvulnerable = false;
+	/** What a hit by somebody else takes, against what it would take from anybody: for the player less than 1. A fall counts in full. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float HurtShare = 1.f;
 	/** Health won back by itself, in points a second, once nothing has struck for RestDelay seconds; 0 for nothing. It begins slowly. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float RestRate = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vitals") float RestDelay = 5.f;
@@ -55,6 +57,8 @@ public:
 
 	/** The one way in. Returns the health lost. */
 	UFUNCTION(BlueprintCallable, Category = "Vitals") float ApplyHit(FDHHit Hit);
+	/** For so many seconds no single hit takes more than this share of her health; 0 takes nothing. The kinder one counts while two overlap. */
+	UFUNCTION(BlueprintCallable, Category = "Vitals") void Spare(float Seconds, float Most = 0.f);
 	UFUNCTION(BlueprintCallable, Category = "Vitals") void Heal(float Amount);
 	UFUNCTION(BlueprintCallable, Category = "Vitals") void SetMaxHealth(float NewMax, bool bFill = true);
 	UFUNCTION(BlueprintCallable, Category = "Vitals") void Revive();
@@ -77,4 +81,6 @@ private:
 	/** The engine reports a point or a radial hit twice: once with its details and once as plain damage. */
 	bool bTold = false;
 	double LastHit = -100.0;
+	double SparedUntil = -1.0;
+	float SpareMost = 1.f;
 };

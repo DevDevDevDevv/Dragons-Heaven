@@ -12,6 +12,7 @@ import unreal
 import dh_play as p
 import dh_interact_test as i
 import dh_airship_test as t
+import dh_life as life
 from dh_watch_test import say
 from dh_interact_test import check
 
@@ -91,6 +92,7 @@ def far(on, *q):
 def walk(on, points, name, stop=lambda: False, speed=620):
     """on foot along the points; at a ladder or lift she is set to its other end, and where she sticks past the place, which is told"""
     at, stuck, last, sticks, gone, secs = 1, 0.0, None, [], 0.0, 0.0
+    life.begin()
     lifts = t.PLAN.get('lifts', ())
     n = p.R['t']
     while at < len(points) and not stop():
@@ -129,6 +131,8 @@ def walk(on, points, name, stop=lambda: False, speed=620):
             me.set_actor_location(far(on(), b[0], b[1], b[2] + 1.0), False, True)
             at, stuck, last = at + 1, 0.0, None
         yield
+    life.tell(name + ', on foot without a shot back')
+    life.end()
     say('way %s: %d of %d points, %.0f m in %.0f s%s' % (name, at, len(points), gone, secs, ', stuck at ' + ' / '.join(sticks) if sticks else ''))
 
 

@@ -18,6 +18,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "HAL/IConsoleManager.h"
 
 namespace DHShootout
 {
@@ -34,6 +35,23 @@ namespace DHShootout
 	constexpr float Good = 45.f, Worst = 330.f;
 
 	FVector Up(float Z) { return FVector(0, 0, Z); }
+
+	/** What share of the shots at the player find her, against the ones below. 0: as it once was, by degrees alone. */
+	TAutoConsoleVariable<float> Aimed(TEXT("dh.EnemyAim"), 1.f, TEXT("How often people hit the player with a gun: 1 as meant, 0.5 half as often, 0 by the old way."));
+
+	/** How far round the middle of a body shots have to fall, cm, for this share of them to hit it. Worked out for a body as thin as a shot takes it. */
+	float WideFor(float Share)
+	{
+		static const FVector2f T[] = {{0.10f, 340.f}, {0.14f, 260.f}, {0.18f, 200.f}, {0.22f, 160.f}, {0.28f, 130.f}, {0.36f, 100.f}, {0.44f, 80.f}, {0.53f, 60.f}, {0.60f, 50.f}, {0.80f, 30.f}, {1.f, 17.f}};
+		for (int32 i = 1; i < UE_ARRAY_COUNT(T); ++i)
+		{
+			if (Share < T[i].X)
+			{
+				return FMath::GetMappedRangeValueClamped(FVector2f(T[i - 1].X, T[i].X), FVector2f(T[i - 1].Y, T[i].Y), Share);
+			}
+		}
+		return 17.f;
+	}
 }
 
 // ---------------------------------------------------------------------------------------------- finding something to get behind
@@ -449,6 +467,46 @@ bool UDHFighterBrain::Burst(ADHFighter* Me, bool bFree)
 	return false;
 }
 
+/** How many degrees he is off. Against the player it follows from how often he may hit her: near and standing still about one shot in three, far off and
+	running hardly any, his first shots seldom, and not again at once after somebody has hit her. By is what it would be against anybody else. */
+float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKnown, float By) const
+{
+	const APawn* She = Cast<APawn>(E);
+	const float Set = DHShootout::Aimed.GetValueOnGameThread();
+	if (!She || !She->IsPlayerControlled() || Set <= 0.f)
+	{
+		return By;
+	}
+	const UDHVitalsComponent* V = UDHVitalsComponent::Of(E);
+	if (!V || !bKnown)
+	{
+		return By * 1.7f;		// she sits in a machine, or he only fires at where she was
+	}
+	const FVector To = ADHMech::MiddleOf(E) - Me->GetActorLocation();
+	const float Away = FMath::Max(static_cast<float>(To.Size()), 100.f);
+	static const FVector2f Range[] = {{300.f, 0.62f}, {800.f, 0.46f}, {1500.f, 0.34f}, {2500.f, 0.24f}, {4000.f, 0.16f}, {7000.f, 0.09f}};
+	float Share = Range[UE_ARRAY_COUNT(Range) - 1].Y;
+	for (int32 i = 1; i < UE_ARRAY_COUNT(Range); ++i)
+	{
+		if (Away < Range[i].X)
+		{
+			Share = FMath::GetMappedRangeValueClamped(FVector2f(Range[i - 1].X, Range[i].X), FVector2f(Range[i - 1].Y, Range[i].Y), Away);
+			break;
+		}
+	}
+	// who is known for a steady hand keeps some of it
+	Share *= FMath::Clamp(FMath::Sqrt(1.5f / FMath::Max(Shooting.Wander, 0.1f)), 0.75f, 1.35f);
+	const float Across = FVector::VectorPlaneProject(E->GetVelocity() - Me->GetVelocity(), To.GetSafeNormal()).Size();
+	Share *= FMath::GetMappedRangeValueClamped(FVector2f(120.f, 520.f), FVector2f(1.f, 0.5f), Across);
+	Share *= FMath::GetMappedRangeValueClamped(FVector2f(0.4f, 2.6f), FVector2f(0.5f, 1.f), OnTarget);
+	Share *= V->SinceHit() < 0.5f ? 0.45f : 1.f;
+	const float Wide = FMath::RadiansToDegrees(FMath::Atan(DHShootout::WideFor(Share * Set) / Away));
+	// the gun itself scatters too; a handful of shot does that for itself
+	const UDHWeaponData* W = Me->Gun->GetGun();
+	const float Own = W && W->Pellets <= 1 ? W->Spread : 0.f;
+	return FMath::Clamp(FMath::Sqrt(FMath::Max(Wide * Wide - Own * Own, 0.f)), 0.15f, 10.f);
+}
+
 void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaTime)
 {
 	using namespace DHShootout;
@@ -480,7 +538,7 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 	Pause -= DeltaTime;
 	Me->Fight->SetBlock(false);
 	G->SetView(Eyes, (Foe - Eyes).GetSafeNormal(), bKnown ? E : nullptr);
-	G->Wander = Shooting.Wander * (1.f + 1.3f * FMath::Exp(-OnTarget * 0.9f)) + (bKnown ? FMath::Min(FVector::VectorPlaneProject(E->GetVelocity() - Me->GetVelocity(), FVector::UpVector).Size(), 700.f) * 0.0011f : 1.2f);
+	G->Wander = Unsteady(Me, E, bKnown, Shooting.Wander * (1.f + 1.3f * FMath::Exp(-OnTarget * 0.9f)) + (bKnown ? FMath::Min(FVector::VectorPlaneProject(E->GetVelocity() - Me->GetVelocity(), FVector::UpVector).Size(), 700.f) * 0.0011f : 1.2f));
 
 	const bool bLoading = G->IsReloading() || G->GetLoaded() <= 0;
 	const auto Turn = [this](ETactic To)

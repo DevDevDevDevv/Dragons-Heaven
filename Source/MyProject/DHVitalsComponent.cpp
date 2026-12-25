@@ -89,7 +89,8 @@ float UDHVitalsComponent::ApplyHit(FDHHit Hit)
 	}
 	Filter.ExecuteIfBound(Hit);
 	const float Scale = Hit.Part == EDHBodyPart::Head ? Hit.HeadScale : Hit.Part == EDHBodyPart::Arm || Hit.Part == EDHBodyPart::Leg ? Hit.LimbScale : 1.f;
-	const float Lost = bInvulnerable ? 0.f : FMath::Min(Hit.Damage * Scale, Health);
+	const float Most = GetWorld()->GetTimeSeconds() < SparedUntil ? MaxHealth * SpareMost : Health;
+	const float Lost = bInvulnerable ? 0.f : FMath::Min3(Hit.Damage * Scale * (Hit.Causer && Hit.Causer != GetOwner() ? HurtShare : 1.f), Health, Most);
 	Health -= Lost;
 	const float Felt = Hit.Stagger / FMath::Max(Poise, 0.05f);
 	EDHReaction Reaction = Felt >= 2.f ? EDHReaction::Knockdown : Felt >= 1.f ? EDHReaction::Stagger : Felt >= 0.3f ? EDHReaction::Flinch : EDHReaction::None;
@@ -112,6 +113,17 @@ float UDHVitalsComponent::ApplyHit(FDHHit Hit)
 		FDHFeats::OnFelled().Broadcast(GetOwner(), Hit.Causer, Hit.By);
 	}
 	return Lost;
+}
+
+void UDHVitalsComponent::Spare(float Seconds, float Most)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < SparedUntil && Most > SpareMost)
+	{
+		return;
+	}
+	SparedUntil = Now + Seconds;
+	SpareMost = FMath::Max(Most, 0.f);
 }
 
 void UDHVitalsComponent::Heal(float Amount)
