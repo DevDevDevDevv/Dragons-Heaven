@@ -733,10 +733,26 @@ int32 FDHDeckPlan::DeckAt(double Z) const
 int32 FDHDeckPlan::RoomAt(const FVector& At) const
 {
 	const FVector2D F(At);
-	return Rooms.IndexOfByPredicate([&](const FDHDeckRoom& R)
+	const int32 In = Rooms.IndexOfByPredicate([&](const FDHDeckRoom& R)
 	{
 		return At.Z > R.Z - 1. && ((At.Z < R.Z + R.High && R.Shape.Holds(F)) || R.Shafts.ContainsByPredicate([&](const FDHDeckRoom::FShaft& S) { return At.Z < S.Top && S.Shape.Holds(F); }));
 	});
+	if (In != INDEX_NONE)
+	{
+		return In;
+	}
+	// further forward than any room at this height: she stands in the mouth of the foremost one, between its doors
+	int32 First = INDEX_NONE;
+	for (int32 I = 0; I < Rooms.Num(); ++I)
+	{
+		const FDHDeckRoom& R = Rooms[I];
+		if (At.Z > R.Z - 1. && At.Z < R.Z + R.High && (First == INDEX_NONE || R.Box.Max.X > Rooms[First].Box.Max.X))
+		{
+			First = I;
+		}
+	}
+	const FBox2D B = First == INDEX_NONE ? FBox2D(ForceInit) : Rooms[First].Box;
+	return First != INDEX_NONE && F.X >= B.Max.X && F.X < B.Max.X + 9. && F.Y > B.Min.Y && F.Y < B.Max.Y ? First : INDEX_NONE;
 }
 
 // ---------------------------------------------------------------------------------------------- what she knows
