@@ -33,7 +33,8 @@ private:
 	struct FDeck
 	{
 		FString Key, File;
-		float Level = 0.f, Since = 0.f;
+		float Level = 0.f, Since = 0.f, Stuck = 0.f;
+		double Clock = 0.;
 		bool bOpen = false, bRuns = false;
 		FTimespan At = FTimespan::Zero();
 	};

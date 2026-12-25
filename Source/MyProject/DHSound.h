@@ -23,6 +23,9 @@ struct MYPROJECT_API FDHSound
 	static void Struck(const UObject* Context, const FVector& At, float Weight = 1.f);
 	/** The way a shot flew in this frame, if nobody of hers fired it: heard when it goes by close to her. */
 	static void Flew(const UObject* Context, const FVector& From, const FVector& To);
+	/** The hands at a gun: plays what the marks of a clip say between two of its moments. A mark "snd_GunPump" plays SW_DH_GunPump; what stands behind a
+	 *  "#" only tells two marks of one sound apart (snd_RoundIn#2). Clips without such marks are heard at the moments they have (open0, eject, load1, close1). */
+	static void Hands(const UObject* Context, const TMap<FName, float>& Marks, float From, float To, const FVector& At, float Volume = 0.6f);
 	/** One take of a sound, null when it does not exist. */
 	static USoundBase* Take(const TCHAR* Name);
 	static class USoundAttenuation* Fall(float Reach, bool bWalls);

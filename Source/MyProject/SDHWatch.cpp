@@ -1,18 +1,26 @@
 #include "SDHWatch.h"
 
 #include "DHArmsComponent.h"
+#include "DHArsenal.h"
 #include "DHAvocet.h"
+#include "DHCityData.h"
 #include "DHDeliverySubsystem.h"
+#include "DHFurnishings.h"
 #include "DHGunComponent.h"
+#include "DHHangar.h"
 #include "DHKeys.h"
+#include "DHMapSubsystem.h"
 #include "DHPaper.h"
 #include "DHProgress.h"
 #include "DHVitalsComponent.h"
+#include "DHWardrobe.h"
 #include "DHWeaponData.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Rendering/DrawElements.h"
+#include "SDHFurnishers.h"
+#include "SDHHangar.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
@@ -20,9 +28,8 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SSpacer.h"
+#include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/SBoxPanel.h"
-#include "Widgets/SCanvas.h"
-#include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -39,7 +46,8 @@ namespace DHWatchLook
 	constexpr float SheetX = 470.f, SheetY = 34.f, SheetW = 1096.f, SheetH = 832.f;
 	constexpr float DialR = 76.f;
 	const FVector2f Dial(SheetX + 66.f, SheetY + 74.f);
-	const FName Weapon0(TEXT("Weapon"));
+	// the shelf that was open last time
+	EDHShelf LastShelf = EDHShelf::Clothing;
 }
 
 FText SDHWatch::PageName(EDHWatchPage P)
@@ -61,12 +69,14 @@ void SDHWatch::Construct(const FArguments& Args)
 	Owner = Args._Owner;
 	Page = Args._Page;
 	Wait = Args._Delay;
+	Shelf = LastShelf;
 	const auto Mark = [this] { bDirty = true; };
 	if (UDHPlayerProgress* P = UDHPlayerProgress::Get(Owner.Get()))
 	{
 		Handles[0] = P->OnChanged.AddLambda(Mark);
 		Handles[1] = UDHMechProgress::Get(Owner.Get())->OnChanged.AddLambda(Mark);
 		Handles[2] = UDHWorldProgress::Get(Owner.Get())->OnChanged.AddLambda(Mark);
+		Handles[3] = UDHWardrobe::Get(Owner.Get())->OnChanged.AddLambda(Mark);
 	}
 	TSharedRef<SHorizontalBox> Tabs = SNew(SHorizontalBox);
 	for (int32 I = 0; I < int32(EDHWatchPage::Num); ++I)
@@ -77,8 +87,12 @@ void SDHWatch::Construct(const FArguments& Args)
 		];
 	}
 	const UDHPlayerProgress* Me = UDHPlayerProgress::Get(Owner.Get());
+	TSharedPtr<SOverlay> All;
 	ChildSlot
 	[
+		SAssignNew(All, SOverlay)
+		+ SOverlay::Slot()
+		[
 		SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Right).VAlign(VAlign_Center)
 		[
 			SAssignNew(Whole, SBox).WidthOverride(WindowW).HeightOverride(WindowH).Padding(FMargin(SheetX, SheetY, WindowW - SheetX - SheetW, WindowH - SheetY - SheetH))
@@ -119,12 +133,21 @@ void SDHWatch::Construct(const FArguments& Args)
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
-						Words(FText::Format(LOCTEXT("Keys", "Q  E  pages      Arrows, Enter      {0}  closes"), FDHKeys::Label(EDHAct::Watch)), 13, false, FSlateColor(Soft()))
+						Words(TAttribute<FText>::CreateLambda([this] { return FText::Format(AtClothes() ? LOCTEXT("KeysClothes", "Q  E  pages      1 - 5  shelves      Arrows, Enter      C  colour      Z  X  turn      {0}  closes") : Page == EDHWatchPage::Things ? LOCTEXT("KeysThings", "Q  E  pages      1 - 5  shelves      Arrows, Enter      {0}  closes") : LOCTEXT("Keys", "Q  E  pages      Arrows, Enter      {0}  closes"), FDHKeys::Label(EDHAct::Watch)); }), 13, false, FSlateColor(Soft()))
 					]
 				]
 			]
 		]
+		]
 	];
+	// the two pages about machines have the whole picture to themselves; the watch's own glass opens on it, over the sheet and under theirs
+	if (UDHHangarSubsystem* H = UDHHangarSubsystem::Get(Owner.Get()))
+	{
+		H->Prepare();
+		All->AddSlot()[H->MakeGlass()];
+	}
+	All->AddSlot()[SAssignNew(Bay, SDHHangar).Owner(Owner).Leaf([this](EDHWatchPage To) { Turn(To); })];
+	Bay->SetVisibility(EVisibility::Collapsed);
 	Whole->SetRenderOpacity(0.f);
 	Build();
 }
@@ -136,6 +159,7 @@ SDHWatch::~SDHWatch()
 		P->OnChanged.Remove(Handles[0]);
 		UDHMechProgress::Get(Owner.Get())->OnChanged.Remove(Handles[1]);
 		UDHWorldProgress::Get(Owner.Get())->OnChanged.Remove(Handles[2]);
+		UDHWardrobe::Get(Owner.Get())->OnChanged.Remove(Handles[3]);
 	}
 }
 
@@ -146,23 +170,63 @@ void SDHWatch::Tick(const FGeometry& Geo, const double Now, const float Delta)
 	Shown = FMath::FInterpConstantTo(Shown, Wait <= 0.f ? 1.f : 0.f, Delta, 5.f);
 	Whole->SetRenderOpacity(FMath::Clamp(Shown * 2.f - 1.f, 0.f, 1.f));
 	Hand = FMath::FInterpTo(Hand, float(Page), Delta, 9.f);
+	Lend(Geo.GetLocalSize());
+	Mirror();
 	if (bDirty)
 	{
 		Build();
 	}
 }
 
+void SDHWatch::Lend(const FVector2f& Size)
+{
+	using namespace DHWatchLook;
+	UDHHangarSubsystem* H = UDHHangarSubsystem::Get(Owner.Get());
+	if (AtHangar())
+	{
+		Bay->Fit(Size);
+	}
+	if (H)
+	{
+		const float K = FMath::Min(Size.X / WindowW, Size.Y / WindowH);
+		H->Dial((FVector2f(Size.X - WindowW * K, (Size.Y - WindowH * K) * 0.5f) + Dial * K) / Size, DialR * K / Size.Y);
+	}
+	if (AtHangar() && Wait <= 0.f)
+	{
+		bNoBay = !H || !H->Open();		// the sheets are of use without it
+	}
+	else
+	{
+		bNoBay = false;
+		if (H)
+		{
+			H->Close();
+		}
+	}
+	Go = bNoBay ? 1.f : H ? H->GetWay() : 0.f;
+	bAway = bNoBay || (H && H->IsOpen());
+	// the sheet that is left stays where it is until the glass has gone over it; those of the hangar come in from the sides meanwhile
+	const float In = FMath::Clamp((Go - 0.4f) / 0.6f, 0.f, 1.f);
+	Bay->Come(In);
+	Bay->SetVisibility(In <= 0.f ? EVisibility::Collapsed : AtHangar() ? EVisibility::SelfHitTestInvisible : EVisibility::HitTestInvisible);
+	Whole->SetVisibility(bAway || !bSheet ? EVisibility::Collapsed : AtHangar() ? EVisibility::HitTestInvisible : EVisibility::SelfHitTestInvisible);
+}
+
 void SDHWatch::Turn(EDHWatchPage To)
 {
 	Page = EDHWatchPage((int32(To) + int32(EDHWatchPage::Num)) % int32(EDHWatchPage::Num));
-	Cursor = 0;
-	Instead = NAME_None;
+	Cursor = Picked = 0;
+	UDHWardrobe::Get(Owner.Get())->EndTry();
 	Answer = FText::GetEmpty();
 	if (Owner.IsValid())
 	{
 		Owner->Sound(TEXT("SW_DH_PenTick"), 0.5f);
 	}
 	Build();
+	if (AtHangar())
+	{
+		Bay->Open(Page);
+	}
 }
 
 void SDHWatch::Choose(int32 Index)
@@ -170,8 +234,20 @@ void SDHWatch::Choose(int32 Index)
 	if (Rows.IsValidIndex(Index) && Index != Cursor)
 	{
 		Cursor = Index;
-		Instead = NAME_None;
 		Answer = FText::GetEmpty();
+		if (AtClothes())
+		{
+			// another place on her: she stands there in what she wears
+			Picked = 0;
+			UDHWardrobe::Get(Owner.Get())->EndTry();
+			const FDHSeat* S = FDHBelongings::Seat(Chosen());
+			const FName Seat = S ? S->Id : NAME_None;
+			Turning.Near = Seat == TEXT("Head") || Seat == TEXT("Face") || Seat == TEXT("Neck") ? 0.8f : Seat == TEXT("Feet") ? -0.7f : 0.f;
+			if (UDHBoutiqueSubsystem* B = UDHBoutiqueSubsystem::Get(Owner.Get()))
+			{
+				B->Nearer(Turning.Near);
+			}
+		}
 		BuildDetail();
 	}
 }
@@ -185,13 +261,24 @@ void SDHWatch::Build()
 	}
 	Rows.Reset();
 	Acts.Reset();
+	if (AtHangar())
+	{
+		if (Bay->GetPage() == Page)
+		{
+			Bay->Refresh();
+		}
+		else
+		{
+			Bay->Open(Page);
+		}
+		return;
+	}
+	bSheet = true;
 	Detail = SNew(SBox);
 	TSharedPtr<SWidget> W;
 	switch (Page)
 	{
 	case EDHWatchPage::Things: W = Things(); break;
-	case EDHWatchPage::Mech: W = Mech(); break;
-	case EDHWatchPage::Works: W = Works(); break;
 	case EDHWatchPage::Stats: W = Stats(); break;
 	case EDHWatchPage::Skills: W = Skills(); break;
 	default: W = Call(); break;
@@ -212,7 +299,7 @@ void SDHWatch::BuildDetail()
 	TSharedRef<SWidget> W = SNullWidget::NullWidget;
 	if (!Id.IsNone())
 	{
-		W = Page == EDHWatchPage::Things ? ThingDetail(Id) : Page == EDHWatchPage::Mech ? SlotDetail(Id) : Page == EDHWatchPage::Works ? ProjectDetail(Id) : SNullWidget::NullWidget;
+		W = AtClothes() ? SeatDetail(Id) : Page == EDHWatchPage::Things ? ThingDetail(Id) : SNullWidget::NullWidget;
 	}
 	Detail->SetContent(W);
 }
@@ -283,101 +370,585 @@ static FText DHNeeds(int32 Marks, const TMap<FName, int32>& Needs, const UDHPlay
 }
 
 // ---------------------------------------------------------------------------------------------- inventory
+void SDHWatch::Take(EDHShelf To)
+{
+	if (To == Shelf)
+	{
+		return;
+	}
+	Shelf = DHWatchLook::LastShelf = To;
+	Cursor = Picked = 0;
+	Answer = FText::GetEmpty();
+	UDHWardrobe::Get(Owner.Get())->EndTry();
+	Owner->Sound(TEXT("SW_DH_PenTick"), 0.5f);
+	Build();
+}
+
+void SDHWatch::Mirror()
+{
+	UDHBoutiqueSubsystem* B = UDHBoutiqueSubsystem::Get(Owner.Get());
+	if (!B || AtClothes() == B->IsLooking() || (AtClothes() && !Whole->GetVisibility().IsVisible()))
+	{
+		return;
+	}
+	ADHAvocet* A = Owner->GetWorld()->GetFirstPlayerController() ? Cast<ADHAvocet>(Owner->GetWorld()->GetFirstPlayerController()->GetPawn()) : nullptr;
+	if (!AtClothes())
+	{
+		B->EndLook();
+	}
+	else if (B->BeginLook())
+	{
+		B->Nearer(Turning.Near);
+	}
+	if (A)
+	{
+		A->bReadsWatch = !B->IsLooking();
+	}
+}
+
 TSharedRef<SWidget> SDHWatch::Things()
 {
-	const UDHPlayerProgress* Me = UDHPlayerProgress::Get(Owner.Get());
-	TSharedRef<SScrollBox> List = SNew(SScrollBox).ScrollBarThickness(FVector2D(5, 5));
-	const auto Head = [&List](FText Name) { List->AddSlot().Padding(4, List->GetChildren()->Num() ? 12 : 0, 0, 4)[Words(Name, 13, true, FSlateColor(Soft()))]; };
-	const auto Line = [this, &List](FName Id, const FSlateBrush* Icon, FText Name, FText Right)
+	TSharedRef<SHorizontalBox> Shelves = SNew(SHorizontalBox);
+	for (int32 I = 0; I < int32(EDHShelf::Num); ++I)
 	{
-		List->AddSlot()[Row(Rows.Add(Id),
+		Shelves->AddSlot().AutoWidth().Padding(0, 0, 28, 0)
+		[
+			Link(FDHBelongings::ShelfName(EDHShelf(I)), [this, I] { return int32(Shelf) == I; }, [this, I] { Take(EDHShelf(I)); }, 16)
+		];
+	}
+	TSharedPtr<SWidget> Left;
+	if (AtClothes())
+	{
+		Left = Clothes();
+	}
+	else
+	{
+		Lying = FDHBelongings::Read(Owner.Get(), Shelf);
+		TSharedRef<SScrollBox> List = SNew(SScrollBox).ScrollBarThickness(FVector2D(5, 5));
+		FName Under;
+		for (const FDHBelonging& B : Lying)
+		{
+			if (B.Group != Under)
+			{
+				List->AddSlot().Padding(4, Under.IsNone() ? 0 : 12, 0, 4)[Words(B.GroupName, 13, true, FSlateColor(Soft()))];
+				Under = B.Group;
+			}
+			const FDHPartDef* P = Shelf == EDHShelf::Equipment ? FDHCatalogue::Get().Part(B.Id) : nullptr;
+			const bool bMachine = Shelf == EDHShelf::Equipment && FDHCatalogue::Get().Machine(B.Id);
+			const FSlateBrush* Icon = P ? Owner->Picture(TEXT("T_DH_Part_") + P->Id.ToString(), FVector2D(512, 512)) : bMachine ? Owner->Picture(TEXT("T_DH_Cut_") + B.Id.ToString(), FVector2D(512, 512)) : Shelf == EDHShelf::Items && !FDHCatalogue::Get().Item(B.Id) ? Owner->Icon(TEXT("Orders")) : Owner->Icon(B.Id);
+			const FText Right = Shelf == EDHShelf::Weapons ? (B.bInUse ? LOCTEXT("InHand", "in hand") : FText::GetEmpty())
+				: P ? (B.bInUse ? LOCTEXT("On", "fitted") : LOCTEXT("Have", "in store"))
+				: (Shelf == EDHShelf::Items && FDHCatalogue::Get().Item(B.Id)) || FDHFurnitureList::Find(B.Id) ? FText::AsNumber(B.Count)
+				: Shelf == EDHShelf::Furniture && !B.bInUse ? FText::Format(LOCTEXT("PriceOf", "{0} marks"), B.Count) : FText::GetEmpty();
+			const FDHSlotDef* Slot = P ? FDHCatalogue::Get().Slot(P->Slot) : nullptr;
+			TSharedRef<SVerticalBox> Name = SNew(SVerticalBox);
+			if (Slot)
+			{
+				Name->AddSlot().AutoHeight()[Words(Slot->Name, 11, false, FSlateColor(Soft()))];
+			}
+			// a house may have a long name, and its price stands beside it
+			const bool bHome = Shelf == EDHShelf::Furniture;
+			Name->AddSlot().AutoHeight()[Words(B.Name, P || bHome ? 15 : 16, true, FSlateColor(Ink()), bHome)];
+			List->AddSlot()[Row(Rows.Add(B.Id),
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)[DHPicture(Icon, 42, 42)]
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Name]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[Words(Right, 14, B.bInUse, FSlateColor(B.bInUse ? Green() : Soft()))], 48)];
+		}
+		if (!Lying.Num())
+		{
+			List->AddSlot().Padding(4, 8)[Words(LOCTEXT("Bare2", "There is nothing on this shelf."), 15, false, FSlateColor(Soft()))];
+		}
+		Left = List;
+	}
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)[Shelves]
+		+ SVerticalBox::Slot().FillHeight(1.f)
+		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)[DHPicture(Icon, 42, 42)]
-			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Words(Name, 16, true)]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Words(Right, 15, false, FSlateColor(Soft()))], 48)];
-	};
-	// what hangs on her back, wherever she is sitting at the moment
-	for (TActorIterator<ADHAvocet> It(Owner->GetWorld()); It; ++It)
+			+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(AtClothes() ? 330 : 450)[Left.ToSharedRef()]]
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(AtClothes() ? 30 : 40, 0, 0, 0)[Detail.ToSharedRef()]
+		];
+}
+
+// ---- clothes: the places on her at the left, what she has for the one that is marked at the right
+TSharedRef<SWidget> SDHWatch::Clothes()
+{
+	const UDHWardrobe* Hers = UDHWardrobe::Get(Owner.Get());
+	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	for (const FDHSeat& S : FDHBelongings::Seats())
 	{
-		Head(LOCTEXT("Weapons", "Weapons"));
-		for (int32 I = 0; I < It->Arms->Carried.Num(); ++I)
-		{
-			if (const UDHWeaponData* D = It->Arms->Carried[I])
-			{
-				Line(FName(DHWatchLook::Weapon0, I + 1), Owner->Icon(D->GetFName()), D->DisplayName, It->Arms->GetDrawn() == I ? LOCTEXT("InHand", "in hand") : FText::GetEmpty());
-			}
-		}
-		break;
+		const FDHGarmentDef* On = FDHClothingBook::Get().Find(Hers->Worn(S.Slot, S.Place));
+		List->AddSlot().AutoHeight()
+		[
+			Row(Rows.Add(S.Id),
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
+				[
+					SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(FSlateColor(On ? Ink().CopyWithNewOpacity(0.45f) : Soft().CopyWithNewOpacity(0.3f))).Padding(1.5f)
+					[
+						SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(FSlateColor(Light())).Padding(1)
+						[
+							On ? GarmentPicture(Owner.Get(), *On, Hers->TintOf(On->Id), 34) : StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(34).HeightOverride(34))
+						]
+					]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[Words(S.Name, 11, false, FSlateColor(Soft()))]
+					+ SVerticalBox::Slot().AutoHeight()[Words(On ? On->Name : LOCTEXT("Nothing", "Nothing"), 14, true, FSlateColor(On ? Ink() : Soft()))]
+				], 45)
+		];
 	}
-	static const FText Kinds[] = {LOCTEXT("Supplies", "Supplies"), LOCTEXT("Parts", "Machine parts"), LOCTEXT("Papers", "Papers")};
-	for (int32 K = 0; K < 3; ++K)
+	List->AddSlot().FillHeight(1.f)[SNullWidget::NullWidget];
+	List->AddSlot().AutoHeight()[Outfits()];
+	return List;
+}
+
+TSharedRef<SWidget> SDHWatch::Outfits()
+{
+	UDHWardrobe* Hers = UDHWardrobe::Get(Owner.Get());
+	TSharedRef<SHorizontalBox> Line = SNew(SHorizontalBox);
+	Line->AddSlot().FillWidth(1.f).VAlign(VAlign_Center)[Words(LOCTEXT("Outfits", "Outfits"), 13, true, FSlateColor(Soft()))];
+	for (int32 I = 0; I < UDHWardrobe::OutfitCount; ++I)
 	{
-		bool bHead = false;
-		for (const FDHItemDef& D : FDHCatalogue::Get().Items)
+		const bool bHas = Hers->HasOutfit(I);
+		Line->AddSlot().AutoWidth().Padding(5, 0, 0, 0)
+		[
+			SNew(SButton).ButtonStyle(Bare()).ContentPadding(0).IsFocusable(false).Cursor(EMouseCursor::Hand)
+			.OnClicked_Lambda([this, I] { Outfit = I; bDirty = true; return FReply::Handled(); })
+			[
+				SNew(SBox).WidthOverride(36).HeightOverride(32)
+				[
+					SNew(SBorder).BorderImage(Flat()).Padding(2).BorderBackgroundColor(FSlateColor(Outfit == I ? Red() : Soft().CopyWithNewOpacity(0.35f)))
+					[
+						SNew(SBorder).BorderImage(Flat()).Padding(0).HAlign(HAlign_Center).VAlign(VAlign_Center).BorderBackgroundColor(FSlateColor(bHas ? Wash() : Light()))
+						[
+							Words(FText::AsNumber(I + 1), 14, bHas, FSlateColor(bHas ? Ink() : Soft()))
+						]
+					]
+				]
+			]
+		];
+	}
+	const bool bHere = Hers->HasOutfit(Outfit);
+	const auto Never = [] { return false; };
+	TSharedRef<SHorizontalBox> Does = SNew(SHorizontalBox);
+	if (bHere)
+	{
+		Does->AddSlot().AutoWidth().Padding(0, 0, 22, 0)[Link(LOCTEXT("OutfitOn", "Put it on"), Never, [this, Hers]
 		{
-			if (int32(D.Kind) == K && Me->Count(D.Id) > 0)
+			if (Hers->WearOutfit(Outfit))
 			{
-				if (!bHead)
+				Picked = 0;
+				Owner->Sound(TEXT("SW_DH_PaperOpen"), 0.6f);
+				Say(FText::Format(LOCTEXT("OutfitWorn", "Outfit {0} is on."), Outfit + 1));
+			}
+		}, 14)];
+	}
+	Does->AddSlot().AutoWidth()[Link(FText::Format(bHere ? LOCTEXT("OutfitOver", "Replace {0} with what you wear") : LOCTEXT("OutfitKeep", "Keep what you wear as {0}"), Outfit + 1), Never, [this, Hers]
+	{
+		Hers->EndTry();
+		Hers->SaveOutfit(Outfit);
+		Owner->Sound(TEXT("SW_DH_PenTick"), 0.6f);
+		Say(FText::Format(LOCTEXT("OutfitKept", "Outfit {0} is written down."), Outfit + 1));
+	}, 14)];
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[Rule()]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4, 10, 0, 6)[Line]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4, 0, 0, 0)[Does];
+}
+
+TSharedRef<SWidget> SDHWatch::SeatDetail(FName SeatId)
+{
+	UDHWardrobe* Hers = UDHWardrobe::Get(Owner.Get());
+	const FDHSeat* S = FDHBelongings::Seat(SeatId);
+	TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
+	if (!S)
+	{
+		return V;
+	}
+	const FName Was = Hanging.IsValidIndex(Picked) ? Hanging[Picked] : NAME_None;
+	Hanging = FDHBelongings::For(Owner.Get(), SeatId);
+	// putting something on brings it to the front of the rail: the mark goes with it
+	if (Hanging.Contains(Was) && Picked > 0)
+	{
+		Picked = Hanging.IndexOfByKey(Was);
+	}
+	Picked = FMath::Clamp(Picked, 0, FMath::Max(Hanging.Num() - 1, 0));
+	V->AddSlot().AutoHeight().Padding(0, 0, 0, 10)[Words(S->Name, 22, true)];
+	if (!Hanging.Num())
+	{
+		V->AddSlot().AutoHeight()[Words(LOCTEXT("NoneOwned", "You have nothing for this. The House of Cloth stands on the south side of Lantern Bazaar."), 15, false, FSlateColor(Soft()), true)];
+		return V;
+	}
+	constexpr int32 Across = 6;
+	TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
+	TSharedPtr<SWidget> Mark;
+	for (int32 I = 0; I < Hanging.Num(); ++I)
+	{
+		const FDHGarmentDef* G = FDHClothingBook::Get().Find(Hanging[I]);
+		TSharedRef<SWidget> Tile = SNew(SButton).ButtonStyle(Bare()).ContentPadding(0).IsFocusable(false).Cursor(EMouseCursor::Hand)
+			.OnClicked_Lambda([this, I] { Pick(I); return FReply::Handled(); })
+			[
+				SNew(SBorder).BorderImage(Flat()).Padding(2.5f).BorderBackgroundColor(FSlateColor(I == Picked ? Red() : Ink().CopyWithNewOpacity(0.28f)))
+				[
+					SNew(SBorder).BorderImage(Flat()).Padding(FMargin(4, 4, 4, 2)).BorderBackgroundColor(FSlateColor(I == Picked ? Wash() : Light()))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[GarmentPicture(Owner.Get(), *G, Hers->TintOf(G->Id), 82)]
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Words(Hers->IsWorn(G->Id) ? LOCTEXT("Worn", "worn") : INVTEXT(" "), 11, true, FSlateColor(Green()))]
+					]
+				]
+			];
+		Mark = I == Picked ? Tile.ToSharedPtr() : Mark;
+		Grid->AddSlot(I % Across, I / Across)[Tile];
+	}
+	SAssignNew(Rail, SScrollBox).ScrollBarThickness(FVector2D(5, 5)) + SScrollBox::Slot()[Grid];
+	V->AddSlot().AutoHeight().MaxHeight(228.f)[Rail.ToSharedRef()];
+	if (Picked >= Across * 2)
+	{
+		Rail->ScrollDescendantIntoView(Mark, false);
+	}
+	const FName Id = Hanging[Picked];
+	const FDHGarmentDef* G = FDHClothingBook::Get().Find(Id);
+	const FDHGarmentDef* On = FDHClothingBook::Get().Find(Hers->Worn(S->Slot, S->Place));
+	const bool bOn = On == G;
+	if (Hers->Tried() != Id)
+	{
+		Tint = Hers->TintOf(Id);
+	}
+	const FDHCollectionDef* C = FDHClothingBook::Get().Collection(G->Collection);
+	TSharedRef<SVerticalBox> About = SNew(SVerticalBox);
+	About->AddSlot().AutoHeight()[Words(C ? C->Name : FText::GetEmpty(), 13, false, FSlateColor(Soft()))];
+	About->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[Words(G->Name, 22, true, FSlateColor(Ink()), true)];
+	About->AddSlot().AutoHeight()[Words(G->Text, 14, false, FSlateColor(Ink()), true)];
+	if (G->Tints.Num() > 1)
+	{
+		About->AddSlot().AutoHeight().Padding(0, 14, 0, 0)[GarmentColours(*G, [this] { return Tint; }, [this](int32 I) { Colour(I); })];
+	}
+	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
+	FText Why;
+	if (!bOn || Hers->TintOf(Id) != Tint)
+	{
+		Why = bOn ? FText::GetEmpty() : Hers->WhyNotWear(Id);
+		Buttons->AddSlot().AutoWidth().Padding(0, 0, 10, 0)[Do(bOn ? LOCTEXT("Dye", "Wear it in this colour") : LOCTEXT("Wear", "Wear it"), [this, Hers, Id, Name = G->Name]
+		{
+			if (Hers->Wear(Id, Tint))
+			{
+				Owner->Sound(TEXT("SW_DH_PaperOpen"), 0.6f);
+				Say(FText::Format(LOCTEXT("NowOn", "{0} is on."), Name));
+			}
+		}, Why.IsEmpty())];
+	}
+	else
+	{
+		Why = Hers->WhyNotTakeOff(Id);
+		Buttons->AddSlot().AutoWidth()[Do(LOCTEXT("Off", "Take it off"), [this, Hers, Id]
+		{
+			if (Hers->TakeOff(Id))
+			{
+				Owner->Sound(TEXT("SW_DH_PaperClose"), 0.6f);
+			}
+		}, Why.IsEmpty())];
+	}
+	About->AddSlot().AutoHeight().Padding(0, 18, 0, 0)[Buttons];
+	if (!Why.IsEmpty())
+	{
+		About->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[Words(Why, 13, true, FSlateColor(Red()), true)];
+	}
+	if (On && !bOn)
+	{
+		// beside what she has on in the same place
+		About->AddSlot().AutoHeight().Padding(0, 18, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[GarmentPicture(Owner.Get(), *On, Hers->TintOf(On->Id), 48)]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(10, 0, 0, 0)[Words(FText::Format(LOCTEXT("Instead", "You wear: {0}"), On->Name), 13, false, FSlateColor(Soft()), true)]
+		];
+	}
+	V->AddSlot().AutoHeight().Padding(0, 6, 0, 14)[Rule()];
+	V->AddSlot().FillHeight(1.f)
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, 0, 24, 0)[GarmentPicture(Owner.Get(), *G, Tint, 200)]
+		+ SHorizontalBox::Slot().FillWidth(1.f)[About]
+	];
+	return V;
+}
+
+void SDHWatch::Pick(int32 Index)
+{
+	if (Hanging.IsValidIndex(Index) && Index != Picked)
+	{
+		Picked = Index;
+		Answer = FText::GetEmpty();
+		Tint = UDHWardrobe::Get(Owner.Get())->TintOf(Hanging[Index]);
+		Owner->Sound(TEXT("SW_DH_PenTick"), 0.5f);
+		TryOn();
+		BuildDetail();
+	}
+}
+
+void SDHWatch::Colour(int32 To)
+{
+	const FDHGarmentDef* G = Hanging.IsValidIndex(Picked) ? FDHClothingBook::Get().Find(Hanging[Picked]) : nullptr;
+	if (G && G->Tints.Num() > 1)
+	{
+		Tint = (To + G->Tints.Num()) % G->Tints.Num();
+		Owner->Sound(TEXT("SW_DH_PenTick"), 0.4f);
+		TryOn();
+		BuildDetail();
+	}
+}
+
+void SDHWatch::TryOn()
+{
+	UDHWardrobe* Hers = UDHWardrobe::Get(Owner.Get());
+	const FName Id = Hanging.IsValidIndex(Picked) ? Hanging[Picked] : NAME_None;
+	if (Id.IsNone() || (Hers->IsWorn(Id) && Hers->TintOf(Id) == Tint))
+	{
+		Hers->EndTry();
+	}
+	else
+	{
+		Hers->Try(Id, Tint);
+	}
+}
+
+// ---- the other three shelves
+TSharedRef<SWidget> SDHWatch::WeaponDetail(const FDHBelonging& Of)
+{
+	TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
+	ADHAvocet* A = FDHBelongings::Her(Owner.Get());
+	if (!A)
+	{
+		return V;
+	}
+	const TWeakObjectPtr<ADHAvocet> Weak(A);
+	const bool bDragon = Of.Slot == INDEX_NONE;
+	const UDHWeaponData* D = A->Arms->Carried.IsValidIndex(Of.Slot) ? A->Arms->Carried[Of.Slot].Get() : nullptr;
+	if (!D && !bDragon)
+	{
+		return V;
+	}
+	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(Of.Id), 400, 190)];
+	V->AddSlot().AutoHeight().Padding(0, 10, 0, 8)[Words(Of.Name, 26, true)];
+	if (D && !D->Text.IsEmpty())
+	{
+		V->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Words(D->Text, 14, false, FSlateColor(Soft()), true)];
+	}
+	if (D && D->bGun)
+	{
+		// beside the gun in her hand; when this is that one, or none is, beside the next she carries
+		const UDHWeaponData* Other = A->Arms->GetWeapon();
+		if (!Other || !Other->bGun || Other == D)
+		{
+			Other = nullptr;
+			for (const TObjectPtr<UDHWeaponData>& W : A->Arms->Carried)
+			{
+				if (W && W->bGun && W != D)
 				{
-					Head(Kinds[K]);
-					bHead = true;
+					Other = W;
+					break;
 				}
-				Line(D.Id, Owner->Icon(D.Id), D.Name, FText::AsNumber(Me->Count(D.Id)));
 			}
 		}
+		if (Other)
+		{
+			V->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[Words(FText::Format(LOCTEXT("Beside", "Compared with: {0}"), Other->DisplayName), 13, false, FSlateColor(Soft()))];
+		}
+		const auto Line = [&](FText Name, TFunction<float(const UDHWeaponData&)> Value, FText Unit)
+		{
+			float Most = 0.f;
+			for (const TObjectPtr<UDHWeaponData>& W : A->Arms->Carried)
+			{
+				Most = W && W->bGun ? FMath::Max(Most, Value(*W)) : Most;
+			}
+			const float Mine = Value(*D), Theirs = Other ? Value(*Other) : Mine;
+			const int32 N = FMath::RoundToInt(Mine), M = FMath::RoundToInt(Theirs);
+			FNumberFormattingOptions O;
+			O.AlwaysSign = true;
+			V->AddSlot().AutoHeight().Padding(0, 4)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.f)[Words(Name, 14, false, FSlateColor(Soft()))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 12, 0)[Words(N == M ? FText::GetEmpty() : FText::AsNumber(N - M, &O), 14, true, FSlateColor(N > M ? Green() : Red()))]
+					+ SHorizontalBox::Slot().AutoWidth()[Words(Unit.IsEmpty() ? FText::AsNumber(N) : FText::Format(INVTEXT("{0} {1}"), N, Unit), 14, true)]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 3, 0, 0)[Gauge(Mine / FMath::Max(Most, 1.f), {}, 6.f)]
+			];
+		};
+		Line(LOCTEXT("GDamage", "Damage, each shot"), [](const UDHWeaponData& W) { return W.Damage * FMath::Max(W.Pellets, 1); }, FText::GetEmpty());
+		Line(LOCTEXT("GRate", "Shots a minute"), [](const UDHWeaponData& W) { return UDHArsenal::RateOf(W) * 60.f; }, FText::GetEmpty());
+		Line(LOCTEXT("GHolds", "Shots it holds"), [](const UDHWeaponData& W) { return float(W.Capacity); }, FText::GetEmpty());
+		Line(LOCTEXT("GReach", "Range"), [](const UDHWeaponData& W) { return W.Range / 100.f; }, INVTEXT("m"));
+		int32 Loaded = 0, Spare = 0;
+		if (A->Gun->Count(Of.Slot, Loaded, Spare))
+		{
+			V->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[Words(FText::Format(LOCTEXT("Ammo", "Loaded with {0}, {1} more in the pouch."), Loaded, Spare), 15, true)];
+		}
 	}
-	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(470)[List]]
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(40, 0, 0, 0)[Detail.ToSharedRef()];
+	else if (D && D->bThrown)
+	{
+		int32 Loaded = 0, Spare = 0;
+		A->Gun->Count(Of.Slot, Loaded, Spare);
+		V->AddSlot().AutoHeight().Padding(0, 3)[Words(FText::Format(LOCTEXT("Thrown", "Damage {0}, {1} m around. Goes off after {2} seconds."), FMath::RoundToInt(D->Damage), FText::AsNumber(D->BlastRadius / 100.f), FText::AsNumber(D->Fuse)), 15, true, FSlateColor(Ink()), true)];
+		V->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[Words(FText::Format(LOCTEXT("ThrownLeft", "{0} of {1} in the pouch."), Loaded + Spare, D->GetMost()), 15, true)];
+	}
+	else
+	{
+		V->AddSlot().AutoHeight().Padding(0, 3)[Words(bDragon ? Of.Text : LOCTEXT("Blade", "For close work: light and heavy blows, and a guard that turns a blade aside."), 15, false, FSlateColor(Ink()), true)];
+	}
+	const bool bOut = Of.bInUse;
+	V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 20, 0, 0)
+	[
+		Do(bOut ? LOCTEXT("PutAway", "Put it away") : LOCTEXT("Draw", "Take it in hand"), [this, Weak, Slot = Of.Slot, bOut, bDragon]
+		{
+			if (ADHAvocet* Her = Weak.Get())
+			{
+				const int32 To = bOut ? -1 : Slot;
+				const bool bTake = !bOut, bFire = bDragon;		// closing takes the button away, and all it knows
+				Owner->CloseWatch();
+				if (bFire)
+				{
+					Her->TakeDragon(bTake);
+					return;
+				}
+				if (Her->GetDragon())
+				{
+					Her->TakeDragon(false);
+				}
+				Her->Arms->Draw(To);
+			}
+		}, !A->IsHidden())
+	];
+	if (A->IsHidden())
+	{
+		V->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[Words(LOCTEXT("Inside", "Not while you sit in a machine."), 13, true, FSlateColor(Red()))];
+	}
+	return V;
+}
+
+TSharedRef<SWidget> SDHWatch::EquipmentDetail(const FDHBelonging& Of)
+{
+	const FDHCatalogue& C = FDHCatalogue::Get();
+	if (const FDHPartDef* P = C.Part(Of.Id))
+	{
+		const FName Id = Of.Id, On = Of.bInUse ? NAME_None : Id;
+		TSharedRef<SScrollBox> List = SNew(SScrollBox).ScrollBarThickness(FVector2D(5, 5));
+		List->AddSlot().HAlign(HAlign_Center).Padding(0, 0, 8, 6)[DHPicture(Owner->Picture(TEXT("T_DH_Part_") + Id.ToString(), FVector2D(512, 512)), 340, 190)];
+		List->AddSlot().Padding(0, 0, 8, 14)[PartCard(Id)];
+		List->AddSlot().Padding(0, 0, 8, 4)[Words(On.IsNone() ? LOCTEXT("AsFitted", "The machine as it is") : LOCTEXT("IfFitted", "The machine with this fitted instead"), 13, true, FSlateColor(Soft()))];
+		List->AddSlot().Padding(0, 0, 8, 0)[Numbers(P->Machine, [On] { return On; })];
+		return List;
+	}
+	TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
+	const FDHMachineDef* M = C.Machine(Of.Id);
+	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(M ? Owner->Picture(TEXT("T_DH_Cut_") + Of.Id.ToString(), FVector2D(512, 512)) : Owner->Icon(Of.Id), 300, 230)];
+	V->AddSlot().AutoHeight().Padding(0, 12, 0, 8)[Words(Of.Name, 26, true)];
+	V->AddSlot().AutoHeight()[Words(Of.Text, 15, false, FSlateColor(Ink()), true)];
+	if (M)
+	{
+		UDHDeliverySubsystem* Men = UDHDeliverySubsystem::Get(Owner.Get());
+		const FName Id = Of.Id;
+		V->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[Words(TAttribute<FText>::CreateLambda([Men, Id] { return Men ? Men->Describe(Id) : FText::GetEmpty(); }), 14, true, FSlateColor(Green()), true)];
+		V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 20, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[Do(LOCTEXT("Look", "Look at its parts"), [this, Id] { Bay->Go(Id); Turn(EDHWatchPage::Mech); })]
+			+ SHorizontalBox::Slot().AutoWidth()[Do(LOCTEXT("SendPage", "Send for it"), [this] { Turn(EDHWatchPage::Call); })]
+		];
+	}
+	return V;
+}
+
+TSharedRef<SWidget> SDHWatch::FurnitureDetail(const FDHBelonging& Of)
+{
+	const auto Lead = [this](const FVector& At, const FText& Name)
+	{
+		if (UDHMapSubsystem* Map = UDHMapSubsystem::Get(Owner->GetWorld()))
+		{
+			Map->SetGoal(FVector2D(At), Name);
+			Say(FText::Format(LOCTEXT("Led", "{0} is marked on your map."), Name));
+			Owner->Sound(TEXT("SW_DH_PenTick"), 0.6f);
+		}
+	};
+	const UDHMapSubsystem* Map = UDHMapSubsystem::Get(Owner->GetWorld());
+	const UDHCityData* City = Map ? Map->GetCity() : nullptr;
+	const FDHCityMark* Shop = City ? City->Marks.FindByPredicate([](const FDHCityMark& M) { return M.Name == TEXT("furniture_desk"); }) : nullptr;
+	const FVector ShopAt = Shop ? Shop->At : FVector::ZeroVector;
+	const auto ToShop = [Lead, ShopAt] { Lead(ShopAt, LOCTEXT("Joiner", "The Joiner's House")); };
+	TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
+	if (const FDHHomeDef* H = FDHHomeList::Find(Of.Id))
+	{
+		V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(H->Id), 420, 270)];
+		V->AddSlot().AutoHeight().Padding(0, 12, 0, 8)[Words(H->Name, 26, true, FSlateColor(Ink()), true)];
+		V->AddSlot().AutoHeight()[Words(H->Text, 15, false, FSlateColor(Ink()), true)];
+		if (const FDHHomeShell* Shell = FDHHomeList::Shell(H->Shell))
+		{
+			float Ground = 0.f;
+			for (const FDHRoomDef& R : Shell->Rooms)
+			{
+				Ground += R.Round > 0.f ? UE_PI * FMath::Square(R.Round * 0.01f) : 4.f * R.Half.X * R.Half.Y * 0.0001f;
+			}
+			V->AddSlot().AutoHeight().Padding(0, 12, 0, 0)[Words(FText::Format(LOCTEXT("Rooms", "{0} {0}|plural(one=room,other=rooms), {1} square metres"), Shell->Rooms.Num(), FMath::RoundToInt(Ground)), 18, true)];
+		}
+		if (!Of.bInUse)
+		{
+			const int32 Short = H->Price - UDHPlayerProgress::Get(Owner.Get())->GetMarks();
+			V->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[Words(FText::Format(LOCTEXT("PriceOf", "{0} marks"), H->Price), 22, true, FSlateColor(Red()))];
+			V->AddSlot().AutoHeight()[Words(Short > 0 ? FText::Format(LOCTEXT("HomeShort", "You are {0} marks short."), Short) : LOCTEXT("HomeDoor", "It is bought at its own door."), 14, false, FSlateColor(Soft()))];
+		}
+		V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 20, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[Do(LOCTEXT("ToHome", "Mark it on the map"), [Lead, At = H->At, Name = H->Name] { Lead(At, Name); })]
+			+ SHorizontalBox::Slot().AutoWidth()[Do(LOCTEXT("ToShop", "Mark the shop"), ToShop, Shop != nullptr)]
+		];
+		return V;
+	}
+	const FDHFurnitureDef* D = FDHFurnitureList::Find(Of.Id);
+	if (!D)
+	{
+		return V;
+	}
+	const UDHFurnishings* Store = UDHFurnishings::Get(Owner.Get());
+	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(D->Id), 210, 180)];
+	V->AddSlot().AutoHeight().Padding(0, 6, 0, 8)[Words(D->Name, 26, true, FSlateColor(Ink()), true)];
+	V->AddSlot().AutoHeight()[FurnitureMarks(*D)];
+	V->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, 10, 0, 6)[FurnitureMeasure(*D, FVector2D(420, 170))];
+	V->AddSlot().AutoHeight()[Words(D->Text, 14, false, FSlateColor(Soft()), true)];
+	V->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[Words(FText::Format(LOCTEXT("PutBy", "{0} put by, {1} put up at home"), Store->Free(D->Id), Store->Standing(D->Id)), 15, true, FSlateColor(Green()))];
+	return V;
 }
 
 TSharedRef<SWidget> SDHWatch::ThingDetail(FName Id)
 {
 	UDHPlayerProgress* Me = UDHPlayerProgress::Get(Owner.Get());
 	TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
-	if (Id.GetComparisonIndex() == DHWatchLook::Weapon0.GetComparisonIndex())
+	if (!Lying.IsValidIndex(Cursor) || Lying[Cursor].Id != Id)
 	{
-		const int32 Slot = Id.GetNumber() - 1;
-		TActorIterator<ADHAvocet> It(Owner->GetWorld());
-		if (!It || !It->Arms->Carried.IsValidIndex(Slot) || !It->Arms->Carried[Slot])
-		{
-			return V;
-		}
-		ADHAvocet* A = *It;
-		const UDHWeaponData* D = A->Arms->Carried[Slot];
-		V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(D->GetFName()), 400, 230)];
-		V->AddSlot().AutoHeight().Padding(0, 14, 0, 12)[Words(D->DisplayName, 26, true)];
-		if (D->bGun)
-		{
-			V->AddSlot().AutoHeight().Padding(0, 3)[Words(FText::Format(LOCTEXT("GunDamage", "Damage {0}, loaded with {1}, {2} more in the pouch at the start"), FMath::RoundToInt(D->Damage), D->Capacity, D->Spare), 15, false, FSlateColor(Ink()), true)];
-			V->AddSlot().AutoHeight().Padding(0, 3)[Words(FText::Format(LOCTEXT("GunReach", "Carries {0} m, the shot flies {1} m in a second"), FMath::RoundToInt(D->Range / 100.f), FMath::RoundToInt(D->ShotSpeed / 100.f)), 15, false, FSlateColor(Ink()), true)];
-		}
-		else
-		{
-			V->AddSlot().AutoHeight().Padding(0, 3)[Words(LOCTEXT("Blade", "For close work: light and heavy blows, and a guard that turns a blade aside."), 15, false, FSlateColor(Ink()), true)];
-		}
-		const bool bOut = A->Arms->GetDrawn() == Slot;
-		V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 24, 0, 0)
-		[
-			Do(bOut ? LOCTEXT("PutAway", "Put it away") : LOCTEXT("Draw", "Take it in hand"), [this, A = TWeakObjectPtr<ADHAvocet>(A), Slot, bOut]
-			{
-				if (A.IsValid())
-				{
-					Owner->CloseWatch();
-					A->Arms->Draw(bOut ? -1 : Slot);
-				}
-			}, !A->IsHidden())
-		];
 		return V;
+	}
+	const FDHBelonging B = Lying[Cursor];
+	if (Shelf != EDHShelf::Items)
+	{
+		return Shelf == EDHShelf::Weapons ? WeaponDetail(B) : Shelf == EDHShelf::Furniture ? FurnitureDetail(B) : EquipmentDetail(B);
 	}
 	const FDHItemDef* D = FDHCatalogue::Get().Item(Id);
+	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(D ? Id : FName(TEXT("Orders"))), 230, 230)];
+	V->AddSlot().AutoHeight().Padding(0, 14, 0, 12)[Words(B.Name, 26, true, FSlateColor(Ink()), true)];
+	V->AddSlot().AutoHeight()[Words(B.Text, 16, false, FSlateColor(Ink()), true)];
 	if (!D)
 	{
+		V->AddSlot().AutoHeight().Padding(0, 14, 0, 0)[Words(LOCTEXT("PaperOf", "The guild's paper for the work you have taken on."), 14, false, FSlateColor(Soft()), true)];
 		return V;
 	}
-	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(Id), 230, 230)];
-	V->AddSlot().AutoHeight().Padding(0, 14, 0, 12)[Words(D->Name, 26, true)];
-	V->AddSlot().AutoHeight()[Words(D->Text, 16, false, FSlateColor(Ink()), true)];
 	V->AddSlot().AutoHeight().Padding(0, 14, 0, 0)[Words(FText::Format(LOCTEXT("Carried", "You carry {0}. Worth {1} marks each."), Me->Count(Id), D->Value), 14, false, FSlateColor(Soft()))];
 	if (D->Heal > 0.f || D->bRefill)
 	{
@@ -397,40 +968,17 @@ TSharedRef<SWidget> SDHWatch::ThingDetail(FName Id)
 	return V;
 }
 
-// ---------------------------------------------------------------------------------------------- the mech
-void SDHWatch::Swap(int32 Step)
-{
-	const TArray<FDHMachineRecord>& All = UDHMechProgress::Get(Owner.Get())->Now().Machines;
-	const int32 At = All.IndexOfByPredicate([this](const FDHMachineRecord& M) { return M.Id == Machine; });
-	if (All.Num() > 1)
-	{
-		Machine = All[(At + Step + All.Num()) % All.Num()].Id;
-		Cursor = 0;
-		Instead = NAME_None;
-		bDirty = true;
-	}
-}
-
-TSharedRef<SWidget> SDHWatch::Mech()
+// ---------------------------------------------------------------------------------------------- a machine's numbers, for the inventory
+TSharedRef<SWidget> SDHWatch::Numbers(FName Of, TFunction<FName()> With)
 {
 	const UDHMechProgress* Mine = UDHMechProgress::Get(Owner.Get());
-	const FDHCatalogue& C = FDHCatalogue::Get();
-	const FDHMachineDef* D = C.Machine(Machine);
-	if (!D || !Mine->Owns(Machine))
-	{
-		return SNew(SSpacer);
-	}
-	const auto Arrow = [this](const TCHAR* Glyph, int32 Step)
-	{
-		return SNew(SButton).ButtonStyle(Bare()).ContentPadding(FMargin(8, 0)).IsFocusable(false).Cursor(EMouseCursor::Hand).OnClicked_Lambda([this, Step] { Swap(Step); return FReply::Handled(); })
-			[Words(FText::FromString(Glyph), 24, true)];
-	};
-	TSharedRef<SVerticalBox> Numbers = SNew(SVerticalBox);
+	const FDHMachineDef* D = FDHCatalogue::Get().Machine(Of);
+	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
 	for (const FDHStatDef& S : D->Stats)
 	{
-		const float Now = Mine->Stat(Machine, S.Stat) * S.Scale;
-		const auto Then = [this, S, Now] { return Instead.IsNone() ? Now : UDHMechProgress::Get(Owner.Get())->Stat(Machine, S.Stat, Instead) * S.Scale; };
-		Numbers->AddSlot().AutoHeight().Padding(0, 3)
+		const float Now = Mine->Stat(Of, S.Stat) * S.Scale;
+		const auto Then = [this, S, Now, Of, With] { const FName Part = With(); return Part.IsNone() ? Now : UDHMechProgress::Get(Owner.Get())->Stat(Of, S.Stat, Part) * S.Scale; };
+		List->AddSlot().AutoHeight().Padding(0, 3)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()
@@ -451,53 +999,10 @@ TSharedRef<SWidget> SDHWatch::Mech()
 			]
 		];
 	}
-	TSharedRef<SVerticalBox> Slots = SNew(SVerticalBox);
-	for (const FDHSlotDef& S : C.Slots)
-	{
-		if (!C.Parts.ContainsByPredicate([&](const FDHPartDef& P) { return P.Slot == S.Id && P.Machine == Machine; }))
-		{
-			continue;
-		}
-		const FDHPartDef* P = C.Part(Mine->Fitted(Machine, S.Id));
-		const bool bOpen = Mine->SlotOpen(S);
-		const int32 Level = P ? Mine->LevelOf(P->Id) : 0;
-		Slots->AddSlot().AutoHeight()
-		[
-			Row(Rows.Add(S.Id), SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[Words(S.Name, 12, false, FSlateColor(Soft()))]
-				+ SVerticalBox::Slot().AutoHeight()
-				[
-					Words(!bOpen ? LOCTEXT("Shut", "Not mounted") : !P ? LOCTEXT("Empty", "Empty") : Level ? FText::Format(LOCTEXT("PartLevel", "{0}  +{1}"), P->Name, Level) : P->Name, 15, true, FSlateColor(bOpen && P ? Ink() : Soft()))
-				], 50)
-		];
-	}
-	if (!Rows.Num())
-	{
-		Slots->AddSlot().AutoHeight().Padding(4, 8)[Words(LOCTEXT("NoSlots", "The crew keeps this one as it is. There are no parts for it yet."), 15, false, FSlateColor(Soft()), true)];
-	}
-	const bool bMore = Mine->Now().Machines.Num() > 1;
-	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth()
-		[
-			SNew(SBox).WidthOverride(330)
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()
-				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth()[bMore ? StaticCastSharedRef<SWidget>(Arrow(TEXT("\x2039"), -1)) : SNullWidget::NullWidget]
-					+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)[Words(D->Name, 20, true)]
-					+ SHorizontalBox::Slot().AutoWidth()[bMore ? StaticCastSharedRef<SWidget>(Arrow(TEXT("\x203A"), 1)) : SNullWidget::NullWidget]
-				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Picture(TEXT("T_DH_Cut_") + Machine.ToString(), FVector2D(512, 512)), 330, 236)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)[Numbers]
-			]
-		]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(28, 0, 0, 0)[SNew(SBox).WidthOverride(270)[Slots]]
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(28, 0, 0, 0)[Detail.ToSharedRef()];
+	return List;
 }
 
-TSharedRef<SWidget> SDHWatch::PartCard(FName Id, bool bWorks)
+TSharedRef<SWidget> SDHWatch::PartCard(FName Id)
 {
 	const FDHCatalogue& C = FDHCatalogue::Get();
 	const FDHPartDef* P = C.Part(Id);
@@ -572,183 +1077,7 @@ TSharedRef<SWidget> SDHWatch::PartCard(FName Id, bool bWorks)
 	{
 		V->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[Words(Why, 13, true, FSlateColor(Red()), true)];
 	}
-	// looking at another part shows what it would change in the numbers on the left
-	const FName Mark = Id;
-	const TSharedRef<SBorder> Card = SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Light().CopyWithNewOpacity(bOn ? 0.75f : 0.45f)).Padding(FMargin(14, 11))[V];
-	if (!bWorks && !bOn)
-	{
-		Card->SetOnMouseEnter(FNoReplyPointerEventHandler::CreateLambda([this, Mark](const FGeometry&, const FPointerEvent&) { Instead = Mark; }));
-		Card->SetOnMouseLeave(FSimpleNoReplyPointerEventHandler::CreateLambda([this](const FPointerEvent&) { Instead = NAME_None; }));
-	}
-	return Card;
-}
-
-TSharedRef<SWidget> SDHWatch::SlotDetail(FName Slot)
-{
-	const FDHCatalogue& C = FDHCatalogue::Get();
-	const FDHSlotDef* S = C.Slot(Slot);
-	const UDHMechProgress* Mine = UDHMechProgress::Get(Owner.Get());
-	TSharedRef<SScrollBox> List = SNew(SScrollBox).ScrollBarThickness(FVector2D(5, 5));
-	List->AddSlot().Padding(0, 0, 0, 8)[Words(S->Name, 22, true)];
-	if (!Mine->SlotOpen(*S))
-	{
-		const FDHResearchDef* R = C.Project(S->Research);
-		List->AddSlot().Padding(0, 0, 0, 10)[Words(FText::Format(LOCTEXT("SlotNeeds", "Opened by research: {0}."), R ? R->Name : FText::GetEmpty()), 14, false, FSlateColor(Red()), true)];
-	}
-	const FName On = Mine->Fitted(Machine, Slot);
-	TArray<const FDHPartDef*> Fits;
-	for (const FDHPartDef& P : C.Parts)
-	{
-		if (P.Slot == Slot && P.Machine == Machine)
-		{
-			Fits.Insert(&P, P.Id == On ? 0 : Fits.Num());
-		}
-	}
-	for (const FDHPartDef* P : Fits)
-	{
-		List->AddSlot().Padding(0, 0, 6, 10)[PartCard(P->Id, false)];
-	}
-	return List;
-}
-
-// ---------------------------------------------------------------------------------------------- the works
-/** The lines between the projects, and nothing else. */
-class SDHTreeLines : public SLeafWidget
-{
-public:
-	SLATE_BEGIN_ARGS(SDHTreeLines) {}
-	SLATE_END_ARGS()
-	void Construct(const FArguments&) { SetVisibility(EVisibility::HitTestInvisible); }
-	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(1, 1); }
-	TArray<TTuple<FVector2f, FVector2f, bool>> Lines;
-	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const override
-	{
-		for (const TTuple<FVector2f, FVector2f, bool>& L : Lines)
-		{
-			const FVector2f A = L.Get<0>(), B = L.Get<1>();
-			TArray<FVector2f> P;
-			for (int32 I = 0; I <= 16; ++I)
-			{
-				const float T = I / 16.f;
-				P.Add(FVector2f(FMath::Lerp(A.X, B.X, T), FMath::Lerp(A.Y, B.Y, FMath::SmoothStep(0.f, 1.f, T)) + 0.8f * FMath::Sin(T * 13.f + A.Y)));
-			}
-			FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), P, ESlateDrawEffect::None, (L.Get<2>() ? Green() : Soft().CopyWithNewOpacity(0.7f)) * Style.GetColorAndOpacityTint(), true, L.Get<2>() ? 3.f : 2.f);
-		}
-		return Layer;
-	}
-};
-
-TSharedRef<SWidget> SDHWatch::Works()
-{
-	const FDHCatalogue& C = FDHCatalogue::Get();
-	const UDHWorldProgress* World = UDHWorldProgress::Get(Owner.Get());
-	const UDHMechProgress* Mine = UDHMechProgress::Get(Owner.Get());
-	constexpr float W = 186.f, H = 80.f, DX = 214.f, DY = 96.f;
-	TSharedRef<SDHTreeLines> Lines = SNew(SDHTreeLines);
-	TSharedRef<SCanvas> Tree = SNew(SCanvas);
-	for (const FDHResearchDef& R : C.Research)
-	{
-		const FVector2f At(R.X * DX, R.Y * DY);
-		for (const FName N : R.Needs)
-		{
-			if (const FDHResearchDef* From = C.Project(N))
-			{
-				Lines->Lines.Add(MakeTuple(FVector2f(From->X * DX + W, From->Y * DY + H * 0.5f), At + FVector2f(0, H * 0.5f), World->Knows(N)));
-			}
-		}
-		const int32 Index = Rows.Add(R.Id);
-		const FName Id = R.Id;
-		const auto Colour = [this, World, Id, Index]
-		{
-			return World->Knows(Id) ? Green() : World->Now().Project == Id ? Red() : World->WhyNotStudy(Id).IsEmpty() ? Ink() : Soft();
-		};
-		Tree->AddSlot().Position(FVector2D(At)).Size(FVector2D(W, H))
-		[
-			SNew(SButton).ButtonStyle(Bare()).ContentPadding(0).IsFocusable(false).Cursor(EMouseCursor::Hand).HAlign(HAlign_Fill).VAlign(VAlign_Fill)
-			.OnClicked_Lambda([this, Index] { Choose(Index); return FReply::Handled(); })
-			[
-				SNew(SBorder).BorderImage(Flat()).Padding(FMargin(2.5f)).BorderBackgroundColor_Lambda([Colour] { return FSlateColor(Colour()); })
-				[
-					SNew(SBorder).BorderImage(Flat()).Padding(FMargin(10, 6)).BorderBackgroundColor_Lambda([this, Index] { return FSlateColor(Cursor == Index ? Wash() : Light()); })
-					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()[Words(FText::FromName(R.Branch), 11, false, FSlateColor(Soft()))]
-						+ SVerticalBox::Slot().FillHeight(1.f)[Words(R.Name, 13, true, FSlateColor(Ink()), true)]
-						+ SVerticalBox::Slot().AutoHeight()
-						[
-							SNew(SBox).Visibility_Lambda([World, Id] { return World->Now().Project == Id ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-							[
-								Gauge(TAttribute<float>::CreateLambda([World, T = R.Time] { return 1.f - World->Now().ProjectLeft / FMath::Max(T, 1.f); }), {}, 5.f)
-							]
-						]
-					]
-				]
-			]
-		];
-	}
-	const auto Status = [World, Mine]
-	{
-		const FDHResearchDef* R = FDHCatalogue::Get().Project(World->Now().Project);
-		const FDHPartDef* P = FDHCatalogue::Get().Part(Mine->Now().Building);
-		return FText::Format(LOCTEXT("Status", "Research: {0}      Workshop: {1}"),
-			!World->Now().bResearch ? LOCTEXT("NoAccess", "no access yet") : R ? FText::Format(LOCTEXT("Timed", "{0}, {1} s"), R->Name, FMath::CeilToInt(World->Now().ProjectLeft)) : LOCTEXT("Idle", "idle"),
-			P ? FText::Format(LOCTEXT("Timed", "{0}, {1} s"), P->Name, FMath::CeilToInt(Mine->Now().BuildLeft)) : LOCTEXT("Idle", "idle"));
-	};
-	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth()
-		[
-			SNew(SBox).WidthOverride(624)
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 18)[Words(TAttribute<FText>::CreateLambda(Status), 14, true, FSlateColor(Soft()))]
-				+ SVerticalBox::Slot().FillHeight(1.f)
-				[
-					SNew(SOverlay)
-					+ SOverlay::Slot()[Lines]
-					+ SOverlay::Slot()[Tree]
-				]
-			]
-		]
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(24, 0, 0, 0)[Detail.ToSharedRef()];
-}
-
-TSharedRef<SWidget> SDHWatch::ProjectDetail(FName Id)
-{
-	const FDHCatalogue& C = FDHCatalogue::Get();
-	const FDHResearchDef* R = C.Project(Id);
-	UDHWorldProgress* World = UDHWorldProgress::Get(Owner.Get());
-	const UDHPlayerProgress* Me = UDHPlayerProgress::Get(Owner.Get());
-	TSharedRef<SScrollBox> V = SNew(SScrollBox).ScrollBarThickness(FVector2D(5, 5));
-	V->AddSlot()[Words(R->Name, 22, true, FSlateColor(Ink()), true)];
-	V->AddSlot().Padding(0, 4, 0, 10)[Words(R->Text, 14, false, FSlateColor(Ink()), true)];
-	if (World->Knows(Id))
-	{
-		V->AddSlot().Padding(0, 0, 0, 12)[Words(LOCTEXT("Known", "Researched"), 14, true, FSlateColor(Green()))];
-	}
-	else if (World->Now().Project == Id)
-	{
-		V->AddSlot().Padding(0, 0, 0, 12)[Words(TAttribute<FText>::CreateLambda([World] { return FText::Format(LOCTEXT("AtIt", "The engineers are at it: {0} s"), FMath::CeilToInt(World->Now().ProjectLeft)); }), 14, true, FSlateColor(Red()))];
-	}
-	else
-	{
-		const FText Why = World->WhyNotStudy(Id);
-		V->AddSlot().Padding(0, 0, 0, 8)[Words(FText::Format(LOCTEXT("StudyCost", "{0},  {1} seconds"), DHNeeds(R->Marks, {{TEXT("Notes"), R->Notes}}, Me), FMath::RoundToInt(R->Time)), 13, false, FSlateColor(Soft()), true)];
-		V->AddSlot().HAlign(HAlign_Left)[Do(LOCTEXT("Study", "Begin research"), [this, World, Id] { if (World->Study(Id)) { Owner->Sound(TEXT("SW_DH_PaperOpen"), 0.6f); Say(LOCTEXT("StudyBegun", "The engineers have begun.")); } }, Why.IsEmpty())];
-		if (!Why.IsEmpty())
-		{
-			V->AddSlot().Padding(0, 6, 0, 0)[Words(Why, 13, true, FSlateColor(Red()), true)];
-		}
-		V->AddSlot().Padding(0, 0, 0, 14)[SNew(SSpacer)];
-	}
-	V->AddSlot().Padding(0, 0, 0, 6)[Words(LOCTEXT("Opens", "What comes of it"), 13, true, FSlateColor(Soft()))];
-	for (const FDHPartDef& P : C.Parts)
-	{
-		if (P.Research == Id)
-		{
-			V->AddSlot().Padding(0, 0, 6, 10)[PartCard(P.Id, true)];
-		}
-	}
-	return V;
+	return SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Light().CopyWithNewOpacity(bOn ? 0.75f : 0.45f)).Padding(FMargin(14, 11))[V];
 }
 
 // ---------------------------------------------------------------------------------------------- how far she has come
@@ -846,7 +1175,7 @@ TSharedRef<SWidget> SDHWatch::Call()
 		const FName Id = D.Id;
 		const bool bMine = Mine->Owns(Id);
 		const int32 Index = Rows.Add(Id);
-		const auto Ready = [Men, Mine, Id] { const EDHMachineState S = Men->StateOf(Id); return S == EDHMachineState::Home || S == EDHMachineState::Out || (S == EDHMachineState::None && Mine->WhyNotAcquire(Id).IsEmpty()); };
+		const auto Ready = [Men, Mine, Id] { const EDHMachineState S = Men->StateOf(Id); return (S == EDHMachineState::None || Men->WhyNotHere().IsEmpty()) && (S == EDHMachineState::Home || S == EDHMachineState::Out || (S == EDHMachineState::None && Mine->WhyNotAcquire(Id).IsEmpty())); };
 		const auto Ask = [this, Men, Mine, Id]
 		{
 			if (!Mine->Owns(Id))
@@ -920,7 +1249,11 @@ FReply SDHWatch::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 		}
 	};
 	const auto Move = [this, N](int32 Step) { Choose((Cursor + Step + N) % N); };
-	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || FDHKeys::Is(EDHAct::Watch, K))
+	if (AtHangar() && !UDHWatchSubsystem::Closes(K) && Bay->Key(K))
+	{
+		// one step of its own
+	}
+	else if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || UDHWatchSubsystem::Closes(K))
 	{
 		Owner->CloseWatch();
 	}
@@ -932,6 +1265,22 @@ FReply SDHWatch::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 	{
 		Turn(EDHWatchPage(int32(Page) + 1));
 	}
+	else if (Page == EDHWatchPage::Things && (K == EKeys::One || K == EKeys::Two || K == EKeys::Three || K == EKeys::Four || K == EKeys::Five))
+	{
+		Take(K == EKeys::One ? EDHShelf::Clothing : K == EKeys::Two ? EDHShelf::Weapons : K == EKeys::Three ? EDHShelf::Items : K == EKeys::Four ? EDHShelf::Equipment : EDHShelf::Furniture);
+	}
+	else if (Page == EDHWatchPage::Things && (K == EKeys::Gamepad_LeftTrigger || K == EKeys::Gamepad_RightTrigger))
+	{
+		Take(EDHShelf((int32(Shelf) + (K == EKeys::Gamepad_LeftTrigger ? int32(EDHShelf::Num) - 1 : 1)) % int32(EDHShelf::Num)));
+	}
+	else if (AtClothes() && (K == EKeys::Z || K == EKeys::X))
+	{
+		UDHBoutiqueSubsystem::Get(Owner.Get())->TurnLook(K == EKeys::Z ? -22.5f : 22.5f);
+	}
+	else if (AtClothes() && (K == EKeys::C || K == EKeys::Gamepad_RightThumbstick))
+	{
+		Colour(Tint + 1);
+	}
 	else if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up)
 	{
 		Move(-1);
@@ -942,11 +1291,11 @@ FReply SDHWatch::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 	}
 	else if (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left)
 	{
-		Page == EDHWatchPage::Mech ? Swap(-1) : Move(-1);
+		AtClothes() ? Pick(Picked - 1) : Move(-1);
 	}
 	else if (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right)
 	{
-		Page == EDHWatchPage::Mech ? Swap(1) : Move(1);
+		AtClothes() ? Pick(Picked + 1) : Move(1);
 	}
 	else if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom)
 	{
@@ -959,31 +1308,60 @@ FReply SDHWatch::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 	return FReply::Handled();
 }
 
-FReply SDHWatch::OnMouseButtonDown(const FGeometry&, const FPointerEvent&)
+FReply SDHWatch::OnMouseButtonDown(const FGeometry& Geo, const FPointerEvent& Event)
 {
-	return FReply::Handled().SetUserFocus(SharedThis(this));
+	const FReply R = FReply::Handled().SetUserFocus(SharedThis(this));
+	if (AtHangar())
+	{
+		bDrags = true;
+		return FReply(R).CaptureMouse(SharedThis(this));
+	}
+	return AtClothes() && Turning.Down(Owner.Get(), Geo, Event) ? FReply(R).CaptureMouse(SharedThis(this)) : R;
 }
+
+FReply SDHWatch::OnMouseButtonUp(const FGeometry&, const FPointerEvent&)
+{
+	Turning.bHeld = bDrags = false;
+	return FReply::Handled().ReleaseMouseCapture();
+}
+
+FReply SDHWatch::OnMouseMove(const FGeometry&, const FPointerEvent& Event)
+{
+	UDHHangarSubsystem* H = bDrags ? UDHHangarSubsystem::Get(Owner.Get()) : nullptr;
+	if (H && AtHangar())
+	{
+		H->Turn(-0.35f * float(Event.GetCursorDelta().X));
+		return FReply::Handled();
+	}
+	return AtClothes() && Turning.Move(Owner.Get(), Event) ? FReply::Handled() : FReply::Unhandled();
+}
+
+FReply SDHWatch::OnMouseWheel(const FGeometry& Geo, const FPointerEvent& Event)
+{
+	UDHHangarSubsystem* H = AtHangar() ? UDHHangarSubsystem::Get(Owner.Get()) : nullptr;
+	if (H)
+	{
+		H->Nearer(Event.GetWheelDelta());
+		return FReply::Handled();
+	}
+	return AtClothes() && Turning.Wheel(Owner.Get(), Geo, Event) ? FReply::Handled() : FReply::Unhandled();
+}
+
 
 int32 SDHWatch::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
 {
 	using namespace DHWatchLook;
 	const FVector2f Size = Geo.GetLocalSize();
-	const float K = FMath::Min(Size.X / WindowW, Size.Y / WindowH);
-	const FVector2f Zero(Size.X - WindowW * K, (Size.Y - WindowH * K) * 0.5f);
-	if (Shown > 0.02f)
+	// the watch's own face: the hour of the world, and a red hand on the page
+	const auto Face = [&](const FVector2f& D, float R, float K, int32 Base)
 	{
-		const float Out1 = FMath::InterpEaseOut(0.f, 1.f, Shown, 2.5f);
-		const FVector2f D = Zero + Dial * K;
-		Sheet(Out, Layer, Geo, Zero + FVector2f(SheetX + SheetW * (1.f - Out1), SheetY) * K, FVector2f(SheetW * Out1, SheetH) * K, K, 1.7f);
-		// the watch's own face: the hour of the world, and a red hand on the page
-		const float R = DialR * K;
-		Disc(Out, Layer + 4, Geo, D + FVector2f(4, 6) * K, R * 1.12f, FLinearColor(0.02f, 0.01f, 0.f, 0.f), FLinearColor(0.02f, 0.01f, 0.f, 0.7f));
-		Disc(Out, Layer + 5, Geo, D, R, Hex(TEXT("6B4A1C")), Hex(TEXT("D8B066")));
-		Ring(Out, Layer + 6, Geo, D, R, Ink(), 3.5f * K);
-		Disc(Out, Layer + 6, Geo, D, R * 0.84f, Hex(TEXT("DCCB9F")), Light());
-		Ring(Out, Layer + 7, Geo, D, R * 0.84f, Ink(), 2.f * K);
+		Disc(Out, Base + 4, Geo, D + FVector2f(4, 6) * K, R * 1.12f, FLinearColor(0.02f, 0.01f, 0.f, 0.f), FLinearColor(0.02f, 0.01f, 0.f, 0.7f));
+		Disc(Out, Base + 5, Geo, D, R, Hex(TEXT("6B4A1C")), Hex(TEXT("D8B066")));
+		Ring(Out, Base + 6, Geo, D, R, Ink(), 3.5f * K);
+		Disc(Out, Base + 6, Geo, D, R * 0.84f, Hex(TEXT("DCCB9F")), Light());
+		Ring(Out, Base + 7, Geo, D, R * 0.84f, Ink(), 2.f * K);
 		const auto Way = [](float Turn) { return FVector2f(FMath::Sin(Turn * UE_TWO_PI), -FMath::Cos(Turn * UE_TWO_PI)); };
-		const auto Line = [&](const FVector2f& A, const FVector2f& B, const FLinearColor& C, float Thick) { FSlateDrawElement::MakeLines(Out, Layer + 8, Geo.ToPaintGeometry(), TArray<FVector2f>{A, B}, ESlateDrawEffect::None, C, true, Thick * K); };
+		const auto Line = [&](const FVector2f& A, const FVector2f& B, const FLinearColor& C, float Thick) { FSlateDrawElement::MakeLines(Out, Base + 8, Geo.ToPaintGeometry(), TArray<FVector2f>{A, B}, ESlateDrawEffect::None, C, true, Thick * K); };
 		for (int32 I = 0; I < 60; ++I)
 		{
 			const FVector2f W = Way(I / 60.f);
@@ -995,9 +1373,23 @@ int32 SDHWatch::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const FSla
 		Line(D - A * R * 0.1f, D + A * R * 0.42f, Ink(), 5.f);
 		Line(D - B * R * 0.12f, D + B * R * 0.64f, Ink(), 3.2f);
 		Line(D - P * R * 0.2f, D + P * R * 0.76f, Red(), 2.2f);
-		Disc(Out, Layer + 9, Geo, D, R * 0.075f, Ink(), Brass());
+		Disc(Out, Base + 9, Geo, D, R * 0.075f, Ink(), Brass());
+	};
+	const float K = FMath::Min(Size.X / WindowW, Size.Y / WindowH), Out1 = FMath::InterpEaseOut(0.f, 1.f, Shown, 2.5f);
+	const FVector2f Zero(Size.X - WindowW * K, (Size.Y - WindowH * K) * 0.5f);
+	if (Shown > 0.02f && bSheet && !bAway)
+	{
+		Sheet(Out, Layer, Geo, Zero + FVector2f(SheetX + SheetW * (1.f - Out1), SheetY) * K, FVector2f(SheetW * Out1, SheetH) * K, K, 1.7f);
 	}
-	return SCompoundWidget::OnPaint(Args, Geo, Cull, Out, Layer + 10, Style, bEnabled);
+	Layer = SCompoundWidget::OnPaint(Args, Geo, Cull, Out, Layer + 10, Style, bEnabled);
+	if (Shown > 0.02f)
+	{
+		// The face is there on every page. On the wide ones it lies on the corner of their top sheet; it goes over there while its glass opens.
+		const float KBay = Bay->GetScale(), To = FMath::SmoothStep(0.f, 0.8f, Go);
+		Face(FMath::Lerp(Zero + Dial * K, FVector2f(92.f, 59.f) * KBay, To), FMath::Lerp(DialR * K * Out1, 53.f * KBay, To), FMath::Lerp(K, KBay, To), Layer + 1);
+		Layer += 12;
+	}
+	return Layer;
 }
 
 }

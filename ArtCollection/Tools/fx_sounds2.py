@@ -91,6 +91,281 @@ def FootFar(i):
     return open_air(x, .75, ((.17 + .03 * i, .7), (.36, .5), (.66, .32), (.98, .2)), 2.6, 1500, .55)
 
 
+# =============================================================================== the arsenal of the gunsmith (weapons.json): each has its own note, so one knows it blind
+@snd(4, 1.6)
+def FootCourier(i):
+    """the light pistol: a snap, dry and small, the slide right behind it"""
+    s = .6
+    x = np.zeros(N(s))
+    put(x, crack(.13), 0, .7)
+    put(x, blast(.52 * rnd(.94, 1.06)), .0006, 2.0)
+    put(x, sub(.2, 265 * rnd(.96, 1.04), 84, .013, .036, 1.7), 0, 1.0)
+    put(x, voice(.2, 2700, 1480 * rnd(.97, 1.03), .010, .030), .0005, .62)
+    put(x, torn(.25, 13000, 620, .014, .024), .0005, .8)
+    put(x, clack(.12, 2600 * rnd(.95, 1.05), .012, 70 + i, .3), .040, .30)
+    x = gate(press(x, .32, 3.5), .36, .08, 8000)
+    return open_air(x, .11, long=1., tau=.2)
+
+
+@snd(3, 2.1)
+def FootMarshal(i):
+    """the revolver: hard and round, a bell in it, and long enough to be respected"""
+    s = 1.4
+    x = np.zeros(N(s))
+    put(x, crack(.2), 0, .9)
+    put(x, blast(1.25), .0007, 2.4)
+    put(x, sub(.55, 190 + 8 * i, 47, .030, .10, 2.), 0, 1.45)
+    put(x, voice(.6, 1750, 820 + 20 * i, .022, .11, 2.1), .0008, .90)
+    put(x, torn(.6, 10500, 300, .034, .06), .0006, 1.05)
+    put(x, struck(.55, 820 + 20 * i, .10, 82 + i), .003, .16)
+    x = gate(press(x, .31, 4.5), .55, .19, 6500)
+    return open_air(x, .22)
+
+
+@snd(3, 2.4)
+def FootDromedary(i):
+    """four chambers, each as thick as a thumb: a door slammed by a giant. The air comes back after it"""
+    s = 2.1
+    x = np.zeros(N(s))
+    put(x, crack(.26), 0, .9)
+    put(x, blast(2.3), .0007, 2.5)
+    put(x, blast(1.5), .0034, 1.2)
+    put(x, sub(.95, 150 + 6 * i, 34, .042, .20, 2.6), 0, 1.9)
+    put(x, voice(.7, 1150, 520 + 12 * i, .034, .14, 2.6), .001, .95)
+    put(x, torn(1.0, 8200, 180, .060, .11), .0008, 1.35)
+    put(x, struck(.6, 520 + 12 * i, .12, 92 + i), .004, .15)
+    put(x, shocks(1.2, 480 * np.exp(-((T(1.2) - .2) / .18) ** 2), 1.1, .05, .6), .05, .22)
+    x = gate(press(x, .29, 5), .66, .24, 5200)
+    return open_air(x, .30)
+
+
+@snd(3, 2.2)
+def FootSweeper(i):
+    """the pump gun: wide and flat, the shot tears the air open. The pump is a sound of its own (GunPump)"""
+    s = 1.5
+    x = np.zeros(N(s))
+    put(x, blast(1.7), 0, 2.4)
+    put(x, sub(.65, 172 + 8 * i, 43, .032, .12, 2.2), 0, 1.6)
+    put(x, voice(.45, 1250, 600 + 16 * i, .026, .075, 2.3), .001, .72)
+    put(x, torn(.8, 11500, 260, .048, .085), .0006, 1.4)
+    put(x, shocks(.4, 3400 * np.exp(-T(.4) / .04), .9, .03, .3), .003, .30)
+    x = gate(press(x, .30, 4.5), .60, .20, 6200)
+    return open_air(x, .23)
+
+
+@snd(3, 1.9)
+def FootLongreach(i):
+    """the long rifle: the whip first, the boom under it, and then the valley gives it back"""
+    s = 1.8
+    x = np.zeros(N(s))
+    put(x, crack(.17), 0, 1.5)
+    put(x, blast(.95), .0011, 2.2)
+    put(x, sub(.5, 215 + 8 * i, 50, .024, .09, 2.), .0005, 1.3)
+    put(x, voice(.5, 3100, 1240 + 30 * i, .016, .085, 2.), .0006, .82)
+    put(x, torn(.6, 15000, 380, .026, .05), .0004, 1.15)
+    x = gate(press(x, .31, 4), .46, .15, 8000)
+    return open_air(x, .42, ((.19, .55), (.41 + .02 * i, .42), (.78, .26), (1.15, .15)), 2.4, 3200, .5)
+
+
+@snd(5, 1.9)
+def FootLevy(i):
+    """the garrison's automatic: deeper than the repeater and square, one beats time with it"""
+    s = .8
+    x = np.zeros(N(s))
+    put(x, crack(.17), 0, .85)
+    put(x, blast(.9 * rnd(.94, 1.07)), .0008, 2.3)
+    put(x, sub(.32, 205 * rnd(.96, 1.04), 56, .020, .060, 2.), 0, 1.5)
+    put(x, voice(.24, 1650, 760 * rnd(.97, 1.03), .014, .040, 2.), .0006, .74)
+    put(x, torn(.4, 10500, 340, .024, .036), .0006, 1.0)
+    put(x, clack(.16, 1180 * rnd(.95, 1.05), .022, 100 + i, .6), .038, .28)
+    x = gate(press(x, .31, 4.2), .45, .10, 6800)
+    return open_air(x, .14, long=1.2, tau=.25)
+
+
+# ------------------------------------------------------------------------------- the hands at the gun. Played by the marks of the clips: snd_GunPump, snd_RoundIn, ...
+def works(s, *what):
+    """steel parts one after the other: (when, note, how long it rings, which, weight, loudness)"""
+    x = np.zeros(N(s))
+    for at, f, tau, sd, thud, g in what:
+        put(x, clack(min(s - at, .3), f, tau, sd, thud), at, g)
+    return x
+
+
+def slid(s, lo, hi, g=.3):
+    """steel on oiled steel"""
+    t = T(s) / s
+    return moving(band(noise(s), 500, 12000), lo + (hi - lo) * t) * np.sin(np.pi * np.clip(t, 0, 1)) ** .7 * (.6 + .4 * smooth(N(s), 160)) * g
+
+
+@snd(1, 1.5)
+def BarrelOpen(i):
+    x = works(.45, (0, 1350, .018, 501, .5, .8), (.10, 700, .035, 502, .9, .7))
+    put(x, slid(.09, 1400, 2600), .015)
+    return x
+
+
+@snd(1, 1.7)
+def BarrelShut(i):
+    x = works(.45, (.05, 820, .040, 503, 1.1, 1.), (.062, 1720, .020, 504, .3, .5))
+    put(x, slid(.05, 2400, 1500), 0)
+    return x
+
+
+@snd(3, 1.2)
+def ShellOut(i):
+    """an empty case: it leaves, and is heard on the ground"""
+    x = np.zeros(N(.9))
+    put(x, struck(.2, 2500 + 160 * i, .035, 510 + i), 0, .5)
+    for k, (at, g) in enumerate(((.34, 1.), (.45 + .01 * i, .5), (.52 + .012 * i, .28), (.565 + .012 * i, .15))):
+        put(x, struck(.28, 3300 + 210 * i + 40 * k, .055, 520 + i), at, .55 * g)
+    return x
+
+
+@snd(3, 1.5)
+def RoundIn(i):
+    """one cartridge pushed home with the thumb"""
+    x = works(.32, (.045, 1500 + 70 * i, .012, 530 + i, .8, .9), (.085, 2300 + 90 * i, .010, 534 + i, .2, .35))
+    put(x, slid(.05, 1700, 3000, .35), 0)
+    return x
+
+
+@snd(1, 1.5)
+def MagOut(i):
+    x = works(.4, (0, 2050, .012, 540, .3, .6), (.075, 930, .024, 541, .7, .7))
+    put(x, slid(.09, 2700, 1300, .4), .010)
+    return x
+
+
+@snd(1, 1.7)
+def MagIn(i):
+    x = works(.4, (.055, 760, .026, 542, 1.2, 1.), (.070, 1850, .014, 543, .2, .55))
+    put(x, slid(.055, 1300, 2600, .4), 0)
+    return x
+
+
+@snd(1, 1.7)
+def GunBolt(i):
+    """drawn back, let go"""
+    x = works(.5, (0, 1250, .016, 550, .5, .7), (.165, 1020, .030, 551, 1., 1.), (.178, 2100, .016, 552, .2, .5))
+    put(x, slid(.11, 1500, 3200, .4), .012)
+    put(x, slid(.035, 3600, 1700, .4), .130)
+    return x
+
+
+@snd(2, 1.9)
+def GunPump(i):
+    """back and forth: the sound that clears a room without a shot"""
+    x = works(.62, (.0, 900, .018, 560, .7, .5), (.105, 620 + 20 * i, .034, 561, 1.2, 1.), (.265, 760 + 20 * i, .036, 562, 1.2, 1.), (.278, 1650, .018, 563, .3, .5))
+    put(x, slid(.10, 900, 2300, .55), .008)
+    put(x, slid(.09, 2300, 1000, .55), .180)
+    return x
+
+
+@snd(1, 1.4)
+def DrumOut(i):
+    x = works(.4, (0, 1700, .014, 570, .4, .7), (.07, 1150, .050, 571, .6, .7))
+    return x
+
+
+@snd(1, 1.6)
+def DrumShut(i):
+    return works(.4, (0, 980, .040, 572, .9, 1.), (.013, 2250, .020, 573, .2, .5))
+
+
+@snd(2, 1.2)
+def DrumTurn(i):
+    """spun with the thumb, it runs out"""
+    x = np.zeros(N(.75))
+    at = 0.
+    for k in range(13):
+        put(x, clack(.05, 2700 + 60 * (k % 3) + 80 * i, .006, 580 + k % 3, .15), at, .55 * (1 - k / 16))
+        at += .022 * 1.105 ** k
+    return x
+
+
+@snd(1, 1.6)
+def ClipIn(i):
+    """eight at once, pressed down against the spring"""
+    x = np.zeros(N(.5))
+    for k in range(6):
+        put(x, clack(.06, 1900 + 70 * k, .008, 590 + k, .4), .018 * k, .35)
+    put(x, clack(.25, 880, .030, 597, 1.1), .125, 1.)
+    put(x, clack(.2, 2400, .016, 598, .2), .205, .4)
+    return x
+
+
+@snd(1, 1.3)
+def GunCock(i):
+    return works(.25, (0, 1950, .008, 600, .3, .5), (.045, 1380, .014, 601, .5, .9))
+
+
+@snd(1, 1.2)
+def GunEmpty(i):
+    """the hammer falls on nothing"""
+    return works(.2, (0, 1620, .010, 602, .5, 1.))
+
+
+@snd(2, 1.2)
+def GunRaise(i):
+    """a long gun comes up: strap, wood, one loose ring"""
+    x = np.zeros(N(.45))
+    put(x, band(noise(.3), 500, 4200) * np.sin(np.pi * T(.3) / .3) ** 1.4 * (.4 + .6 * smooth(N(.3), 38)), 0, .5)
+    put(x, clack(.2, 1500 + 120 * i, .014, 610 + i, .4), .16, .35)
+    put(x, sub(.12, 210, 110, .015, .03), .17, .25)
+    return x
+
+
+# ------------------------------------------------------------------------------- what is thrown
+@snd(1, 1.4)
+def BombPin(i):
+    """the ring comes out, the lever flies"""
+    x = works(.6, (0, 2850, .020, 620, .15, .6), (.21, 1980, .060, 621, .4, .9))
+    put(x, slid(.07, 3000, 5200, .4), .02)
+    return x
+
+
+@snd(3, 1.5)
+def BombBounce(i):
+    x = works(.35, (0, 640 + 70 * i, .050, 630 + i, 1.1, 1.))
+    put(x, band(noise(.12), 700, 5000) * dec(.12, .025), .002, .3)
+    return x
+
+
+@snd(1, 1.7)
+def BombStick(i):
+    """claws into plate, and the charge begins to tick"""
+    x = works(1.1, (0, 720, .060, 640, 1.2, 1.), (.03, 1900, .020, 641, .3, .6))
+    for k in range(4):
+        put(x, tone(.05, 1760) * dec(.05, .016), .30 + .20 * k, .22)
+    return x
+
+
+# ------------------------------------------------------------------------------- the watch opens on the hangar (DHHangar.cpp)
+@snd(1, 1.2)
+def BayOpen(i):
+    """a spring lid, small wheels, and behind them the air of a big hall"""
+    s = 1.7
+    x = np.zeros(N(s))
+    put(x, clack(.2, 2350, .020, 650, .3), 0, .7)
+    for k in range(9):
+        put(x, clack(.04, 3300 + 90 * (k % 2), .005, 651 + k % 2, .1), .05 + .055 * k, .16)
+    t = T(1.5) / 1.5
+    put(x, moving(band(noise(1.5), 60, 9000), 180 + 1500 * np.sin(np.pi * t) ** 2) * np.sin(np.pi * t) ** 1.5, .05, .55)
+    put(x, sub(.9, 74, 52, .2, .32), .62, .35)
+    put(x, struck(.9, 392, .28, 655), .66, .10)
+    return x
+
+
+@snd(1, 1.2)
+def BayShut(i):
+    s = .9
+    x = np.zeros(N(s))
+    t = T(.6) / .6
+    put(x, moving(band(noise(.6), 60, 9000), 1500 - 1250 * t) * np.sin(np.pi * t) ** 1.3, 0, .5)
+    put(x, clack(.25, 2050, .024, 660, .5), .55, .9)
+    return x
+
+
 # =============================================================================== guns of the machines
 @snd(4, 2.2)
 def GunAuto(i):

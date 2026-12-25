@@ -6,6 +6,7 @@
 #include "DHCombatTestSubsystem.h"
 #include "DHCrowdSubsystem.h"
 #include "DHGraphicsSubsystem.h"
+#include "DHHangar.h"
 #include "DHKeys.h"
 #include "DHMapSubsystem.h"
 #include "DHMechSubsystem.h"
@@ -118,6 +119,12 @@ bool UDHWatchSubsystem::Free() const
 		&& !(Mechs && Mechs->IsExitMenuOpen());
 }
 
+bool UDHWatchSubsystem::Closes(const FKey& Key)
+{
+	const bool bMoves = Key == EKeys::Gamepad_DPad_Up || Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Gamepad_DPad_Left || Key == EKeys::Gamepad_DPad_Right;
+	return !bMoves && FDHKeys::Is(EDHAct::Watch, Key);
+}
+
 bool UDHWatchSubsystem::HandleKey(const FKey& Key)
 {
 	if (Controls.IsValid() || Other.IsValid())
@@ -126,7 +133,7 @@ bool UDHWatchSubsystem::HandleKey(const FKey& Key)
 	}
 	if (Watch.IsValid())
 	{
-		if (FDHKeys::Is(EDHAct::Watch, Key))
+		if (Closes(Key))
 		{
 			CloseWatch();
 			return true;
@@ -210,6 +217,12 @@ void UDHWatchSubsystem::CloseWatch()
 		V->RemoveViewportWidgetContent(StaticCastSharedPtr<SWidget>(Watch).ToSharedRef());
 	}
 	Watch.Reset();
+	if (UDHHangarSubsystem* H = UDHHangarSubsystem::Get(this))
+	{
+		// whoever is being shot at gets her own eyes back sooner
+		const UDHVitalsComponent* Hp = UDHVitalsComponent::Of(Player() ? Player()->GetPawn() : nullptr);
+		H->Leave(!Hp || Hp->Health < HealthThen - 0.5f);
+	}
 	Closed = GetWorld()->GetRealTimeSeconds();
 	for (TActorIterator<ADHAvocet> It(GetWorld()); It; ++It)
 	{

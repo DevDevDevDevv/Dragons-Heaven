@@ -242,15 +242,33 @@ void UDHMusicSubsystem::Tick(float Dt)
 			}
 			else if (P->IsReady())
 			{
-				if (D.At > FTimespan::FromSeconds(1.))
-				{
-					P->Seek(D.At);
-				}
 				P->Play();
 				Sounds[I]->Start();
 				D.bRuns = true;
 				D.Since = 0.f;
 			}
+			continue;
+		}
+		// It goes on from the middle only once it runs: sent there before, Windows says it plays and stands at nought for ever.
+		const double Clock = P->GetTime().GetTotalSeconds();
+		if (Clock > 0.05 && D.At > FTimespan::FromSeconds(1.))
+		{
+			P->Seek(D.At);
+			D.At = FTimespan::Zero();
+			D.Stuck = 0.f;
+			continue;
+		}
+		D.Stuck = Clock != D.Clock ? 0.f : D.Stuck + Dt;
+		D.Clock = Clock;
+		if (bMine && D.Stuck > 2.5f && P->IsPlaying())
+		{
+			UE_LOG(LogTemp, Warning, TEXT("DHMusic: %s stands still at %.1f s, from the beginning"), *FPaths::GetCleanFilename(D.File), Clock);
+			P->Close();
+			Sounds[I]->Stop();
+			D.At = FTimespan::Zero();
+			D.bRuns = false;
+			D.Since = D.Stuck = D.Level = 0.f;
+			P->OpenFile(D.File);
 			continue;
 		}
 		D.Level = FMath::FInterpConstantTo(D.Level, bMine ? 1.f : 0.f, Dt, 1.f / Fade);

@@ -81,6 +81,38 @@ namespace DHSoundLocal
 	}
 }
 
+// ---------------------------------------------------------------------------------------------- the hands at a gun
+void FDHSound::Hands(const UObject* Context, const TMap<FName, float>& Marks, float From, float To, const FVector& At, float Volume)
+{
+	static const TPair<FName, const TCHAR*> Plain[] = {{TEXT("open0"), TEXT("SW_DH_BarrelOpen")}, {TEXT("eject"), TEXT("SW_DH_ShellOut")}, {TEXT("load1"), TEXT("SW_DH_RoundIn")}, {TEXT("close1"), TEXT("SW_DH_BarrelShut")}};
+	bool bOwn = false;
+	for (const TPair<FName, float>& M : Marks)
+	{
+		TStringBuilder<64> Name;
+		M.Key.AppendString(Name);
+		const FStringView V = Name.ToView();
+		if (!V.StartsWith(TEXT("snd_")))
+		{
+			continue;
+		}
+		bOwn = true;
+		if (M.Value >= From && M.Value < To)
+		{
+			int32 Cut = V.Len();
+			V.FindChar(TEXT('#'), Cut);
+			Play(Context, *FString::Printf(TEXT("SW_DH_%s"), *FString(V.SubStr(4, (Cut == INDEX_NONE ? V.Len() : Cut) - 4))), At, Volume, FMath::FRandRange(0.97f, 1.03f), 2500.f);
+		}
+	}
+	for (const TPair<FName, const TCHAR*>& P : Plain)
+	{
+		const float* T = bOwn ? nullptr : Marks.Find(P.Key);
+		if (T && *T >= From && *T < To)
+		{
+			Play(Context, P.Value, At, Volume, FMath::FRandRange(0.97f, 1.03f), 2500.f);
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------------------------- one sound
 USoundBase* FDHSound::Take(const TCHAR* Name)
 {
@@ -287,13 +319,14 @@ void UDHSoundSubsystem::OnWorldBeginPlay(UWorld& World)
 		S.PeakMode = I ? ESubmixEffectDynamicsPeakMode::Peak : ESubmixEffectDynamicsPeakMode::RootMeanSquared;
 		// the louder ear decides: averaged, a gun at one side counts for half and breaks through
 		S.LinkMode = I ? ESubmixEffectDynamicsChannelLinkMode::Peak : ESubmixEffectDynamicsChannelLinkMode::Average;
-		S.ThresholdDb = I ? -3.f : -15.f;
+		S.ThresholdDb = I ? -4.f : -15.f;
 		S.Ratio = I ? 20.f : 2.6f;
 		S.KneeBandwidthDb = I ? 0.f : 8.f;
-		S.LookAheadMsec = I ? 4.f : 0.f;
+		S.LookAheadMsec = I ? 0.5f : 0.f;       // no longer: the hand lets go again while the sound is still held back
 		S.AttackTimeMsec = I ? 0.02f : 14.f;     // a crack is over in a few samples: at 0.3 the limiter had not seen it yet (Saved/Team/agent5/sound/after.py)
-		S.ReleaseTimeMsec = I ? 60.f : 190.f;
-		S.OutputGainDb = I ? 0.f : 3.f;
+		S.ReleaseTimeMsec = I ? 120.f : 190.f;
+		S.InputGainDb = I ? 3.f : 0.f;          // whoever makes it louder must also be the one who holds it: eight guns broke through by just these 3 dB
+		S.OutputGainDb = 0.f;
 		D->SetSettings(S);
 		Glue.Add(D);
 		UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(&World, D);

@@ -66,3 +66,18 @@ def blows():
 
 fire.long, blows.long = 200, 200
 TESTS = [fire, blows]
+
+
+STAGES = (('all', ''), ('noeq', 'au.DisableSubmixEffectEQ'), ('nohold', 'au.Submix.Effects.DynamicsProcessor.Bypass'), ('noecho', 'au.DisableReverbSubmix'), ('bare', 'au.BypassAllSubmixEffects'))
+
+
+def stages():
+    """eight guns, recorded with one stage of the sound switched off at a time: where does it get louder than the limiter lets it?"""
+    steps = [(6, m.lay('rifles', 8))]
+    for k, (name, var) in enumerate(STAGES):
+        t = 9 + 7 * k
+        steps += tape('stage_' + name, 5)(t) + ([(t - .5, lambda v=var: p.cmd(v + ' 1')), (t + 5.5, lambda v=var: p.cmd(v + ' 0'))] if var else [])
+    run(sorted(steps, key=lambda q: q[0]), 45)
+
+
+stages.long = 260
