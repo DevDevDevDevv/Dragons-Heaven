@@ -188,4 +188,27 @@ def melee():
     go(s + [(t, lambda: p.bench().set_ai(True))])
 
 
-guns.long, bombs.long, shop.long, melee.long = 150, 90, 110, 60
+def clicks():
+    '''ten blows of the staff at a man who stands still, every second one just after a picture is taken: is a click ever lost?'''
+    men = lambda: [m for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter) if m.get_component_by_class(unreal.DHVitalsComponent).get_fraction() > 0]
+    s, t, got = [(.4, lambda: (p.bench().set_ai(False), p.bench().spawn(0, 1), ar().grant('WardStaff'))), (.6, draw('WardStaff'))], 3., []
+    state = lambda: str(p.me().get_component_by_class(unreal.DHCombatComponent).get_state())
+
+    def near():
+        a, m = p.me(), men()[0]
+        m.get_component_by_class(unreal.DHVitalsComponent).heal(1000.)
+        d = a.get_actor_location() - m.get_actor_location()
+        d.z = 0.
+        q = m.get_actor_location() + d.normal() * 125.
+        yaw = unreal.MathLibrary.find_look_at_rotation(q, m.get_actor_location()).yaw
+        a.set_actor_location_and_rotation(q, unreal.Rotator(0, 0, yaw), False, True)
+    for i in range(10):
+        seen = []
+        s += [(t, near), (t + .3, lambda: S.update(st=state()))] + ([(t + .35, p.shot('ar_click'))] if i % 2 else []) + [(t + .4, p.key('LeftMouseButton', .08))]
+        s += [(t + .42 + .04 * k, lambda q=seen: q.append(state())) for k in range(14)]
+        s += [(t + 1.2, lambda i=i, q=seen: check(any('ATTACK' in x for x in q), 'click %d%s: %s before, then %s' % (i, ' after a picture' if i % 2 else '', S['st'], sorted(set(q)))))]
+        t += 1.8
+    go(s + [(t, lambda: p.bench().set_ai(True))])
+
+
+guns.long, bombs.long, shop.long, melee.long, clicks.long = 150, 90, 110, 60, 50
