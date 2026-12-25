@@ -702,11 +702,11 @@ float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKno
 	// who is known for a steady hand keeps some of it
 	Share *= FMath::Clamp(FMath::Sqrt(1.5f / FMath::Max(Shooting.Wander, 0.1f)), 0.75f, 1.35f);
 	const float Across = FVector::VectorPlaneProject(E->GetVelocity() - Me->GetVelocity(), To.GetSafeNormal()).Size();
-	Share *= FMath::GetMappedRangeValueClamped(FVector2f(120.f, 520.f), FVector2f(1.f, 0.4f), Across);
+	Share *= FMath::GetMappedRangeValueClamped(FVector2f(110.f, 330.f), FVector2f(1.f, 0.4f), Across);
 	// and so does walking himself: on foot his speed is his own, the ship that carries him is not in it
 	Share *= FMath::GetMappedRangeValueClamped(FVector2f(60.f, 260.f), FVector2f(1.f, 0.6f), Me->GetCharacterMovement()->IsMovingOnGround() ? static_cast<float>(Me->GetVelocity().Size2D()) : 260.f);
 	Share *= FMath::GetMappedRangeValueClamped(FVector2f(0.4f, 2.6f), FVector2f(0.5f, 1.f), OnTarget);
-	Share *= V->SinceHit() < 0.5f ? 0.45f : 1.f;
+	Share *= FMath::GetMappedRangeValueClamped(FVector2f(0.1f, 1.1f), FVector2f(0.3f, 1.f), V->SinceHit());		// one hit does not bring the next along at once
 	// the gun climbs in his hands, she rolls, or she cannot see him: that is told by how her combat stands and where she looks
 	Share *= FMath::Max(1.f - 0.09f * Fired, 0.5f);
 	const UDHCombatComponent* Hers = E->FindComponentByClass<UDHCombatComponent>();
