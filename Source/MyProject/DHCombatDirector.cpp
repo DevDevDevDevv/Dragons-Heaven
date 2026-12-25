@@ -192,6 +192,15 @@ bool UDHCombatDirector::Allowed(const ADHFighter* Who, const AActor* On, EDHClai
 	return IsSeen(Who, On) || Now - Unseen > Behind;
 }
 
+namespace
+{
+	/** Whether these two fight as a pair: both of the same side, and neither of them new to it. */
+	bool Pairs(const ADHFighter* A, const ADHFighter* B)
+	{
+		return A && B && A->Vitals->Team == B->Vitals->Team && A->Vitals->Rank >= EDHRank::Veteran && B->Vitals->Rank >= EDHRank::Veteran;
+	}
+}
+
 float UDHCombatDirector::Rate(const ADHFighter* Who, const AActor* On, EDHClaim What, double Since) const
 {
 	const FVector To = Who->GetActorLocation() - On->GetActorLocation();
@@ -205,6 +214,12 @@ float UDHCombatDirector::Rate(const ADHFighter* Who, const AActor* On, EDHClaim 
 		if (T.On == On && T.Who != Who && T.Who.IsValid() && (To.GetSafeNormal2D() | (T.Who->GetActorLocation() - On->GetActorLocation()).GetSafeNormal2D()) > 0.8f)
 		{
 			Free = 0.f;
+		}
+		// two who know their trade work together: while one is at her, the other comes in from across
+		if (What == EDHClaim::Blow && T.What == EDHClaim::Blow && T.On == On && T.Who != Who && Pairs(Who, T.Who.Get())
+			&& (To.GetSafeNormal2D() | (T.Who->GetActorLocation() - On->GetActorLocation()).GetSafeNormal2D()) < -0.1f)
+		{
+			S += 0.6f;
 		}
 	}
 	S += Free + 0.2f * FMath::Min(static_cast<float>(GetWorld()->GetTimeSeconds() - Since), 5.f);
@@ -400,11 +415,13 @@ void UDHCombatDirector::Arrange(AActor* On)
 	All.Sort([&Mid](const auto& A, const auto& B) { return FVector::DistSquared2D(A.Key->GetActorLocation(), Mid) < FVector::DistSquared2D(B.Key->GetActorLocation(), Mid); });
 	// where those are who are striking just now: nobody waits in their backs
 	TArray<float, TInlineAllocator<4>> Busy;
+	const ADHFighter* Skilled = nullptr;
 	for (const FTurn& T : Turns)
 	{
 		if (T.On == On && T.What == EDHClaim::Blow && T.Who.IsValid())
 		{
 			Busy.Add((T.Who->GetActorLocation() - Mid).Rotation().Yaw);
+			Skilled = T.Who->Vitals->Rank >= EDHRank::Veteran ? T.Who.Get() : Skilled;
 		}
 	}
 	const float Facing = On->GetActorRotation().Yaw;
@@ -424,6 +441,12 @@ void UDHCombatDirector::Arrange(AActor* On)
 			// to her side, and from there on to her back
 			const float Off = FMath::FindDeltaAngleDegrees(Facing, S.Angle);
 			Turn += FMath::Abs(Off) < 110.f ? (Off >= 0.f ? 5.f : -5.f) : 0.f;
+		}
+		if (bIn && Skilled != All[i].Key && Pairs(All[i].Key, Skilled))
+		{
+			// his partner is at her: he makes for the side across from him
+			const float Off = FMath::FindDeltaAngleDegrees(S.Angle, (Skilled->GetActorLocation() - Mid).Rotation().Yaw + 180.f);
+			Turn += FMath::Clamp(Off * 0.25f, -9.f, 9.f);
 		}
 		const float Room = FMath::Min(bIn ? 58.f : 40.f, 300.f / FMath::Max(bIn ? FMath::Min(All.Num(), InInner) + Busy.Num() : All.Num() - InInner, 1));
 		for (int32 k = 0; k < All.Num(); ++k)

@@ -247,7 +247,12 @@ def spear():
             m = p.sub(unreal.DHForceSubsystem).spawn(unit, feet(at.x + 420, at.y, at.z), 180, 3)
             m.vitals.set_editor_property('team', 7)
             m.vitals.set_max_health(4000, True)
-            G.update(men=[m], from_=[], was='', unit=unit, crowd=crowd, lost=0, has=None)
+            G.update(men=[m], from_=[], was='', unit=unit, crowd=crowd, lost=0, has=None, apart=[])
+            if crowd == 'pair':                       # both from the same side: do they part?
+                n = p.sub(unreal.DHForceSubsystem).spawn(unit, feet(at.x + 420, at.y + 140, at.z), 180, 3)
+                n.vitals.set_editor_property('team', 7)
+                n.vitals.set_max_health(4000, True)
+                G['men'].append(n)
         return go
 
     def tick(dt):
@@ -258,25 +263,31 @@ def spear():
         b = str(m.get_component_by_class(unreal.DHFightComponent).get_blow())
         if b != G['was'] and b != 'None':
             G['from_'].append((b, round(to.length() / 100, 2)))
+            if G['crowd'] == 'pair':
+                w = G['men'][1].get_actor_location() - me.get_actor_location()
+                G['apart'].append(round(math.degrees(math.acos(max(-1, min(1, (to.x * w.x + to.y * w.y) / max(math.hypot(to.x, to.y) * math.hypot(w.x, w.y), 1)))))))
         G['was'] = b
         n = me.get_component_by_class(unreal.DHVitalsComponent).get_editor_property('health')
         G['lost'] += 1 if G['has'] is not None and n < G['has'] - .1 else 0
         G['has'] = n
         p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=math.degrees(math.atan2(to.y, to.x))))
-        if G['crowd'] and to.length() > 100:
+        if G['crowd'] is True and to.length() > 100:
             me.add_movement_input(to.normal(), 1.0, True)
 
     def read():
         say('--- %s, she %s: %d hits, blows from %s' % (G['unit'], 'crowds him' if G['crowd'] else 'stands', G['lost'], G['from_']))
         first = [d for b, d in G['from_'] if b.endswith('Light_1')]
-        if G['crowd']:
+        if G['crowd'] == 'pair':
+            say('   the two stand apart by %s degrees whenever the first strikes' % G['apart'])
+            check(G['apart'] and sorted(G['apart'])[len(G['apart']) // 2] > 90, 'they come from two sides')
+        elif G['crowd']:
             check(any('Shove' in b for b, d in G['from_']), 'he pushes her off')
         else:
             check(first and max(first) > 1.7, 'he strikes from further off than an arm: %s' % first)
             check(G['lost'] >= 1, 'and it reaches her, %d hits' % G['lost'])
     st, t = [(.3, lambda: f.put(p.me(), 0, 0, 0)), (.4, lambda: strong(True)), (.5, lambda: G.update(hook=unreal.register_slate_post_tick_callback(tick)))], 1.0
-    for u, c in (('Heron', False), ('Heron', True), ('Raider', False)):
-        st += [(t, one(u, c)), (t + 7, p.shot('many_%s_%d_' % (u, c))), (t + 14, read)]
+    for u, c in (('Heron', False), ('Heron', True), ('Raider', False), ('Heron', 'pair')):
+        st += [(t, one(u, c)), (t + 7, p.shot('many_%s_%s_' % (u, c))), (t + 14, read)]
         t += 14.5
     st += [(t, gone), (t + .1, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), strong(False)))]
     f._go(st + [(t + 1, lambda: None)], game=False)
