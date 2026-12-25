@@ -108,6 +108,9 @@ struct FDHDuelRules
 	UPROPERTY() float FlinchAgain = 1.6f;
 	/** Seconds two machines stand still in each other when a blow lands. */
 	UPROPERTY() float HitStop = 0.07f;
+	/** What of its old push a blow keeps between two machines: a plain one makes the other step back, a great one throws it. */
+	UPROPERTY() float HitPush = 0.35f;
+	UPROPERTY() float HeavyPush = 0.6f;
 
 	// ---- clash
 	UPROPERTY() float ClashWindow = 0.24f;
@@ -246,6 +249,9 @@ public:
 
 	/** A blow of this machine reaches another one at this point. Does all that follows from it. */
 	EDHMeet Land(UDHMechMelee* With, const FDHBlow& Blow, ADHMech* On, const FVector& At);
+
+	/** For tests: by how many cm the last blow came past the other hull. */
+	float Past = 0.f;
 
 	/** What a brain has decided to do with its hands; read by the weapons. */
 	struct FWish

@@ -2,6 +2,7 @@
 
 #include "DHBlast.h"
 #include "DHHealthComponent.h"
+#include "DHCombatTypes.h"
 #include "DHMech.h"
 #include "DHMechDuel.h"
 #include "DHMechFists.h"

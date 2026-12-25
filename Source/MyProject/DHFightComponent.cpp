@@ -1,5 +1,7 @@
 #include "DHFightComponent.h"
 
+#include "DHArmsComponent.h"
+#include "DHWeaponData.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHWeaponComponent.h"
@@ -974,6 +976,12 @@ void UDHFightComponent::Strike(const FDHMove& Move, float Old, float New)
 		FDHHit H;
 		const bool bArmed = Move.HasTool() && Body->IsPlayerControlled();
 		H.Damage = Move.Damage * (bArmed ? ArmedDamage : Body->IsPlayerControlled() ? HandDamage : 1.f);
+		if (const UDHArmsComponent* Arms = Move.HasTool() ? Body->FindComponentByClass<UDHArmsComponent>() : nullptr)
+		{
+			// one blade is better made than the other
+			const UDHWeaponData* Tool = Arms->GetWeapon();
+			H.Damage *= Tool && !Tool->bGun ? Tool->Edge : 1.f;
+		}
 		H.Kind = Move.Kind;
 		H.Stagger = Move.Stagger * (bArmed ? ArmedStagger : 1.f);
 		H.Push = Move.Push;

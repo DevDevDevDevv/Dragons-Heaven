@@ -40,6 +40,8 @@ struct FDHDuelLimb
 	bool bKnuckle = false;
 	/** Channels: the wrist, the way the elbow looks, the turn of the hand. */
 	int32 Wrist = INDEX_NONE, Pole = INDEX_NONE, Turn = INDEX_NONE;
+	/** Which way the thing in the hand points, from the hand to its Knuckle, whatever the arm does. */
+	int32 Point = INDEX_NONE;
 };
 
 /** All movements of one set of limbs. */

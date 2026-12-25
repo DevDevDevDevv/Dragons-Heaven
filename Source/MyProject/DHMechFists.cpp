@@ -162,6 +162,7 @@ void FDHDuelData::Read()
 					X.Wrist = DHChannel(*B, X.Name);
 					X.Pole = DHChannel(*B, FName(*(X.Name.ToString() + TEXT(".pole"))));
 					X.Turn = DHChannel(*B, FName(*(X.Name.ToString() + TEXT(".turn"))));
+					X.Point = DHChannel(*B, FName(*(X.Name.ToString() + TEXT(".point"))));
 					B->Limbs.Add(X);
 				}
 			}
@@ -732,9 +733,22 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 			const FVector R = Shown.V[L.Turn] * Shown.W[L.Turn];
 			Add(L.Hand, FRotator(R.X, R.Y, R.Z));
 		}
+		const auto Aim2 = [&]
+		{
+			const float Share = L.bKnuckle ? Shown.W[L.Point] : 0.f;
+			if (Share <= 0.001f)
+			{
+				return;
+			}
+			const FQuat Q = A->DeltaOf(L.Hand).GetRotation(), Above = A->DeltaOf(A->ParentOf(L.Hand)).GetRotation();
+			const FVector Now2 = Q.RotateVector((L.Knuckle - End).GetSafeNormal()), To = Aimed.RotateVector(Shown.V[L.Point]).GetSafeNormal(UE_SMALL_NUMBER, Now2);
+			A->SetBoneQuat(L.Hand, Above.Inverse() * FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Now2, To), Share) * Q);
+		};
+		Aim2();
 		if (Hold > 0.001f || Seek > 0.001f)
 		{
-			const FVector Tool = L.bKnuckle ? L.Knuckle : End;
+			// a long thing held across is met near the hand, not at its end
+			const FVector Tool = !L.bKnuckle ? End : Hold > 0.001f && Shown.W[L.Point] > 0.5f ? FMath::Lerp(End, L.Knuckle, 0.3) : L.Knuckle;
 			if (Hold <= 0.001f)
 			{
 				// the nearest of the enemy's hull at the height the fist comes in
@@ -754,6 +768,7 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 				const FVector Fist = A->DeltaOf(L.Grip).TransformPosition(Tool);
 				Goal += (Mark - Fist) * (i == 0 ? Much : Hold > 0.f ? Much : 0.f);
 				Bend(Goal, Pole);
+				Aim2();
 				if (Hold <= 0.f)
 				{
 					break;

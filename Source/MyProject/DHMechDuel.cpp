@@ -6,6 +6,7 @@
 #include "DHCombatDraw.h"
 #include "DHHealthComponent.h"
 #include "DHKeys.h"
+#include "DHCombatTypes.h"
 #include "DHMech.h"
 #include "DHMechBrain.h"
 #include "DHMechClash.h"
@@ -87,6 +88,7 @@ FString UDHMechDuel::Say() const
 	static const TCHAR* Names[] = {TEXT("free"), TEXT("guard"), TEXT("parry"), TEXT("missed"), TEXT("deflected"), TEXT("flinch"), TEXT("broken"), TEXT("clash"), TEXT("won"), TEXT("lost"), TEXT("parted")};
 	const UDHMechFists* F = Cast<UDHMechFists>(Hands);
 	FString Out = FString::Printf(TEXT("%s %.2f of %.2f, guard %.2f, gap %.0f, move %s %.2f"), Names[static_cast<int32>(State)], T, Length, Store, Foe.IsValid() ? Gap() : -1.f, F ? *F->Doing().ToString() : TEXT("-"), F ? F->DoingAt() : 0.f);
+	Out += FString::Printf(TEXT(", past by %.0f"), Past);
 	for (const TPair<FName, int32>& P : Tally)
 	{
 		Out += FString::Printf(TEXT(" %s %d"), *P.Key.ToString(), P.Value);
@@ -101,6 +103,17 @@ void UDHMechDuel::Bid(FName What, float Seconds)
 	if (What == TEXT("strike"))
 	{
 		Wish = {1, false, 0.6f};
+	}
+	else if (What == TEXT("lock"))
+	{
+		// straight into a clash, for looking at it
+		FDHBlow B;
+		if (Foe.IsValid() && !Lock)
+		{
+			LocksWith(Foe->Duel, B, nullptr, 1.f);
+		}
+		Bidden = NAME_None;
+		BidLeft = 0.f;
 	}
 	else if (What == TEXT("heavy"))
 	{
@@ -389,6 +402,10 @@ void UDHMechDuel::Step(float DeltaTime)
 		const bool bHis = Mech->IsPlayerControlled();
 		O.bMelee |= Bidden == TEXT("heavy") ? bHis || Wish.bHeavy : Bidden == TEXT("strike") && (bHis ? BidLeft > 0.f : Wish.Blows > 0);
 		O.bGuard |= Bidden == TEXT("guard");
+		if (Bidden == TEXT("strike") && !bHis && Wish.Blows <= 0 && Hands && !Hands->Busy())
+		{
+			Wish.Blows = 1;		// and again
+		}
 		FDHBlow B;
 		if (Bidden == TEXT("parry") && Foe.IsValid() && Foe->Duel->NowOf(B) && B.Due < 0.09f && B.Left > 0.f)
 		{
@@ -458,6 +475,10 @@ void UDHMechDuel::TryClash(float DeltaTime)
 	{
 		return;
 	}
+	if (Gap() > R.ClashGap)
+	{
+		return;			// they are still running at each other: asked again as long as both blows are on their way
+	}
 	Tried = M.Serial;
 	You->Tried = Y.Serial;
 	Note(TEXT("met"));
@@ -505,7 +526,7 @@ EDHMeet UDHMechDuel::Land(UDHMechMelee* With, const FDHBlow& B, ADHMech* On, con
 	const bool bAwake = !On->IsWrecked() && (On->GetController() || On->bAIEnabled);
 	const float Strong = I.Power * (B.bHeavy ? 1.f + 0.6f * B.Charge : 0.6f), Weight = FMath::Pow(I.Mass / FMath::Max(U.Mass, 0.1f), 0.7f);
 	EDHMeet Out = EDHMeet::Hit;
-	float Harm = B.Damage, Push = B.Push;
+	float Harm = B.Damage, Push = B.Push * (B.bHeavy ? R.HeavyPush : R.HitPush);
 	FDHBlow Theirs;
 	if (bAwake && You->State == EDHDuel::Guard && You->Hands && You->Hands->Covers() && You->Faces(-Way))
 	{

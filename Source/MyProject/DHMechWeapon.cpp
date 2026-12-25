@@ -730,6 +730,10 @@ void UDHMechMelee::Sweep()
 			FVector Where = FMath::Lerp(ADHMech::MiddleOf(M), Middle, 0.15f);
 			if (bSteel)
 			{
+				if (Cut.IsEmpty() && Mech->Duel->Past <= 0.f)
+				{
+					Mech->Duel->Past = 9999.f;
+				}
 				const float Wide = M->GetSimpleCollisionRadius(), Tall = M->GetSimpleCollisionHalfHeight();
 				const FVector Low = M->GetActorLocation() - FVector(0, 0, FMath::Max(Tall - Wide, 0.f)), High = M->GetActorLocation() + FVector(0, 0, FMath::Max(Tall - Wide, 0.f));
 				FVector P, Q, P2, Q2;
@@ -742,11 +746,13 @@ void UDHMechMelee::Sweep()
 				}
 				if (FVector::Dist(P, Q) > Wide + 110.f)
 				{
+					Mech->Duel->Past = FMath::Min(Mech->Duel->Past, static_cast<float>(FVector::Dist(P, Q)) - Wide);
 					continue;
 				}
 				Where = Q + (P - Q).GetClampedToMaxSize(Wide * 0.8f);
 			}
 			Cut.Add(A);
+			Mech->Duel->Past = 0.f;
 			FDHBlow B;
 			if (!Now(B))
 			{

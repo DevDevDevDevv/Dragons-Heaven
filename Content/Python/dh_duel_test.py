@@ -150,8 +150,8 @@ def missed(b):
     return steps
 
 
-def locked(a, b, who):
-    """who: a or b pushes and should win; empty: nobody does"""
+def locked(a, b, who, later=0.0):
+    """who: a or b pushes and should win; empty: nobody does. later: how long the quicker one waits with its blow"""
     def steps():
         def push():
             if who and state(who) == 'CLASH':
@@ -163,7 +163,7 @@ def locked(a, b, who):
             say(since('0', 'a', 'clash') > 0, '%s and %s lock' % (a, b))
             if who:
                 say(r[who][0] > 0, 'the one that pushes wins: ' + who)
-        s = [(0, put(a, b, 1000)), (0.1, clash(1)), (1.8, mark('0')), (2, bid('a', 'strike', .5)), (2, bid('b', 'strike', .5))]
+        s = [(0, put(a, b, 1000)), (0.1, clash(1)), (1.8, mark('0')), (2 + later, bid('a', 'strike', .5)), (2, bid('b', 'strike', .5))]
         s += [(2.4 + i * .2, push) for i in range(34)]
         return 13, s + [(3.4, note), (4.4, note), (5.4, note), (9.6, over), (9.7, clash(-1)), (11.6, lambda: say(all(state(q) in ('FREE', 'GUARD') for q in 'ab'), 'both are themselves again'))]
     return steps
@@ -191,10 +191,25 @@ def parries():
 
 
 def clashes():
-    play([locked('Castellan', 'Castellan', 'a'), locked('Tollkeeper', 'Tollkeeper', 'b'), locked('Castellan', 'Tollkeeper', 'a'), locked('Courser', 'Carillon', ''), locked('Thresher', 'Castellan', 'b')])
+    play([locked('Castellan', 'Castellan', 'a'), locked('Tollkeeper', 'Tollkeeper', 'b'), locked('Castellan', 'Tollkeeper', 'a'), locked('Courser', 'Carillon', '', .42), locked('Thresher', 'Castellan', 'b')])
 
 
 rules.long, guards.long, parries.long, clashes.long = 110, 130, 100, 120
+
+
+# ---------------------------------------------------------------- pictures of a clash from the side, pair by pair
+def bound():
+    pairs = [('Castellan', 'Castellan'), ('Tollkeeper', 'Tollkeeper'), ('Castellan', 'Tollkeeper'), ('Courser', 'Theodolite'), ('Thresher', 'Carillon')]
+    s, t = [(2.4, away)], 3.0
+    for i, (a, b) in enumerate(pairs):
+        s += [(t, put(a, b, 1050)), (t + .1, clash(1)), (t + 1.4, cam(80, 2300, 200, 60, 46)), (t + 1.8, bid('a', 'lock', 1))]
+        s += [(t + 2.0 + k * .1, p.pic('duel_bound_%d_%d' % (i, k))) for k in range(3)] + [(t + 2.6 + k * .55, p.pic('duel_bound_%d_%d' % (i, k + 3))) for k in range(7)]
+        s += [(t + 2.4 + k * .2, bid('a', 'mash', .3)) for k in range(18)]
+        t += 9
+    w.go(sorted(s + [(t, clash(-1)), (t + .1, clear)], key=lambda x: x[0]))
+
+
+bound.long = 150
 
 
 # ---------------------------------------------------------------- minds against each other, nobody told what to do
@@ -222,14 +237,14 @@ CHAIN = dict(Tollkeeper=('jab .26', 'jab .47', 'hook .28', 'hook .47', 'uppercut
              Theodolite=('sweep .28', 'sweep .49', 'back .28', 'back .49', 'thrust .28', 'thrust .46'))
 
 
-def looks(kind, only=None):
+def looks(kind, only=None, yaw=125, dist=2300, up=0):
     def hand():
         return next(c for c in M['a'].get_components_by_class(unreal.DHMechFists) if str(c.get_name()) != 'Jaws')
 
     def show(x):
         n, at = x.split()
         return lambda: hand().show(n, float(at))
-    s, t = [(2.4, away), (3, put(kind, 'Tollkeeper', 3400)), (4.5, cam(125, 2300, 260, 0, 44))], 5.2
+    s, t = [(2.4, away), (3, put(kind, 'Tollkeeper', 3400)), (4.5, cam(yaw, dist, 260, up, 44))], 5.2
     for i, x in enumerate(only or CHAIN[kind] + STILLS):
         s += [(t, show(x)), (t + .55, p.pic('duel_%s_%02d' % (kind, i)))]
         t += .8
@@ -237,6 +252,25 @@ def looks(kind, only=None):
 
 
 looks.long = 90
+SWORD = ['11 .3', '11 .43', '11 .53', '11 .66', '6 1', '7 .2', '7 .4', '9 .5', '12 .22', '12 .5', '13 .4', '14 .15', '14 .4', '15 .15', '15 .42', '16 .05', '16 .13', '16 .3', '16 .48', '17 0', '17 .5', '17 1', '18 .28', '19 .1', '19 .48', '20 .3']
+
+
+def sword(yaw=125, tag='Castellan'):
+    """the same for the Castellan and his blade; the numbers are those of EDHSwordMove"""
+    def hand():
+        return M['a'].get_components_by_class(unreal.DHMechSword)[0]
+
+    def show(x):
+        n, at = x.split()
+        return lambda: hand().show(int(n), float(at))
+    s, t = [(2.4, away), (3, put('Castellan', 'Tollkeeper', 3400)), (4.5, cam(yaw, 2700, 260, 0, 46))], 6.0
+    for i, x in enumerate(SWORD):
+        s += [(t, show(x)), (t + .55, p.pic('duel_%s_%02d' % (tag, i)))]
+        t += .8
+    w.go(s + [(t, lambda: hand().show(-1, 0)), (t + .3, clear)])
+
+
+sword.long = 190
 
 
 # ---------------------------------------------------------------- she sits in one herself: keys, view, meter, the way back
@@ -251,6 +285,8 @@ def hers(kind='Castellan', foe='Tollkeeper'):
         half = m.capsule_component.get_scaled_capsule_half_height()
         m.set_actor_location_and_rotation(unreal.Vector(x, y, ground(x, y) + half + 20), unreal.Rotator(roll=0, pitch=0, yaw=180), False, True)
         m.duel.set_editor_property('bPuppet', True)
+        if 'b' in M:
+            M['b'].destroy_actor()
         M.update(a=p.me(), b=m)
         p.bench().set_invulnerable(True)
 
@@ -272,9 +308,9 @@ def hers(kind='Castellan', foe='Tollkeeper'):
     s = [(2.4, seat), (3.4, p.board(KIND[kind])), (5, seat), (7, there), (8.4, face), (8.5, clash(0)), (9, eye('before')), (9, mark('0')),
          (9.2, p.key('E', .12)), (9.75, p.shot('duel_her_blow')), (10.4, p.key('E', .12)), (11, note), (13, lambda: say(since('0', 'b', 'washit') > 0, 'her blows land with the key: %d' % since('0', 'b', 'washit'))),
          (13.4, face), (13.5, p.key('E', 1.4)), (14.6, p.shot('duel_her_charge')), (15.2, p.shot('duel_her_heavy')), (17, lambda: say(since('0', 'a', 'hitheavy') > 0, 'held and let go: the great blow')),
-         (18, face), (18.4, p.key('Q', 1.6)), (19.4, p.shot('duel_her_guard')), (19.5, lambda: say(state('a') == 'GUARD', 'the guard is up with the key: ' + state('a'))),
-         (21.6, face), (21.8, clash(1)), (21.9, mark('1')), (22, p.key('E', .12)), (22, bid('b', 'strike', .4))]
-    s += [(22.8 + i * .16, p.key('E', .07)) for i in range(34)]
+         (18, face), (18.4, p.key('R', 1.6)), (19.4, p.shot('duel_her_guard')), (19.5, lambda: say(state('a') == 'GUARD', 'the guard is up with the key: ' + state('a'))),
+         (21.4, there), (22.0, face), (22.3, clash(1)), (22.4, mark('1')), (22.6, bid('a', 'lock', 1))]
+    s += [(22.8 + i * .16, p.key('E', .07)) for i in range(26)]
     s += [(22.7 + i * .5, p.shot('duel_her_clash%d' % i)) for i in range(9)] + [(23.6, eye('in it')), (24, note), (25, note)]
     s += [(29.5, struggled), (30, clash(-1)), (31, face), (31.8, eye('after')), (32, same), (32.2, p.key('W', 1.5)),
           (33.2, lambda: say(p.me().get_velocity().length() > 150, 'and she walks again: %.0f' % p.me().get_velocity().length())), (34.4, M.clear)]
