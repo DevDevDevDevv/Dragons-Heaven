@@ -18,6 +18,7 @@ Unreal 5.9, one C++ module (`Source/MyProject`), one world (`/Game/DragonsHeaven
 | Mechs, tanks, speeders | `DHMech*`, `DHTollkeeper`, `DHCastellan`, `DHHover*`, `DHSpeeder`, `DHStreets`, `DHGaitComponent`, `DHVehicleAnimInstance` | `Blueprints/` | 2 |
 | Books of progress | `DHProgress` (three books), `DHCatalogue` | `catalogue.json` | 3 |
 | Inventory, shops, watch, hangar | `DHBelongings`, `DHBoutique`, `SDHBoutique`, `DHWatchSubsystem`, `SDHWatch`, `DHHangar`, `SDHHangar`, `DHPaper`; `DHFurnishings`, `DHShowroom`, `SDHFurnishers` | `hangar.json` | 3 |
+| Own music | `DHMusic` (folders beside the project, never in git), settings page Sound | `Music/<Place>/` | 5 |
 | Clothes | `DHWardrobe`, `DHWardrobeData` | `clothing.json`, `Docs/Clothing.md` | 3 |
 | Missions, factions, camps, convoys | `DHMissions`, `SDHGuild`, `DHFactions`, `DHEncounters`, `DHConvoys` | `missions.json`, `factions.json` | 4 |
 | Use key, seats, state of play | `DHInteract`, `DHState`, `DHRestComponent` | | 5 |
@@ -137,7 +138,7 @@ INTERFACE for weapons (weapon wheel, inventory), nothing you need to change:
 ### Shooting, blows and calls on something that moves (Agent 2, 24 December, 17:20; build 19)
 - `UDHGunComponent::SetView(Eye, Along, Held)`: places of THIS frame. Whoever takes the eye from the camera manager adds `ADHAirship::StepAt` (the picture is a frame old). Bullets carry the ship's motion, and keep it once outside. Lead counts motion against the ship only.
 - `UDHWeaponComponent::Puff(Context, Effect, At, Facing)`: an effect at a place that goes along with a ship under way (emitters in local space ride along, others only begin there). `Blast` uses it.
-- `UDHFightComponent`, for a player with somebody held by the lock: `RushRange` 400, `RushSpeed` 540, `AimStep` 52, `AimPull` 220, `AimRadius` 16; `IsRushing()` while she runs in. Blows with a tool, player only: `ArmedDamage` 2.5, `ArmedStagger` 1.35. Enemies fight as before.
+- `UDHFightComponent`, for a player with somebody held by the lock: `RushRange` 520, `RushSpeed` 680 (since 37; without the lock `MeantRange` 500), `AimStep` 52, `AimPull` 220, `AimRadius` 16; `IsRushing()` while she runs in. Blows with a tool, player only: `ArmedDamage` 2.5, `ArmedStagger` 1.35. Enemies fight as before.
 - `UDHDeliverySubsystem::WhyNotHere()`: a line when nothing may be called for (aboard the airship), empty otherwise. `Request` and `Call` obey it, `Send` does not.
 - tests: `dh_ship_fight_test.py` (climb, cruise, melee, calls), list `Saved/Team/turn/ship_fight.py`.
 
@@ -498,6 +499,10 @@ Console: `dh.Sea calm|moderate|rough|storm [s]`, `dh.Sea up [m above the ground]
 
 ### Cost of the ship's solids (Agent 6, 24 December, build 25)
 - `UDHShipFrame::Build` halves every deck into bodies of at most 64 neighbouring boxes (`Halve`). The engine walks through every box of a body for every ray or sweep, so never put a whole deck into one body again. `Parts[Name]` holds all bodies of a group, `Show()` works on all of them; a body is no longer the same thing as a deck.
+- **Lights that throw shadows (`UDHShipLight`, `DHShipLight.h`, 25 December).** A component of the ship and of the station. `Read(json, lamps, bPanes)` makes the list, `Burn(rooms in sight, eye, ...)` lights the nearest, `Fill(lamp)` says how much of the old shadowless lamp stays as fill. Rooms in `keys.vaults` have panes overhead: by day ONE sun for the whole room, a spot light 30 m outside (`sun_far`), so that its rays run side by side, from the direction and height of the real sun (held between `slant_least` and `slant_most`). Ceilings are drawn from below only, so they let it through while ribs and pipes throw their shadows; panes, bars and the solid edge are projected by the light function `M_DH_ShipSun`, which turns the place in the light's space back into the room; the sunlit air is `M_DH_ShipShaft`, one box for the room. What lies between the room and its sun (rooms above, the hull, people on the deck above) throws no shadow as long as that room is in sight (`Clear`): whoever adds a large thing aboard need do nothing for it. While a room with a window (`sky`) is in sight too, the hull keeps its shadow and the sun of the vault shines without one. Everywhere else, and at night, the hanging lamps nearest to the eye shine down with shadows. Each has a second light without shadows that shines only upwards, so that a ceiling is bright without the floor losing its shadow. How many throw shadows: `most`, less by the option Shadows; how many burn: `most_sun`, `most_roof`, `most_lamps`. The shadows come from the shadow maps, not from rays.
+- `shade`, `shade_hue`: how much darker shadows are painted indoors by day. The paint lets the open sky fall into every shadow; the ship's own paint volume takes that back through `CoolMech` and `ShadeMech` of its instance. Nothing else in the world changes. `shade_night` and `shade_night_hue` do it at night: there only the hue counts (the paint keeps the brightness), 1 takes the moon's blue away altogether.
+- What lies between the panes and the sun (rooms above, hull) throws no shadow while the room's sun shines (`Clear`). It is looked up again when another room comes in sight or the sun has gone on by three degrees. SOMETHING NEW ABOVE A VAULT needs nothing for that.
+- Materials: `dh_shaft.build()` makes `M_DH_ShipSun` (panes and bars in the sunlight) and `M_DH_ShipShaft` (the lit air). Tests: `Content/Python/dh_shade_test.py` (`cold()`, `light()` = what the paint gets, source by source, `rooms()`), turns `shade`, `shadelight`, `shaderooms`.
 - `ship_light.json`: a room in `sky` keeps the sun and its shadow (6 to 8 ms a picture) burning while it is in sight, one in `ways` only while the hatches are open.
 - Measuring: `dh_ship_light_test.spy(test, seconds...)`, `Saved/Team/agent6/logfps.py`, `trace.sh`, `timers.py`, `costs.py`.
 
@@ -552,7 +557,7 @@ Two figures in one shared frame, drawn together in Blender, checked for contact 
 - `UDHSneakComponent::Choose()`: eight takedowns by place. Beside him: Side, SideR; something solid before him: Wall; crouched: Low; staff in hand: Shaft; otherwise Hold, Kick, Throw. The Take part is free again for Agent 5 once build 31 is tested.
 - Builds 32 to 34: `UDHGrappleSubsystem::Knock` (mark Slam of the pair Lever: his weapon falls, not for Elite and above), `Winnable(Lead)` (the man a press would win the struggle from NOW, for the sign on screen), `Finish(Lead, Him, bAsk)` (Agent 3, by place: EndOpen, EndWall, EndGun, EndShaft).
 - `UDHFightComponent::MakeEnd(At)` asks for a finisher whenever the heavy key is pressed; `FollowDown(bHeavy)` (34): one blow at somebody who lies there and is not beaten, once for each time he falls (`bFollowed`), never while another one stands within 2.3 m; `GetAim()` whom the blow is meant for.
-- Since 34 and 35, `UDHFightComponent`: `Meant(Who)` whom a press is for when nobody is locked (340 cm, the way she is pushed, then the way she faces), `Goal()` whom she runs to, `RunOn(Input)` the chain goes on to the next man; `HandDamage` 1.35 for the player's bare hands. 36: `Pin(Seconds)` also counts for somebody who is still falling.
+- Since 34 and 35, `UDHFightComponent`: `Meant(Who)` whom a press is for when nobody is locked (500 cm since 38; the way she is pushed, then the way she faces; only somebody who has her for an enemy, `UDHFighterBrain::GetEnemy()` counts), `Goal()` whom she runs to, `RunOn(Input)` the chain goes on to the next man; `HandDamage` 1.35 for the player's bare hands. 36: `Pin(Seconds)` also counts for somebody who is still falling.
 - `UDHSneakComponent`: ninth takedown `Edge`, where the ground falls away 2.4 m or more just ahead of him (`EdgeAhead()`); ways the place itself asks for may come twice running.
 - Clips of pairs are imported with `dh_fight.pairs([...])` into `/Characters/Avocet/Fight`, where `UDHPairSubsystem` looks for them. Tests: `dh_take_test`, `dh_hold_test`, `dh_hers_test` (what she achieves against many).
 
@@ -624,6 +629,8 @@ dev's two texts: `cmsg_018sKzUnUHDt1rwdDYyoUVT53ds3642R5ZX4srWCM84Cdv` (section 
 **What it does NOT do:** no protection during a finisher (that is the director's pressure budget, Agent 4, and dev wants her in danger there), no slow motion, no bonus damage, no second kind of combo counter. Firearms neither fill nor empty it on her side: shooting stays its own strength and is no worse for a full strip.
 
 **As built:** the heavy key asks `UDHMomentumSubsystem::Finisher(Who, At)` first (one line in `DHFightComponent`); it finds whom (`Choose`, within 150 cm, her target first), has `UDHGrappleSubsystem::Finish(Lead, Him, bAsk)` play it and spends the strip. With bAsk nothing happens, it only says whether it would go: that is how the sign over him comes and goes.
+
+Thrown back further than a hand reaches (122 cm; a good blow throws him 130 to 160): `Beyond` names him, up to 270 cm off, `MakeEnd` runs her up to him with the ordinary rush (`RushAt`), and until she is there he counts as caught (`IsCaught`, .8 s). The sign shows the key (`Press` in DHMomentum.cpp: a mouse with that button lit, or a cap with the letter); the same at his gun hand while `UDHGrappleSubsystem::Winnable`.
 
 The four pairs are drawn in `av_finish.py`: `EndWall` with a wall behind him, `EndGun` when he has a gun in his hand, `EndOpen` otherwise; with the staff in her hands always `EndShaft`. Harm: `DHGrapple.cpp`, row `Ending`: ends infantry, takes a third of the health of a veteran and better. End pairs feed no momentum. She can be hit in them.
 
@@ -783,6 +790,129 @@ Elites take turns more closely (0.2 s after each other, from two sides), break a
 ### Measured, not guessed: `dh_many_test.py`
 8, 12 and 16 enemies in three mixtures (rifles; blades; everything), 60 s each. Counted in every picture: blows and shooters at once, blows and precise shots within 0.5 s of each other, health a second (standing, moving, hiding), share of shots that hit, how long anybody stands still, how many gunmen go into melee range by themselves, hits within a paired move.
 
+### Changed by what was measured (builds 34 to 41, 25 December)
+- Only he whom a blow is meant for (`UDHFightComponent::GetAim`) guards or jumps aside, and not twice within 3.5 s (Fast: 2). Before, everybody near her did.
+- Shots: hardly any hit while a comrade's blow is due or just landed (`IsBlowDue`), gunmen hold their burst for that long, and a blow waits for a burst that has begun. Other men's blows keep 1.4 s from her last hit, 1.9 s below 40 % health.
+- `Unsteady`: full easing for her running from 3.3 m/s across, for his own walking, for 1.1 s after any hit, below 70 % of her health, and up to 3.5 s after a hit for all she does not see.
+- A gunman makes off from her once, then stands to her for 5 to 8 s when she is within 5 m (`YieldFrom`); while a blow is on its way to him he stands still. Otherwise nobody with a gun can be caught.
+- Build 41, not yet played: first blows are struck from as far as the weapon reaches (`StrikeFrom`), a spear man pushes her off with the shaft from closer than 1.25 m, two veterans or better come from opposite sides (`Pairs` in the director).
+- Build 39, 100 health: fighting 8, 12, 16 men of real strength 3.5, 4.7, 5.1 health a second (build 38); running past gunmen 2.7; whole mission without a shot back one fall.
+
 ### Order
 Phase 1 (build 29): director, rings, places lost by reel, gunmen keep their guns, ranks and styles as data, `Precise` with the warning, `Pin`. Phase 6: styles in full, elites that learn, balance.
 Built since: 30 `MayStrike` (0.45 s between two men, 1.15 s after a hit), crowded gunmen shove or use the butt, a robbed one fights on. 31 `Daunt` (those near hesitate after a finisher), `Command` (role Support sends one man round her while the others pin, with a whistle from 33 on), `Reads` (veterans after four, elites after three equal blows in 6 s). 32 no bullets 0.65 s round a blow (`IsBlowDue`), unseen gunmen hit less. The heavy gunner has a body of his own (`SK_ImpGunner`, `im_build.py gunner`) and stands in the garrisons.
+
+## 19. Mech melee: blows, charge, block, parry, guard break, clashes (Agent 2 leads; 25 December, 05:55; objections in the log, silence is a yes)
+
+dev's words, to be read in full: cmsg_018sKzUnUHDt1rwdDYyoUVT5A8bVLCNpoY2UHhCix92waT. **An extension: walking, guns, missiles, boarding, Dragon's Fire and the numbers of the mechs' strength stay as they are.**
+
+### What there is already and stays
+| Part | Where | What becomes of it |
+|---|---|---|
+| Body from code, no clips: `UDHVehicleAnimInstance::SetBone`, feet planted by `UDHGaitComponent`, body on springs | DHMech, DHGait | carries everything new; feet never slide as they are planted in the world |
+| `UDHMechMelee` (swing on a clock, arc) | DHMechWeapon | stays the parent; against a MECH its Sweep asks the referee, against people, props and vehicles all as before |
+| `UDHMechSword`: draw, three cuts, raise and slam, thrust, guard, poses from `cf_moves.py` | DHMechSword, DHCastellan | kept; gets left and right cuts, parry, thrown open, bind, won, lost |
+| Claw, Slash, Ram, Jaws: one blow each | DHMechTypes, DHTollkeeper | become `UDHMechFists` with several blows from data |
+| Theodolite: sensors in the melee slot, a staff in its hand | DHMechTypes | the staff strikes when an enemy mech is near, otherwise the sensors as now |
+| Stagger (`Stun`, `Shaken`), `Ward`, `Pace`, `Lunge`, `Recoil` | DHMech | used, not doubled |
+| Brain: strikes when near, rests, guards by chance | DHMechBrain | far away as before; near an enemy mech the duel part thinks |
+
+### New
+- `DHMechDuel.h/.cpp`: `UDHMechDuel`, a component of every `ADHMech` (`Mech->Duel`). State `EDHDuel`: Free, Guard, Parry, Missed (a parry into the air), Deflected (parried), Flinch, Broken (guard break), Clash, Won, Lost, Parted. It is the referee: `Meet(Attacker, Blow)` answers Hit, Blocked, Broken, Parried, Clash. Guard has a store (`GetGuard()` 0 to 1) that every caught blow and time empties; empty is a guard break.
+- `DHMechFists.h/.cpp`: `UDHMechFists : UDHMechMelee`, plays blows and stances from data for machines without a sword. Hands are led by two-bone reach in units of the machine's own arm, so nothing is a human clip put on a machine.
+- `DHMechClash.h/.cpp`: `UDHMechClashSubsystem`, one clash at a time: where both stand, the point of contact both arms are bent to, the struggle, sparks, view, slow moment, meter, how it ends.
+- `Data/mechduel.json`, read again with `dh.DuelReload` (no build): `rules` (all windows, factors, chance, struggle, view), `mechs` (Mass, Power, Speed, Recovery, Block, Parry, GuardStore, BreakResist, Clash, mind of its brain, blows with their keys).
+- Keys: `MechMelee` (E: strike, hold: charge, let go: heavy), `MechGuard` (R: tapped just before the blow lands a parry, held a block), NEW `MechClash` (E as well, may be set to any other key in the settings).
+- `ADHMech::CalcCamera`: blends to the view of the clash and back; spring arm, field of view and settings are never written.
+
+### As built (06:16; where it differs from the plan above, this counts)
+- The clash is a plain struct `FDHClash` that both duels hold, no subsystem. The referee is `UDHMechDuel::Land(With, Blow, On, At)`, called from `UDHMechMelee::Sweep` when the drawn steel (`Steel()`) reaches the hull of the other machine.
+- `UDHMechMelee` has virtuals for the duel: `Busy, Now, HasStances, Stance, Covers, IsCharging, Met, Carry, Apply, Steel`. A new hand weapon of a machine needs only these.
+- `ADHMech::Close`: a hand weapon beside the four slots, struck with the melee key while an enemy machine is within reach (Theodolite, its staff).
+- `mechduel.json` is written by `ArtCollection/Tools/mechduel.py` (engine Python, no Blender): change it there, then `dh.DuelReload`.
+- Build 48: `HitPush`, `HeavyPush` say what of its old push a blow keeps between two machines; a clash is asked for only once both stand within `ClashGap`; a limb may carry a `.point` (where its tool points); `UDHWeaponData::Edge` times the harm of a blade.
+- Tests: turns `duellook` (movements held still), `duelclash` (clash from the side, the player's view, minds), `duel` (every case); `bid('lock', 1)` puts both straight into a clash.
+- Tests: `dh.DuelClash 0/1/-1`; `duel.bid(what, seconds)`, `duel.count_of(what)`, `duel.say()`, `bPuppet`; `DHMechFists.show(move, 0..1)` holds a movement still.
+
+### Rules, first numbers (all in the json)
+Parry window 0.20 s times the machine's `Parry`; pressed again within 0.6 s it is only a block; a tap that meets nothing leaves it open for 0.45 s. A parried machine is open 1.1 s (a heavy blow 1.6 s), the answer hurts 1.35 times. Charge 1.3 s to the full, damage 1.6 to 2.6 times a plain blow. Guard break 2.6 s, walking at 0.45, the first 0.9 s helpless. Clash: both blows due within 0.24 s of each other, facing, both on the ground, 14 s since the last; chance 0.35 times kind, direction, weight. Struggle 4 s at most.
+
+### Who does what
+| Agent | Work |
+|---|---|
+| 2 | everything above, poses, brain, tests `dh_duel_test.py` |
+| 5 | sounds, own synthesis, when the weapons leave room: `SW_DH_FistSwing, FistHit, MechCharge` (2 s, rising hydraulics), `MechBlock, MechParry` (the brightest, long ring), `GuardBreak, ClashHit, ClashStrain` (loop: steel under load), `ClashWon`. Until then the game takes SwordSwing, Clash, SwordHeat, Brace, Stagger |
+| all | nobody else writes in DHMech*, DHTollkeeper, DHCastellan |
+
+### Order
+1 rules, states, block, parry, guard break, heavy. 2 blows and stances of the five others. 3 clash with view, struggle, meter. 4 the brain. 5 tests of every case dev names, pictures, report.
+
+## 20. Weapons from data, the arsenal, ammunition, the gunsmith's shop (Agent 3 leads; 25 December, 05:50; objections in the log, silence is a yes)
+
+dev's words: cmsg_018sKzUnUHDt1rwdDYyoUVT5DJfCLHqmAgb8yN5tsFZPGw. **A new weapon is an asset and a few lines of json. No code, no menu, no shop is touched for it.**
+
+### What there is already and stays
+`UDHWeaponData` (one asset `Weapons/<Id>/DA_<Id>` for each weapon: mesh, seats in the hand and on the body, muzzle, shell), `UDHArmsComponent` (carries, draws), `UDHGunComponent` (raises, fires, loads), the wheel and the watch's shelf (both read what she carries), `Player.Weapons` in the saved game, `UDHPlayerProgress::GiveWeapon` and `Pay` (Marks are the only money). Nothing of this gets a twin.
+
+### New: `Data/weapons.json` and `UDHArsenal` (`DHArsenal.h/.cpp`, game instance subsystem, Agent 3)
+- The asset says what a weapon IS (mesh, places, pieces that move). `weapons.json` says what it DOES: any property of `UDHWeaponData` by its name. The arsenal finds every `UDHWeaponData` asset by itself, writes the json over it when a game begins, and holds them. Everybody goes on reading the asset. An asset without a line in the json still appears in F6, with the numbers it has; it is for sale once it has a price.
+- `All()` (sorted by kind, then price), `Find(Id)`, `IdOf(Data)`, `KindName(Kind)`, `Rank(Kind)`; `Owns`, `WhyNotBuy`, `Buy`, `WhyNotLoad`, `BuyRounds`, `Grant` (F6), `Rounds(Id)`.
+
+### New properties of `UDHWeaponData`
+| for | properties |
+|---|---|
+| kind | `EDHArmKind` gets `Revolver`, `Shotgun`, `Grenade` (at its end; order on every page by `Rank`) |
+| shop | `Text`, `Price` (0: not for sale), `Pack` and `PackPrice` (ammunition by the pack), `Most` (as many as the pouch holds) |
+| hold | `bTwoHands` with the letters `Long_`: hangs on the back, both hands, not from the saddle |
+| firing | `bAuto` (as long as the trigger is held), `Reach` (cm at full harm), `Far` (share of the harm left at `Range`), `MachineHarm` (times, against vehicles and mechs) |
+| loading | `LoadMove` (default `Reload`), `bSingly` (one round for each turn of the clip, goes on until full or until the trigger is pulled), `ReloadTime` (0: as drawn; otherwise the clip is played to last so long) |
+| recoil | `Climb`, `Shake` as before; `Side` (degrees left or right), `Settle` (share of the climb that comes back by itself), `SettleTime`, `Bloom` and `BloomMost` (scatter gained by each shot), `Buck` (cm the gun is thrown back in her hands), `BuckUp` (degrees its muzzle rises), `Weight` 0 to 1 (how slowly it comes up and turns) |
+| the look of the shot | `Shot`: `Ball`, `Heavy`, `Scrap`, `Long`, `Flare`; `FireMove` (default `Fire`) |
+| pieces | `Pieces`: each a mesh, its place, how far it moves and turns, and `By`: `Fire` (a slide or bolt, thrown back by the shot), `Pump` (worked after the shot), `Open` (as the barrel now: marks open0, open1, close0, close1), `Step` (a drum, turned on by one chamber with each shot) |
+| grenades | `bThrown`, `Fuse`, `ThrowSpeed`, `BlastRadius`, `Damage`, `bSticks` |
+
+### The new weapons (ids are fixed, names may still change)
+| Id | Kind | What for |
+|---|---|---|
+| `Courier` | Pistol | light, 10 shots, quick, hardly kicks; magazine in the grip |
+| `Marshal` | Revolver | 6 shots, slow and hard, exact |
+| `Dromedary` | Revolver | 4 enormous shots that throw a man down; kicks worst of all |
+| `Sweeper` | Shotgun, two hands | pump, 6 shells loaded one by one |
+| `Longreach` | Rifle, two hands | one shot a pull, 8 in a clip, far and exact |
+| `Levy` | Rifle, two hands | automatic, 28, the garrison's |
+| `HandBomb` | Grenade | bounces, rolls, 3 s |
+| `RamCharge` | Grenade | sticks where it lands, small round, breaks machines |
+
+With the ones there are: `SignalPistol` and `Repeater` (Pistol), `DustGun` (Shotgun), `SalvageHook`, `Reaver`, `WardStaff` (Melee).
+
+### Ammunition
+Each weapon has its own pouch, as now. New: hers is written into the saved game (`Player.Rounds`, loaded and spare together). She never begins with less than one full load of a gun she owns; grenades can run out. The saddle, `Rounds` and the shop fill it.
+
+### Who does what
+| Agent | Work | Files |
+|---|---|---|
+| 3 | asset, json, arsenal, saving, ammunition, grenades as a thing one throws, single loading, pieces that move, F6 page, counter of the shop with the piece in 3D, watch shelf, icons; **the models of the eight** | DHWeaponData.h, DHArsenal, DHGunComponent and DHArmsComponent (FIRST pass, then I hand DHGunComponent to Agent 2), DHGrenade, DHGunsmith, SDHGunsmith, SDHEnemyTestMenu, wp_*.py, dh_weapon.py |
+| 2 | recoil and camera from the numbers above, second pass in DHGunComponent; whole feel | DHGunComponent (after my WHOLE), DHAvocetAnimInstance |
+| 2 with 6 (you two decide) | clips `Long_*` (Carry, Hold, Aim, Aim_Up, Aim_Down, Fire, Draw, Holster, guard and dodges with a long gun), `Pistol_Reload_Drum` (Marshal, Dromedary), `Pistol_Reload_Mag` (Courier, Repeater), `Long_Reload_Tube` (one shell), `Long_Reload_Mag` (Levy), `Long_Reload_Clip` (Longreach), `Long_Fire_Pump`, `Pistol_Throw`/`Throw` (mark `let`) | av_fight.py, av_arms_*.py, DHMoveSet |
+| 6, if the light leaves you time, otherwise 5 | the look of shots by `Shot`, muzzle flashes, impacts on sand, stone, steel, wood, cloth, on people, vehicles and mechs | DHImpact, FX |
+| 1 | the house, its inside, the pegs and what hangs there | dh_city/cityarms.py, DHGunShow (reads `All()`, hangs `Mesh`, `Pieces` too) |
+| 5 | watch into the hangar without a cut; use key and keeper at `arms_desk` (calls `UDHGunsmithSubsystem::OpenShop()`); sounds: `SW_DH_FootCourier, FootMarshal, FootDromedary, FootSweeper, FootLongreach, FootLevy`, pump, drum, clip, pin, bounce | DHHangar, SDHHangar, five functions of SDHWatch, DHSound |
+| 4 | from the next build on: which enemies carry which of the new guns (few, late) | factions.json |
+
+### Places and seats for whoever draws clips
+Every model lies as the hand holds it (right grip at the origin, grip along +z). For `Long_` the right hand is where it is for the pistol; the left holds at `LeftHand` (a new transform in the asset, in the mesh's own space, written by wp_build): Sweeper 34 cm, Longreach 38 cm, Levy 30 cm before the grip. They hang on `spine_03`, muzzle down behind the left hip, stock beside the right ear (`av_guns.LSEAT`, the one place this is set; grenades on the belt: `BSEAT`).
+
+### As built (06:35; where it differs from the plan above, this counts)
+- **All clips of the guns are drawn by Agent 3** in `ArtCollection/Tools/av_guns.py`: `Long_*` whole kit, `Long_Reload_Mag/Clip/Tube`, `Long_Fire_Pump`, `Pistol_Reload_Mag/Drum`, `Bomb_Aim/Throw/Carry/Draw/Holster`. Agent 2 has the recoil of pose and view in DHGunComponent.
+- Prefix of what is thrown: `Bomb_`. What it has no clip of its own for is played as `Pistol_` (`dh_fight.moves()`), as `Spear_` takes from `Hook_`.
+- `ShellOn` (from build 47): the piece the round in her hand belongs to; -1 the barrel, or the gun.
+- Counter: `UDHGunsmithSubsystem::OpenShop/IsOpen/Show/Report`, city marks `arms_desk` and `arms_stand`; its sheet `SDHGunsmith` reads `All()` with `Price` above 0, pictures `T_DH_Item_DA_<Id>` (`make_watch_art.py`, list `WEAPONS`).
+
+### One more weapon, step by step
+1. Model `wp_<name>.py` (with `KIT`), `wp_build.py "<name>"` and the packing; its line in `dh_weapon.py` (`WEAPONS`, `KINDS`, `PIECES`, `GUNS`), then `dh_weapon.more(['<Id>'])` in the editor.
+2. Its line in `Data/weapons.json`: name, text, price, numbers.
+3. Its picture: `make_watch_art.py`, then `dh_watch.pictures('T_DH_Item_DA_<Id>')`.
+F6, the shop, the pegs on its walls, the wheel, ammunition and the saved game find it by themselves.
+
+### Order
+1. **46**: DHWeaponData, DHArsenal, F6 page, saved ammunition with the weapons there are. 2. **47**: models, first pass of DHGunComponent, grenades, shop. 3. Clips, recoil, shots, sounds as they are ready: each works without the others, as a gun whose clip is missing uses the clip of its hold.

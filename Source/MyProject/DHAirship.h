@@ -151,6 +151,8 @@ private:
 		/** The room or stair house it belongs to; it burns only while somebody can see into that. */
 		FName Area;
 		float Weight = 1.f, On = 0.f;
+		/** How light the floor under it is to be. */
+		float Level = 0.9f;
 		int32 Light = INDEX_NONE;
 		bool bCold = false;
 	};
@@ -204,10 +206,12 @@ private:
 	TArray<FName> InSight;
 	FVector LastEye = FVector::ZeroVector;
 	TWeakObjectPtr<class UDHShipFrame> Frame;
-	struct FLight { float Dark = 0.12f, Bright = 0.6f, Day = 1.9f, Fade = 0.35f, Door = 3000.f, Stairs = 1.7f, Calm = 0.2f; int32 Most = 32; FLinearColor Tint = FLinearColor(1.06f, 0.78f, 0.46f), Cold = FLinearColor(1.f, 0.68f, 0.38f); TArray<FName> Sky, Ways; } Light;
+	struct FLight { float Dark = 0.12f, Bright = 0.6f, Day = 1.9f, Fade = 0.35f, Door = 3000.f, Stairs = 1.7f, Calm = 0.2f, Window = 0.5f, Shade = 0.5f, ShadeNight = 0.42f; int32 Most = 32; FLinearColor Tint = FLinearColor(1.06f, 0.78f, 0.46f), Cold = FLinearColor(1.f, 0.68f, 0.38f), Dusk = FLinearColor(0.35f, 0.18f, 0.40f), DuskNight = FLinearColor(0.159f, 0.323f, 0.352f); TArray<FName> Sky, Ways; } Light;
 	/** The sun and the moon reach no room without a window, and their shadow is the dearest thing in a picture: they rest while only such rooms are in sight. */
 	void RestSun(bool bRest);
 	TWeakObjectPtr<class ULightComponent> Resting;
+	/** The lights that throw shadows; those of Lamps() fill what they leave dark. */
+	UPROPERTY(Transient) TObjectPtr<class UDHShipLight> Keys;
 	float Closed = 0.f;
 	/** The same paint as everywhere, with softer lamplight, for whoever stands in the ship. */
 	UPROPERTY(Transient) TObjectPtr<class UPostProcessComponent> Soft;

@@ -1,7 +1,109 @@
 {
  "note": "Light in the airship. Written by hand; 'dh.Ship light' reads it again while the game runs. level: how bright the floor of a room is, dark + light x bright (light: of each room, airship.json). The paint draws a first lamp tone from 0.13, a full one from 0.45, and takes a wall for a lamp itself above 2.3.",
- "dark": 0.68, "bright": 0.17, "day": 1.5, "most": 32, "fade": 0.35, "door": 3000, "stairs": 1.7,
- "calm": 0.2, "tint": [1.06, 0.78, 0.46], "cold": [1.0, 0.68, 0.38],
+ "dark": 0.68,
+ "bright": 0.17,
+ "day": 1.5,
+ "most": 32,
+ "fade": 0.35,
+ "door": 3000,
+ "stairs": 1.7,
+ "calm": 0.2,
+ "tint": [
+  1.06,
+  0.78,
+  0.46
+ ],
+ "cold": [
+  1.0,
+  0.68,
+  0.38
+ ],
  "note_sky": "rooms with a window or without a roof; ways: only while the ship stands with its hatches open. In all others the sun and its shadow rest",
- "sky": ["barracksS", "barracksP", "promenade", "guests", "command", "dome", "roof", "garden"], "ways": ["hold", "cargo", "engine"]
+ "sky": [
+  "barracksS",
+  "barracksP",
+  "promenade",
+  "guests",
+  "command",
+  "dome",
+  "roof"
+ ],
+ "ways": [
+  "hold",
+  "cargo",
+  "engine"
+ ],
+ "window": 1.0,
+ "shade": 0.6,
+ "shade_hue": [
+  0.3,
+  0.2,
+  0.3
+ ],
+ "shade_night": 0.85,
+ "shade_night_hue": [
+  0.23,
+  0.29,
+  0.34
+ ],
+ "note_keys": "Lights that throw shadows (DHShipLight). sun: how bright the floor is in the sunlight that falls through the panes of the vaults by day (one light for a room, standing sun_far centimetres outside, so that its rays run side by side); sun_fill: what is left of the lamps there by day; sun_wide: how large the sun is in the sky, that is how soft its shadows; follow: it stands where the real sun stands, but never lower or higher than slant_most and slant_least say (centimetres to the side for each one down); way, slant: from where, if follow is false; edge: the solid edge of the ceiling; pane_long, pane_wide: the panes along and across the room; bars, bar_wide: how dark and how wide the shadow of the bars between them is; soft: how much softer that gets for each centimetre of the way; step: every so many centimetres a light that only brightens the ceiling; lamp: a hanging lamp with shadows, as a share of the room's level; lamp_fill, lamp_fill_night: what the same lamp keeps as light without shadows by day and by night. most_sun, most_roof, most_lamps: how many burn at once; most: how many of all these, the nearest, throw shadows at the highest shadow setting. shade, shade_night (and their hues): how much darker than under the open sky a shadow is painted indoors by day (0 to 1), shade_hue: the breath of colour it gets. roof, roof_lamp: how bright the ceiling is around a bay of sun or a lamp, roof_far: from how far below it is lit. bounce: how much these lights throw on. window: share of the lamps by day in rooms the sun itself reaches",
+ "keys": {
+  "vaults": [
+   "cold",
+   "galley",
+   "surgery",
+   "sickbay",
+   "washS",
+   "laboratory",
+   "laundry",
+   "pantry",
+   "garden"
+  ],
+  "step": 800,
+  "sun": 1.55,
+  "sun_fill": 0.1,
+  "slant": 1.1,
+  "slant_least": 0.75,
+  "slant_most": 1.25,
+  "sun_far": 3000,
+  "sun_wide": 0.008,
+  "edge": 60,
+  "pane_long": 240,
+  "pane_wide": 240,
+  "soft": 0.012,
+  "sun_tint": [
+   1.0,
+   0.94,
+   0.8
+  ],
+  "moon": 0.12,
+  "moon_tint": [
+   0.55,
+   0.72,
+   1.0
+  ],
+  "shaft": 0.2,
+  "bars": 0.9,
+  "bar_wide": 18,
+  "follow": true,
+  "way": [
+   -0.93,
+   0.36
+  ],
+  "most_sun": 2,
+  "most_roof": 14,
+  "most_lamps": 16,
+  "throw": true,
+  "roof": 0.65,
+  "roof_lamp": 1.0,
+  "roof_far": 300,
+  "bounce": 0.8,
+  "lamp": 1.5,
+  "lamp_fill": 0.3,
+  "lamp_fill_night": 0.45,
+  "lamp_inner": 34,
+  "lamp_outer": 68,
+  "lamp_size": 7,
+  "most": 3
+ }
 }

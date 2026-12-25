@@ -10,6 +10,7 @@
 #include "DHBlast.h"
 #include "DHDust.h"
 #include "DHShipFrame.h"
+#include "DHShipLight.h"
 #include "DHShipPlan.h"
 #include "DHShipSky.h"
 #include "DHShipTanks.h"
@@ -345,7 +346,7 @@ void ADHAirship::Dress(bool bIn)
 		C->SetRenderCustomDepth(bShown);
 		C->SetCustomDepthStencilValue(3);
 		C->SetVisibility(bShown);
-		C->bReceivesDecals = false;
+		C->bReceivesDecals = true;	// the marks of shots
 		C->RegisterComponent();
 		return C;
 	};
@@ -1118,6 +1119,18 @@ void ADHAirship::Lamps()
 	const float Rate = bLeap ? 1.f : GetWorld()->GetDeltaSeconds() / FMath::Max(Light.Fade, 0.01f);
 	const UDHSkySubsystem* Day = UDHSkySubsystem::Get(this);
 	const float Gain = FMath::Lerp(Light.Day, 1.f, Day ? Day->GetNight() : 0.f);
+	if (SoftPaint)
+	{
+		// the paint lets the open sky fall into every shadow. In a room there is none: by day the shade is as much darker here as Shade says. A colour as dark as
+		// this one takes light away and leaves the hue of the thing itself; at night the lamps leave a cool shade, but not the blue of the desert under the moon
+		const float Late = Day ? Day->GetNight() : 0.f;
+		SoftPaint->SetScalarParameterValue(TEXT("CoolMech"), FMath::Lerp(Light.Shade, Light.ShadeNight, Late));
+		SoftPaint->SetVectorParameterValue(TEXT("ShadeMech"), FMath::Lerp(Light.Dusk * 0.01f, Light.DuskNight, Late));
+	}
+	if (Keys)
+	{
+		Keys->Burn(InSight, Eye, GetWorld()->GetDeltaSeconds(), bLeap, Day ? Day->GetNight() : 0.f, Gain, Light.Sky, Light.Window);
+	}
 	for (int32 Turn = 0; Turn < 2; ++Turn)		// first those that go out: they leave their light to others
 	{
 		for (int32 I = 0; I < Bulbs.Num(); ++I)
@@ -1152,7 +1165,7 @@ void ADHAirship::Lamps()
 				L->SetVisibility(true);
 			}
 			UPointLightComponent* L = Lights[B.Light];
-			if (const float To = B.Strength * Gain * B.On * B.On * (3.f - 2.f * B.On); FMath::Abs(L->Intensity - To) > 0.002f)
+			if (const float To = B.Strength * Gain * (Keys ? Keys->Fill(I) : 1.f) * B.On * B.On * (3.f - 2.f * B.On); FMath::Abs(L->Intensity - To) > 0.002f)
 			{
 				L->SetIntensity(To);
 			}
@@ -1265,6 +1278,9 @@ void ADHAirship::ReadLight()
 		Read(TEXT("door"), Light.Door);
 		Read(TEXT("stairs"), Light.Stairs);
 		Read(TEXT("calm"), Light.Calm);
+		Read(TEXT("window"), Light.Window);
+		Read(TEXT("shade"), Light.Shade);
+		Read(TEXT("shade_night"), Light.ShadeNight);
 		O->TryGetNumberField(TEXT("most"), Light.Most);
 		const auto Hue = [&O](const TCHAR* Name, FLinearColor& To)
 		{
@@ -1276,6 +1292,8 @@ void ADHAirship::ReadLight()
 		};
 		Hue(TEXT("tint"), Light.Tint);
 		Hue(TEXT("cold"), Light.Cold);
+		Hue(TEXT("shade_hue"), Light.Dusk);
+		Hue(TEXT("shade_night_hue"), Light.DuskNight);
 		const auto Names = [&O](const TCHAR* Name, TArray<FName>& To)
 		{
 			TArray<FString> Q;
@@ -1292,6 +1310,20 @@ void ADHAirship::ReadLight()
 		Names(TEXT("ways"), Light.Ways);
 	}
 	Level();
+	if (O && Bulbs.Num())
+	{
+		if (!Keys)
+		{
+			Keys = NewObject<UDHShipLight>(this);
+			Keys->RegisterComponent();
+		}
+		TArray<UDHShipLight::FLamp> Lamps;
+		for (const FLamp& B : Bulbs)
+		{
+			Lamps.Add({B.At, B.Area, B.Tint, B.Level});
+		}
+		Keys->Read(*O, Lamps, true);
+	}
 	if (!Soft)
 	{
 		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/DragonsHeaven/Materials/PP_DH_PaintWorld.PP_DH_PaintWorld")))
@@ -1401,6 +1433,7 @@ void ADHAirship::Level()
 		for (const int32 I : *Mine)
 		{
 			Bulbs[I].Strength = Power * Bulbs[I].Weight;
+			Bulbs[I].Level = Light.Dark + Light.Bright * R.Light;
 		}
 	}
 }
