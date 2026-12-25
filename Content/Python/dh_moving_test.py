@@ -43,6 +43,7 @@ def sail(dt):
     D['age'] += t
     v = min(D['age'] / 4.0, 1.0) * D['speed']
     a = D['deck'].get_actor_location()
+    D['then'] = D['deck'].get_actor_transform()      # where it was in the frame that has just been played: she has not been carried any further yet
     D['deck'].set_actor_location_and_rotation(unreal.Vector(a.x + v * t, a.y, a.z + math.cos(D['age'] * .5) * 20 * t), unreal.Rotator(roll=0, pitch=0, yaw=6 * math.sin(D['age'] * .3)), False, False)
 
 
@@ -51,6 +52,7 @@ def deck(speed=1000.):
         c.clear()
         D.update(x=c.AT[0] * 100, y=c.AT[1] * 100, z=c.base() + HIGH, speed=speed, age=0.0)
         D.pop('t', None)
+        D.pop('then', None)
         d = block(0, 0, 0, -30, 4000, 4000, 60)
         low, tall = block(1, 150, 0, 52, 30, 520, 105), block(2, -400, 500, 130, 30, 420, 260)
         rule = unreal.AttachmentRule.KEEP_WORLD
@@ -66,7 +68,7 @@ def deck(speed=1000.):
 
 def on(a):
     """where somebody is, in the measures of the deck, cm"""
-    q = D['deck'].get_actor_transform()
+    q = D.get('then') or D['deck'].get_actor_transform()
     q.scale3d = unreal.Vector(1, 1, 1)
     return unreal.MathLibrary.inverse_transform_location(q, a.get_actor_location())
 
@@ -131,3 +133,79 @@ def bodies():
 
 
 TESTS = [cover, fallen, bodies]
+
+
+# ------------------------------------------------------------------ is it her, or is it only read at the wrong moment?
+def _spread(name, rows):
+    """rows: (seconds of the frame, where she is on what carries her). Says how far she truly went, and whether that hangs on the length of the frames"""
+    if len(rows) < 20:
+        say('WRONG %s: only %d frames read' % (name, len(rows)))
+        return
+    span = [max(r[1][k] for r in rows) - min(r[1][k] for r in rows) for k in range(3)]
+    ms = [r[0] * 1000 for r in rows]
+    say('%s  %s: %d frames of %.0f to %.0f ms, she went at most %.1f / %.1f / %.1f cm on it' % ('ok   ' if max(span) < 6 else 'WRONG', name, len(rows), min(ms), max(ms), *span))
+
+
+def honest(name='mh'):
+    """sits behind the low one of the moving deck, read before the deck is moved on: then she and the deck are of the same frame"""
+    T = {'rows': [], 'on': False}
+
+    def start():
+        T['on'] = True
+        real = globals()['sail']
+
+        def first(dt):
+            if T['on'] and p.world() and D.get('deck'):
+                D['then'] = None
+                T['rows'].append((dt, on(p.me()).to_tuple()))
+            real(dt)
+        unreal.unregister_slate_post_tick_callback(D['h'])
+        D['h'] = unreal.register_slate_post_tick_callback(first)
+
+    def stop():
+        T['on'] = False
+        _spread('the moving deck, 10 m/s', T['rows'])
+    w.go([(2.0, deck()), (9.2, p.key('Q')), (10.6, c.rep('behind the low one')), (12.0, start), (13.5, lambda: p.cmd('t.MaxFPS 18')), (15.5, lambda: p.cmd('t.MaxFPS 0')), (17.5, stop), (18.0, p.shot(name))])
+
+
+def aboard(name='ma', state='Climb'):
+    """the same on the real airship in the air: behind the nearest thing of the hold that hides her"""
+    import dh_airship_test as a
+    import dh_shootout_test as so
+    T = {'rows': [], 'h': None}
+
+    def near():
+        me = p.me()
+        at = me.get_actor_location() - unreal.Vector(0, 0, 35)
+        best = None
+        for deg in range(0, 360, 10):
+            d = unreal.MathLibrary.get_forward_vector(unreal.Rotator(0, 0, deg))
+            h = unreal.SystemLibrary.line_trace_single(p.world(), at, at + d * 1500, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [me], unreal.DrawDebugTrace.NONE, True)
+            if h and abs(h.to_tuple()[7].z) < .3 and (best is None or h.to_tuple()[3] < best[0]):
+                best = (h.to_tuple()[3], d)
+        if not best:
+            say('WRONG nothing to hide behind there')
+            return
+        T['d'] = best[1]
+        say('the nearest thing is %.0f cm away' % best[0])
+        me.set_actor_location(me.get_actor_location() + best[1] * max(best[0] - 60, 0), False, True)
+        r = best[1].rotator()
+        me.set_actor_rotation(r, True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-6, yaw=r.yaw))
+
+    def read(dt):
+        if p.world() and p.me() and a.ship():
+            q = a.ship().get_actor_transform()
+            T['rows'].append((dt, unreal.MathLibrary.inverse_transform_location(q, p.me().get_actor_location()).to_tuple(), q.translation))
+
+    def start():
+        T['h'] = unreal.register_slate_post_tick_callback(read)
+
+    def stop():
+        unreal.unregister_slate_post_tick_callback(T['h'])
+        R = T['rows']
+        if len(R) > 2:
+            say('the ship goes %.0f m/s' % ((R[-1][2] - R[0][2]).length() / 100 / max(sum(r[0] for r in R[1:]), .01)))
+        _spread('the airship in the air', R)
+        c.expect('still behind it', lambda: c.cover().is_in())()
+    w.go([(2.4, a.at(state)), (2.8, a.safe()), (3.6, a.to(*so.OPEN['cargo'])), (5.0, near), (6.0, p.key('Q')), (7.6, c.rep('behind it')), (8.0, start), (10.0, lambda: p.cmd('t.MaxFPS 18')), (12.0, lambda: p.cmd('t.MaxFPS 0')), (14.0, stop), (14.2, p.shot(name))])
