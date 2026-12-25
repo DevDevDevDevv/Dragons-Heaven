@@ -7,6 +7,7 @@
 #include "DHSneakComponent.h"
 #include "DHPhysiqueComponent.h"
 #include "DHRestComponent.h"
+#include "DHTouch.h"
 #include "DHAvocetAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -76,6 +77,14 @@ struct FDHAvocetState
 	};
 	FAct Act[2];
 	float Cross = 1, ActWeight = 0;
+	/** One movement gives way to another: a number that changes when it does, whether a move is to be seen at all afterwards, and the
+	 *  seconds the body has to come over. */
+	uint32 Cut = 0;
+	bool bAct = false, bInertia = false, bFootLock = false;
+	float Ease = 0.14f;
+	/** Where her mesh stands on what she stands on: the world, or the deck that carries her. */
+	FTransform Ground = FTransform::Identity;
+	uint32 Base = 0;
 	/** The fighting stance, the four ways of stepping in it (ahead, back, left, right), and the raised guard: with bare hands, and
 	 *  with the weapon in hand. Armed says how much of the second shows. */
 	const UAnimSequence* Guard[2] = {nullptr, nullptr};
@@ -118,6 +127,11 @@ struct FDHAvocetState
 	FDHCoverPose Cover;
 	/** Down low, at somebody's throat, in a shaft. */
 	FDHSneakPose Sneak;
+	/** In somebody's hands: goes over everything else he was doing. */
+	const UAnimSequence* Led = nullptr;
+	float LedTime = 0, LedWeight = 0;
+	/** Hands held to somebody or something, fingers, and light pushes over all of it. */
+	FDHTouchPose Touch;
 	float LimbWeight = 0, Floor = 0;
 };
 
@@ -126,6 +140,7 @@ struct FDHAvocetProxy : public FAnimInstanceProxy
 	using FAnimInstanceProxy::FAnimInstanceProxy;
 	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
+	void Learn(const struct FBoneContainer& Bones);
 
 	struct FLink
 	{
@@ -142,6 +157,40 @@ struct FDHAvocetProxy : public FAnimInstanceProxy
 	TArray<FSwing> Swings;
 	FVector Rode = FVector::ZeroVector;
 	float Elapsed = 0.f;
+	/** Where the middle of each palm was before it was held to anything, in the mesh's space. */
+	FVector Drawn[2] = {FVector::ZeroVector, FVector::ZeroVector};
+	/** Which bone is which: looked up when the bones change, not for every picture. */
+	TMap<FName, int32> Index;
+	int32 IndexOf = -1;
+	/** A hand at rest: the middle of its palm and the way it looks, seen from the bone of the hand, and the axis its fingers close about. */
+	struct FPalm
+	{
+		FVector At = FVector::ZeroVector, Way = FVector::ZeroVector, Axis = FVector::ZeroVector;
+		int32 Joint[5][3];
+	};
+	FPalm Palm[2];
+
+	/** What the body still has of the movement before: how far each joint is off the new one, and how fast that goes. Dies away without
+	 *  ever swinging past. */
+	struct FCarried
+	{
+		FVector Turn = FVector::ZeroVector, Speed = FVector::ZeroVector;
+	};
+	TArray<FCarried> Swung;
+	TArray<FQuat> Seen, Prior;
+	FVector HipsLast = FVector::ZeroVector, HipsBefore = FVector::ZeroVector, HipsOff = FVector::ZeroVector, HipsSpeed = FVector::ZeroVector;
+	float LastDt = 0.f, Since = 10.f;
+	uint32 CutSeen = 0;
+	double Clock = 0., Then = 0.;
+	/** The ball of a foot that is on the ground: where, on what she stands on, and how far the foot is held off the clip's place for it. */
+	struct FNail
+	{
+		FVector At = FVector::ZeroVector, Off = FVector::ZeroVector, Was = FVector::ZeroVector;
+		bool bDown = false;
+	};
+	FNail Nail[2];
+	uint32 NailBase = 0;
+	float BallRest = 4.f;
 };
 
 /**
@@ -200,6 +249,15 @@ public:
 	float GripWeight = 0.f;
 	/** Set by the machine: whose hands these are, for one who rides, and where they point the gun, in this mesh's space. */
 	TWeakObjectPtr<const class ACharacter> Hands;
+	/** Holds a hand to somebody or something (0 left, 1 right), lets go, closes the fingers: see FDHTouch. */
+	void Touch(int32 Hand, const FDHTouch& What) { Touches.Touch(Hand, What, GetSkelMeshComponent()); }
+	void LetGo(int32 Hand) { Touches.LetGo(Hand); }
+	void Fingers(int32 Hand, float Curl) { Touches.Fingers(Hand, Curl); }
+	bool Holds(int32 Hand) const { return Touches.Holds(Hand); }
+	/** A light push that shows over whatever is playing. */
+	void Nudge(FName Bone, const FVector& Way, float Cm) { Touches.Nudge(Bone, Way, Cm); }
+	/** How far the first pose of a clip is from the present one: 0 follows on, 1 is far away. */
+	float Fit(const UAnimSequence* Clip) const { return FDHTouches::Fit(GetSkelMeshComponent(), Clip); }
 	FRotator RideAim = FRotator::ZeroRotator;
 
 protected:
@@ -207,6 +265,7 @@ protected:
 	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* InProxy) override { delete static_cast<FDHAvocetProxy*>(InProxy); }
 
 private:
+	FDHTouches Touches;
 	void Feet(float DeltaSeconds, bool bGrounded);
 	void Face(float DeltaSeconds);
 	float StillFor = 0.f, AirFor = 0.f, Clock = 0.f, NextBlink = 2.f, Blink = 0.f, NextDart = 1.f;
@@ -222,7 +281,12 @@ private:
 	TWeakObjectPtr<const class UDHPhysiqueComponent> Physique;
 	TWeakObjectPtr<const class UDHRestComponent> Resting;
 	TWeakObjectPtr<const class UDHCoverComponent> Covering;
+	/** Somebody else who hides has it from his brain. */
+	TWeakObjectPtr<const class UDHFighterBrain> Minding;
 	TWeakObjectPtr<const class UDHSneakComponent> Sneaking;
 	float StepSpeed = 125.f;
 	FName Styled;
+	/** The move that was shown last, to notice the moment another takes over. */
+	const UAnimSequence* Shown = nullptr;
+	float ShownTime = 0.f, ShownWeight = 0.f, ShownCross = 1.f;
 };

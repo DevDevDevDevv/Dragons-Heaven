@@ -162,3 +162,88 @@ def spy(test, *at):
         return test()
     go.long = getattr(test, 'long', 200) + 20
     return go
+
+
+# what one thing costs, switched on the spot: name -> console values. Everything is put back at the end
+SWITCH = {
+    'base': {},
+    'geo60k': {'r.RayTracing.DynamicGeometry.MaxUpdatePrimitivesPerFrame': 60000, 'r.RayTracing.DynamicGeometry.PriorityBasedUpdate': 1},
+    'cull': {'r.RayTracing.Culling': 3, 'r.RayTracing.Culling.Radius': 12000},
+    'nomat': {'r.RayTracing.Shadows.EnableMaterials': 0},
+    'nodenoise': {'r.Shadow.Denoiser': 0},
+    'norefl': {'r.Lumen.Reflections.Allow': 0},
+    'nort': {'r.RayTracing.Enable': 0, 'r.RayTracing.Shadows': 0, 'r.Lumen.HardwareRayTracing': 0},
+    'rt_noshadow': {'r.RayTracing.Shadows': 0},
+    'res80': {'r.ScreenPercentage': 80},
+    'base2': {},
+}
+
+
+def ab(places, names=None, pictures=(), hour=11):
+    """places: name -> list of (seconds after, step). A csv of 2 s for each switch at each place; the log says AB <place> <switch> in the order of the csv files (ab.py reads them)"""
+    names, old = names or list(SWITCH), {}
+    g = unreal.SystemLibrary.get_console_variable_float_value
+
+    def lay(n):
+        def f():
+            for v in {v for d in SWITCH.values() for v in d}:
+                old.setdefault(v, g(v))
+            for v, x in {**old, **SWITCH[n]}.items():
+                if abs(g(v) - x) > 1e-6:
+                    unreal.SystemLibrary.execute_console_command(p.world(), '%s %g' % (v, x))
+        return f
+    st, t = [(0, s.cmd('dh.DaySpeed 0')), (.1, s.cmd('dh.Hour %s' % hour)), (.2, s.cmd('r.ProfileGPU.ShowUI 0'))], .5
+    for place, way in places.items():
+        for after, step in way:
+            t += after
+            st.append((t, step))
+        for n in names:
+            st += [(t + .1, lay(n)), (t + 1.8, (lambda a, b: lambda: print('AB %s %s' % (a, b)))(place, n)), (t + 1.85, s.cmd('csvprofile start')), (t + 3.8, s.cmd('csvprofile stop'))]
+            t += 4.3
+            if n in pictures:
+                st.append((t, p.pic('ab_%s_%s' % (place, n), 1720, 720)))
+                t += 1.2
+            if n == 'base':
+                st.append((t, s.cmd('ProfileGPU')))
+                t += 1.
+    p.run(st + [(t + .1, lay('base')), (t + .6, s.say)], watch=s.where, every=10.0)
+
+
+def ab_ship():
+    at = lambda n: s.put(*_spot(n, dict((a, b) for a, b, c in SPOTS)[n]), yaw=dict((a, c) for a, b, c in SPOTS)[n])
+    ab({'docked_hold': [(.2, s.cmd('dh.Ship come')), (.6, s.cmd('dh.Aboard ship')), (1.5, at('hold')), (6, lambda: None)],
+        'docked_roof': [(.1, s.put(0, 0, 47, yaw=30)), (3, lambda: None)],
+        'sea_hold': [(.1, s.cmd('dh.Ship off')), (1, s.cmd('dh.Ship skip 200')), (6, at('hold')), (3, lambda: None)],
+        'sea_check': [(.1, at('checkpoint')), (3, lambda: None)]}, pictures=('base', 'geo60k', 'cull', 'nomat', 'nort'))
+
+
+def ab_land():
+    import dh_city_test as c
+    import dh_looks as dl
+    ab({k: [(.1, dl.calm(0)), (.1, c.stand(c.VIEWS[k])), (7, lambda: None)] for k in ('dunes', 'avenue', 'plaza')}, pictures=('base', 'geo60k', 'cull', 'nomat', 'nort'))
+
+
+ab_ship.long = ab_land.long = 420
+
+
+OCC2 = {'r.NumBufferedOcclusionQueries': 2, 'r.Occlusion.ResetHoldsBufferedFrames': 1}
+SWITCH.update({
+    'occ2': OCC2,
+    'pre0': {'r.Shadow.Denoiser.PreConvolution': 0},
+    'smooth4': {'r.Shadow.Denoiser.ReconstructionSamples': 4},
+    'light': {**OCC2, **SWITCH['geo60k'], 'r.Shadow.Denoiser.PreConvolution': 0},
+    'all': {**OCC2, **SWITCH['geo60k'], 'r.Shadow.Denoiser.PreConvolution': 0, 'r.Shadow.Denoiser.ReconstructionSamples': 4},
+})
+ROUND2 = ['base', 'occ2', 'pre0', 'smooth4', 'nodenoise', 'light', 'all', 'base2']
+
+
+def ab2_ship():
+    at = lambda n: s.put(*_spot(n, dict((a, b) for a, b, c in SPOTS)[n]), yaw=dict((a, c) for a, b, c in SPOTS)[n])
+    ab({'docked_hold': [(.2, s.cmd('dh.Ship come')), (.6, s.cmd('dh.Aboard ship')), (1.5, at('hold')), (6, lambda: None)],
+        'sea_check': [(.1, s.cmd('dh.Ship off')), (1, s.cmd('dh.Ship skip 200')), (6, at('checkpoint')), (3, lambda: None)]}, names=['base', 'occ2', 'light', 'base2'])
+
+
+def ab2_land():
+    import dh_city_test as c
+    import dh_looks as dl
+    ab({k: [(.1, dl.calm(0)), (.1, c.stand(c.VIEWS[k])), (7, lambda: None)] for k in ('plaza', 'avenue', 'dunes')}, names=ROUND2, pictures=('base', 'pre0', 'smooth4', 'nodenoise', 'light', 'all'))

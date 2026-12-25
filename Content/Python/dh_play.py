@@ -11,6 +11,7 @@ import dh_scene as ds
 
 R = {'h': None, 'steps': [], 't': 0.0, 'i': 0, 'watch': None, 'every': 0.25, 'next': 0.0, 'frames': 0, 'worst': 0.0, 'slow': 0}
 LOG = []
+BACK = {}
 
 
 def world():
@@ -25,11 +26,21 @@ def me():
     return pc().get_controlled_pawn()
 
 
+SUBS = {}
+
+
 def sub(cls):
-    """a subsystem of the running world"""
+    """a subsystem of the running world. Remembered: the search goes through every object there is, 11 ms, and tests ask in every picture"""
     w = world()
+    o, of = SUBS.get(cls, (None, None))
+    try:
+        if o and of == w and o.get_outer() == w:
+            return o
+    except Exception:
+        pass                                                # it went with its world
     for o in unreal.ObjectIterator(cls):
         if o.get_outer() == w:
+            SUBS[cls] = (o, w)
             return o
 
 
@@ -58,6 +69,8 @@ def title(on, save=False):
 
 
 def begin(menu=False, save=False):
+    if BACK.get('h'):                                       # a test that names its own file must not have the name taken away while it begins
+        unreal.unregister_slate_post_tick_callback(BACK.pop('h'))
     title(menu, save)
     s = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     if not s.is_in_play_in_editor():
@@ -67,7 +80,18 @@ def begin(menu=False, save=False):
 def end():
     stop()
     title(1)
+    unreal.SystemLibrary.execute_console_command(None, 'dh.DaySpeed 1')                             # tests stop the clock; the person's own game must not stand still after them
+    unreal.SystemLibrary.execute_console_command(None, 'dh.StormSpeed 1')
     unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()
+    if BACK.get('h'):
+        unreal.unregister_slate_post_tick_callback(BACK.pop('h'))
+
+    def back(dt):
+        # her own save file is named again only when play is over: whatever is still written while it ends belongs to the test
+        if not world():
+            unreal.unregister_slate_post_tick_callback(BACK.pop('h'))
+            unreal.SystemLibrary.execute_console_command(None, 'dh.SaveSlot DragonsHeaven')
+    BACK['h'] = unreal.register_slate_post_tick_callback(back)
 
 
 def throttle(on):

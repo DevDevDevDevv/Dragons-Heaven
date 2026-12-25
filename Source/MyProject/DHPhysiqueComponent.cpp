@@ -1,8 +1,11 @@
 #include "DHPhysiqueComponent.h"
 
+#include "DHAirship.h"
+
 #include "AnimationRuntime.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "DHCombatComponent.h"
 #include "DHVitalsComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/SkeletalMesh.h"
@@ -516,8 +519,15 @@ void UDHPhysiqueComponent::Struck(const FDHHit& Hit, EDHReaction Reaction)
 	}
 	else if (Phase != EPhase::Rising && !bThrowing && Reaction != EDHReaction::Knockdown)
 	{
+		// a light one that comes while a hard one still shows does not cut it short
+		if (Phase == EPhase::Shaken && bHard && Reaction == EDHReaction::Flinch && Time < HardTime * 0.5f)
+		{
+			Push(Hit, FeltShare * 0.7f);
+			return;
+		}
 		Blow = Hit;
 		bShaking = true;
+		bHard = Reaction == EDHReaction::Stagger;
 	}
 }
 
@@ -613,6 +623,23 @@ void UDHPhysiqueComponent::Shake()
 				Root = Find(Leg);
 			}
 		}
+		const UDHCombatComponent* Fights = Body->FindComponentByClass<UDHCombatComponent>();
+		if (Fights && Fights->IsPaired())
+		{
+			// two hold on to one another: their hands stay where they are, only a head gives
+			Root = Under(At, Find(TEXT("neck_01"))) ? Find(TEXT("neck_01")) : INDEX_NONE;
+		}
+		else if (!bHard)
+		{
+			// a graze on an arm throws the arm and not the man
+			for (const TCHAR* Arm : {TEXT("upperarm_l"), TEXT("upperarm_r")})
+			{
+				if (Under(At, Find(Arm)))
+				{
+					Root = Find(Arm);
+				}
+			}
+		}
 		if (At == Find(TEXT("pelvis")))
 		{
 			// the hips stay with the clip, which steps; the blow is felt just above them
@@ -637,7 +664,8 @@ void UDHPhysiqueComponent::Shake()
 			B->SetEnableGravity(false);
 		}
 	}
-	Muscles(FeltFrequency, 0.55f);
+	bHard &= !bRecoil;
+	Muscles(bHard ? HardFrequency : FeltFrequency, bHard ? 0.65f : 0.55f);
 	if (bRecoil)
 	{
 		const int32 Hand = Find(RecoilHand);
@@ -764,6 +792,7 @@ void UDHPhysiqueComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	{
 		return;
 	}
+	const FVector Ride = ADHAirship::StepAt(Body, Body->GetActorLocation());
 	for (int32 i = 0; i < Limbs.Num(); ++i)
 	{
 		FLimb& L = Limbs[i];
@@ -773,7 +802,7 @@ void UDHPhysiqueComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 			continue;
 		}
 		const FTransform Now = Where(i);
-		L.Speed = ((Now.GetLocation() - L.Last.GetLocation()) / Dt).GetClampedToMaxSize(900.f);
+		L.Speed = ((Now.GetLocation() - L.Last.GetLocation() - Ride) / Dt).GetClampedToMaxSize(900.f);
 		FQuat Turn = Now.GetRotation() * L.Last.GetRotation().Inverse();
 		Turn.EnforceShortestArcWith(FQuat::Identity);
 		L.Spin = (Turn.ToRotationVector() / Dt).GetClampedToMaxSize(15.f);
@@ -795,7 +824,8 @@ void UDHPhysiqueComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	if (Phase == EPhase::Shaken)
 	{
 		// the whip of the blow first, then the clip takes the limb back
-		Weight = 1.f - FMath::SmoothStep(FeltTime * 0.3f, FeltTime, Time);
+		const float Lasts = bHard ? HardTime : FeltTime;
+		Weight = 1.f - FMath::SmoothStep(Lasts * 0.3f, Lasts, Time);
 		if (Weight <= 0.01f)
 		{
 			Restore();

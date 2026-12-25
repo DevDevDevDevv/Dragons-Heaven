@@ -47,6 +47,9 @@ public:
 	/** Share of a blow that a body still on its feet gives to. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Physique") float FeltShare = 0.9f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Physique") float FeltTime = 0.5f;
+	/** A blow that throws him off balance: his muscles give way to it further, and take the limb back later. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Physique") float HardFrequency = 2.7f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Physique") float HardTime = 0.8f;
 	/** The same for a body that falls: at the moment it is struck, once it has given way, and dead. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Physique") float FallFrequency = 2.2f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Physique") float LimpFrequency = 0.55f;
@@ -130,6 +133,8 @@ private:
 	bool bReady = false, bSettled = false, bDead = false;
 	/** What was struck and waits for the pause of the blow to end. */
 	bool bThrowing = false, bShaking = false;
+	/** The one that is felt now threw him off balance. */
+	bool bHard = false;
 	FDHHit Blow;
 	FName RecoilHand;
 	FVector RecoilImpulse = FVector::ZeroVector;

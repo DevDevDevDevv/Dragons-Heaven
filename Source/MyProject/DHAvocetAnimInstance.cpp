@@ -1,4 +1,5 @@
 #include "DHAvocetAnimInstance.h"
+#include "DHPair.h"
 
 #include "DHAirship.h"
 
@@ -8,6 +9,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "DHArmsComponent.h"
 #include "DHFightComponent.h"
+#include "DHFighter.h"
+#include "DHFighterBrain.h"
 #include "DHGunComponent.h"
 #include "DHMoveSet.h"
 #include "DHPhysiqueComponent.h"
@@ -50,6 +53,9 @@ UDHAvocetAnimInstance::UDHAvocetAnimInstance()
 	Chains.Add(Chain({TEXT("tabard_01"), TEXT("tabard_02"), TEXT("tabard_03")}, 22.f, 3.2f, 1.f, 1.0f, 2.5f, 80.f, false));
 }
 
+static TAutoConsoleVariable<int32> CVarInertia(TEXT("dh.Inertia"), 1, TEXT("1: one fighting move goes over into the next with the body's own momentum. 0: the two are cross-faded"));
+static TAutoConsoleVariable<int32> CVarFootLock(TEXT("dh.FootLock"), 1, TEXT("1: in a fight the ball of a foot stays where it was set down until the foot is lifted"));
+
 static float Cycle(float T, const UAnimSequence* A)
 {
 	return A ? FMath::Fmod(T, A->GetPlayLength()) : 0.f;
@@ -73,6 +79,8 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	State.GripAt[0] = GripAt[0];
 	State.GripAt[1] = GripAt[1];
 	State.GripWeight = bSeated ? 0.f : GripWeight;
+	Touches.Update(Dt, GetSkelMeshComponent(), GetProxyOnGameThread<FDHAvocetProxy>().Drawn);
+	State.Touch = Touches.Get();
 	Clock += Dt;
 	State.Wind = Wind * (1.f + 0.55f * FMath::PerlinNoise1D(Clock * 0.7f) + 0.35f * FMath::PerlinNoise1D(Clock * 2.9f + 40.f));
 	if (const AActor* Me = GetOwningActor())
@@ -115,11 +123,19 @@ void UDHAvocetAnimInstance::NativeUpdateAnimation(float Dt)
 	{
 		Resting = Pawn->FindComponentByClass<UDHRestComponent>();
 		Covering = Pawn->FindComponentByClass<UDHCoverComponent>();
+		Minding = Pawn->FindComponentByClass<UDHFighterBrain>();
 		Sneaking = Pawn->FindComponentByClass<UDHSneakComponent>();
 	}
 	State.Rest = Resting.IsValid() && !bFallen ? Resting->GetPose() : FDHRestPose();
-	State.Cover = Covering.IsValid() && !bFallen ? Covering->GetPose() : FDHCoverPose();
+	State.Cover = bFallen ? FDHCoverPose() : Covering.IsValid() ? Covering->GetPose() : Minding.IsValid() ? Minding->GetPose() : FDHCoverPose();
 	State.Sneak = Sneaking.IsValid() && !bFallen ? Sneaking->GetPose() : FDHSneakPose();
+	const ADHFighter* Taken = Sneaking.IsValid() ? nullptr : Cast<ADHFighter>(Pawn);
+	State.LedWeight = 0.f;
+	State.Led = Taken ? Taken->GetLed(State.LedTime, State.LedWeight) : nullptr;
+	if (const UDHPairSubsystem* Two = !State.Led && !bFallen ? UDHPairSubsystem::Get(Pawn) : nullptr)
+	{
+		State.Led = Two->Pose(Cast<ACharacter>(Pawn), State.LedTime, State.LedWeight);
+	}
 	// lying on the ground is not being in the air
 	const bool bGrounded = bFallen || !Body || !Body->GetCharacterMovement() || Body->GetCharacterMovement()->IsMovingOnGround();
 
@@ -343,6 +359,31 @@ void UDHAvocetAnimInstance::Fight(float Dt, const FVector& V)
 	// out of one movement and into the next without a corner at either end
 	State.Cross = FMath::SmoothStep(0.f, 1.f, P.Cross);
 	State.ActWeight = FMath::SmoothStep(0.f, 1.f, P.Weight);
+	// the moment one movement gives way to another, and how long the body has for it
+	{
+		const FDHAvocetState::FAct& A = State.Act[0];
+		const bool bAgain = A.Clip && A.Clip == Shown && !A.bLoop && A.Time < ShownTime - 0.03f;
+		bool bAct = A.Clip != nullptr;
+		if (A.Clip && A.Clip == Shown && !bAgain)
+		{
+			bAct = P.Weight < ShownWeight - 1.e-4f ? false : P.Weight > ShownWeight + 1.e-4f ? true : State.bAct;
+		}
+		if (bAgain || bAct != State.bAct || (A.Clip != Shown && bAct))
+		{
+			++State.Cut;
+			State.Ease = 0.14f;
+		}
+		const float Rate = Dt > 1.e-4f ? FMath::Max3(P.Cross - ShownCross, FMath::Abs(P.Weight - ShownWeight), 0.f) / Dt : 0.f;
+		if (Rate > 0.5f && Rate < 60.f)
+		{
+			State.Ease = FMath::Clamp(1.4f / Rate, 0.09f, 0.34f);
+		}
+		State.bAct = bAct;
+		Shown = A.Clip;
+		ShownTime = A.Time;
+		ShownWeight = P.Weight;
+		ShownCross = P.Cross;
+	}
 	State.GuardWeight = P.Guard;
 	State.BlockWeight = P.Block;
 	State.StrikeLimb = P.Limb;
@@ -388,6 +429,9 @@ void UDHAvocetAnimInstance::Feet(float Dt, bool bGrounded)
 	{
 		return;
 	}
+	const UPrimitiveComponent* On = Cast<UPrimitiveComponent>(Body->GetMovementBaseObject());
+	State.Base = On ? On->GetUniqueID() : 0;
+	State.Ground = On ? M->GetComponentTransform().GetRelativeTransform(On->GetComponentTransform()) : M->GetComponentTransform();
 	const float Floor = M->GetComponentLocation().Z;
 	static const FName Bones[2] = {TEXT("foot_l"), TEXT("foot_r")};
 	for (int32 i = 0; i < 2; ++i)
@@ -454,8 +498,14 @@ void FDHAvocetProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 	if (const UDHAvocetAnimInstance* A = Cast<UDHAvocetAnimInstance>(InAnimInstance))
 	{
 		S = A->State;
-		Chains = A->Chains;
+		if (Chains.Num() != A->Chains.Num())
+		{
+			Chains = A->Chains;
+		}
+		S.bInertia = CVarInertia.GetValueOnGameThread() != 0;
+		S.bFootLock = CVarFootLock.GetValueOnGameThread() != 0;
 		Elapsed += DeltaSeconds;
+		Clock += DeltaSeconds;
 	}
 }
 
@@ -463,6 +513,58 @@ void FDHAvocetProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 static FTransform About(const FVector& P, const FQuat& Q)
 {
 	return FTransform(Q, P - Q.RotateVector(P));
+}
+
+void FDHAvocetProxy::Learn(const FBoneContainer& Bones)
+{
+	const int32 N = Bones.GetCompactPoseNumBones();
+	TArray<FTransform> At;
+	At.SetNum(N);
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FCompactPoseBoneIndex I(i), P = Bones.GetParentBoneIndex(I);
+		At[i] = P.IsValid() ? Bones.GetRefPoseTransform(I) * At[P.GetInt()] : Bones.GetRefPoseTransform(I);
+	}
+	const int32* Toes = Index.Find(TEXT("ball_l"));
+	BallRest = Toes ? At[*Toes].GetLocation().Z : 4.f;
+	static const TCHAR* Names[5] = {TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb")};
+	for (int32 L = 0; L < 2; ++L)
+	{
+		FPalm& H = Palm[L];
+		H = FPalm();
+		const TCHAR* Side = L ? TEXT("r") : TEXT("l");
+		const int32* Hand = Index.Find(FName(*FString::Printf(TEXT("hand_%s"), Side)));
+		bool bAll = Hand != nullptr;
+		for (int32 f = 0; f < 5; ++f)
+		{
+			for (int32 k = 0; k < 3; ++k)
+			{
+				const int32* J = Index.Find(FName(*FString::Printf(TEXT("%s_0%d_%s"), Names[f], k + 1, Side)));
+				H.Joint[f][k] = J ? *J : INDEX_NONE;
+				bAll &= J != nullptr;
+			}
+		}
+		if (!Hand)
+		{
+			continue;
+		}
+		const FTransform& T = At[*Hand];
+		if (!bAll)
+		{
+			continue;									// a coarser body without fingers: the bone of the hand has to do
+		}
+		// the palm looks where the fingers already bend to at rest
+		const FVector Wrist = T.GetLocation(), Knuckle = At[H.Joint[1][0]].GetLocation(), Along = (Knuckle - Wrist).GetSafeNormal();
+		const FVector Across = (At[H.Joint[0][0]].GetLocation() - At[H.Joint[3][0]].GetLocation()).GetSafeNormal();
+		FVector Way = FVector::CrossProduct(Along, Across).GetSafeNormal();
+		if (FVector::DotProduct(At[H.Joint[1][2]].GetLocation() - Knuckle, Way) < 0.f)
+		{
+			Way = -Way;
+		}
+		H.At = T.InverseTransformPosition(Wrist + Along * 6.2f + Way * 1.9f);
+		H.Way = T.InverseTransformVectorNoScale(Way);
+		H.Axis = T.InverseTransformVectorNoScale(FVector::CrossProduct(Along, Way).GetSafeNormal());
+	}
 }
 
 bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
@@ -502,12 +604,16 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 		}
 	};
 	// names first: the fight has to tell feet from hands before the pose is laid out
-	TMap<FName, int32> Index;
-	Index.Reserve(N);
 	const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
-	for (int32 i = 0; i < N; ++i)
+	if (IndexOf != Bones.GetSerialNumber() || Index.Num() != N)
 	{
-		Index.Add(Ref.GetBoneName(Bones.MakeMeshPoseIndex(FCompactPoseBoneIndex(i)).GetInt()), i);
+		IndexOf = Bones.GetSerialNumber();
+		Index.Empty(N);
+		for (int32 i = 0; i < N; ++i)
+		{
+			Index.Add(Ref.GetBoneName(Bones.MakeMeshPoseIndex(FCompactPoseBoneIndex(i)).GetInt()), i);
+		}
+		Learn(Bones);
 	}
 	const auto Find = [&](const TCHAR* Name) { const int32* I = Index.Find(FName(Name)); return I ? *I : INDEX_NONE; };
 	const int32 Pelvis = Find(TEXT("pelvis"));
@@ -778,7 +884,12 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 					}
 				}
 			}
-			if (S.Cross < 0.999f && S.Act[1].Clip)
+			if (S.bInertia)
+			{
+				// the new movement is there at once; what the body still has of the old one is added below and dies away
+				Mix(A, Now, S.bAct ? 1.f : 0.f);
+			}
+			else if (S.Cross < 0.999f && S.Act[1].Clip)
 			{
 				FCompactPose Before;
 				Sample(S.Act[1].Clip, S.Act[1].Time, S.Act[1].bLoop, Before);
@@ -788,6 +899,123 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			else
 			{
 				Mix(A, Now, S.ActWeight);
+			}
+		}
+		if (S.Led && S.LedWeight > 0.001f)
+		{
+			Sample(S.Led, S.LedTime, false, B);
+			Mix(A, B, S.LedWeight);
+		}
+	}
+
+	// ---- one movement into the next: every joint starts where it was, with the speed it had, and comes over to the new movement without
+	// swinging past it
+	const float Passed = FMath::Clamp(static_cast<float>(Clock - Then), 0.f, 0.1f);
+	const bool bGap = Clock - Then > 0.1;
+	Then = Clock;
+	if (S.bInertia && !S.bSeated)
+	{
+		if (Seen.Num() != N || bGap)
+		{
+			Seen.Reset();
+			Prior.Reset();
+			Swung.SetNum(N);
+			CutSeen = S.Cut;
+			Since = 10.f;
+		}
+		if (CutSeen != S.Cut)
+		{
+			CutSeen = S.Cut;
+			Since = 0.f;
+			const bool bSpeed = Prior.Num() == N && LastDt > 0.002f;
+			const float Pull = 4.7f / S.Ease;
+			for (int32 i = 0; i < N && Seen.Num() == N; ++i)
+			{
+				const FQuat Now = A[FCompactPoseBoneIndex(i)].GetRotation();
+				FQuat Off = Now.Inverse() * Seen[i];
+				Off.EnforceShortestArcWith(FQuat::Identity);
+				FCarried& K = Swung[i];
+				K.Turn = Off.ToRotationVector();
+				K.Speed = FVector::ZeroVector;
+				if (bSpeed)
+				{
+					FQuat Ran = Prior[i].Inverse() * Seen[i];
+					Ran.EnforceShortestArcWith(FQuat::Identity);
+					K.Speed = (Off * Ran * Off.Inverse()).ToRotationVector() / LastDt;
+					for (int32 x = 0; x < 3; ++x)
+					{
+						// not so fast towards the new place that it would go past it, nor so fast away that it would leave it far behind
+						const double Edge = -Pull * K.Turn[x], Most = 9.;
+						K.Speed[x] = FMath::Clamp(K.Speed[x], K.Turn[x] > 0. ? FMath::Max(Edge, -Most) : -Most, K.Turn[x] < 0. ? FMath::Min(Edge, Most) : Most);
+					}
+				}
+			}
+			if (Seen.Num() == N && Pelvis != INDEX_NONE)
+			{
+				HipsOff = HipsLast - A[FCompactPoseBoneIndex(Pelvis)].GetLocation();
+				HipsSpeed = FVector::ZeroVector;
+			}
+		}
+		if (Since < S.Ease * 1.8f && Seen.Num() == N)
+		{
+			const float Pull = 4.7f / S.Ease, Dies = FMath::Exp(-Pull * Passed);
+			const auto Settle = [&](FVector& X, FVector& V)
+			{
+				const FVector C = V + X * Pull;
+				X = (X + C * Passed) * Dies;
+				V = (V - C * (Pull * Passed)) * Dies;
+			};
+			for (int32 i = 0; i < N; ++i)
+			{
+				FCarried& K = Swung[i];
+				Settle(K.Turn, K.Speed);
+				if (K.Turn.SizeSquared() > 1.e-7)
+				{
+					FTransform& T = A[FCompactPoseBoneIndex(i)];
+					T.SetRotation((T.GetRotation() * FQuat::MakeFromRotationVector(K.Turn)).GetNormalized());
+				}
+			}
+			if (Pelvis != INDEX_NONE)
+			{
+				Settle(HipsOff, HipsSpeed);
+				A[FCompactPoseBoneIndex(Pelvis)].AddToTranslation(HipsOff);
+			}
+		}
+		Since += Passed;
+		if (Passed > 0.f || Seen.Num() != N)
+		{
+			Swap(Prior, Seen);
+			Seen.SetNum(N);
+			for (int32 i = 0; i < N; ++i)
+			{
+				Seen[i] = A[FCompactPoseBoneIndex(i)].GetRotation();
+			}
+			HipsLast = Pelvis != INDEX_NONE ? A[FCompactPoseBoneIndex(Pelvis)].GetLocation() : FVector::ZeroVector;
+			LastDt = Passed;
+		}
+	}
+
+	// ---- fingers: open or closed, over the hand that was drawn
+	for (int32 L = 0; L < 2; ++L)
+	{
+		const FPalm& H = Palm[L];
+		if (S.Touch.Hand[L].CurlWeight < 0.001f || H.Axis.IsZero() || Hand[L] == INDEX_NONE)
+		{
+			continue;
+		}
+		static const float Bend[3] = {0.9f, 1.1f, 0.7f}, Thumb[3] = {0.5f, 0.8f, 0.9f};
+		const float C = S.Touch.Hand[L].Curl;
+		for (int32 f = 0; f < 5; ++f)
+		{
+			FQuat Turned = FQuat::Identity;				// of the joint against the hand, at rest
+			for (int32 k = 0; k < 3; ++k)
+			{
+				const FCompactPoseBoneIndex I(H.Joint[f][k]);
+				const FQuat Still = Bones.GetRefPoseTransform(I).GetRotation();
+				Turned = Turned * Still;
+				const float Angle = f == 4 ? (6.f + 40.f * C) * Thumb[k] : (6.f + 78.f * C) * Bend[k];
+				const FQuat Want = Still * FQuat(Turned.UnrotateVector(H.Axis), FMath::DegreesToRadians(Angle));
+				A[I].SetRotation(FQuat::Slerp(A[I].GetRotation(), Want, S.Touch.Hand[L].CurlWeight).GetNormalized());
 			}
 		}
 	}
@@ -815,7 +1043,7 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 	}
 
 	// ---- how far each leg has to reach, and how low the hips must come for both to get there
-	const float Plant = S.bSeated ? 0.f : S.FootWeight;
+	const float Plant = S.bSeated ? 0.f : S.FootWeight * (1.f - S.LedWeight);
 	const float Drop = FMath::Min(FMath::Min(S.FootLift[0], S.FootLift[1]), 0.f) * Plant;
 	// Shooting from the saddle: the trunk turns towards the mark, the right arm goes out straight along it and the hand lays the bore on
 	// it, and the left hand stays on the bar however the trunk turns
@@ -827,8 +1055,80 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 	// how much of the body's own weight shows: a move, a stance and an aim are drawn with their own
 	const float Rested = S.bSeated ? 0.f : FMath::SmoothStep(0.f, 1.f, S.Rest.Weight) * (1.f - S.ActWeight);
 	const float Hidden = S.bSeated ? 0.f : FMath::SmoothStep(0.f, 1.f, S.Cover.Weight) * (1.f - S.ActWeight);
-	const float Own = S.bSeated ? 0.f : (1.f - Rested) * (1.f - Hidden) * (1.f - S.Sneak.Weight) * (1.f - S.ActWeight) * (1.f - S.GuardWeight) * (1.f - S.AimWeight) * (1.f - S.LimbWeight) * (1.f - S.AirWeight);
+	const float Own = S.bSeated ? 0.f : (1.f - Rested) * (1.f - Hidden) * (1.f - S.Sneak.Weight) * (1.f - S.LedWeight) * (1.f - S.ActWeight) * (1.f - S.GuardWeight) * (1.f - S.AimWeight) * (1.f - S.LimbWeight) * (1.f - S.AirWeight);
+	// ---- in a fight the ball of a foot stays where it was set down, whatever the body does above it, until the foot is lifted or the way
+	// gets too long
+	FVector Kept[2] = {FVector::ZeroVector, FVector::ZeroVector};
+	const float Fights = S.bFootLock && !S.bSeated ? Plant * FMath::Max(S.GuardWeight, S.ActWeight) * (1.f - Rested) * (1.f - Hidden) * (1.f - S.Sneak.Weight) * (1.f - S.AirWeight) * (1.f - S.LimbWeight) : 0.f;
+	const int32 Ball[2] = {Find(TEXT("ball_l")), Find(TEXT("ball_r"))};
+	for (int32 L = 0; L < 2; ++L)
+	{
+		FNail& Q = Nail[L];
+		if (Fights < 0.05f || Ball[L] == INDEX_NONE || S.Base != NailBase || bGap)
+		{
+			Q = FNail();
+			if (Ball[L] != INDEX_NONE)
+			{
+				Q.Was = S.Ground.TransformPosition(Rest[Ball[L]].GetLocation());
+			}
+			continue;
+		}
+		const FVector Drawn_ = Rest[Ball[L]].GetLocation(), Goal = S.Ground.TransformPosition(Drawn_ + FootShift[L]);
+		const float Pace = Passed > 0.001f ? FVector::Dist2D(Goal, Q.Was) / Passed : 0.f;
+		Q.Was = Goal;
+		const bool bLow = Drawn_.Z < BallRest + 2.2f && S.StrikeLimb != 2 + L;
+		if (Q.bDown)
+		{
+			const FVector Off = FVector(Q.At.X - Goal.X, Q.At.Y - Goal.Y, 0.);
+			Q.bDown = bLow && Off.SizeSquared() < 16. * 16. && Pace < 190.f;
+			Q.Off = Off.GetClampedToMaxSize(16.);
+		}
+		else
+		{
+			Q.Off *= FMath::Exp(-14.f * Passed);
+			if (bLow && Pace < 90.f)
+			{
+				Q.bDown = true;
+				Q.At = Goal + Q.Off;
+			}
+		}
+		Kept[L] = S.Ground.InverseTransformVector(Q.Off) * Fights;
+	}
+	NailBase = S.Base;
 	const FVector OnBar = Hand[0] != INDEX_NONE ? Rest[Hand[0]].GetLocation() : FVector::ZeroVector;
+	// ---- a light push at a bone: every joint between the hips and it turns a little, the hips themselves give, the feet stay
+	struct FPushed
+	{
+		int32 Bone, Shares;
+		FVector Way;
+		float Cm;
+	};
+	TArray<FPushed, TInlineAllocator<4>> Pushed;
+	TArray<uint8, TInlineAllocator<128>> Gives;
+	const auto Above = [&](int32 I, int32 Of) { for (; Of != INDEX_NONE; Of = Bones.GetParentBoneIndex(FCompactPoseBoneIndex(Of)).IsValid() ? Bones.GetParentBoneIndex(FCompactPoseBoneIndex(Of)).GetInt() : INDEX_NONE) { if (Of == I) { return true; } } return false; };
+	if (S.Touch.Push.Num() && !S.bSeated)
+	{
+		Gives.Init(0, N);
+		const int32 Joints[] = {Spines[0], Spines[1], Spines[2], Neck, HeadBone, UpperArm[0], UpperArm[1], ForeArm[0], ForeArm[1]};
+		for (const FDHTouchPose::FPush& P : S.Touch.Push)
+		{
+			const int32* I = Index.Find(P.Bone);
+			if (!I)
+			{
+				continue;
+			}
+			FPushed& Q = Pushed.Add_GetRef({*I, 0, P.Way, P.Cm * (1.f - S.LimbWeight) * (1.f - S.LedWeight)});
+			for (int32 J : Joints)
+			{
+				if (J != INDEX_NONE && J != Q.Bone && Above(J, Q.Bone))
+				{
+					Gives[J] |= 1 << (Pushed.Num() - 1);
+					++Q.Shares;
+				}
+			}
+		}
+	}
+	FQuat Laid[2] = {FQuat::Identity, FQuat::Identity};
 	FQuat KneeTurn[2] = {FQuat::Identity, FQuat::Identity}, ElbowTurn[2] = {FQuat::Identity, FQuat::Identity};
 	bool bBent[2] = {false, false};
 	// A limb of two bones, from H by K0 to A0, laid so that its end comes to To: the whole limb swings onto the new line, then the
@@ -874,6 +1174,10 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			// this bench is higher or lower than the one the clip was drawn on, and stands nearer or further off
 			Delta[i].AddToTranslation(S.Rest.Hips * (Rested * S.Rest.Seated));
 			Delta[i].AddToTranslation(FVector(0, 0, S.Cover.Hips * Hidden));
+			for (const FPushed& Q : Pushed)
+			{
+				Delta[i].AddToTranslation(FVector(Q.Way.X, Q.Way.Y, 0.f) * (Q.Cm * 0.3f));
+			}
 		}
 		else if (Own > 0.01f && (i == Spines[0] || i == Spines[1] || i == Spines[2]))
 		{
@@ -883,8 +1187,22 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 		}
 		else if (i == Neck || i == HeadBone)
 		{
-			const float K = i == Neck ? 0.4f : 0.6f;
+			const float K = (i == Neck ? 0.4f : 0.6f) * (1.f - S.LedWeight);
 			Delta[i] = Delta[i] * About(H, FRotator(S.Head.Pitch * K, S.Head.Yaw * K, 0).Quaternion());
+		}
+		for (int32 k = 0; k < Pushed.Num(); ++k)
+		{
+			if (Gives[i] & (1 << k))
+			{
+				const FPushed& Q = Pushed[k];
+				const FVector Lever = Delta[i].TransformPosition(Rest[Q.Bone].GetLocation()) - H;
+				const FVector Axis = FVector::CrossProduct(Lever, Q.Way);
+				if (Axis.SizeSquared() > 1.f)
+				{
+					const float Angle = FMath::Min(Q.Cm * 0.7f / FMath::Max(static_cast<float>(Lever.Size()), 12.f) / Q.Shares, 0.3f);
+					Delta[i] = Delta[i] * About(H, FQuat(Axis.GetSafeNormal(), Angle));
+				}
+			}
 		}
 		for (int32 L = 0; L < 2 && Plant > 0.01f; ++L)
 		{
@@ -895,7 +1213,7 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			if (i == Thigh[L])
 			{
 				const FVector K0 = Delta[i].TransformPosition(Rest[Calf[L]].GetLocation()), A0 = Delta[i].TransformPosition(Rest[Foot[L]].GetLocation());
-				FVector To = Rest[Foot[L]].GetLocation() + FootShift[L] + FVector(0, 0, S.FootLift[L] * Plant * (1.f - S.Rest.Lying * Rested) * (1.f - S.Sneak.Flat));
+				FVector To = Rest[Foot[L]].GetLocation() + FootShift[L] + Kept[L] + FVector(0, 0, S.FootLift[L] * Plant * (1.f - S.Rest.Lying * Rested) * (1.f - S.Sneak.Flat));
 				// on a bed the feet lie where the hips have taken them
 				To += S.Rest.Hips * (Rested * S.Rest.Seated * S.Rest.Lying);
 				if (S.StrikeLimb == 2 + L && S.StopWeight > 0.01f && To.X > S.Stop && To.X - H.X > 5.f)
@@ -1011,6 +1329,48 @@ bool FDHAvocetProxy::Evaluate(FPoseContext& Output)
 			else if (i == ForeArm[L] && bBent[L])
 			{
 				Delta[i] = Delta[i] * About(H, ElbowTurn[L]);
+			}
+		}
+		for (int32 L = 0; L < 2; ++L)
+		{
+			if (UpperArm[L] == INDEX_NONE || ForeArm[L] == INDEX_NONE || Hand[L] == INDEX_NONE || (i != UpperArm[L] && i != ForeArm[L] && i != Hand[L]))
+			{
+				continue;
+			}
+			const FDHTouchPose::FHand& T = S.Touch.Hand[L];
+			const FPalm& M = Palm[L];
+			const float K = T.Weight * (1.f - S.LimbWeight);
+			if (i == UpperArm[L])
+			{
+				const FVector K0 = Delta[i].TransformPosition(Rest[ForeArm[L]].GetLocation()), A0 = Delta[i].TransformPosition(Rest[Hand[L]].GetLocation());
+				const FQuat Held = Delta[i].GetRotation() * Rest[Hand[L]].GetRotation();
+				Drawn[L] = A0 + Held.RotateVector(M.At);
+				if (K < 0.001f)
+				{
+					continue;
+				}
+				// the hand turns until its palm looks the right way, no further than a wrist goes, and the arm brings it there
+				FQuat Turn = FQuat::Identity;
+				if (!T.Palm.IsZero() && !M.Way.IsZero())
+				{
+					Turn = FQuat::FindBetweenNormals(Held.RotateVector(M.Way), T.Palm);
+					const float Angle = Turn.GetAngle();
+					Turn = Angle > 1.2f ? FQuat::Slerp(FQuat::Identity, Turn, 1.2f / Angle) : Turn;
+				}
+				Laid[L] = Turn * Delta[i].GetRotation();
+				const FVector To = T.At - (Turn * Held).RotateVector(M.At);
+				FQuat ArmTurn;
+				Reach(H, K0, A0, FMath::Lerp(A0, To, K), FVector(-0.3f, L == 0 ? -0.6f : 0.6f, -0.7f), ArmTurn, ElbowTurn[L]);
+				Delta[i] = Delta[i] * About(H, ArmTurn);
+			}
+			else if (K >= 0.001f && i == ForeArm[L])
+			{
+				Delta[i] = Delta[i] * About(H, ElbowTurn[L]);
+			}
+			else if (K >= 0.001f)
+			{
+				const FQuat Now = FQuat::Slerp(Delta[i].GetRotation(), Laid[L], K).GetNormalized();
+				Delta[i] = FTransform(Now, H - Now.RotateVector(Rest[i].GetLocation()));
 			}
 		}
 	}
