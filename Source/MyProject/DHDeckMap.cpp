@@ -1186,8 +1186,29 @@ FText UDHDeckMap::Where() const
 	{
 		return Plan->Rooms[Room].Name;
 	}
-	const UDHVentSubsystem* V = UDHVentSubsystem::Get(this);
-	return V && V->IsInside() ? LOCTEXT("InShaft", "In a shaft") : LOCTEXT("OnStairs", "On the stairs");
+	if (const UDHVentSubsystem* V = UDHVentSubsystem::Get(this); V && V->IsInside())
+	{
+		return LOCTEXT("InShaft", "In a shaft");
+	}
+	const FVector2D F(At);
+	if (Plan->Links.ContainsByPredicate([&F](const FDHDeckLink& W) { return W.Kind == EDHDeckWay::Stairs && W.Box.bIsValid && W.Box.ExpandBy(.5).IsInside(F); }))
+	{
+		return LOCTEXT("OnStairs", "On the stairs");
+	}
+	// in the thickness of a wall, under a door: the nearest room she knows already
+	int32 Best = INDEX_NONE;
+	double Near = 2.5 * 2.5;
+	for (int32 I = 0; I < Plan->Rooms.Num(); ++I)
+	{
+		const FDHDeckRoom& R = Plan->Rooms[I];
+		const double D = R.Box.ComputeSquaredDistanceToPoint(F);
+		if (At.Z > R.Z - 1. && At.Z < R.Z + R.High && D < Near && State(I) >= EDHDeckRoom::Entered)
+		{
+			Near = D;
+			Best = I;
+		}
+	}
+	return Best != INDEX_NONE ? Plan->Rooms[Best].Name : LOCTEXT("Between", "Between decks");
 }
 
 // ---------------------------------------------------------------------------------------------- tests
