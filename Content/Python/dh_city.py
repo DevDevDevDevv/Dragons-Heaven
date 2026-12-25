@@ -192,9 +192,9 @@ if (kind > 4.5 || (kind < 2.5 && kind > 0.5))
     c = lerp(c, Rust.rgb, g.r * vert * (kind > 7.5 && kind < 8.5 ? 0.75 : 0.30) * soft);
     c = lerp(c, Under.rgb, g.g * 0.24 * soft * (1 - smoothstep(30.0, 140.0, dist)));
     c = lerp(c, c * 0.74, g.b * 0.45 * soft * (1 - smoothstep(30.0, 140.0, dist)));
-    float skirt = (1 - smoothstep(0.05, 0.5 + n1.r * 1.5, LocalZ)) * step(-3.0, LocalZ);
+    float skirt = (1 - smoothstep(0.05, 0.5 + n1.r * 1.5 + Settled * (0.4 + n2.g * 1.2), LocalZ)) * step(-3.0, LocalZ);
     if (kind < 1.5) skirt *= 0.12;      // rugs, cushions and wares lie low, but somebody shakes them out
-    float dust = saturate(smoothstep(0.72, 0.97, N.z) * smoothstep(0.30, 0.70, n1.r + n2.r * 0.4) * (kind < 1.5 ? 0.25 : 0.62) + skirt * 0.70);
+    float dust = saturate(smoothstep(0.72, 0.97, N.z) * smoothstep(0.30 - 0.22 * Settled, 0.70 - 0.30 * Settled, n1.r + n2.r * 0.4) * (kind < 1.5 ? 0.25 : 0.62 + 0.30 * Settled) + skirt * (0.70 + 0.20 * Settled));
     c = lerp(c, SandCol.rgb, dust * (1 - inside));
 }
 // what shines, for the painter: glass and still water like a mirror, bare metal and paint a little; sand, rust and age take it away
@@ -255,6 +255,7 @@ st = lerp(st, st * float3(0.90, 0.87, 0.84), wear * 0.6);
 float cover = 1 - smoothstep(-0.2, 1.5, d + (n1.r - 0.5) * 2.4 + (n2.r - 0.5) * 2.2);
 cover = max(cover, smoothstep(0.60, 0.74, n1.b * 0.55 + n2.a * 0.45) * 0.80);      // the desert comes back in drifts and tongues
 cover = max(cover, joint * smoothstep(0.45, 0.62, n2.g) * 0.7);
+cover = max(cover, smoothstep(0.66 - 0.36 * Settled, 0.80 - 0.34 * Settled, n1.b * 0.45 + n2.a * 0.35 + n1.r * 0.20) * step(0.01, Settled) * 0.86);     // what a storm has left (dh_storm)
 cover = saturate(cover);
 // stones stand out of their joints, worn hollow in the middle; what sand lies on them is rippled (settings: Surfaces)
 Nrm = N;
@@ -291,7 +292,7 @@ def _city_inputs(g):
     g.link(g.wp(), lp)
     col = lambda n, h: g.vp(n, dm.lin(h), 'Colours')
     import dh_night
-    return [('Shine', dh_night.ask(g, 'Shine')), ('Detail', dh_night.ask(g, 'Detail')), ('Night', dh_night.ask(g, 'Night')), ('Late', dh_night.ask(g, 'Late')), ('VC', rgba), ('N', g.vnorm()), ('WP', g.wp()), ('LP', lp), ('CamPos', g.cam()), ('Data', a3), ('UV', g.uv(0)), ('Id', g.uv(1)), ('Time', g.node(unreal.MaterialExpressionTime)),
+    return [('Settled', dh_night.ask(g, 'Settled')), ('Shine', dh_night.ask(g, 'Shine')), ('Detail', dh_night.ask(g, 'Detail')), ('Night', dh_night.ask(g, 'Night')), ('Late', dh_night.ask(g, 'Late')), ('VC', rgba), ('N', g.vnorm()), ('WP', g.wp()), ('LP', lp), ('CamPos', g.cam()), ('Data', a3), ('UV', g.uv(0)), ('Id', g.uv(1)), ('Time', g.node(unreal.MaterialExpressionTime)),
             ('GrungeTex', g.tobj('T_DH_Grunge')), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('SignTex', g.node(unreal.MaterialExpressionTextureObject, texture=load(CITY + '/Textures/T_DH_CitySigns'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)),
             ('Rust', g.col('Rust')), ('Under', g.col('Under')), ('SandCol', col('SandCol', wm.LAND_TONES['SandA'])), ('Cream', col('Cream', '#F1E6C8')),
             ('Cloth1', col('Cloth1', '#B7573F')), ('Cloth2', col('Cloth2', '#4F8F88')), ('Cloth3', col('Cloth3', '#D59B3A')), ('Cloth4', col('Cloth4', '#4A5A86')), ('Cloth5', col('Cloth5', '#C98A78')), ('Cloth6', col('Cloth6', '#7C8A4C'))]
@@ -325,7 +326,7 @@ def materials():
     vc = g.node(unreal.MaterialExpressionVertexColor)
     L = wm.LAND_TONES
     import dh_night
-    e = g.custom(GROUND_CODE, [('Detail', dh_night.ask(g, 'Detail')), ('N', g.vnorm()), ('VC', vc), ('WP', g.wp()), ('CamPos', g.cam()), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('PaveTex', g.node(unreal.MaterialExpressionTextureObject, texture=load(CITY + '/Textures/T_DH_Paving'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)),
+    e = g.custom(GROUND_CODE, [('Settled', dh_night.ask(g, 'Settled')), ('Detail', dh_night.ask(g, 'Detail')), ('N', g.vnorm()), ('VC', vc), ('WP', g.wp()), ('CamPos', g.cam()), ('PaintTex', g.tobj('T_DH_PaintNoise')), ('PaveTex', g.node(unreal.MaterialExpressionTextureObject, texture=load(CITY + '/Textures/T_DH_Paving'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)),
                                ('SandA', col('SandA', L['SandA'])), ('SandB', col('SandB', L['SandB'])), ('SandWarm', col('SandWarm', L['SandWarm'])), ('StoneA', col('StoneA', '#DCC9A4')), ('StoneB', col('StoneB', '#CDB78F')), ('StoneC', col('StoneC', '#B79C78')), ('JointCol', col('JointCol', '#8F7452'))], desc='DH City Ground')
     o = unreal.CustomOutput()
     o.set_editor_property('output_name', 'Nrm')
@@ -462,12 +463,17 @@ def place():
     P = plan()
     cat = json.load(open(os.path.join(SRC, 'catalog.json')))
     act = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    import dh_homes
+    own = dh_homes.houses()                                                  # houses one can live in: hollow, and otherwise the same
     cells = {}
     for grp in ('buildings', 'props'):
         for o in P[grp]:
             far = 0 if grp == 'buildings' else cat[o['m']].get('far', 0)
             k = (int(math.floor(o['x'] / CELL)), int(math.floor(o['y'] / CELL)))
-            cells.setdefault(k, {}).setdefault((o['m'], far, grp), []).append(o)
+            m = own.pop((round(o['x'], 1), round(o['y'], 1)), o['m']) if grp == 'buildings' else o['m']
+            cells.setdefault(k, {}).setdefault((m, far, grp), []).append(o)
+    if own:
+        unreal.log_error('homes.json: no house stands where these should be: %s' % own)
     n = 0
     for (i, j), batches in sorted(cells.items()):
         mid = unreal.Vector((CX + (i + .5) * CELL) * 100, (CY + (j + .5) * CELL) * 100, 0)
@@ -492,14 +498,17 @@ def place():
     return len(cells), n
 
 
-def lamps(P, act, cat):
+def lamps(P, act, cat, only=None):
     """the warm lamps inside open shops, halls and workshops; they throw no shadows and go out a street away"""
     n = 0
     for o in P["buildings"]:
         f = unreal.Transform(unreal.Vector((CX + o["x"]) * 100, (CY + o["y"]) * 100, o["z"] * 100), unreal.Rotator(roll=0, pitch=0, yaw=o["yaw"]))
         for x, y, z, reach, force in cat[o["m"]].get("lights", []):
+            if only and (o["m"] != only or [x, y, z] != cat[only]["lights"][-1][:3]):
+                continue
             a = act.spawn_actor_from_class(unreal.PointLight, f.transform_location(unreal.Vector(x * 100, y * 100, z * 100)))
             a.set_actor_label("City_Lamp_%d" % n)
+            a.set_editor_property("tags", ["DH_RoomLamp"])                       # DHSky lets them burn stronger by day
             a.set_folder_path(FOLDER)
             a.set_editor_property("is_spatially_loaded", False)
             c = a.point_light_component
@@ -508,7 +517,16 @@ def lamps(P, act, cat):
                              max_draw_distance=6500. if reach < 12 else 12000., max_distance_fade_range=1500., affects_world=True).items():
                 c.set_editor_property(k, v)
             n += 1
+    if not only:
+        import dh_night
+        dh_night.calm()                                                     # and the softer paint inside the guild's hall
     return n
+
+
+def lamp_new(m):
+    """sets down only the last lamp of a house, when one was added to it"""
+    return lamps(plan(), unreal.get_editor_subsystem(unreal.EditorActorSubsystem), {m: json.load(open(os.path.join(SRC, 'Exports', m + '.json'))), **{b['m']: {} for b in plan()['buildings'] if b['m'] != m}}, m)
+
 
 def trams(P, act):
     """four trains on the ring, and the names on the boards of the stations"""

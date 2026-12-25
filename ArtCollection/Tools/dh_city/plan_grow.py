@@ -30,6 +30,7 @@ def _free(n, x, y, yaw):
     return int((_obst | _road)[J, I].sum()) if TER[J, I].max() - TER[J, I].min() < 1 else 999
 
 
+ROOMS = ('guild', 'research', 'clothier', 'joiner', 'gunsmith')                                  # houses one walks into from the street
 for n, x, y, a, name, kind in GROW:
     best = None
     for r in range(0, 13):                                                  # the nearest place where it stands free
@@ -58,6 +59,18 @@ for n, x, y, a, name, kind in GROW:
     if name:
         f = math.radians(a)
         POI.append(dict(n=name, x=round(X + math.sin(f) * (b['d'] / 2 + 3), 1), y=round(Y - math.cos(f) * (b['d'] / 2 + 3), 1), k=kind, bx=b['x'], by=b['y']))
+# the House of Cloth and the Joiner's House came later: the first stands where the bazaar's south side was open, the other two doors on, and neither draws anything from RG, so that all else stays as it was
+for n, x, y, a, name, kind in (('clothier', -118.6, 45.2, 180, 'House of Cloth', 'shop'), ('joiner', -75., 54., 160, "The Joiner's House", 'shop'),
+                                 ('gunsmith', -250., 128., 138, "The Gunsmith's", 'shop')):                             # on the market street, west of the bazaar
+    I, J = rect(x, y, math.radians(a), CAT[n]['w'] - .4, CAT[n]['d'] - .4)
+    if _obst[J, I].any():
+        raise SystemExit('the ground of the ' + name + ' is taken')
+    _obst[J, I] = True
+    b = dict(m=n, x=x, y=y, z=round(float(np.median(WALKZ[J, I])) + .02, 3), yaw=a, q=quarter(x, y), tint='#F3E7D0', seed=.42, w=CAT[n]['w'], d=CAT[n]['d'], new=1)
+    print('new', n, b['x'], b['y'], b['yaw'], b['q'], 'ground', round(float(WALKZ[J, I].min()), 2), 'to', round(float(WALKZ[J, I].max()), 2))
+    NEWB.append(b)
+    f = math.radians(a)
+    POI.append(dict(n=name, x=round(x + math.sin(f) * (b['d'] / 2 + 3), 1), y=round(y - math.cos(f) * (b['d'] / 2 + 3), 1), k=kind, bx=b['x'], by=b['y']))
 WAYIN = []                                                                  # filled by grow_in: the edges that lead into a house
 
 
@@ -73,7 +86,7 @@ def grow_clear():
         c, s = math.cos(math.radians(b['yaw'])), math.sin(math.radians(b['yaw']))
         u, v = (X - b['x']) * c + (Y - b['y']) * s, -(X - b['x']) * s + (Y - b['y']) * c
         BN |= (np.abs(u) < b['w'] / 2 + .2) & (np.abs(v) < b['d'] / 2 + .2)
-        if b['m'] in ('guild', 'research'):
+        if b['m'] in ROOMS:
             BN |= (np.abs(u) < 4.6) & (v < 0) & (v > -b['d'] / 2 - 4)       # the way to the door
     def hit(p):
         r = ROOM.get(p['m'], 0) if p['m'][:4] not in ('tram', 'stat') else 0
@@ -102,7 +115,7 @@ def grow_clear():
         occupy(p)
     BLK[:] |= BN
     for b in NEWB:
-        if b['m'] in ('guild', 'research'):                                 # but one may walk up to the door
+        if b['m'] in ROOMS:                                 # but one may walk up to the door
             block_free(b, 4.4, -b['d'] / 2 - 4, -b['d'] / 2 + .6)
     from collections import Counter
     print('cleared for the new houses', n0 - len(PROPS), dict(Counter(p['m'] for p in gone)))
@@ -157,13 +170,17 @@ def grow_walks(want=3):
                 got.append((busy + float(RG.uniform(0, 3)), float(X[i]), float(Y[i]), a))
     got.sort()
     print('places for a high walk', len(got))
+    # the three that were chosen before the House of Cloth was built stay, as long as the ground under them is still free
+    old = [(83., -46., 40, .372), (317., 26., 170, .941), (-265., 239., 130, .251)]
+    at = {(x, y, a) for _, x, y, a in got}
+    got = [(0, *o[:3]) for o in old if o[:3] in at] + got
     n = 0
     for _, x, y, a in got:
         if n >= want:
             break
         if all(math.hypot(x - b['x'], y - b['y']) > 150 for b in NEWB if b['m'] == 'highwalk'):
             zz = float(np.median(z(x + np.linspace(-L, L, 9) * math.cos(math.radians(a)), y + np.linspace(-L, L, 9) * math.sin(math.radians(a)))))
-            NEWB.append(dict(m='highwalk', x=round(x, 2), y=round(y, 2), z=round(zz, 3), yaw=a, q=quarter(x, y), tint='#F0E2C6', seed=round(float(RG.random()), 3), w=48, d=8, new=1))
+            NEWB.append(dict(m='highwalk', x=round(x, 2), y=round(y, 2), z=round(zz, 3), yaw=a, q=quarter(x, y), tint='#F0E2C6', seed={o[:3]: o[3] for o in old}.get((x, y, a), .5), w=48, d=8, new=1))
             b = NEWB[-1]
             for sx in (-1, 1):
                 block_rect(*loc(b, sx * 19.1, 0), math.radians(a), 9.6, 3.7)
@@ -224,7 +241,7 @@ def grow_yards():
 def grow_floors():
     """what people walk on inside: the floor, and the steps up to it"""
     for b in NEWB:
-        if b['m'] not in ('guild', 'research'):
+        if b['m'] not in ROOMS:
             continue
         J_, I_ = np.nonzero(np.hypot(gx - b['x'], gy - b['y']) < 30)
         c, s = math.cos(math.radians(b['yaw'])), math.sin(math.radians(b['yaw']))
@@ -264,7 +281,7 @@ def grow_spots():
         for x, y, z_, a, h, st in c.get('seats', []):
             if any(math.hypot(x - q[0], y - q[1]) < .3 and abs(z_ - q[2]) < .5 for q in busy):
                 continue
-            inroom = b['m'] in ('guild', 'research') and z_ < 1
+            inroom = b['m'] in ROOMS and z_ < 1
             lay('stool' if st else 'sit', (x, y), a, z_, h, -1, inroom and float(RG.random()) < .7, '', '', 1 if RG.random() < (.42 if z_ > 1 else .3) else 0)
     print('places in the new houses', len(SPOT) - n0, dict(Counter(q['k'] for q in SPOT[n0:])), 'reached on foot', sum(q['n'] >= 0 for q in SPOT[n0:]), 'staying', sum(q.get('st', 0) for q in SPOT[n0:]))
 

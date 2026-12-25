@@ -13,6 +13,7 @@
 #include "DHTitleSubsystem.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/GameInstance.h"
+#include "Engine/PointLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -29,6 +30,10 @@ namespace DHSkyLocal
 {
 	static float GSpeed = 1.f;
 	static FAutoConsoleVariableRef CVarSpeed(TEXT("dh.DaySpeed"), GSpeed, TEXT("How fast the day goes by: 1 as in Data/sky.json, 0 stands still."));
+	static float GMarch = 1.f;
+	static FAutoConsoleVariableRef CVarMarch(TEXT("dh.StormSpeed"), GMarch, TEXT("How fast a storm goes over the country: 1 as in Data/sky.json. For tests."));
+	static float GRooms = 0.f;
+	static FAutoConsoleVariableRef CVarRooms(TEXT("dh.RoomDay"), GRooms, TEXT("Lamps inside houses by day, times what they are at night: 0 as in Data/sky.json. For tests."));
 	static FAutoConsoleCommandWithWorldAndArgs CmdHour(TEXT("dh.Hour"), TEXT("Sets the clock: 0 to 24."), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& A, UWorld* W)
 	{
 		if (UDHSkySubsystem* S = A.Num() ? UDHSkySubsystem::Get(W) : nullptr)
@@ -36,11 +41,11 @@ namespace DHSkyLocal
 			S->SetHour(FCString::Atof(*A[0]));
 		}
 	}));
-	static FAutoConsoleCommandWithWorldAndArgs CmdStorm(TEXT("dh.Storm"), TEXT("1: a sandstorm comes, 0: it goes."), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& A, UWorld* W)
+	static FAutoConsoleCommandWithWorldAndArgs CmdStorm(TEXT("dh.Storm"), TEXT("1: a sandstorm comes, 1 900: from 900 metres off, 0: it goes."), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& A, UWorld* W)
 	{
 		if (UDHSkySubsystem* S = A.Num() ? UDHSkySubsystem::Get(W) : nullptr)
 		{
-			S->CallStorm(FCString::Atoi(*A[0]) != 0);
+			S->CallStorm(FCString::Atoi(*A[0]) != 0, A.Num() > 1 ? FCString::Atof(*A[1]) : 0.f, A.Num() > 2 ? FCString::Atof(*A[2]) : 0.f);
 		}
 	}));
 	/** The hour the title is painted at. */
@@ -127,6 +132,15 @@ void UDHSkySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			}
 		}
 		Shown(TEXT("StormSpeed"), 1.0 / FMath::Max(Book.StormRise, 1.f));
+		if (const FNumericProperty* P = FindFProperty<FNumericProperty>(W->GetClass(), TEXT("BaseWind")))
+		{
+			Breeze = P->GetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(W));
+		}
+		if (const FNumericProperty* P = FindFProperty<FNumericProperty>(W->GetClass(), TEXT("WindDirDeg")))
+		{
+			const double A = FMath::DegreesToRadians(P->GetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(W)));
+			Way = FVector2D(FMath::Cos(A), FMath::Sin(A));
+		}
 		Shown(TEXT("StormHazeDensity"), Book.StormHazeDensity);
 	}
 	if (const UMaterialParameterCollectionInstance* M = InWorld.GetParameterCollectionInstance(Weathers))
@@ -136,6 +150,15 @@ void UDHSkySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			FLinearColor C;
 			M->GetVectorParameterValue(Name, C);
 			StormColours.Add(Name, C);
+		}
+	}
+	const TPair<const TCHAR*, const FString*> Own[] = {{TEXT("StormHaze"), &Book.StormHaze}, {TEXT("StormHazeSun"), &Book.StormHazeSun}, {TEXT("StormShadow"), &Book.StormShadow}, {TEXT("StormLit"), &Book.StormLit},
+		{TEXT("StormSkyA"), &Book.StormSkyA}, {TEXT("StormSkyB"), &Book.StormSkyB}};
+	for (const TPair<const TCHAR*, const FString*>& O : Own)
+	{
+		if (O.Value->Len() == 6)
+		{
+			StormColours.Add(O.Key, FLinearColor(FColor::FromHex(*O.Value)));
 		}
 	}
 	if (UDHSaveSubsystem* S = UDHSaveSubsystem::Of<UDHSaveSubsystem>(this))
@@ -164,19 +187,73 @@ void UDHSkySubsystem::Deinitialize()
 }
 
 // ---------------------------------------------------------------------------------------------- the clock
-float UDHSkySubsystem::Rate() const
+float UDHSkySubsystem::Rate(float At) const
 {
-	const bool bDay = Within(Hour, Book.Sunrise, Book.Sunset);
+	const bool bDay = Within(At, Book.Sunrise, Book.Sunset);
 	const float Hours = bDay ? Book.Sunset - Book.Sunrise : 24.f - (Book.Sunset - Book.Sunrise);
 	return Hours / ((bDay ? Book.DayMinutes : Book.NightMinutes) * 60.f);
+}
+
+float UDHSkySubsystem::Reckon(float Amount, bool bHours) const
+{
+	// day and night need not go at the same pace: from one sunrise or sunset to the next, until it is used up
+	float At = Hour, Out = 0.f;
+	for (int32 I = 0; I < 200 && Amount > 1e-4f; ++I)
+	{
+		const float Next = Within(At, Book.Sunrise, Book.Sunset) ? Book.Sunset : Book.Sunrise;
+		const float Left = FMath::Max(FMath::Fmod(Next - At + 24.f, 24.f), 1e-3f), R = FMath::Max(Rate(At), 1e-6f);
+		const float Hours = FMath::Min(bHours ? Amount : Amount * R, Left);
+		Amount -= bHours ? Hours : Hours / R;
+		Out += bHours ? Hours / R : Hours;
+		At = FMath::Fmod(At + Hours + 1e-4f, 24.f);
+	}
+	return Out;
+}
+
+float UDHSkySubsystem::SecondsFor(float Hours) const
+{
+	return Reckon(FMath::Max(Hours, 0.f), true);
+}
+
+void UDHSkySubsystem::PassStorm(float Seconds)
+{
+	const auto Roll = [this] { return FMath::Max(Book.StormEvery + Dice.FRandRange(-1.f, 1.f) * Book.StormSpread, 5.f) * 60.f; };
+	if (bFront)
+	{
+		// the storm has gone on meanwhile, and perhaps over
+		FrontAt += Book.StormPace * Seconds;
+		BackAt += Book.StormPace * Seconds;
+		return;
+	}
+	ToStorm -= Seconds;
+	if (ToStorm > 0.f)
+	{
+		return;
+	}
+	const float Since = -ToStorm, Over = (Book.StormStarts / FMath::Max(Book.StormPace, 1.f)) + Book.StormLasts * 60.f;
+	ToStorm = Roll();
+	if (Since > Over)
+	{
+		// it came and went, and has left its sand on the roofs
+		Settled = FMath::Clamp(1.f - (Since - Over) / (FMath::Max(Book.SandStays, 0.5f) * 60.f), Settled, 1.f);
+		ToStorm = FMath::Max(ToStorm - (Since - Over), 300.f);
+	}
+	else
+	{
+		CallStorm(true);
+		FrontAt += Book.StormPace * Since;
+		BackAt += Book.StormPace * Since;
+	}
 }
 
 /** The second that goes by is told by the frames; what comes here in one piece is a journey or a rest. */
 void UDHSkySubsystem::Pass(float Seconds)
 {
-	if (Seconds > 1.5f)
+	// while another hour is shown the world runs many times as fast, and the hours of the rest have already been counted: nothing here moves the clock
+	if (Seconds > 1.5f && Pretends < 0.f)
 	{
-		SetHour(Hour + FMath::Min(Seconds * Rate(), 24.f));
+		SetHour(Hour + Reckon(Seconds, false));
+		PassStorm(Seconds);
 	}
 }
 
@@ -193,6 +270,32 @@ void UDHSkySubsystem::SetHour(float To)
 	}
 	Hour = FMath::Clamp(To, 0.f, 23.9999f);
 	SincePaint = SinceLights = 1.f;
+}
+
+void UDHSkySubsystem::ShowHour(float To, float Clouds)
+{
+	if (!bRuns)
+	{
+		return;
+	}
+	if (To < 0.f)
+	{
+		if (Pretends >= 0.f)
+		{
+			Pretends = -1.f;
+			const UDHWorldProgress* P = UDHWorldProgress::Get(this);
+			Hour = P ? FMath::Clamp(P->Now().Hour, 0.f, 23.9999f) : Hour;
+			SincePaint = SinceLights = 1.f;
+		}
+		return;
+	}
+	Hour = Pretends = FMath::Fmod(To, 24.f);
+	SincePaint = 1.f;
+	const AActor* W = Wind.Get();
+	if (const FNumericProperty* P = W && Clouds > 0.f ? FindFProperty<FNumericProperty>(W->GetClass(), TEXT("WindTime")) : nullptr)
+	{
+		Shown(TEXT("WindTime"), P->GetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(W)) + Clouds);
+	}
 }
 
 FText UDHSkySubsystem::Clock() const
@@ -237,6 +340,15 @@ bool UDHSkySubsystem::Shown(const TCHAR* Name, double Number)
 	return P != nullptr;
 }
 
+void UDHSkySubsystem::SetGloom(float To)
+{
+	Gloom = FMath::Clamp(To, 0.f, 1.f);
+	if (FMath::Abs(Gloom - Gloomed) > 0.004f || (Gloom <= 0.f && Gloomed > 0.f))
+	{
+		SincePaint = 1.f;
+	}
+}
+
 void UDHSkySubsystem::Paint()
 {
 	int32 B = 1;
@@ -251,11 +363,34 @@ void UDHSkySubsystem::Paint()
 		Mix.C[I] = FMath::Lerp(From.C[I], To.C[I], K);
 	}
 	Night = Mix.Night = FMath::Lerp(From.Night, To.Night, K);
+	Gloomed = Gloom;
+	if (Gloom > 0.f)
+	{
+		// under heavy clouds everything goes towards slate, as bright as the hour allows; the edge of the sky stays the lightest
+		static const float Share[12] = {5.2f, 4.2f, 1.45f, 1.6f, 1.2f, 0.55f, 0.95f, 1.9f, 0.4f, 2.4f, 1.1f, 3.6f};
+		const float ByHour = 0.35f + 0.65f * (Mix.C[Cloud].R + Mix.C[Cloud].G + Mix.C[Cloud].B) / 3.f;
+		for (int32 I = 0; I < 12; ++I)
+		{
+			FLinearColor C = FLinearColor(0.0930f, 0.1620f, 0.1946f) * (ByHour * Share[I]);
+			// light and shade are what the picture is multiplied with: they keep more of their own
+			if (I == Lit || I == Shadow || I == Cloud || I == Fx)
+			{
+				const float L = C.GetLuminance();
+				C = FMath::Lerp(C, FLinearColor(L, L, L), 0.6f);
+			}
+			C.A = Mix.C[I].A;
+			Mix.C[I] = FMath::Lerp(Mix.C[I], C, Gloom * 0.85f);
+		}
+	}
 
-	Shown(TEXT("CalmLit"), Mix.C[Lit]);
-	Shown(TEXT("CalmShadow"), Mix.C[Shadow]);
-	Shown(TEXT("CalmHaze"), Mix.C[Haze]);
-	Shown(TEXT("CalmHazeSun"), Mix.C[HazeSun]);
+	// before the wall arrives the light turns: warmer, a little dimmer, and the air thickens toward the colour of the sand
+	const FLinearColor* Sandy = StormColours.Find(TEXT("StormHaze"));
+	const FLinearColor Air = Sandy ? *Sandy * Mix.C[Fx] : Mix.C[Haze];
+	Shown(TEXT("CalmLit"), Mix.C[Lit] * FMath::Lerp(FLinearColor::White, FLinearColor(0.96f, 0.84f, 0.66f), Loom * 0.75f));
+	Shown(TEXT("CalmShadow"), Mix.C[Shadow] * FMath::Lerp(FLinearColor::White, FLinearColor(0.94f, 0.86f, 0.78f), Loom * 0.75f));
+	Shown(TEXT("CalmHaze"), FMath::Lerp(Mix.C[Haze], Air, Loom * 0.45f));
+	Shown(TEXT("CalmHazeSun"), FMath::Lerp(Mix.C[HazeSun], Air, Loom * 0.3f));
+	Shown(TEXT("BaseWind"), Breeze + 0.55 * Loom);
 	for (const TCHAR* Name : {TEXT("StormHaze"), TEXT("StormHazeSun"), TEXT("StormShadow"), TEXT("StormLit")})
 	{
 		if (const FLinearColor* C = StormColours.Find(Name))
@@ -269,7 +404,7 @@ void UDHSkySubsystem::Paint()
 		M->SetVectorParameterValue(TEXT("SkyZenith"), Mix.C[Zenith]);
 		M->SetVectorParameterValue(TEXT("SkyMid"), Mix.C[Mid]);
 		M->SetVectorParameterValue(TEXT("SkyHorizon"), Mix.C[Horizon]);
-		M->SetVectorParameterValue(TEXT("SunGlow"), Mix.C[Glow]);
+		M->SetVectorParameterValue(TEXT("SunGlow"), Mix.C[Glow] * (1.f - 0.85f * Covered));
 		for (const TCHAR* Name : {TEXT("StormSkyA"), TEXT("StormSkyB")})
 		{
 			if (const FLinearColor* C = StormColours.Find(Name))
@@ -317,47 +452,143 @@ void UDHSkySubsystem::Lamp()
 		Up = Book.MoonHeight * FMath::Sin(UE_PI * T / Dark);
 		Round = Book.MoonAtMidnight + (T / Dark - 0.5f) * Book.MoonTurn;
 	}
-	const FVector Way = FRotator(Up, Round, 0).Vector();
-	L->SetActorRotation((-Way).Rotation());
+	const FVector Toward = FRotator(Up, Round, 0).Vector();
+	ToSun = Toward;
+	L->SetActorRotation((-Toward).Rotation());
 	// low light grazes the ground; it is made stronger by as much, so that the ground is painted as at any hour. Then it goes out
 	const float S = FMath::Sin(FMath::DegreesToRadians(FMath::Max(Up, 0.f)));
-	const float Strong = UE_PI * FMath::Min(DHSkyLocal::Level / FMath::Max(S, 0.02f), 3.6f) * FMath::SmoothStep(0.4f, 3.f, Up);
-	L->GetLightComponent()->SetIntensity(Up >= 23.5f ? UE_PI : Strong);
+	// where the hours race the rising moon would flash on every wall
+	const float Strong = UE_PI * FMath::Min(DHSkyLocal::Level / FMath::Max(S, 0.02f), !bSun && Pretends >= 0.f ? 1.f : 3.6f) * FMath::SmoothStep(0.4f, 3.f, Up);
+	L->GetLightComponent()->SetIntensity((Up >= 23.5f ? UE_PI : Strong) * (1.f - 0.75f * Gloom));
 	L->GetLightComponent()->SetCastShadows(Strong > 0.01f);
 	if (UMaterialParameterCollectionInstance* M = GetWorld()->GetParameterCollectionInstance(Weathers))
 	{
-		M->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(Way.X, Way.Y, Way.Z, 0.f));
+		M->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(Toward.X, Toward.Y, Toward.Z, 0.f));
 	}
 }
 
 // ---------------------------------------------------------------------------------------------- the weather
-void UDHSkySubsystem::CallStorm(bool bCome)
+FVector UDHSkySubsystem::Eye() const
 {
-	StormLeft = bCome ? FMath::Max(Book.StormLasts + Dice.FRandRange(-1.f, 1.f) * Book.StormLastsSpread, 0.5f) * 60.f + Book.StormRise : 0.f;
-	Shown(TEXT("TargetStorm"), bCome ? 1.0 : 0.0);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	return PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() * 0.01 : FVector::ZeroVector;
+}
+
+float UDHSkySubsystem::Along() const
+{
+	return float(FVector2D(Eye()) | Way);
+}
+
+float UDHSkySubsystem::Across() const
+{
+	return float(FVector2D(Eye()) | FVector2D(-Way.Y, Way.X));
+}
+
+void UDHSkySubsystem::CallStorm(bool bCome, float From, float Deep)
+{
 	if (!bCome)
 	{
 		ToStorm = FMath::Max(Book.StormEvery + Dice.FRandRange(-1.f, 1.f) * Book.StormSpread, 5.f) * 60.f;
+		if (bFront && !bFades)
+		{
+			bFades = true;
+			UDHSaveSubsystem::Tell(this, LOCTEXT("Goes", "The wind is dropping."));
+		}
+		return;
 	}
-	UDHSaveSubsystem::Tell(this, bCome ? LOCTEXT("Comes", "The wind is getting up. There is sand in it.") : LOCTEXT("Goes", "The wind is dropping."));
+	const float Lasts = FMath::Max(Book.StormLasts + Dice.FRandRange(-1.f, 1.f) * Book.StormLastsSpread, 0.5f) * 60.f;
+	bFront = true;
+	bFades = false;
+	Wall = From != 0.f ? 1.f : 0.f;
+	FrontAt = BeganAt = Along() - (From != 0.f ? From : Book.StormStarts);
+	BackAt = FrontAt - (Deep > 0.f ? Deep : Lasts * Book.StormPace);
+	Middle = Across() + Dice.FRandRange(-900.f, 900.f);
+	// said as the people of the city say it: the map has its north above
+	static const FText Ways[8] = {LOCTEXT("E", "east"), LOCTEXT("SE", "south-east"), LOCTEXT("S", "south"), LOCTEXT("SW", "south-west"), LOCTEXT("W", "west"), LOCTEXT("NW", "north-west"), LOCTEXT("N", "north"), LOCTEXT("NE", "north-east")};
+	const int32 At = (FMath::RoundToInt(FMath::RadiansToDegrees(FMath::Atan2(-Way.Y, -Way.X)) / 45.) + 8) % 8;
+	UDHSaveSubsystem::Tell(this, FText::Format(LOCTEXT("Comes", "A wall of sand stands on the horizon, to the {0}."), Ways[At]));
+}
+
+/** The storm is a stretch of country full of sand that goes over the world with the wind. Whoever drives fast enough gets away from it. */
+void UDHSkySubsystem::March(float Dt)
+{
+	const float Near = Along();
+	const bool bWasIn = Storm > 0.25f;
+	if (bFront)
+	{
+		FrontAt += Book.StormPace * Dt;
+		BackAt += Book.StormPace * Dt;
+		Wall = FMath::Clamp(Wall + (bFades ? -Dt / 30.f : Dt / 25.f), 0.f, 1.f);
+		if (!bFades && (BackAt > Near + 3500.f || FrontAt > BeganAt + Book.StormReach))
+		{
+			bFades = true;
+			ToStorm = FMath::Max(Book.StormEvery + Dice.FRandRange(-1.f, 1.f) * Book.StormSpread, 5.f) * 60.f;
+			if (bWasIn)
+			{
+				// it falls apart round the player instead of going over
+				UDHSaveSubsystem::Tell(this, LOCTEXT("Goes", "The wind is dropping."));
+			}
+		}
+		if (bFades && Wall <= 0.f)
+		{
+			bFront = bFades = false;
+		}
+	}
+	const float In = FrontAt - Near;
+	Storm = bFront ? FMath::Clamp((In + 40.f) / 400.f, 0.f, 1.f) * FMath::Clamp((Near - BackAt + 120.f) / 600.f, 0.f, 1.f) * Wall : 0.f;
+	Loom = bFront && In < 40.f ? Wall * FMath::SmoothStep(-2300.f, -60.f, In) * (1.f - Storm) : FMath::Min(FMath::Max(Loom - Dt * 0.1f, 0.f), 1.f - Storm);
+	// is the sun behind it? Then no rays come down past its crest
+	const float Over = float(FVector2D(ToSun) | Way), Gap = bFront ? (Over < 0.f ? -In : BackAt - Near) / FMath::Max(FMath::Abs(Over), 0.05f) : -1.f;
+	// and its foremost part still stands before the sun when it has just closed over her
+	const bool bHidden = Gap > 0.f || (bFront && Over < 0.f && Near > BackAt);
+	Covered = FMath::FInterpTo(Covered, FMath::Max(Storm, bHidden ? Wall * FMath::SmoothStep(-120.f, 120.f, 560.f - FMath::Max(Gap, 0.f) * float(ToSun.Z)) : 0.f), Dt, 1.2f);
+	Settled = FMath::Clamp(Settled + Dt * (Storm > 0.3f ? Storm / 70.f : -1.f / (FMath::Max(Book.SandStays, 0.5f) * 60.f)), 0.f, 1.f);
+	Shown(TEXT("Storm"), Storm);
+	Shown(TEXT("TargetStorm"), Storm);
+	if (bFront && !bFades && bWasIn != (Storm > 0.25f))
+	{
+		UDHSaveSubsystem::Tell(this, bWasIn ? LOCTEXT("Over", "The storm has gone over.") : LOCTEXT("Arrives", "The storm is here."));
+	}
+	// under a roof the sand stays outside
+	SinceRoof += Dt;
+	if (Storm > 0.01f && SinceRoof > 0.3f)
+	{
+		SinceRoof = 0.f;
+		const FVector From = Eye() * 100.;
+		FHitResult Hit;
+		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		const FCollisionQueryParams Q(SCENE_QUERY_STAT(DHRoof), false, PC ? PC->GetPawn() : nullptr);
+		bRoof = GetWorld()->LineTraceSingleByChannel(Hit, From, From + FVector(0, 0, 1500.), ECC_Visibility, Q);
+	}
+	Roof = FMath::FInterpTo(Roof, bRoof && Storm > 0.01f ? 1.f : 0.f, Dt, 2.f);
+}
+
+float UDHSkySubsystem::Against(const FVector& Going) const
+{
+	return Storm * FMath::Clamp(-float(FVector2D(Going.GetSafeNormal2D()) | Way), 0.f, 1.f);
+}
+
+void UDHSkySubsystem::TellPainter(bool bTitle)
+{
+	if (UMaterialParameterCollectionInstance* M = GetWorld()->GetParameterCollectionInstance(Graphics))
+	{
+		const UGameInstance* I = GetWorld()->GetGameInstance();
+		const UDHGraphicsSubsystem* G = I ? I->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
+		M->SetScalarParameterValue(TEXT("Wall"), bFront && !bTitle ? Wall : 0.f);
+		M->SetScalarParameterValue(TEXT("Middle"), Middle);
+		M->SetScalarParameterValue(TEXT("Loom"), bTitle ? 0.f : Loom);
+		M->SetScalarParameterValue(TEXT("Settled"), bTitle ? 0.f : Settled);
+		M->SetScalarParameterValue(TEXT("Roof"), Roof);
+		M->SetScalarParameterValue(TEXT("Dust"), G ? float(G->GetOption(TEXT("Sand"))) : 1.f);
+		M->SetVectorParameterValue(TEXT("March"), FLinearColor(float(Way.X), float(Way.Y), FrontAt, BackAt));
+	}
 }
 
 void UDHSkySubsystem::Weather(float Dt)
 {
-	if (const AActor* W = Wind.Get())
+	March(FMath::Min(Dt, 0.25f) * FMath::Clamp(DHSkyLocal::GMarch, 0.f, 30.f));
+	if (bFront)
 	{
-		if (const FNumericProperty* P = FindFProperty<FNumericProperty>(W->GetClass(), TEXT("Storm")))
-		{
-			Storm = float(P->GetFloatingPointPropertyValue(P->ContainerPtrToValuePtr<void>(W)));
-		}
-	}
-	if (StormLeft > 0.f)
-	{
-		StormLeft -= Dt;
-		if (StormLeft <= 0.f)
-		{
-			CallStorm(false);
-		}
 		return;
 	}
 	ToStorm -= Dt;
@@ -380,6 +611,43 @@ int32 UDHSkySubsystem::LampChoice() const
 	const UGameInstance* I = GetWorld()->GetGameInstance();
 	const UDHGraphicsSubsystem* G = I ? I->GetSubsystem<UDHGraphicsSubsystem>() : nullptr;
 	return G ? G->GetOption(TEXT("Lamps")) : 1;
+}
+
+/** Lamps inside houses (dh_city.lamps gives them their name). The sun's soft shadows measure all light by the sun: a wall that looks its way and has
+ *  only a lamp counts as half in the shade. So they burn stronger while it is high, and as they were set before the evening's colours begin. */
+void UDHSkySubsystem::Rooms()
+{
+	if (RoomLamps.IsEmpty())
+	{
+		if (++RoomLooks % 10 != 1 || RoomLooks > 600)
+		{
+			return;
+		}
+		static const FName Name(TEXT("DH_RoomLamp"));
+		for (TActorIterator<APointLight> It(GetWorld()); It; ++It)
+		{
+			UPointLightComponent* L = It->ActorHasTag(Name) ? It->PointLightComponent : nullptr;
+			if (L)
+			{
+				RoomLamps.Add({L, L->Intensity});
+			}
+		}
+		RoomsAt = 1.f;
+	}
+	const float High = FMath::SmoothStep(7.2f, 8.2f, Hour) * (1.f - FMath::SmoothStep(15.6f, 16.8f, Hour));
+	const float To = FMath::Lerp(1.f, DHSkyLocal::GRooms > 0.f ? DHSkyLocal::GRooms : Book.RoomDay, High);
+	if (FMath::Abs(To - RoomsAt) < (To == 1.f ? 0.001f : 0.03f))
+	{
+		return;
+	}
+	RoomsAt = To;
+	for (const TPair<TWeakObjectPtr<UPointLightComponent>, float>& L : RoomLamps)
+	{
+		if (UPointLightComponent* C = L.Key.Get())
+		{
+			C->SetIntensity(L.Value * To);
+		}
+	}
 }
 
 void UDHSkySubsystem::Lights(float Dt)
@@ -582,6 +850,12 @@ void UDHSkySubsystem::Tick(float DeltaSeconds)
 	{
 		Hour = DHSkyLocal::TitleHour;
 	}
+	else if (Pretends >= 0.f)
+	{
+		Hour = Pretends;
+		Shown(TEXT("Storm"), 0.0);
+		Shown(TEXT("TargetStorm"), 0.0);
+	}
 	else if (P)
 	{
 		if (bBefore)
@@ -598,6 +872,7 @@ void UDHSkySubsystem::Tick(float DeltaSeconds)
 		}
 		Weather(DeltaSeconds);
 	}
+	TellPainter(bTitle || Pretends >= 0.f);
 	bBefore = bTitle;
 	SincePaint += DeltaSeconds;
 	SinceLights += DeltaSeconds;
@@ -605,6 +880,7 @@ void UDHSkySubsystem::Tick(float DeltaSeconds)
 	{
 		SincePaint = 0.f;
 		Paint();
+		Rooms();
 	}
 	Lights(FMath::Min(DeltaSeconds, 0.1f));
 	Headlight(DeltaSeconds);
@@ -617,7 +893,7 @@ FString UDHSkySubsystem::Report() const
 	{
 		Lit_ += B > 0.f ? 1 : 0;
 	}
-	return FString::Printf(TEXT("%s runs %d night %.2f storm %.2f (next in %.0f s, left %.0f s) light %.2f at %s; %d lamps, %d shine"), *Clock().ToString(), bRuns ? 1 : 0, Night, Storm, ToStorm, StormLeft,
+	return FString::Printf(TEXT("%s runs %d night %.2f storm %.2f (next in %.0f s, front %.0f m off, wall %.2f, loom %.2f, settled %.2f, roof %.1f) light %.2f at %s; %d lamps, %d shine"), *Clock().ToString(), bRuns ? 1 : 0, Night, Storm, ToStorm, GetFront(), Wall, Loom, Settled, Roof,
 		Sun.IsValid() ? Sun->GetLightComponent()->Intensity : -1.f, Sun.IsValid() ? *Sun->GetActorRotation().ToCompactString() : TEXT("-"), Lamps.Num(), Lit_);
 }
 
