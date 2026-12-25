@@ -8,9 +8,11 @@
 #include "DHCombatDraw.h"
 #include "DHFightComponent.h"
 #include "DHGrapple.h"
+#include "DHKeys.h"
 #include "DHState.h"
 #include "DHTitleSubsystem.h"
 #include "DHVitalsComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -36,6 +38,46 @@ namespace DHMomentumLocal
 	/** The strip lies on sand as often as not: amber would be lost there. */
 	FLinearColor Teal(float A) { return DHCombatDraw::Hex(TEXT("2E8C92"), A); }
 	FLinearColor Foam(float A) { return DHCombatDraw::Hex(TEXT("8FD3CB"), A); }
+
+	/** The key to press, as a thing one knows at a glance: a mouse with that button lit, or a cap with its letter. Middle of its lower edge at Foot.
+	 *  U: a pixel of a picture 900 high. */
+	void Press(UCanvas* Canvas, const FVector2D& Foot, EDHAct Act, float U)
+	{
+		using namespace DHCombatDraw;
+		const FKey Key = FDHKeys::Of(Act).Now.Key[0];
+		const bool bLeft = Key == EKeys::LeftMouseButton, bRight = Key == EKeys::RightMouseButton, bWheel = Key == EKeys::MiddleMouseButton;
+		if (bLeft || bRight || bWheel)
+		{
+			const FVector2D Size(24.f * U, 33.f * U), At = Foot - FVector2D(Size.X * 0.5f, Size.Y);
+			// round enough at this size: three boxes, each a little narrower and longer than the one before
+			const auto Body = [&](float Grow, const FLinearColor& Colour)
+			{
+				Box(Canvas, At + FVector2D(-Grow, 5.f * U - Grow), FVector2D(Size.X + Grow * 2.f, Size.Y - 11.f * U + Grow * 2.f), Colour);
+				Box(Canvas, At + FVector2D(2.f * U - Grow, 2.f * U - Grow), FVector2D(Size.X - 4.f * U + Grow * 2.f, Size.Y - 5.f * U + Grow * 2.f), Colour);
+				Box(Canvas, At + FVector2D(5.f * U - Grow, -Grow), FVector2D(Size.X - 10.f * U + Grow * 2.f, Size.Y + Grow * 2.f), Colour);
+			};
+			Body(2.5f * U, Ink());
+			Body(0.f, Paper());
+			const float Half = Size.X * 0.5f, Deep = 14.f * U;
+			if (!bWheel)
+			{
+				const float X = bLeft ? 0.f : Half;
+				Box(Canvas, At + FVector2D(X + (bLeft ? 2.f * U : 0.f), 2.f * U), FVector2D(Half - 2.f * U, Deep - 2.f * U), Red());
+				Box(Canvas, At + FVector2D(X + (bLeft ? 5.f * U : 0.f), 0.f), FVector2D(Half - 5.f * U, 2.f * U), Red());
+			}
+			Box(Canvas, At + FVector2D(0.f, Deep), FVector2D(Size.X, 2.f * U), Ink());
+			Box(Canvas, At + FVector2D(Half - U, 0.f), FVector2D(2.f * U, Deep), Ink());
+			Box(Canvas, At + FVector2D(Half - 2.5f * U, 4.f * U), FVector2D(5.f * U, 7.f * U), bWheel ? Red() : Ink());
+			return;
+		}
+		const FText Word = FDHKeys::Label(Act);
+		const FSlateFontInfo Font = Type("Bold", 13.f * U);
+		const FVector2D Text = Measure(Word, Font), Size(FMath::Max(Text.X + 14.f * U, 28.f * U), 28.f * U), At = Foot - FVector2D(Size.X * 0.5f, Size.Y);
+		Box(Canvas, At - FVector2D(2.5f * U), Size + FVector2D(5.f * U), Ink());
+		Box(Canvas, At, Size, Paper());
+		Box(Canvas, At + FVector2D(0.f, Size.Y - 4.f * U), FVector2D(Size.X, 4.f * U), Red());
+		Write(Canvas, At + FVector2D(Size.X * 0.5f, (Size.Y - 4.f * U - Text.Y) * 0.5f), Word, Font, Ink(), 0.5f);
+	}
 }
 
 UDHMomentumSubsystem* UDHMomentumSubsystem::Get(const UObject* Context)
@@ -315,6 +357,22 @@ void UDHMomentumSubsystem::OnHud(AHUD* Hud, UCanvas* Canvas)
 			Lozenge(Canvas, FVector2D(P), Side + 5.f * K, Ink(0.9f));
 			Lozenge(Canvas, FVector2D(P), Side, Amber(1.f));
 			Lozenge(Canvas, FVector2D(P), Side * 0.45f, Pale(1.f));
+			Press(Canvas, FVector2D(P) - FVector2D(0., Side + 5.f * K), EDHAct::Heavy, K * 0.9f);
+		}
+	}
+	// both have hold of his gun, and now is the moment: half a second, so it comes in large and stands where they pull
+	const ACharacter* Holder = UDHGrappleSubsystem::Winnable(Her);
+	WinFor = Holder ? WinFor + Dt : 0.f;
+	if (Holder && Holder->GetMesh())
+	{
+		const FVector P = Canvas->Project(Holder->GetMesh()->GetSocketLocation(TEXT("hand_r")));
+		if (P.Z > 0.)
+		{
+			const float Come = FMath::Clamp(1.f - WinFor / 0.12f, 0.f, 1.f), U = K * (1.5f + 0.9f * FMath::Square(Come));
+			const FVector2D Foot = FVector2D(P) - FVector2D(0., 26.f * K);
+			Lozenge(Canvas, FVector2D(P) - FVector2D(0., 12.f * K), 21.f * K, Ink(0.9f));
+			Lozenge(Canvas, FVector2D(P) - FVector2D(0., 12.f * K), 15.f * K, Amber(1.f));
+			Press(Canvas, Foot, EDHAct::Strike, U);
 		}
 	}
 }

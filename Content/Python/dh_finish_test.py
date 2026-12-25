@@ -3,6 +3,7 @@
     import dh_finish_test as t
     t.ends()      # by her own heavy key: in the open, at a wall, an armed man, and with the staff; each with its marks, pictures, and what is left of him and of the strip
     t.limits()    # when it must NOT come: a strip not full, a man who stands firm, an elite with his balance; what it takes of a broken elite; she can be hurt in it
+    t.signs()     # the keys on the screen, for a finisher and for the struggle over a gun
     t.crowd8() t.crowd12() t.crowd16()     # a whole fight, everybody as strong as in the world, she varies what she does: how often the strip fills, what she makes of it
 Pictures: Saved/Pics/en_<what>_<n>.png"""
 import unreal
@@ -234,3 +235,18 @@ def crowd16():
 
 for _t in (crowd8, crowd12, crowd16):
     _t.long = 150
+
+
+def signs():
+    """what is seen of it with the player's own view: the key over whoever can be finished, the key at his gun while a press would win it"""
+    s, t = list(START), 4.0
+    s += [(t, h.men(('Loafer', 130, 0))), (t + .9, full()), (t + 1.0, knock(1.2)), (t + 1.2, p.shot('en_sign_end')), (t + 2.6, unwall)]
+    t += 3.
+    s += [(t, h.men(('Trooper', 100, 0))), (t + .1, lambda: h.part(him(), unreal.DHArmsComponent).draw(0)), (t + .2, full(0))]
+    s += [(t + 1.4, lambda: check(unreal.DHGrappleSubsystem.do(p.me(), him(), 'TussleLost'), 'both have hold of his gun'))]
+    s += [(t + 1.4 + d, p.shot('en_sign_gun%d_' % k)) for k, d in enumerate((.25, .50, .80, 1.05))]
+    t += 5.
+    go(sorted(s + [(t, h.gone), (t + .4, p.note('end'))], key=lambda a: a[0]))
+
+
+signs.long = 40

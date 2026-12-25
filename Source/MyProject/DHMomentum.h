@@ -127,6 +127,8 @@ private:
 	int32 Links = 0;
 	/** On the screen: how much shows, where the red part ends that follows, how clearly the strip is seen. */
 	float Shown = 0.f, Seen = 0.f;
+	/** So long the sign at his gun has been there. */
+	float WinFor = 0.f;
 	/** Counted for tests. */
 	int32 Counts[6] = {};
 	FDelegateHandle HudHandle;
