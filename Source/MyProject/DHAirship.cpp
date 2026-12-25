@@ -781,6 +781,14 @@ void ADHAirship::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	Step = FVector::ZeroVector;
+	// who is aboard is looked up twice a second only. After a game has been loaded in mid flight that was too late for her: the ship had gone on by forty metres
+	const APlayerController* Hers = GetWorld()->GetFirstPlayerController();
+	if (ACharacter* She = Hers && IsFlying() ? Cast<ACharacter>(Hers->GetPawn()) : nullptr; She && She->GetCharacterMovement() && !Aboard.Contains(She) && Holds(She->GetActorLocation()))
+	{
+		She->GetCharacterMovement()->bStayBasedInAir = true;
+		She->GetCharacterMovement()->bBasedMovementIgnoreAttachedActors = true;
+		Aboard.Add(She);
+	}
 	Advance(DeltaTime);
 	if (Leg == ELeg::Gone)
 	{

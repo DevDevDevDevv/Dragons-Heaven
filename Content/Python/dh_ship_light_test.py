@@ -133,3 +133,32 @@ def rest(room='hold', hours=(11, 21), spots=('hold', 'checkpoint')):
                     st += [(t + .1, lay(w)), (t + 2.6, begin), (t + 4.2, told(what)), (t + 4.3, p.pic('lr_' + what))]
                     t += 5.
     p.run(st + [(t, back), (t + .5, s.say)], watch=s.where, every=5.0)
+
+
+def spy(test, *at):
+    """runs another test and listens in on it: at so many seconds after its start a csv for 4 s, the costs on the graphics card, and a recording of 3 s
+    (Saved/Team/agent6/spy_<name>_<n>.utrace); read with costs.py, gpu.py and trace.sh"""
+    import time
+    out = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()) + 'Team/agent6/spy_%s_%d.utrace'
+
+    def go():
+        k = lambda c: (lambda: unreal.SystemLibrary.execute_console_command(p.world(), c))
+        todo, since, h = [], time.time(), {}
+        for n, a in enumerate(at):
+            todo += [(a, k('csvprofile start')), (a + 4, k('csvprofile stop')), (a + 5, k('r.ProfileGPU.ShowUI 0')), (a + 5.1, k('ProfileGPU')), (a + 5.2, lambda: print('SPY', s.ship().report() if s.ship() else 'no ship')),
+                     (a + 8, k('stat namedevents')), (a + 8.3, k('Trace.File "%s" cpu,frame' % (out % (test.__name__, n)))), (a + 11.3, k('Trace.Stop')), (a + 11.6, k('stat namedevents'))]
+
+        def tick(dt):
+            if todo and time.time() - since >= todo[0][0]:
+                f = todo.pop(0)[1]
+                if p.world():
+                    try:
+                        f()
+                    except Exception as e:
+                        print('SPY', e)
+            if not todo:
+                unreal.unregister_slate_post_tick_callback(h['h'])
+        h['h'] = unreal.register_slate_post_tick_callback(tick)
+        return test()
+    go.long = getattr(test, 'long', 200) + 20
+    return go
