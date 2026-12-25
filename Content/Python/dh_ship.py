@@ -33,6 +33,27 @@ def _local(g, what):
     return e
 
 
+# Palette: x richer, y browns towards ochre, z uneven from place to place, w how far the floor goes over into FloorHue. The lightness of the paint stays what it was, but for
+# the floor, if FloorHue is lighter or darker than one half
+PALETTE = r'''
+[branch] if (dot(abs(Palette), 1) > 0.001 && kind > 0.5 && (kind < 3.5 || kind > 4.5)) {
+  const float3 LW = float3(0.30, 0.59, 0.11);
+  float l0 = max(dot(c, LW), 0.0001), plate = step(8.5, kind);
+  float3 k = c / l0;
+  float lf = max(dot(FloorHue.rgb, LW), 0.01), floor1 = Palette.w * plate * step(0.7, N.z) * (1 - smoothstep(0.10, 0.25, abs(LocalZ - FloorHue.a)));
+  k = lerp(k, FloorHue.rgb / lf, floor1);
+  l0 *= lerp(1, lf * 2, floor1);                                          // half as light as white: the floor stays as light as it was drawn
+  k = max(1 + (k - 1) * (1 + Palette.x), 0);
+  float brown = saturate((k.r - k.g) * 2.2) * saturate((k.g - k.b) * 3.0);
+  k.g *= 1 + 0.16 * Palette.y * brown;
+  k.b *= 1 - 0.20 * Palette.y * brown * plate;
+  float turn = smoothstep(0.36, 0.64, n2.g * 0.6 + n1.b * 0.4) * 2 - 1;
+  k *= lerp(float3(1, 1, 1), turn > 0 ? float3(1.06, 1.0, 0.86) : float3(0.92, 1.02, 1.06), abs(turn) * Palette.z * plate);
+  c = k * l0 / max(dot(k, LW), 0.01);
+}
+'''
+
+
 def _hull():
     m = new_material('M_DH_Ship', SHIP + '/Materials')
     g = dm.M(m)
@@ -46,6 +67,9 @@ def _hull():
     code = _once(code, '(1 - smoothstep(0.1, 1.2, LocalZ)) * step(-3.0, LocalZ) * 0.6', '0.0')
     # three hundred metres of dark plates, half of them always in the shade: a little lighter than a house in the same colours
     code = _once(code, 'Own = c * own;\nreturn c;', 'Own = c * own;\nreturn c * 1.35;')
+    # the rooms may have a palette of their own (DHAirship::PaintRooms, ship_light.json 'looks'); with zeros nothing changes
+    code = _once(code, 'own *= 1 - Met * step(kind, 0.5);', PALETTE + 'own *= 1 - Met * step(kind, 0.5);')
+    ins += [('Palette', (g.vp('Palette', (0, 0, 0, 0)), 'RGBA')), ('FloorHue', (g.vp('FloorHue', (1, 1, 1, 1)), 'RGBA'))]
     e = g.custom(code, ins, desc='DH Ship Colour')
     more = []
     for name, kind in (('Own', 3), ('Nrm', 3), ('Rough', 1), ('Met', 1)):

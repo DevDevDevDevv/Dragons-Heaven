@@ -69,6 +69,8 @@ public:
 		bool bSealed = false;
 	};
 	const TArray<FLeaf>& GetLeaves() const { return Leaves; }
+	/** The drawn body of a room, if it is loaded. */
+	UStaticMeshComponent* Drawn(FName Room) const { const FPiece* P = Pieces.Find(Room); return P ? P->Body.Get() : nullptr; }
 	/** Where she kneels before a door with a lock, on the side of room A or on the other one; in the measures of the carrier. */
 	static void BeforeLock(const FDHShipDoor& D, bool bFromB, FVector& At, float& Yaw);
 

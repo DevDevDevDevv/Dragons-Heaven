@@ -29,6 +29,86 @@ namespace DHShipLightWay
 	static double LampReach(double High) { return FMath::Clamp(High * 3.4, 1100., 3200.); }
 }
 
+void UDHShipLight::ReadLooks(const FJsonObject& Whole)
+{
+	const auto Over = [](const FJsonObject& O, FLook& L)
+	{
+		const auto Num = [&O](const TCHAR* Name, float& To) { double V = To; O.TryGetNumberField(Name, V); To = float(V); };
+		const auto Hue = [&O](const TCHAR* Name, FLinearColor& To)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* T = nullptr;
+			if (O.TryGetArrayField(Name, T) && T->Num() > 2)
+			{
+				To = FLinearColor((*T)[0]->AsNumber(), (*T)[1]->AsNumber(), (*T)[2]->AsNumber());
+			}
+		};
+		Num(TEXT("shade"), L.Shade);
+		Num(TEXT("shade_night"), L.ShadeNight);
+		Hue(TEXT("shade_hue"), L.Dusk);
+		Hue(TEXT("shade_night_hue"), L.DuskNight);
+		Hue(TEXT("tint"), L.Tint);
+		Num(TEXT("sun_share"), L.Sun);
+		Num(TEXT("sun_wide"), L.SunWide);
+		Num(TEXT("bars"), L.Bars);
+		Num(TEXT("soft"), L.Soft);
+		Num(TEXT("shut"), L.Shut);
+		Num(TEXT("shut_many"), L.ShutMany);
+		Num(TEXT("focus_far"), L.FocusFar);
+		Num(TEXT("focus_fade"), L.FocusFade);
+		Num(TEXT("shaft"), L.Shaft);
+		Num(TEXT("haze"), L.Haze);
+		Num(TEXT("motes"), L.Motes);
+		Hue(TEXT("sun_tint"), L.SunTint);
+		Hue(TEXT("haze_tint"), L.HazeTint);
+		Num(TEXT("lamp_share"), L.Lamp);
+		Num(TEXT("lamp_day"), L.LampDay);
+		Num(TEXT("lamp_inner"), L.LampInner);
+		Num(TEXT("lamp_outer"), L.LampOuter);
+		Num(TEXT("rich"), L.Rich);
+		Num(TEXT("ochre"), L.Ochre);
+		Num(TEXT("vary"), L.Vary);
+		Num(TEXT("floor_much"), L.FloorMuch);
+		Hue(TEXT("floor"), L.Floor);
+		const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+		if (O.TryGetArrayField(TEXT("focus"), At) && At->Num() > 1)
+		{
+			L.Focus = FVector2D((*At)[0]->AsNumber(), (*At)[1]->AsNumber()) * 100.;
+		}
+	};
+	FLook Any;
+	Over(Whole, Any);
+	const TSharedPtr<FJsonObject>* Q = nullptr;
+	if (Whole.TryGetObjectField(TEXT("keys"), Q))
+	{
+		Over(**Q, Any);
+	}
+	Looks = {Any};
+	LookAt.Reset();
+	const TSharedPtr<FJsonObject>* All = nullptr;
+	if (!Whole.TryGetObjectField(TEXT("looks"), All))
+	{
+		return;
+	}
+	for (const FDHShipRoom& R : FDHShipPlan::Get().Rooms)
+	{
+		FLook L = Any;
+		bool bOwn = false;
+		for (const FName N : {R.Zone, R.Id})
+		{
+			const TSharedPtr<FJsonObject>* One = nullptr;
+			if ((*All)->TryGetObjectField(N.ToString(), One))
+			{
+				Over(**One, L);
+				bOwn = true;
+			}
+		}
+		if (bOwn)
+		{
+			LookAt.Add(R.Id, Looks.Add(L));
+		}
+	}
+}
+
 void UDHShipLight::Read(const FJsonObject& Whole, const TArray<FLamp>& Lamps, bool bPanes)
 {
 	for (FKey& K : Keys)
@@ -43,6 +123,7 @@ void UDHShipLight::Read(const FJsonObject& Whole, const TArray<FLamp>& Lamps, bo
 	}
 	Keys.Reset();
 	Fills.Init(1.f, Lamps.Num());
+	ReadLooks(Whole);
 	const TSharedPtr<FJsonObject>* Q = nullptr;
 	if (!Whole.TryGetObjectField(TEXT("keys"), Q))
 	{
@@ -64,15 +145,11 @@ void UDHShipLight::Read(const FJsonObject& Whole, const TArray<FLamp>& Lamps, bo
 	Num(TEXT("slant_least"), SlantLeast);
 	Num(TEXT("slant_most"), SlantMost);
 	Num(TEXT("sun_far"), SunFar);
-	Num(TEXT("sun_wide"), SunWide);
 	Num(TEXT("edge"), Edge);
-	Num(TEXT("soft"), Soft);
 	Num(TEXT("pane_long"), PaneLong);
 	Num(TEXT("pane_wide"), PaneWide);
 	Num(TEXT("moon"), Moon);
-	Num(TEXT("shaft"), Shaft);
 	Num(TEXT("step"), Step);
-	Num(TEXT("bars"), Bars);
 	Num(TEXT("bar_wide"), BarWide);
 	Num(TEXT("roof"), Roof);
 	Num(TEXT("roof_lamp"), RoofLamp);
@@ -81,10 +158,7 @@ void UDHShipLight::Read(const FJsonObject& Whole, const TArray<FLamp>& Lamps, bo
 	Num(TEXT("lamp"), LampLevel);
 	Num(TEXT("lamp_fill"), LampFill);
 	Num(TEXT("lamp_fill_night"), LampFillNight);
-	Num(TEXT("lamp_inner"), LampInner);
-	Num(TEXT("lamp_outer"), LampOuter);
 	Num(TEXT("lamp_size"), LampSize);
-	Hue(TEXT("sun_tint"), SunTint);
 	Hue(TEXT("moon_tint"), MoonTint);
 	O.TryGetNumberField(TEXT("most"), Most);
 	O.TryGetNumberField(TEXT("most_sun"), MostSun);
@@ -125,6 +199,7 @@ void UDHShipLight::Read(const FJsonObject& Whole, const TArray<FLamp>& Lamps, bo
 			K.Mid = FVector(Mid.X + (bAlongX ? T : 0.), Mid.Y + (bAlongX ? 0. : T), R.Box.Max.Z);
 			K.Room = R.Box;
 			K.Area = R.Id;
+			K.Look = LookAt.FindRef(R.Id);
 			K.bRoof = I >= 0;
 			K.Up = K.bRoof ? Roof / FMath::Max(DHShipLightWay::Floor(RoofFar, RoofFar, RoofFar * 5., DHShipLightWay::LampFall), 0.01) : 0.f;
 			Turn(K);
@@ -142,13 +217,14 @@ void UDHShipLight::Read(const FJsonObject& Whole, const TArray<FLamp>& Lamps, bo
 		FKey& K = Keys.AddDefaulted_GetRef();
 		K.Lamp = I;
 		K.Area = L.Area;
+		K.Look = LookAt.FindRef(L.Area);
 		K.Room = Room;
 		K.At = L.At;
 		K.To = FVector(L.At.X, L.At.Y, Room.Min.Z);
 		K.Tint = L.Tint;
 		const double High = L.At.Z - Room.Min.Z;
-		K.Power = FMath::Min(LampLevel * L.Level / FMath::Max(DHShipLightWay::Floor(High, High * 0.7, DHShipLightWay::LampReach(High), DHShipLightWay::LampFall), 0.03), 12.);
-		K.Up = RoofLamp * L.Level / FMath::Max(DHShipLightWay::Floor(RoofFar, RoofFar, RoofFar * 5., DHShipLightWay::LampFall), 0.01);
+		K.Power = FMath::Min(LampLevel * Looks[K.Look].Lamp * L.Level / FMath::Max(DHShipLightWay::Floor(High, High * 0.7, DHShipLightWay::LampReach(High), DHShipLightWay::LampFall), 0.03), 12.);
+		K.Up = RoofLamp * Looks[K.Look].Lamp * L.Level / FMath::Max(DHShipLightWay::Floor(RoofFar, RoofFar, RoofFar * 5., DHShipLightWay::LampFall), 0.01);
 	}
 }
 
@@ -176,7 +252,7 @@ void UDHShipLight::Turn(FKey& K) const
 	const double Away = SunFar + K.Room.GetExtent().Size() * 0.5;
 	K.At = K.To - Ray * Away;
 	const double Reach = SunReach(K);
-	K.Power = SunLevel * UE_DOUBLE_PI / (-Ray.Z * FMath::Pow(1. - FMath::Square(Away / Reach), DHShipLightWay::SunFall));
+	K.Power = SunLevel * Looks[K.Look].Sun * UE_DOUBLE_PI / (-Ray.Z * FMath::Pow(1. - FMath::Square(Away / Reach), DHShipLightWay::SunFall));
 }
 
 int32 UDHShipLight::Take()
@@ -232,6 +308,7 @@ int32 UDHShipLight::Take()
 void UDHShipLight::Place(const FKey& K)
 {
 	USpotLightComponent* L = Lights[K.Body];
+	const FLook& Look = Looks[K.Look];
 	const bool bSun = K.Lamp == INDEX_NONE;
 	const FVector Down = K.bRoof ? FVector::DownVector : K.To - K.At;
 	const FRotator Turned = FRotationMatrix::MakeFromX(Down).Rotator();
@@ -251,16 +328,25 @@ void UDHShipLight::Place(const FKey& K)
 		L->SetInnerConeAngle(Wide + 1.);
 		L->SetOuterConeAngle(Wide + 2.);
 		L->SetAttenuationRadius(SunReach(K));
-		L->SetSourceRadius(Down.Size() * SunWide);
+		L->SetSourceRadius(Down.Size() * Look.SunWide);
 	}
 	else
 	{
-		L->SetInnerConeAngle(LampInner);
-		L->SetOuterConeAngle(LampOuter);
+		L->SetInnerConeAngle(Look.LampInner);
+		L->SetOuterConeAngle(Look.LampOuter);
 		L->SetAttenuationRadius(DHShipLightWay::LampReach(High));
 		L->SetSourceRadius(LampSize);
 	}
 	UMaterialInstanceDynamic* Grid = bSun && !K.bRoof ? Grids[K.Body].Get() : nullptr;
+	// the panes, for the light on things and for the light in the air
+	const auto Panes = [this, &K, &Look](UMaterialInstanceDynamic* M)
+	{
+		const FVector Size = K.Room.GetSize(), Mid = K.Room.GetCenter();
+		const FVector2D At = Look.Focus.IsZero() ? FVector2D::ZeroVector : Look.Focus - FVector2D(Mid);
+		M->SetVectorParameterValue(TEXT("Cell"), Size.X >= Size.Y ? FLinearColor(PaneLong, PaneWide, 0.f, 0.f) : FLinearColor(PaneWide, PaneLong, 0.f, 0.f));
+		M->SetVectorParameterValue(TEXT("Shut"), FLinearColor(Look.Shut, Look.ShutMany, FMath::Frac(Mid.X * 0.0137), FMath::Frac(Mid.Y * 0.0171)));
+		M->SetVectorParameterValue(TEXT("Focus"), FLinearColor(At.X, At.Y, FMath::Max(Look.FocusFar, 1.f), Look.FocusFade));
+	};
 	if (Grid)
 	{
 		const FVector Foot(K.Room.GetCenter().X, K.Room.GetCenter().Y, K.Room.Min.Z), Half(K.Room.GetExtent().X, K.Room.GetExtent().Y, K.Room.GetSize().Z);
@@ -271,11 +357,11 @@ void UDHShipLight::Place(const FKey& K)
 		Give(TEXT("Right"), M.GetScaledAxis(EAxis::Y));
 		Give(TEXT("Up"), M.GetScaledAxis(EAxis::Z));
 		Give(TEXT("Half"), Half);
-		Give(TEXT("Cell"), Half.X >= Half.Y ? FVector(PaneLong, PaneWide, 0.) : FVector(PaneWide, PaneLong, 0.));
-		Grid->SetScalarParameterValue(TEXT("Bars"), Bars);
+		Panes(Grid);
+		Grid->SetScalarParameterValue(TEXT("Bars"), Look.Bars);
 		Grid->SetScalarParameterValue(TEXT("Wide"), BarWide);
 		Grid->SetScalarParameterValue(TEXT("Edge"), Edge);
-		Grid->SetScalarParameterValue(TEXT("Soft"), Soft);
+		Grid->SetScalarParameterValue(TEXT("Soft"), Look.Soft);
 	}
 	L->SetLightFunctionMaterial(Grid);
 	L->SetIndirectLightingIntensity(Bounce);
@@ -301,6 +387,7 @@ void UDHShipLight::Place(const FKey& K)
 			Air->SetVectorParameterValue(TEXT("Half"), FLinearColor(Half.X, Half.Y, Half.Z, 0.));
 			Air->SetVectorParameterValue(TEXT("Dir"), FLinearColor(Ray.X, Ray.Y, Ray.Z, 0.));
 			Air->SetScalarParameterValue(TEXT("Edge"), Edge);
+			Panes(Air);
 		}
 	}
 }
@@ -443,7 +530,7 @@ void UDHShipLight::Burn(const TArray<FName>& InSight, const FVector& Eye, float 
 			}
 		}
 		const int32 Rank = InSight.Find(K.Area);
-		if (Rank == INDEX_NONE || (bSun ? FMath::Lerp(1.f, Moon, Night) : Vaults.Contains(K.Area) ? Night : 1.f) < 0.05f)
+		if (Rank == INDEX_NONE || (bSun ? FMath::Lerp(1.f, Moon, Night) : Vaults.Contains(K.Area) ? FMath::Max(Night, Looks[K.Look].LampDay) : 1.f) < 0.05f)
 		{
 			continue;
 		}
@@ -481,6 +568,10 @@ void UDHShipLight::Burn(const TArray<FName>& InSight, const FVector& Eye, float 
 		Clear(Shining, InSight);
 	}
 	// every one in sight burns, so that no part of a large room lies dark; a shadow is only seen near by
+	for (TPair<double, int32>& W : Want[1])
+	{
+		W.Key -= Night < 0.5f ? 100000. : 0.;		// by day the sun comes first, however near a lamp hangs
+	}
 	Want[0].Append(Want[1]);		// lights on the ceiling have none
 	Want[0].Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
 	TBitArray<> Throws(false, Keys.Num());
@@ -516,7 +607,7 @@ void UDHShipLight::Burn(const TArray<FName>& InSight, const FVector& Eye, float 
 			{
 				L->SetCastShadows(K.bShadow);
 			}
-			const float Share = Ease * (bSun ? FMath::Lerp(1.f, Moon, Night) : bVault ? Night * Gain : Gain * Day), Is = K.bRoof ? 0.f : Share * K.Power;
+			const float Share = Ease * (bSun ? FMath::Lerp(1.f, Moon, Night) : bVault ? FMath::Lerp(Looks[K.Look].LampDay, Gain, Night) : Gain * Day), Is = K.bRoof ? 0.f : Share * K.Power;
 			if (FMath::Abs(L->Intensity - Is) > 0.004f)
 			{
 				L->SetIntensity(Is);
@@ -525,17 +616,22 @@ void UDHShipLight::Burn(const TArray<FName>& InSight, const FVector& Eye, float 
 			{
 				Ups[K.Body]->SetIntensity(Share * K.Up);
 			}
-			L->SetLightColor(bSun ? FMath::Lerp(SunTint, MoonTint, Night) : K.Tint);
+			L->SetLightColor(bSun ? FMath::Lerp(Looks[K.Look].SunTint, MoonTint, Night) : K.Tint);
 			Ups[K.Body]->SetLightColor(L->GetLightColor());
-			const float Air = bSun && !K.bRoof && Airs[K.Body] ? Ease * Shaft * (1.f - 0.8f * Night) : 0.f;
-			if (Shafts[K.Body]->IsVisible() != (Air > 0.003f))
+			const FLook& Look = Looks[K.Look];
+			const float Dim = 1.f - 0.8f * Night, Air = bSun && !K.bRoof && Airs[K.Body] ? Ease * Dim : 0.f;
+			const bool bAir = Air * FMath::Max3(Look.Shaft, Look.Haze, Look.Motes) > 0.003f;
+			if (Shafts[K.Body]->IsVisible() != bAir)
 			{
-				Shafts[K.Body]->SetVisibility(Air > 0.003f);
+				Shafts[K.Body]->SetVisibility(bAir);
 			}
-			if (Air > 0.003f)
+			if (bAir)
 			{
-				Airs[K.Body]->SetScalarParameterValue(TEXT("Strength"), Air);
-				Airs[K.Body]->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(SunTint, MoonTint, Night));
+				Airs[K.Body]->SetScalarParameterValue(TEXT("Strength"), Air * Look.Shaft);
+				Airs[K.Body]->SetScalarParameterValue(TEXT("Haze"), Air * Look.Haze);
+				Airs[K.Body]->SetScalarParameterValue(TEXT("Motes"), Air * Look.Motes);
+				Airs[K.Body]->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(Look.SunTint, MoonTint, Night));
+				Airs[K.Body]->SetVectorParameterValue(TEXT("HazeTint"), FMath::Lerp(Look.HazeTint, MoonTint, Night));
 			}
 			if (K.On <= 0.f)
 			{

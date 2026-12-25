@@ -105,5 +105,296 @@
   "lamp_outer": 68,
   "lamp_size": 7,
   "most": 3
+ },
+ "note_looks": "What a zone or a room has of its own, on top of the numbers above; a room wins over its zone. After the film of 1988: cream and ochre in the light, slate and blue-green in the shade. shade, shade_hue, shade_night, shade_night_hue: as above. tint: the lamps after dark. sun_share: of 'sun'; sun_wide, bars, soft, shaft: as in 'keys'; shut, shut_many: how much light a blinded pane takes, and the share of such panes; focus (metres of the ship), focus_far (centimetres), focus_fade: where the light gathers and how much less there is elsewhere; haze, haze_tint: a thin air; motes: dust in the rays; lamp_share: of the hanging lamps; lamp_day: what is left of them by day; lamp_inner, lamp_outer: their cones. The paint of walls and floor, its lightness stays: rich, ochre (browns nearer to it), vary (uneven), floor and floor_much: the colour the floor goes over into, as light as before if the colour is half as light as white. The cold store stays as dev liked it.",
+ "looks": {
+  "Service": {
+   "shade_hue": [
+    0.28,
+    0.28,
+    0.24
+   ]
+  },
+  "Crew": {
+   "shade_hue": [
+    0.28,
+    0.3,
+    0.25
+   ]
+  },
+  "Works": {
+   "shade_hue": [
+    0.23,
+    0.31,
+    0.35
+   ]
+  },
+  "Officers": {
+   "shade_hue": [
+    0.32,
+    0.25,
+    0.23
+   ]
+  },
+  "Research": {
+   "shade_hue": [
+    0.24,
+    0.3,
+    0.34
+   ]
+  },
+  "Command": {
+   "shade_hue": [
+    0.23,
+    0.28,
+    0.37
+   ]
+  },
+  "Engines": {
+   "shade_hue": [
+    0.33,
+    0.24,
+    0.19
+   ]
+  },
+  "cold": {
+   "shade_hue": [
+    0.3,
+    0.2,
+    0.3
+   ]
+  },
+  "galley": {
+   "shade": 0.64,
+   "shade_hue": [
+    0.31,
+    0.3,
+    0.27
+   ],
+   "tint": [
+    1.04,
+    0.82,
+    0.5
+   ],
+   "sun_share": 1.35,
+   "sun_tint": [
+    1,
+    0.88,
+    0.62
+   ],
+   "shut": 0.5,
+   "shut_many": 0.12,
+   "focus": [
+    32,
+    -16
+   ],
+   "focus_far": 1100,
+   "focus_fade": 0.25,
+   "shaft": 0.35,
+   "haze": 0.012,
+   "haze_tint": [
+    1,
+    0.84,
+    0.56
+   ],
+   "motes": 0.5,
+   "lamp_day": 0,
+   "rich": 0.12,
+   "ochre": 0.35,
+   "vary": 0.3,
+   "floor": [
+    0.602,
+    0.486,
+    0.296
+   ],
+   "floor_much": 0.25
+  },
+  "surgery": {
+   "shade": 0.52,
+   "shade_hue": [
+    0.24,
+    0.34,
+    0.37
+   ],
+   "tint": [
+    0.95,
+    0.93,
+    0.76
+   ],
+   "sun_wide": 0.011,
+   "bars": 0.85,
+   "soft": 0.018,
+   "shut": 0.4,
+   "shut_many": 0.1,
+   "focus": [
+    32,
+    17
+   ],
+   "focus_far": 900,
+   "focus_fade": 0.2,
+   "sun_tint": [
+    0.95,
+    0.97,
+    0.9
+   ],
+   "shaft": 0.2,
+   "haze": 0.008,
+   "haze_tint": [
+    0.8,
+    0.95,
+    1
+   ],
+   "motes": 0.25,
+   "lamp_day": 0.25,
+   "lamp_outer": 55,
+   "rich": 0.05,
+   "floor": [
+    0.397,
+    0.552,
+    0.503
+   ],
+   "floor_much": 0.35,
+   "sun_share": 1.35,
+   "lamp_share": 1.3,
+   "shade_night": 1.02
+  },
+  "sickbay": {
+   "shade": 0.58,
+   "shade_hue": [
+    0.24,
+    0.33,
+    0.37
+   ],
+   "tint": [
+    1.0,
+    0.88,
+    0.62
+   ],
+   "sun_wide": 0.01,
+   "bars": 0.8,
+   "soft": 0.015,
+   "shut": 0.5,
+   "shut_many": 0.14,
+   "shaft": 0.3,
+   "haze": 0.01,
+   "haze_tint": [
+    0.9,
+    1,
+    0.92
+   ],
+   "motes": 0.35,
+   "rich": 0.15,
+   "ochre": 0.25,
+   "vary": 0.25,
+   "floor": [
+    0.5,
+    0.53,
+    0.47
+   ],
+   "floor_much": 0.55,
+   "lamp_day": 0,
+   "sun_share": 1.35,
+   "lamp_share": 1.8,
+   "shade_night": 1.25
+  },
+  "laboratory": {
+   "shade": 0.5,
+   "shade_hue": [
+    0.2,
+    0.33,
+    0.4
+   ],
+   "tint": [
+    0.9,
+    0.93,
+    0.8
+   ],
+   "sun_share": 1.7,
+   "sun_wide": 0.006,
+   "bars": 0.95,
+   "shut": 0.5,
+   "shut_many": 0.14,
+   "sun_tint": [
+    1,
+    0.96,
+    0.84
+   ],
+   "shaft": 0.3,
+   "haze": 0.01,
+   "haze_tint": [
+    0.7,
+    0.9,
+    1
+   ],
+   "motes": 0.4,
+   "lamp_day": 0.25,
+   "lamp_inner": 22,
+   "lamp_outer": 58,
+   "rich": 0.2,
+   "ochre": 0.4,
+   "vary": 0.3,
+   "floor": [
+    0.549,
+    0.975,
+    1.0
+   ],
+   "floor_much": 0.5,
+   "lamp_share": 1.8,
+   "shade_night": 1.3,
+   "shade_night_hue": [
+    0.2,
+    0.3,
+    0.4
+   ]
+  },
+  "washS": {
+   "shade_hue": [
+    0.23,
+    0.35,
+    0.36
+   ],
+   "haze": 0.015,
+   "haze_tint": [
+    0.8,
+    0.95,
+    1
+   ],
+   "sun_wide": 0.014,
+   "shut": 0.5,
+   "shut_many": 0.2,
+   "motes": 0.2
+  },
+  "laundry": {
+   "shade_hue": [
+    0.3,
+    0.3,
+    0.24
+   ],
+   "haze": 0.03,
+   "haze_tint": [
+    1,
+    0.95,
+    0.84
+   ],
+   "shut": 0.6,
+   "shut_many": 0.3,
+   "motes": 0.2,
+   "rich": 0.1,
+   "ochre": 0.5
+  },
+  "pantry": {
+   "shut": 0.7,
+   "shut_many": 0.35,
+   "motes": 0.4
+  },
+  "garden": {
+   "shade_hue": [
+    0.23,
+    0.34,
+    0.22
+   ],
+   "motes": 0.6,
+   "rich": 0.15
+  }
  }
 }

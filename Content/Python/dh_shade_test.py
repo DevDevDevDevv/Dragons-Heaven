@@ -330,3 +330,85 @@ def two():
         st += [(t + .1, s.cmd('dh.Hour %s' % h)), (t + 2.2, p.pic('s2_h%s' % h, 1290, 597))]
         t += 2.8
     p.run(st + [(t, back), (t + .2, s.say)], watch=s.where, every=8.0)
+
+
+FOUR = [x for x in SPOTS if x[0] in ('galley', 'surgery', 'sickbay', 'lab')]
+
+
+def four(tag='was', hours=(14, 22), size=(2580, 1194), sets=None, first=None):
+    """dev's four rooms (the message about the film of 1988), each from the player's camera: Saved/Pics/sv_<tag>_<room>_<hour>.png, with the time of a picture"""
+    st, t = aboard(hours[0]) + [(8.8, first or s.cmd('dh.Ship light'))], 14. if first else 10.      # first: other numbers for the whole run, the lamps need some seconds after a change
+    for h in hours:
+        st += [(t, s.cmd('dh.Hour %s' % h))]
+        t += .5
+        for n, at, yaw, pitch in FOUR:
+            st += [(t, s.put(*at, yaw=yaw, pitch=pitch))]
+            for g, k in (sets or {tag: None}).items():
+                a, b = perf('%s %s %s' % (g, n, h))
+                st += [(t + .1, k or (lambda: None)), (t + 2.2, a), (t + 4.0, b), (t + 4.1, p.pic('sv_%s_%s_%s' % (g, n, h), *size))]
+                t += 5.
+    p.run(st + [(t, back), (t + .2, s.say)], watch=s.where, every=8.0)
+
+
+FOUR = [('galley', (23, -24, 20), 40, -12), ('surgery', (29, 9, 26), 62, -14), ('sickbay', (49, 13, 26), 8, -12), ('lab', (4, 9, 32), 35, -12)]
+
+
+def soft():
+    """the paint of the ship while the eye is aboard"""
+    return next(c for c in s.ship().get_components_by_class(unreal.PostProcessComponent))
+
+
+def grade(sat=1., low=(1, 1, 1), mid=(1, 1, 1), high=(1, 1, 1), dull=1., **keys):
+    """tries a colour of a room before it goes into the source: light and shade of the finished picture; the rest is written into ship_light.json for a while"""
+    top = {k: keys.pop(k) for k in list(keys) if k in ('shade', 'shade_hue', 'shade_night', 'shade_night_hue', 'tint', 'cold', 'calm', 'day', 'dark', 'bright')}
+
+    def f():
+        c = soft()
+        q = c.get_editor_property('settings')
+        for k, v in dict(color_saturation=(sat, sat, sat, 1), color_gain_shadows=(*low, 1), color_gain_midtones=(*mid, 1), color_gain_highlights=(*high, 1)).items():
+            q.set_editor_property('override_' + k, True)
+            q.set_editor_property(k, unreal.Vector4(*v))
+        c.set_editor_property('settings', q)
+        tune(top, **keys)()
+    return f
+
+
+TONES = dict(a=grade(1.12, (.90, 1.02, 1.08), (1., 1.05, .94), (1.03, 1.01, .93)),
+             b=grade(1.12, (.90, 1.02, 1.08), (1., 1.05, .94), (1.03, 1.01, .93), shade=.6, shade_hue=[.16, .36, .42]),
+             c=grade(1.2, (.80, 1.04, 1.16), (1., 1.10, .90), (1.05, 1.02, .88), shade=.7, shade_hue=[.22, .46, .52], sun=1.8))
+
+
+def looks(**rooms):
+    """other numbers in the looks of rooms, until back() is called: looks(galley=dict(haze=.02))"""
+    o = json.loads(KEEP.get('text') or open(FILE, encoding='utf-8', newline='').read())['looks']
+    for n, k in rooms.items():
+        o.setdefault(n, {}).update(k)
+    return tune(dict(looks=o))
+
+
+ROOM_ID = dict(galley='galley', surgery='surgery', sickbay='sickbay', lab='laboratory')
+
+
+def contact(length):
+    """short shadows drawn from the picture itself, where a leg stands on the floor"""
+    def f():
+        n = 0
+        for c in s.ship().get_components_by_class(unreal.SpotLightComponent):
+            if c.get_editor_property('light_function_material') and c.is_visible():
+                c.set_editor_property('contact_shadow_length', length)
+                n += 1
+        print('SHADE contact', length, 'on', n)
+    return f
+
+
+OTHER = [x for x in SPOTS if x[0] in ('cold', 'barracks', 'gangway', 'hold', 'mess', 'garden', 'command', 'engine', 'cargo')] + [('wash', (14, 40, 26), 60, -12), ('laundry', (-26, 8, 20), 45, -12), ('pantry', (-56, 0, 38), 60, -12), ('wardroom', None, 20, -10), ('records', None, 20, -10)]
+
+
+def others(tag='o', hour=14):
+    """the other rooms, one picture each: Saved/Pics/sw_<tag>_<room>.png"""
+    import dh_ship_light_test as l
+    st, t = aboard(hour) + [(8.8, s.cmd('dh.Ship light'))], 10.
+    for n, at, yaw, pitch in OTHER:
+        st += [(t, s.put(*l._spot(n, at), yaw=yaw, pitch=pitch)), (t + 2.4, p.pic('sw_%s_%s' % (tag, n), 1290, 597))]
+        t += 3.
+    p.run(st + [(t, s.say)], watch=s.where, every=8.0)

@@ -1124,9 +1124,22 @@ void ADHAirship::Lamps()
 		// the paint lets the open sky fall into every shadow. In a room there is none: by day the shade is as much darker here as Shade says. A colour as dark as
 		// this one takes light away and leaves the hue of the thing itself; at night the lamps leave a cool shade, but not the blue of the desert under the moon
 		const float Late = Day ? Day->GetNight() : 0.f;
+		// every room has its own; from one to the next they pass over into each other
+		if (Keys)
+		{
+			const UDHShipLight::FLook& To = Keys->LookOf(InSight.Num() ? InSight[0] : NAME_None);
+			const float Over = bLeap ? 1.f : FMath::Min(GetWorld()->GetDeltaSeconds() / 0.6f, 1.f);
+			Light.Shade = FMath::Lerp(Light.Shade, To.Shade, Over);
+			Light.ShadeNight = FMath::Lerp(Light.ShadeNight, To.ShadeNight, Over);
+			Light.Dusk = FMath::Lerp(Light.Dusk, To.Dusk, Over);
+			Light.DuskNight = FMath::Lerp(Light.DuskNight, To.DuskNight, Over);
+			Light.Tint = FMath::Lerp(Light.Tint, To.Tint, Over);
+		}
 		SoftPaint->SetScalarParameterValue(TEXT("CoolMech"), FMath::Lerp(Light.Shade, Light.ShadeNight, Late));
 		SoftPaint->SetVectorParameterValue(TEXT("ShadeMech"), FMath::Lerp(Light.Dusk * 0.01f, Light.DuskNight, Late));
+		SoftPaint->SetVectorParameterValue(TEXT("LampTint"), Light.Tint);
 	}
+	PaintRooms(false);
 	if (Keys)
 	{
 		Keys->Burn(InSight, Eye, GetWorld()->GetDeltaSeconds(), bLeap, Day ? Day->GetNight() : 0.f, Gain, Light.Sky, Light.Window);
@@ -1264,6 +1277,31 @@ void ADHAirship::RestSun(bool bRest)
 	Resting.Reset();
 }
 
+void ADHAirship::PaintRooms(bool bAgain)
+{
+	if (!Keys || !Frame.IsValid())
+	{
+		return;
+	}
+	for (const FName Room : InSight)
+	{
+		const UDHShipLight::FLook& Look = Keys->LookOf(Room);
+		UStaticMeshComponent* Body = Frame->Drawn(Room);
+		UMaterialInstanceDynamic* M = Body ? Cast<UMaterialInstanceDynamic>(Body->GetMaterial(0)) : nullptr;
+		if (!Body || (M ? !bAgain : !Look.IsPainted()))
+		{
+			continue;
+		}
+		const FDHShipRoom* R = FDHShipPlan::Get().Rooms.FindByPredicate([Room](const FDHShipRoom& Q) { return Q.Id == Room; });
+		if (M = M ? M : Body->CreateDynamicMaterialInstance(0); M && R)
+		{
+			// the fourth number of the floor: how high it lies, in metres of the ship
+			M->SetVectorParameterValue(TEXT("Palette"), FLinearColor(Look.Rich, Look.Ochre, Look.Vary, Look.FloorMuch));
+			M->SetVectorParameterValue(TEXT("FloorHue"), FLinearColor(Look.Floor.R, Look.Floor.G, Look.Floor.B, R->Box.Min.Z * 0.01));
+		}
+	}
+}
+
 void ADHAirship::ReadLight()
 {
 	FString Text;
@@ -1323,6 +1361,7 @@ void ADHAirship::ReadLight()
 			Lamps.Add({B.At, B.Area, B.Tint, B.Level});
 		}
 		Keys->Read(*O, Lamps, true);
+		PaintRooms(true);
 	}
 	if (!Soft)
 	{

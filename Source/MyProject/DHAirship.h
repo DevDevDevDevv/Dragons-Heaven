@@ -174,6 +174,8 @@ public:
 	/** Reads ship_light.json: how bright, how soft. */
 	void ReadLight();
 private:
+	/** Gives the walls and floors of the rooms the palette of ship_light.json, 'looks'. */
+	void PaintRooms(bool bAgain);
 	void Gear(float DeltaTime);
 	void Lamps();
 	/** How strong the lamps of each room are, so that its floor is as light as its plan says, however many hang there and however high. */
