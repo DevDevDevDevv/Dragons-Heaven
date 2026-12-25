@@ -550,6 +550,9 @@ Two figures in one shared frame, drawn together in Blender, checked for contact 
 - `UDHArmsComponent::Rob()`: the weapon in hand leaves it, the mesh is the caller's. `UDHGunComponent::GoOff()`: a shot in a struggle, seen and heard, nobody hit.
 - `UDHFightComponent`: `Pick()` takes the blow by distance and never the last ones again, with own lists for the staff (`Spear_`); `GetBlow()` the name of the blow under way (Agent 4: elites learn it).
 - `UDHSneakComponent::Choose()`: eight takedowns by place. Beside him: Side, SideR; something solid before him: Wall; crouched: Low; staff in hand: Shaft; otherwise Hold, Kick, Throw. The Take part is free again for Agent 5 once build 31 is tested.
+- Builds 32 to 34: `UDHGrappleSubsystem::Knock` (mark Slam of the pair Lever: his weapon falls, not for Elite and above), `Winnable(Lead)` (the man a press would win the struggle from NOW, for the sign on screen), `Finish(Lead, Him, bAsk)` (Agent 3, by place: EndOpen, EndWall, EndGun, EndShaft).
+- `UDHFightComponent::MakeEnd(At)` asks for a finisher whenever the heavy key is pressed; `FollowDown(bHeavy)` (34): one blow at somebody who lies there and is not beaten, once for each time he falls (`bFollowed`), never while another one stands within 2.3 m; `GetAim()` whom the blow is meant for.
+- Clips of pairs are imported with `dh_fight.pairs([...])` into `/Characters/Avocet/Fight`, where `UDHPairSubsystem` looks for them. Tests: `dh_take_test`, `dh_hold_test`, `dh_hers_test` (what she achieves against many).
 
 ## 16. Impact feedback, suppression and warning cues (Agent 5: AUDIT AND PROPOSAL of 24 December, 22:15; no code yet, Agent 2 leads the phases)
 ### What is there today
