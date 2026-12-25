@@ -72,7 +72,7 @@ struct FDHSkyBook
 	/** How strong one is, and a tall one of the avenues, candela. */
 	UPROPERTY() float LampPower = 95.f;
 	UPROPERTY() float TallPower = 230.f;
-	/** Times as strong the lamps inside shops and halls burn while the sun is high: beside it they would be painted as shade. At night 1. */
+	/** Times as strong the lamps inside shops and halls burn while the sun is high, so that no wall is left in the shade. At night 1. */
 	UPROPERTY() float RoomDay = 2.f;
 	/** Minutes of play until the first storm, between two of them, how much that varies, how long one lasts; seconds until it is all there. */
 	UPROPERTY() float StormFirst = 32.f;
@@ -168,6 +168,8 @@ private:
 	FVector Eye() const;
 	void Lights(float Dt);
 	void Rooms();
+	/** Whether the eye is in a room: a ceiling over it and walls around. The shadows of clouds are painted over the whole picture and would lie on its walls. */
+	void Under(float Dt);
 	/** What the settings menu says about lamps: 0 few, 1 many, 2 whole streets, 3 with shadows. */
 	int32 LampChoice() const;
 	void Headlight(float Dt);
@@ -218,6 +220,8 @@ private:
 	TArray<TPair<TWeakObjectPtr<UPointLightComponent>, float>> RoomLamps;
 	float RoomsAt = 1.f;
 	int32 RoomLooks = 0;
+	/** 0 under the sky, 1 in a room, and how much of it is there already. */
+	float Shelter = 0.f, Sheltered = 0.f, SinceUnder = 0.f;
 	TArray<int32> Holds;
 	TArray<float> Bright;
 	FDelegateHandle SecondHandle;

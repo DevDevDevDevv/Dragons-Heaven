@@ -613,8 +613,52 @@ int32 UDHSkySubsystem::LampChoice() const
 	return G ? G->GetOption(TEXT("Lamps")) : 1;
 }
 
-/** Lamps inside houses (dh_city.lamps gives them their name). The sun's soft shadows measure all light by the sun: a wall that looks its way and has
- *  only a lamp counts as half in the shade. So they burn stronger while it is high, and as they were set before the evening's colours begin. */
+void UDHSkySubsystem::Under(float Dt)
+{
+	SinceUnder += Dt;
+	if (SinceUnder > 0.25f)
+	{
+		SinceUnder = 0.f;
+		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		Shelter = 0.f;
+		if (PC && PC->PlayerCameraManager)
+		{
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(DHUnder), false, PC->GetPawn());
+			const auto Shut = [&](const FVector& From, const FVector& Way) { return GetWorld()->LineTraceTestByChannel(From, From + Way, ECC_Visibility, Q); };
+			// under a bridge or an awning the street goes on: a room has a wall almost everywhere one looks, a little above the heads
+			const auto Room = [&](const FVector& From)
+			{
+				int32 Walls = 0;
+				for (int32 I = 0; I < 8; ++I)
+				{
+					Walls += Shut(From, FRotator(6.f, 45.f * I + 11.f, 0.f).Vector() * 3000.f) ? 1 : 0;
+				}
+				return Walls >= 7;
+			};
+			const FVector Eye = PC->PlayerCameraManager->GetCameraLocation(), Up(0, 0, 2200);
+			const FVector Ahead = FRotator(0.f, PC->PlayerCameraManager->GetCameraRotation().Yaw, 0.f).Vector() * 350.f;
+			if (Shut(Eye, Up))
+			{
+				// in an open door it is the room ahead that fills the picture
+				Shelter = Room(Eye) || (!Shut(Eye, Ahead) && Shut(Eye + Ahead, Up) && Room(Eye + Ahead)) ? 1.f : 0.f;
+			}
+		}
+	}
+	const float Was = Sheltered;
+	Sheltered = FMath::FInterpConstantTo(Sheltered, Shelter, Dt, 1.6f);
+	if (Sheltered == Was && Sheltered == 0.f)
+	{
+		return;
+	}
+	const UDHGraphicsSubsystem* G = UGameInstance::GetSubsystem<UDHGraphicsSubsystem>(GetWorld()->GetGameInstance());
+	UMaterialParameterCollectionInstance* M = GetWorld()->GetParameterCollectionInstance(Graphics);
+	if (G && M)
+	{
+		M->SetScalarParameterValue(TEXT("CloudShade"), float(G->GetOption(TEXT("CloudShade"))) * (1.f - Sheltered));
+	}
+}
+
+/** Lamps inside houses (dh_city.lamps gives them their name) burn stronger while the sun is high, and as they were set before the evening's colours begin. */
 void UDHSkySubsystem::Rooms()
 {
 	if (RoomLamps.IsEmpty())
@@ -882,6 +926,7 @@ void UDHSkySubsystem::Tick(float DeltaSeconds)
 		Paint();
 		Rooms();
 	}
+	Under(FMath::Min(DeltaSeconds, 0.1f));
 	Lights(FMath::Min(DeltaSeconds, 0.1f));
 	Headlight(DeltaSeconds);
 }
