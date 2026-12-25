@@ -314,7 +314,7 @@ rooms_port()
 # ---------------------------------------------------------------------------------------------- the doors
 forms_first()
 door('hold', 'cargo', 62, -16, 9, 6.5, 'gate')
-door('hold', 'cargo', 62, 22, 1.8)
+door('hold', 'cargo', 62, 22, 1.8, id='hold-cargo.side')
 door('cargo', 'vehicles', 14, -13, 8, 6, 'gate')
 door('cargo', 'supply', 14, 15)
 door('supply', 'vehicles', 3, 6)
@@ -428,4 +428,6 @@ if os.path.exists(os.path.join(HERE, 'plan_yard.py')):                    # Agen
 stand_up(S['places'].values(), S['crew'], S['props'])
 heard()
 search_yard()
+for _d in {d['id'] for d in doors if sum(e['id'] == d['id'] for e in doors) > 1}:
+    bad('door %s: the name is given twice, the game would keep only the last of them' % _d)
 exec(open(os.path.join(HERE, 'plan_check.py'), encoding='utf-8').read())

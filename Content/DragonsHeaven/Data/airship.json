@@ -106,7 +106,7 @@
   {"id": "engine-drying.26", "a": "engine", "b": "drying", "from": [-62.0, 2.0, 26.0], "to": [-60.0, 2.0, 26.0], "along": "x", "w": 1.8, "h": 2.6, "kind": "slide", "lock": null, "only": null},
   {"id": "engine-pump.32", "a": "engine", "b": "pump", "from": [-62.0, 18.0, 32.0], "to": [-60.0, 18.0, 32.0], "along": "x", "w": 1.8, "h": 2.6, "kind": "slide", "lock": {"id": "ship.bolt.pump", "bolt": "pump"}, "only": null},
   {"id": "hold-cargo", "a": "hold", "b": "cargo", "from": [62.0, -16.0, 5.0], "to": [60.0, -16.0, 5.0], "along": "x", "w": 9, "h": 6.5, "kind": "gate", "lock": null, "only": null},
-  {"id": "hold-cargo", "a": "hold", "b": "cargo", "from": [62.0, 22.0, 5.0], "to": [60.0, 22.0, 5.0], "along": "x", "w": 1.8, "h": 2.6, "kind": "slide", "lock": null, "only": null},
+  {"id": "hold-cargo.side", "a": "hold", "b": "cargo", "from": [62.0, 22.0, 5.0], "to": [60.0, 22.0, 5.0], "along": "x", "w": 1.8, "h": 2.6, "kind": "slide", "lock": null, "only": null},
   {"id": "cargo-vehicles", "a": "cargo", "b": "vehicles", "from": [14.0, -13.0, 5.0], "to": [12.0, -13.0, 5.0], "along": "x", "w": 8, "h": 6, "kind": "gate", "lock": null, "only": null},
   {"id": "cargo-supply", "a": "cargo", "b": "supply", "from": [14.0, 15.0, 5.0], "to": [12.0, 15.0, 5.0], "along": "x", "w": 1.8, "h": 2.6, "kind": "slide", "lock": null, "only": null},
   {"id": "supply-vehicles", "a": "supply", "b": "vehicles", "from": [3.0, 6.0, 5.0], "to": [3.0, 4.0, 5.0], "along": "y", "w": 1.8, "h": 2.6, "kind": "slide", "lock": null, "only": null},
