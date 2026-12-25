@@ -207,3 +207,20 @@ def legs():
 
 
 legs.long = 130
+
+
+def stairs():
+    """the main stairs in the bow (fore3): with W alone from the passage onto the landing on 26 and 32, back out on 32, and up one flight. The third door, on 38, is locked"""
+    def stands(what, x0, x1, z):
+        def f():
+            x, y, q = inside()
+            check(x0 < x < x1 and abs(y) < 3 and abs(q - z) < .4, '%s: %.2f %.2f %.2f' % (what, x, y, q))
+        return f
+    go([(2.4, a.at('Climb')), (2.8, a.safe()),
+        (6.5, a.to(82.6, 0, 26, 0)), (7.0, p.shot('st_a')), (7.5, p.key('W', 1.0)), (9.4, stands('through the door on 26', 86.3, 94, 26)), (9.5, p.shot('st_b')),
+        (10.0, a.to(82.6, 0, 32, 0)), (11.0, p.key('W', 1.0)), (12.9, stands('through the door on 32', 86.3, 94, 32)), (13.0, p.shot('st_c')),
+        (13.4, a.to(86.9, 0, 32, 180)), (14.2, p.key('W', 1.0)), (16.1, stands('out again on 32', 78, 85.7, 32)),
+        (16.6, a.to(86.9, -1.4, 26, 0)), (17.4, p.key('W', 1.9)), (20.2, lambda: say('up the first flight: %.2f %.2f %.2f' % inside())), (20.6, p.note('end'))])
+
+
+stairs.long = 110
