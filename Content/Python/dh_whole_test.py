@@ -43,6 +43,8 @@ def drive(play, saved, longest):
                     if left < dt:
                         check(False, '%s: not within %.0f s | %s | %s' % (what, S['took'], t.tale().report(), t.am().report()))
                         S['until'] = None
+                        say('stopped there: what follows would only be wrong because of it')
+                        over()
                 return
             if S['wait'] > 0:
                 S['wait'] -= dt
@@ -197,8 +199,15 @@ def second():
         yield 1.5
         t.put('archive.plans')()
         yield 1.0
-        i.press('F')()
-        yield ('the plans are hers', state('Discovery'), 8)
+        # as long as somebody within 22 m hunts her she is told 'Not while they are after you.': whoever plays shakes them off, she waits and asks again
+        asked, waits = 0, 0.0
+        while t.now() == 'Plans' and waits < 150:
+            i.press('F')()
+            asked += 1
+            yield 4.0
+            waits += 4.0
+        say('asked %d times for the plans, for %.0f s' % (asked, waits))
+        yield ('the plans are hers', state('Discovery', 'Escape'), 8)
         yield ('the officers have gone and the ship turns', state('Escape'), 90)
         yield ('the picture is hers again', lambda: t.vents().is_inside(), 15)
         s = t.ship().seconds_to_landing()

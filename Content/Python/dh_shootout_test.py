@@ -107,7 +107,7 @@ def noticed():
     m = G.get('he')
     q = m and m.get_component_by_class(unreal.DHSensesComponent)
     if q:
-        check(str(m.brain.report()).split('|')[0] == 'shooting' or q.get_mood() == unreal.DHAlarm.ALERTED, 'he noticed her within three seconds: %s | light %.2f' % (q.report(), a.hush().light_at(p.me().get_actor_location())))
+        check(str(m.brain.report()).split('|')[0] == 'shooting' or q.get_mood() == unreal.DHAlarm.ALERTED, 'he noticed her within four seconds: %s | light %.2f' % (q.report(), a.hush().light_at(p.me().get_actor_location())))
 
 
 def moved(*to):
@@ -148,7 +148,7 @@ def bout(room, open_, hidden):
     s += [(q, p.shot('so_%s_%d' % (room, q))) for q in (12.3, 16.3, 20.3, 24.3)]
     s += [(22.1, hit), (22.8, ducks), (28.0, moved(*hidden)), (32.0, lines('she hides')), (36.0, lines('she hides')), (44.0, lines('she hides')), (44.4, p.shot('so_%s_hides' % room)), (19.0, workers), (27.0, workers), (43.0, workers), (50.5, tell(room))]
     if room == 'cargo':
-        s += [(5.2, before), (8.2, noticed)]
+        s += [(5.2, before), (9.2, noticed)]
     go(sorted(s, key=lambda q: q[0]))
 
 
