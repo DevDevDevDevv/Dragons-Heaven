@@ -1,10 +1,13 @@
 #include "DHSneakComponent.h"
 
+#include "DHImpact.h"
 #include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DHArmsComponent.h"
 #include "DHAvocet.h"
+#include "DHBlast.h"
+#include "DHCameraShake.h"
 #include "DHClimbComponent.h"
 #include "DHCombatComponent.h"
 #include "DHCoverComponent.h"
@@ -17,14 +20,74 @@
 #include "DHVents.h"
 #include "DHVitalsComponent.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 
 #define LOCTEXT_NAMESPACE "DHSneak"
 
+/** One way of taking somebody down, as drawn in ArtCollection/Tools/av_take.py and av_quiet.py: START, ROOT, LET and CUES there are the numbers here. */
+struct FDHTaking
+{
+	struct FCue
+	{
+		float At;
+		const TCHAR* Sound;
+		/** How much the view feels of it. */
+		float Shake;
+	};
+	const TCHAR* Name;
+	/** The moment his own weight takes him, seconds. */
+	float Let;
+	/** Where she ends: behind him and to his right, cm, and turned by so much; and between which seconds she goes there. */
+	FVector2D To;
+	float Turn, Begins, Ends;
+	/** Where he will lie: ahead of where he stood, cm. 0: on the spot. */
+	float Falls;
+	FCue Cue[5];
+	/** Where she begins, as To, and how she is turned there; what it takes; and how gladly it is used where it can be. */
+	FVector2D From = FVector2D(46, 0);
+	float FromTurn = 0.f;
+	enum ENeed { Back, Beside, AWall, Down, AStaff, AnEdge } Need = Back;
+	float Glad = 1.f;
+};
+
 namespace DHSneakLocal
 {
+	const FDHTaking Ways[] = {
+		{TEXT("Hold"), 2.42f, FVector2D(74, -24), 0.f, 2.45f, 2.95f, 0.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.24f, TEXT("SW_DH_TakeGrab"), 0.35f}, {0.62f, TEXT("SW_DH_TakeChoke"), 0.f}, {2.10f, TEXT("SW_DH_TakeDrop"), 0.45f}}},
+		{TEXT("Kick"), 0.90f, FVector2D(10, -46), 8.f, 0.50f, 1.00f, 135.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.30f, TEXT("SW_DH_TakeBlow"), 0.9f}, {0.47f, TEXT("SW_DH_TakeBone"), 0.6f}, {0.82f, TEXT("SW_DH_TakeDrop"), 1.3f}}},
+		{TEXT("Throw"), 0.74f, FVector2D(76, 62), -78.f, 0.30f, 0.90f, -175.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.22f, TEXT("SW_DH_TakeGrab"), 0.4f}, {0.70f, TEXT("SW_DH_TakeDrop"), 1.6f}, {1.16f, TEXT("SW_DH_TakeBlow"), 1.1f}}},
+		{TEXT("Side"), 0.86f, FVector2D(4, -72), 70.f, 0.50f, 1.20f, 135.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.18f, TEXT("SW_DH_TakeGrab"), 0.35f}, {0.43f, TEXT("SW_DH_TakeBlow"), 1.f}, {1.00f, TEXT("SW_DH_TakeDrop"), 0.6f}},
+			FVector2D(10, -70), 90.f, FDHTaking::Beside},
+		{TEXT("SideR"), 0.86f, FVector2D(4, 72), -70.f, 0.50f, 1.20f, 135.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.18f, TEXT("SW_DH_TakeGrab"), 0.35f}, {0.43f, TEXT("SW_DH_TakeBlow"), 1.f}, {1.00f, TEXT("SW_DH_TakeDrop"), 0.6f}},
+			FVector2D(10, 70), -90.f, FDHTaking::Beside},
+		{TEXT("Wall"), 0.92f, FVector2D(62, 16), 0.f, 0.90f, 1.40f, 0.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.16f, TEXT("SW_DH_TakeGrab"), 0.35f}, {0.40f, TEXT("SW_DH_TakeBlow"), 1.5f}, {1.10f, TEXT("SW_DH_TakeDrop"), 0.6f}},
+			FVector2D(56, 6), 0.f, FDHTaking::AWall, 10.f},
+		{TEXT("Low"), 0.70f, FVector2D(4, 42), 0.f, 0.90f, 1.95f, 150.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.18f, TEXT("SW_DH_TakeGrab"), 0.4f}, {0.62f, TEXT("SW_DH_TakeDrop"), 1.6f}, {1.24f, TEXT("SW_DH_TakeBlow"), 1.1f}},
+			FVector2D(66, 0), 0.f, FDHTaking::Down, 1.5f},
+		{TEXT("Shaft"), 2.42f, FVector2D(74, -24), 0.f, 2.45f, 2.95f, 0.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.24f, TEXT("SW_DH_TakeGrab"), 0.35f}, {0.62f, TEXT("SW_DH_TakeChoke"), 0.f}, {2.10f, TEXT("SW_DH_TakeDrop"), 0.45f}},
+			FVector2D(53, 0), 0.f, FDHTaking::AStaff, 6.f},
+		{TEXT("Edge"), 0.60f, FVector2D(76, 2), 0.f, 0.95f, 1.45f, 0.f,
+			{{0.10f, TEXT("SW_DH_TakeReach"), 0.f}, {0.16f, TEXT("SW_DH_TakeGrab"), 0.35f}, {0.40f, TEXT("SW_DH_TakeBlow"), 1.1f}},
+			FVector2D(66, 0), 0.f, FDHTaking::AnEdge, 14.f},
+	};
+	/** The wall he is thrown at, ahead of him as it was drawn, how much nearer or further it may be, cm; and when he goes that way, seconds. */
+	constexpr float WallAt = 44.f, WallNear = 6.f, WallFar = 42.f, WallFrom = 0.20f, WallTo = 0.40f;
+	/** The same for the edge he is sent over, and how deep it has to be. */
+	constexpr float EdgeAt = 62.f, EdgeNear = 14.f, EdgeFar = 60.f, EdgeDeep = 240.f;
+	/** For tests: always this one. */
+	TAutoConsoleVariable<FString> CVarTake(TEXT("dh.Take"), TEXT(""), TEXT("Hold, Kick, Throw, Side, SideR, Wall, Low, Shaft or Edge: the takedown she uses, whether there is room or not. Empty: she chooses."));
+
 	/** Seconds: to step up behind him, to kneel down beside him or at a lock; and the moments of the lift at which he leaves the ground and is up. */
 	constexpr float Steps = 0.18f, Kneels = 0.35f, Leaves = 0.42f, Up = 0.86f;
 	/** Two rungs, one turn of the clip, cm. */
@@ -167,6 +230,10 @@ void UDHSneakComponent::Begin(EDHSneak To)
 	Mode = To;
 	bLedged = To == EDHSneak::Ledge;
 	Clock = 0.f;
+	if (UDHCombatComponent* Fights = A->FindComponentByClass<UDHCombatComponent>())
+	{
+		Fights->SetPaired(To == EDHSneak::Take);
+	}
 	bInside = bHasHim = false;
 	From = FDHSpot(Floor(), A->GetActorLocation(), A->GetActorRotation().Yaw);
 	Wish = FVector2D::ZeroVector;
@@ -186,17 +253,250 @@ bool UDHSneakComponent::Take(ADHFighter* Who)
 		return false;
 	}
 	A->MoveIgnoreActorAdd(Who);
-	if (!Who->Subdue(A, false, Clip(TEXT("Taken"))))
+	How = Choose(*Who);
+	if (!(How ? Who->Seize(A, false, Clip(FName(FString(TEXT("Taken")) + How->Name))) : Who->Subdue(A, false, Clip(TEXT("Taken")))))
 	{
 		A->MoveIgnoreActorRemove(Who);
 		return false;
 	}
 	Begin(EDHSneak::Take);
-	A->Arms->Stow();
+	if (!How || How->Need != FDHTaking::AStaff)
+	{
+		A->Arms->Stow();
+	}
 	Him = Who;
 	bLow = true;
+	if (How)
+	{
+		Last = How;
+		// where he stood when it began: once he falls, his actor goes with his hips
+		Goal = FDHSpot(Floor(), Who->GetActorLocation(), Who->GetActorRotation().Yaw);
+		const FVector To = Goal.World() + FRotator(0, Goal.WorldYaw(), 0).RotateVector(FVector(-How->From.X, How->From.Y, 0));
+		Further = 0.f;
+		if (How->Need == FDHTaking::AWall)
+		{
+			WallAhead(*Who, Further);
+		}
+		else if (How->Need == FDHTaking::AnEdge)
+		{
+			EdgeAhead(*Who, Further);
+		}
+		Reaches = FMath::Clamp(FVector::Dist2D(To, A->GetActorLocation()) / 380.f, 0.1f, 0.4f);
+	}
 	FDHNoise::Make(this, Who->GetActorLocation(), 2.2f, A);
 	return true;
+}
+
+bool UDHSneakComponent::EdgeAhead(const ADHFighter& Who, float& Off) const
+{
+	using namespace DHSneakLocal;
+	const FVector Way = Who.GetActorForwardVector().GetSafeNormal2D();
+	const FVector Feet_ = Who.GetActorLocation() - FVector(0, 0, Who.GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHTake), false, GetOwner());
+	Q.AddIgnoredActor(&Who);
+	FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FHitResult H;
+	// no railing, no parapet
+	for (const double High : {42., 88., 140.})
+	{
+		const FVector Eye = Feet_ + FVector(0, 0, High);
+		if (GetWorld()->SweepSingleByObjectType(H, Eye, Eye + Way * (EdgeAt + EdgeFar + 50.f), FQuat::Identity, Solid, FCollisionShape::MakeSphere(20.f), Q))
+		{
+			return false;
+		}
+	}
+	const auto Deep = [&](float Ahead)
+	{
+		const FVector Top = Feet_ + Way * Ahead + FVector(0, 0, 40);
+		return !GetWorld()->LineTraceSingleByObjectType(H, Top, Top - FVector(0, 0, 40.f + EdgeDeep), Solid, Q);
+	};
+	for (float Ahead = EdgeAt - EdgeNear; Ahead <= EdgeAt + EdgeFar; Ahead += 6.f)
+	{
+		if (Deep(Ahead))
+		{
+			Off = FMath::Max(Ahead - EdgeAt, 0.f);
+			// a gap he would only stumble over is none
+			return Deep(Ahead + 25.f) && Deep(Ahead + 50.f) && !Deep(0.f);
+		}
+	}
+	return false;
+}
+
+bool UDHSneakComponent::WallAhead(const ADHFighter& Who, float& Off) const
+{
+	using namespace DHSneakLocal;
+	const FVector Way = Who.GetActorForwardVector().GetSafeNormal2D(), At = Who.GetActorLocation();
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHTake), false, GetOwner());
+	Q.AddIgnoredActor(&Who);
+	FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+	// at his hips, his chest and his brow it has to be the same upright thing
+	float Near = 1.e4f, Most = 0.f;
+	for (const double High : {-5., 40., 68.})
+	{
+		FHitResult H;
+		const FVector Eye = At + FVector(0, 0, High);
+		if (!GetWorld()->LineTraceSingleByObjectType(H, Eye, Eye + Way * (WallAt + WallFar), Solid, Q) || (H.ImpactNormal | Way) > -0.9)
+		{
+			return false;
+		}
+		Near = FMath::Min(Near, H.Distance);
+		Most = FMath::Max(Most, H.Distance);
+	}
+	Off = Near - WallAt;
+	return Most - Near < 10.f && Off > -WallNear;
+}
+
+const FDHTaking* UDHSneakComponent::Choose(const ADHFighter& Who) const
+{
+	using namespace DHSneakLocal;
+	const FString Asked = CVarTake.GetValueOnGameThread();
+	const FTransform His(FRotator(0, Who.GetActorRotation().Yaw, 0), Who.GetActorLocation() - FVector(0, 0, Who.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHTake), false, GetOwner());
+	Q.AddIgnoredActor(&Who);
+	FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+	Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+	// free all the way at the height of the knees and of the hips, and ground to lie or stand on where it ends
+	const auto Free = [&](const FVector2D& To)
+	{
+		FHitResult H;
+		for (const float High : {42.f, 88.f})
+		{
+			if (GetWorld()->SweepSingleByObjectType(H, His.TransformPosition(FVector(0, 0, High)), His.TransformPosition(FVector(To, High)), FQuat::Identity, Solid, FCollisionShape::MakeSphere(24.f), Q))
+			{
+				return false;
+			}
+		}
+		const FVector End = His.TransformPosition(FVector(To, 0));
+		return GetWorld()->LineTraceSingleByObjectType(H, End + FVector(0, 0, 42), End - FVector(0, 0, 32), Solid, Q);
+	};
+	// not the same twice running, unless it is the place itself that asks for it
+	const auto Glad = [&](const FDHTaking& W) { return W.Glad * (&W != Last ? 1.f : W.Need == FDHTaking::AnEdge || W.Need == FDHTaking::AWall ? 0.6f : 0.1f); };
+	const FDHTaking* Can[UE_ARRAY_COUNT(Ways)];
+	int32 Num = 0;
+	float Sum = 0.f;
+	// where she comes from, in his eyes: behind him, or at one of his shoulders
+	const FVector2D Comes = FVector2D(His.InverseTransformPosition(GetOwner()->GetActorLocation())).GetSafeNormal();
+	const bool bBeside = Comes.X > -0.55f;
+	static const FName Spear(TEXT("Spear_"));
+	const bool bStaff = Her()->Fight->GetStyle() == Spear;
+	for (const FDHTaking& W : Ways)
+	{
+		if (!Clip(FName(FString(TEXT("Take")) + W.Name)) || !Clip(FName(FString(TEXT("Taken")) + W.Name)))
+		{
+			continue;
+		}
+		if (Asked == W.Name)
+		{
+			return &W;
+		}
+		float Off = 0.f;
+		if ((W.Need == FDHTaking::Beside) != bBeside || (bBeside && (W.From.Y > 0.f) != (Comes.Y > 0.f)) || (W.Need == FDHTaking::AWall && !WallAhead(Who, Off))
+			|| (W.Need == FDHTaking::AnEdge && !EdgeAhead(Who, Off))
+			|| (W.Need == FDHTaking::Down && !IsLow()) || (W.Need == FDHTaking::AStaff && !bStaff))
+		{
+			continue;
+		}
+		if (W.Falls != 0.f && (!Free(FVector2D(W.Falls, 0)) || !Free(FVector2D(-W.To.X, W.To.Y))))
+		{
+			continue;
+		}
+		Can[Num++] = &W;
+		Sum += Glad(W);
+	}
+	if (!Num && bBeside)
+	{
+		// no room for him to fall where he looks: she steps round behind him
+		return &Ways[0];
+	}
+	float At = FMath::FRand() * Sum;
+	for (int32 i = 0; i < Num; ++i)
+	{
+		At -= Glad(*Can[i]);
+		if (At <= 0.f || i == Num - 1)
+		{
+			return Can[i];
+		}
+	}
+	return nullptr;
+}
+
+/** She and he in one frame, his: whatever the ground under them does, her hands stay where they were drawn. */
+void UDHSneakComponent::Taking(ADHFighter& Who, float Dt)
+{
+	using namespace DHSneakLocal;
+	ADHAvocet* A = Her();
+	const float T = Clock - Reaches, Yaw = Goal.WorldYaw();
+	const float K = FMath::SmoothStep(How->Begins, How->Ends, T);
+	const FVector2D Off = FMath::Lerp(How->From, How->To, K);
+	// a wall that is further off: both go that much further with the push
+	const float Push = Further * FMath::SmoothStep(WallFrom, WallTo, T);
+	FVector At = Goal.World() + FRotator(0, Yaw, 0).RotateVector(FVector(Push - Off.X, Off.Y, 0));
+	float Turn = Yaw + FMath::Lerp(How->FromTurn, How->Turn, K);
+	if (T < 0.f)
+	{
+		const float Near = FMath::SmoothStep(0.f, 1.f, Clock / Reaches);
+		At = FMath::Lerp(From.World(), At, Near);
+		Turn = From.WorldYaw() + FMath::FindDeltaAngleDegrees(From.WorldYaw(), Turn) * Near;
+	}
+	const float Half = A->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	FHitResult H;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DHTake), false, A);
+	Q.AddIgnoredActor(&Who);
+	At.Z = A->GetActorLocation().Z;
+	if (GetWorld()->LineTraceSingleByObjectType(H, At, At - FVector(0, 0, Half + 45.f), FCollisionObjectQueryParams(ECC_WorldStatic), Q))
+	{
+		At.Z = H.ImpactPoint.Z + Half + 2.f;
+	}
+	A->SetActorLocation(At, true);
+	A->SetActorRotation(FRotator(0, Turn, 0));
+	A->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+	if (T < 0.f)
+	{
+		Show(TEXT("Go"), Dt, 1.3f, true, 9.f);
+		return;
+	}
+	const FName Mine(FString(TEXT("Take")) + How->Name);
+	Show(Mine, Dt, 1.f, false, 9.f);
+	if (Who.IsLed())
+	{
+		if (Further != 0.f)
+		{
+			const FVector Stands = Goal.World() + FRotator(0, Yaw, 0).RotateVector(FVector(Push, 0, 0));
+			Who.SetActorLocation(FVector(Stands.X, Stands.Y, Who.GetActorLocation().Z));
+		}
+		Who.Lead(T);
+		if (T >= How->Let)
+		{
+			Who.LetGo();
+		}
+	}
+	for (const FDHTaking::FCue& C : How->Cue)
+	{
+		if (C.Sound && C.At <= T && C.At > T - Dt)
+		{
+			FDHStock::Play(this, C.Sound, Who.GetMesh()->GetBoneLocation(C.Shake > 0.8f ? TEXT("spine_02") : TEXT("neck_01")), 1.f, FMath::FRandRange(0.95f, 1.05f), 2600.f);
+			if (C.Shake > 0.8f && !FCString::Strcmp(How->Name, TEXT("Wall")))
+			{
+				FDHImpact::Move(TEXT("Wall"), &Who, Who.GetMesh()->GetBoneLocation(TEXT("spine_03")), 1.f);
+			}
+			APlayerController* P = Cast<APlayerController>(A->GetController());
+			if (P && C.Shake > 0.f)
+			{
+				P->ClientStartCameraShake(UDHShakeBlow::StaticClass(), C.Shake);
+			}
+		}
+	}
+	const UAnimSequence* C = Clip(Mine);
+	if (T > (C ? C->GetPlayLength() : 2.f) - 0.1f)
+	{
+		Who.LetGo();
+		A->MoveIgnoreActorRemove(&Who);
+		Him = nullptr;
+		Mode = EDHSneak::None;
+		bLow = true;
+	}
 }
 
 bool UDHSneakComponent::PickUp(ADHFighter* Who)
@@ -351,6 +651,10 @@ void UDHSneakComponent::Stop()
 {
 	ADHAvocet* A = Her();
 	Peek = 0.f;
+	if (UDHCombatComponent* Fights = A->FindComponentByClass<UDHCombatComponent>())
+	{
+		Fights->SetPaired(false);
+	}
 	const bool bLedge = Mode == EDHSneak::Ledge;
 	if (Mode == EDHSneak::Shaft || Mode == EDHSneak::Climb || bLedge)
 	{
@@ -363,6 +667,7 @@ void UDHSneakComponent::Stop()
 	}
 	if (Him.IsValid())
 	{
+		Him->LetGo();
 		A->MoveIgnoreActorRemove(Him.Get());
 	}
 	Him = nullptr;
@@ -404,8 +709,8 @@ void UDHSneakComponent::View(float& Length, FVector& Offset) const
 	}
 	else if (Mode == EDHSneak::Take)
 	{
-		Length = 250.f;
-		Offset = FVector(0.f, 66.f, 6.f);
+		Length = 235.f;
+		Offset = FVector(0.f, 70.f, 0.f);
 	}
 	else if (Shown > 0.01f && !bLedged)
 	{
@@ -555,6 +860,11 @@ void UDHSneakComponent::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 	}
 	case EDHSneak::Take:
 	{
+		if (How)
+		{
+			Taking(*F, Dt);
+			break;
+		}
 		const FVector Back = F->GetActorForwardVector();
 		StepTo(F->GetActorLocation() - Back * Behind, Back.Rotation().Yaw, Steps);
 		Show(TEXT("Take"), Dt, 1.f, false, 9.f);
