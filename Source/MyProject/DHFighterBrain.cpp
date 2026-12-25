@@ -173,6 +173,31 @@ void UDHFighterBrain::Carry(const FTransform& Step)
 	Found.Normal = Step.TransformVectorNoScale(Found.Normal);
 }
 
+bool UDHFighterBrain::Reads(const ADHFighter* Me, const AActor* E)
+{
+	const UDHFightComponent* Hers = Me->Vitals->Rank >= EDHRank::Veteran ? E->FindComponentByClass<UDHFightComponent>() : nullptr;
+	if (!Hers)
+	{
+		return false;
+	}
+	const FName Blow = Hers->GetBlow();
+	if (Blow != Watched)
+	{
+		Watched = Blow;
+		Studied.RemoveAll([this](const TPair<FName, float>& B) { return Clock - B.Value > 6.f; });
+		if (!Blow.IsNone())
+		{
+			Studied.Emplace(Blow, Clock);
+		}
+	}
+	int32 Times = 0;
+	for (const TPair<FName, float>& B : Studied)
+	{
+		Times += !Blow.IsNone() && B.Key == Blow ? 1 : 0;
+	}
+	return Times >= (Me->Vitals->Rank == EDHRank::Veteran ? 4 : 3);
+}
+
 void UDHFighterBrain::SetManner(EDHManner To)
 {
 	Manner = To;
@@ -428,6 +453,18 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		bSwaps = BladeSlot >= 0 && FMath::FRand() < 0.34f;
 		NextFeint = FMath::FRandRange(1.f, 5.f);
 	}
+	const auto Gone = [Me](int32 Slot) { return Slot >= 0 && (!Me->Arms->Carried.IsValidIndex(Slot) || !Me->Arms->Carried[Slot]); };
+	if (Gone(GunSlot))
+	{
+		// somebody has taken it out of his hands: he fights with what he has left, and that begins with a step back
+		Me->Gun->SetAim(false);
+		Drop();
+		GunSlot = -1;
+		NextAttack = FMath::FRandRange(1.f, 2.2f);
+		State = EMood::Back;
+		InMood = 0.f;
+	}
+	BladeSlot = Gone(BladeSlot) ? -1 : BladeSlot;
 	if (SinceLook > 0.45f)
 	{
 		Look(Me);
@@ -545,9 +582,12 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	// ---- a blow on its way is met: with the guard, with a step aside, or with the face
 	const UDHCombatComponent* Theirs = E->FindComponentByClass<UDHCombatComponent>();
 	const bool bBlow = Theirs && Theirs->GetState() == EDHCombatState::Attack && Gap < 260.f && (E->GetActorForwardVector() | -Dir) > 0.4f;
+	const bool bRead = Reads(Me, E);
 	if (bBlow && !bSeenBlow && Me->Combat->CanAct() && State != EMood::Attack)
 	{
-		const float Luck = FMath::FRand();
+		// the same thing once more: he is ready for it, and has his answer ready too
+		const float Luck = FMath::FRand() * (bRead ? 0.45f : 1.f);
+		NextAttack = bRead ? FMath::Min(NextAttack, 0.5f) : NextAttack;
 		if (Luck < Guard)
 		{
 			GuardLeft = FMath::FRandRange(0.5f, 1.1f);
@@ -664,8 +704,12 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		{
 			if (Blows <= 0)
 			{
-				if (InMood < 20.f && Me->Combat->CanAct() && Blows == 0)
+				if (Blows == 0 && Me->Combat->CanAct())
 				{
+					if (!Turns->MayStrike(Me, E, 0.42f))
+					{
+						break;		// somebody else's lands just then
+					}
 					F->Press(EDHFightInput::Heavy);
 				}
 				Blows = -1;
@@ -674,6 +718,10 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 			else
 			{
 				// one after the other, each asked for while the last is still landing, as a player would
+				if (!Turns->MayStrike(Me, E, Me->Combat->GetState() == EDHCombatState::Attack ? 0.35f : 0.22f))
+				{
+					break;
+				}
 				F->Press(EDHFightInput::Light);
 				--Blows;
 				Blows = Blows == 0 ? -1 : Blows;

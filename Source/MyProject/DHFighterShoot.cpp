@@ -208,7 +208,16 @@ bool UDHFighterBrain::Seek(const ADHFighter* Me, const AActor* E, const FVector&
 	{
 		// round about; too far off, more often ahead, and too near, behind him
 		const float Lean = Gap > Shooting.Far ? 1.1f : Gap < Shooting.Near ? -0.9f : 0.f;
-		P += (FRotator(0, (Tried * 137.5f) + FMath::FRandRange(-30.f, 30.f), 0).Vector() + Dir * Lean).GetSafeNormal2D() * FMath::Lerp(120.f, Far, static_cast<float>(Tried) / Tries);
+		if (Flank != 0.f && Tried % 4 != 3)
+		{
+			// sent round her: as far off as he is now, but to her side
+			P = Foe - (Dir * FMath::Clamp(Gap * FMath::FRandRange(0.8f, 1.05f), Shooting.Near, Shooting.Far)).RotateAngleAxis(Flank * FMath::FRandRange(30.f, 80.f), FVector::UpVector);
+			P.Z = At.Z;
+		}
+		else
+		{
+			P += (FRotator(0, (Tried * 137.5f) + FMath::FRandRange(-30.f, 30.f), 0).Vector() + Dir * Lean).GetSafeNormal2D() * FMath::Lerp(120.f, Far, static_cast<float>(Tried) / Tries);
+		}
 	}
 	FVector G, N;
 	FDHShelter One;
@@ -518,7 +527,7 @@ bool UDHFighterBrain::Open(ADHFighter* Me, AActor* E, bool bMayPin)
 		bRolled = false;
 		return true;
 	}
-	const bool bWants = bSees && !(Role == EDHRole::Gunner && FMath::FRand() < 0.5f);
+	const bool bWants = bSees && !(Role == EDHRole::Gunner && FMath::FRand() < 0.5f) && !(KeepDown > 0.f && FMath::FRand() < 0.6f);
 	const int32 Shots = FMath::Max(1, FMath::RoundToInt(Shooting.Burst * FMath::FRandRange(0.7f, 1.3f)));
 	if (bWants && D->Ask(Me, E, EDHClaim::Burst, 0.1f, Shots * 0.12f))
 	{
@@ -688,6 +697,10 @@ float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKno
 	const UDHCombatComponent* Hers = E->FindComponentByClass<UDHCombatComponent>();
 	Share *= Hers && Hers->GetState() == EDHCombatState::Dodge ? 0.3f : 1.f;
 	Share *= UDHCombatDirector::IsSeen(Me, E) ? 1.f : 0.6f;
+	if (const UDHCombatDirector* Turns = UDHCombatDirector::Get(Me); Turns && Turns->IsBlowDue(E))
+	{
+		Share *= 0.25f;		// one of his own is at her just now
+	}
 	// and bullets about his own ears
 	Share *= 1.f - 0.5f * UDHSuppression::GetShare(Me);
 	const float Wide = FMath::RadiansToDegrees(FMath::Atan(DHShootout::WideFor(Share * Set) / Away));
@@ -697,8 +710,49 @@ float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKno
 	return FMath::Clamp(FMath::Sqrt(FMath::Max(Wide * Wide - Own * Own, 0.f)), 0.15f, 10.f);
 }
 
+void UDHFighterBrain::Command(ADHFighter* Me, const AActor* E, float DeltaTime)
+{
+	KeepDown = FMath::Max(KeepDown - DeltaTime, 0.f);
+	NextOrder -= DeltaTime;
+	if (Role != EDHRole::Support || NextOrder > 0.f)
+	{
+		return;
+	}
+	NextOrder = FMath::FRandRange(8.f, 13.f);
+	// one who is near him and free to go, and somebody left to keep her busy meanwhile
+	ADHFighter* Sent = nullptr;
+	TArray<ADHFighter*, TInlineAllocator<16>> Others;
+	for (TActorIterator<ADHFighter> It(Me->GetWorld()); It; ++It)
+	{
+		UDHFighterBrain* B = It->Brain;
+		if (*It == Me || !B || !It->Vitals->IsAlive() || It->IsHidden() || It->Vitals->Team != Me->Vitals->Team || B->Quarry != Quarry || B->State != EMood::Shoot
+			|| FVector::DistSquared(It->GetActorLocation(), Me->GetActorLocation()) > FMath::Square(3000.f))
+		{
+			continue;
+		}
+		Others.Add(*It);
+		if (!Sent && !B->bFiring && !B->bCareful && B->Tactic != ETactic::Go && (B->Role == EDHRole::Rifle || B->Role == EDHRole::Close))
+		{
+			Sent = *It;
+		}
+	}
+	if (!Sent || Others.Num() < 2)
+	{
+		return;
+	}
+	const FVector To = E->GetActorLocation() - Me->GetActorLocation(), His = Sent->GetActorLocation() - Me->GetActorLocation();
+	Sent->Brain->Flank = (To.X * His.Y - To.Y * His.X) > 0.f ? -1.f : 1.f;		// round by the side he stands on already
+	Sent->Brain->BeginSeek();
+	for (ADHFighter* O : Others)
+	{
+		O->Brain->KeepDown = O == Sent ? 0.f : 4.f;
+	}
+	KeepDown = 4.f;
+}
+
 void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaTime)
 {
+	Command(Me, E, DeltaTime);
 	using namespace DHShootout;
 	UDHGunComponent* G = Me->Gun;
 	const FVector At = Me->GetActorLocation(), Eyes = At + FVector(0, 0, 62.f);
@@ -774,6 +828,7 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 		if (Found.bIs && Mates(Me, [](const UDHFighterBrain& B) { return B.Tactic == ETactic::Go; }) < 2)
 		{
 			Shelter = Found;
+			Flank = 0.f;
 			Bursts = 0;
 			Travel = 0.f;
 			bMoving = false;
@@ -868,7 +923,7 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 		else if (!bShot && !bCareful && OnTarget > Shooting.Aim * (bSees ? 0.6f : 0.9f))
 		{
 			// not his turn, he keeps her down instead
-			Open(Me, E, !bSees || Role == EDHRole::Gunner || InTactic > 1.6f);
+			Open(Me, E, !bSees || Role == EDHRole::Gunner || InTactic > 1.6f || KeepDown > 0.f);
 		}
 		if (bHurt || bLoading || (bShot && !bFiring && G->GetSinceShot() > 0.3f) || (!bFiring && !bCareful && InTactic > (bSees ? 4.5f : 1.9f)))
 		{

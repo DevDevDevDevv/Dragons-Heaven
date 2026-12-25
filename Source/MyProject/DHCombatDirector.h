@@ -38,6 +38,11 @@ public:
 	bool Holds(const ADHFighter* Who) const { return FindTurn(Who) != nullptr; }
 	/** Whether asking would make sense at all, without asking. */
 	bool HasRoom(const ADHFighter* Who, const AActor* On, EDHClaim What) const;
+	/** For a blow, in the moment it would begin: it lands In seconds from now. No two people's blows land together, and after one has found her
+	 *  she has a moment in which only the same man goes on. Yes: the moment is his. */
+	bool MayStrike(const ADHFighter* Who, const AActor* On, float In);
+	/** Somebody's blow lands on this one about now: whoever is firing keeps his shots off her meanwhile. */
+	bool IsBlowDue(const AActor* On) const;
 	/** For a careful shot, in the moment it would be fired: nothing else arrives together with it, and she could still get away. */
 	bool IsFair(const ADHFighter* Who, const AActor* On) const;
 	/** Where he goes while he waits: a place round the enemy that is his alone and slowly moves on, on the ground his enemy stands on.
@@ -56,6 +61,10 @@ public:
 	 *  blows within a third of one, hits while she held somebody, and hits from where she did not look. For tests. */
 	UFUNCTION(BlueprintCallable, Category = "Combat Director") FString Tally();
 
+	/** Everybody about her thinks twice: nobody begins anything for a moment. Elites hardly mind. */
+	void Daunt(const AActor* By, float Within, float Seconds);
+
+	virtual void OnWorldBeginPlay(UWorld& World) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDHCombatDirector, STATGROUP_Tickables); }
 
@@ -70,6 +79,8 @@ private:
 		TWeakObjectPtr<AActor> On;
 		EDHClaim What = EDHClaim::Blow;
 		double Since = 0., Lands = 0., Ends = 0., Until = 0.;
+		/** Lands is the moment his last blow arrives, not a guess. */
+		bool bStruck = false;
 	};
 	struct FWish
 	{

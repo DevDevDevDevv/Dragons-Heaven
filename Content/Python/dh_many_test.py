@@ -1,7 +1,7 @@
 """Eight, twelve and sixteen enemies at once: whether a fight against many is hard and still fair (UDHCombatDirector). On the main avenue.
 
     import dh_many_test as m
-    m.mixed()     # rifles, a gunner, a marksman and blades together: 8, 12, 16
+    m.mixed8() m.mixed12() m.mixed16()     # rifles, a gunner, a marksman and blades together
     m.rifles()    # twelve with guns only
     m.blades()    # twelve who strike only
 For every number she first stands, then walks and rolls, then fights back. She cannot die; dh_life says what a player with 100 points would have gone through."""
@@ -11,8 +11,26 @@ import unreal
 import dh_play as p
 import dh_fight_test as f
 import dh_life as life
-from dh_watch_test import say
-from dh_interact_test import check
+import dh_watch_test as w
+import dh_interact_test as it
+
+# written down at once as well: whatever ends a test early, what was counted stays
+BOOK = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()) + 'Team/agent4/many.txt'
+
+
+def note(text):
+    with open(BOOK, 'a', encoding='utf-8') as f_:
+        f_.write(text + '\n')
+
+
+def say(text):
+    w.say(text)
+    note(text)
+
+
+def check(good, text):
+    it.check(good, text)
+    note(('ok ' if good else 'WRONG ') + text)
 
 GUNS = ['Trooper', 'Trooper', 'TrooperShot', 'Gunner', 'Guard', 'Sergeant', 'Trooper', 'TrooperShot']
 BLADES = ['Raider', 'Bruiser', 'Heron', 'Raider', 'Loafer', 'Bruiser']
@@ -36,14 +54,14 @@ def lay(kind, n):
         G['home'] = at
         for i, unit in enumerate(KIND[kind](n)):
             gun = unit in GUNS
-            w = math.radians((-115 + 230 * (i + .5) / n))
+            a = math.radians((-115 + 230 * (i + .5) / n))
             for d in ((1500, 1200, 900, 650) if gun else (650, 500)):
-                g = feet(at.x + d * math.cos(w), at.y + d * math.sin(w), at.z)
+                g = feet(at.x + d * math.cos(a), at.y + d * math.sin(a), at.z)
                 if g and abs(g.z - at.z) < 160:
                     break
             if not g:
                 continue
-            m = p.sub(unreal.DHForceSubsystem).spawn(unit, g, math.degrees(w) + 180, i)
+            m = p.sub(unreal.DHForceSubsystem).spawn(unit, g, math.degrees(a) + 180, i)
             if m:
                 m.vitals.set_editor_property('team', 7)          # all on one side, whatever they are
                 m.vitals.set_max_health(4000, True)              # none of them falls: the number stays what it is said to be
@@ -89,8 +107,8 @@ def _tick(dt):
         S['near'][k] = d
     do = G['do']
     if do == 'moves':
-        w = S['t'] * .9
-        me.add_movement_input(unreal.Vector(math.cos(w), math.sin(w), 0), 1.0, True)
+        a = S['t'] * .9
+        me.add_movement_input(unreal.Vector(math.cos(a), math.sin(a), 0), 1.0, True)
         if S['t'] - S.get('roll', 0) > 2.2:
             S['roll'] = S['t']
             f.fighter().press(unreal.DHFightInput.DODGE)
@@ -118,6 +136,7 @@ def tell(kind, n, do):
     def go():
         S = G.pop('S')
         r = life.tell('%s %d, she %s' % (kind, n, do))
+        note('--- %s %d, she %s: %d shots, %d hits, %.1f health a second, fallen %d times' % (kind, n, do, r['shots'], r['hits'], r['rate'], r['falls']))
         life.end()
         t = max(S['t'], .1)
         b, s, both, two, held, unseen = [int(x) for x in str(turns().tally()).split('|')]
@@ -154,11 +173,17 @@ def strong(on):
     v.set_max_health(1000000.0 if on else 100.0, True)
 
 
-def mixed():
-    bout('mixed', (8, 12, 16))
+def mixed8():
+    bout('mixed', (8,))
+def mixed12():
+    bout('mixed', (12,))
+def mixed16():
+    bout('mixed', (16,))
 def rifles():
     bout('rifles', (12,))
 def blades():
     bout('blades', (12,))
-mixed.long, rifles.long, blades.long = 145, 60, 60
-TESTS = [mixed, rifles, blades]
+# the clock of a test goes slower than the one on the wall when the picture rate is low: 50 s take 90
+TESTS = [mixed8, mixed12, mixed16, rifles, blades]
+for _t in TESTS:
+    _t.long = 170

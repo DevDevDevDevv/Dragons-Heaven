@@ -58,7 +58,7 @@
 
     { "id": "Patrol", "faction": "Empire", "level": 2, "shape": "File", "units": [ { "id": "Sergeant", "least": 1, "most": 1 }, { "id": "Trooper", "least": 3, "most": 4 } ] },
     { "id": "Scouts", "faction": "Empire", "level": 2, "machines": [ { "id": "Whimbrel", "least": 2, "most": 2, "crew": "Trooper", "health": 1.0 } ] },
-    { "id": "Garrison", "faction": "Empire", "level": 3, "units": [ { "id": "Sergeant", "least": 1, "most": 1 }, { "id": "Trooper", "least": 4, "most": 5 }, { "id": "TrooperShot", "least": 1, "most": 2 } ] },
+    { "id": "Garrison", "faction": "Empire", "level": 3, "units": [ { "id": "Sergeant", "least": 1, "most": 1 }, { "id": "Trooper", "least": 4, "most": 5 }, { "id": "Gunner", "least": 1, "most": 1 }, { "id": "TrooperShot", "least": 1, "most": 2 } ] },
     { "id": "Armour", "faction": "Empire", "level": 4, "units": [ { "id": "Trooper", "least": 2, "most": 3 } ], "machines": [ { "id": "Breakwater", "least": 1, "most": 1, "health": 1.0 } ] },
     { "id": "WalkerPair", "faction": "Empire", "level": 5, "machines": [ { "id": "Courser", "least": 1, "most": 1, "health": 0.8 }, { "id": "Theodolite", "least": 0, "most": 1, "health": 0.8 } ] },
     { "id": "Walker", "faction": "Empire", "level": 4, "machines": [ { "id": "Courser", "least": 1, "most": 1, "health": 0.9 } ] }

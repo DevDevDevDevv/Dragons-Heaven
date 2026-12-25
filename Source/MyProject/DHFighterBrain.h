@@ -201,6 +201,10 @@ private:
 	int32 Blows = 0;
 	float NextFeint = 2.f, FeintLeft = 0.f;
 	bool bSeenBlow = false, bBroke = false;
+	/** Whoever has learned to fight notices what she does again and again: her last blows and when they came, and whether this one is no news. */
+	bool Reads(const ADHFighter* Me, const AActor* E);
+	TArray<TPair<FName, float>> Studied;
+	FName Watched;
 	float LastHealth = -1.f;
 
 	// with a gun
@@ -212,6 +216,11 @@ private:
 	/** Seconds until it is told whether she got out of the way of his careful shot, and whether she tried. */
 	float Verdict = 0.f;
 	bool bRolled = false;
+	/** Leads others: sends one round her side now and then, while the rest keep her down. */
+	void Command(ADHFighter* Me, const AActor* E, float DeltaTime);
+	float NextOrder = 6.f, KeepDown = 0.f;
+	/** Sent round: he looks for his next place to her left (-1) or right (1). */
+	float Flank = 0.f;
 	int32 Fired = 0;
 	FVector AimAt = FVector::ZeroVector, Miss = FVector::ZeroVector;
 	int32 GunSlot = -1, BladeSlot = -1, ShotsLeft = 0, LastLoaded = 0;

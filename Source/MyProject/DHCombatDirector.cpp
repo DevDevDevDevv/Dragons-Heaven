@@ -5,8 +5,10 @@
 #include "DHFightComponent.h"
 #include "DHFighter.h"
 #include "DHFighterBrain.h"
+#include "DHMomentum.h"
 #include "DHVitalsComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 
 namespace DHDirector
@@ -16,7 +18,9 @@ namespace DHDirector
 	/** Seconds: a wish counts for as long after it was made, a waiting place for as long. */
 	constexpr double Fresh = 0.3, Kept = 0.7;
 	/** Between two blows of different men, between a blow and a careful shot, and after she was struck, before anything new begins. */
-	constexpr double Blows = 0.35, Apart = 0.5, Mercy = 0.35;
+	constexpr double Blows = 0.45, Apart = 0.5, Mercy = 0.35;
+	/** After somebody has hit her, seconds until the blow of another may land. */
+	constexpr double Breath = 1.15;
 	/** From where she does not look, one begins at most this often. */
 	constexpr double Behind = 1.2;
 	/** The two rings of those who wait, cm. */
@@ -288,6 +292,44 @@ void UDHCombatDirector::Release(ADHFighter* Who, float Rest)
 	Wishes.Remove(Who);
 }
 
+bool UDHCombatDirector::MayStrike(const ADHFighter* Who, const AActor* On, float In)
+{
+	const double Now = GetWorld()->GetTimeSeconds(), Then = Now + In;
+	FTurn* Mine = nullptr;
+	for (FTurn& T : Turns)
+	{
+		if (T.Who == Who)
+		{
+			Mine = &T;
+		}
+		else if (T.On == On && ((T.What == EDHClaim::Blow && T.bStruck && FMath::Abs(T.Lands - Then) < DHDirector::Blows)
+			|| (T.What == EDHClaim::Precise && FMath::Abs(T.Lands - Then) < DHDirector::Apart)))
+		{
+			return false;
+		}
+	}
+	const UDHVitalsComponent* V = UDHVitalsComponent::Of(On);
+	if (!Mine || Fair(On) < 0.35f)
+	{
+		return false;
+	}
+	const UDHCombatComponent* C = On->FindComponentByClass<UDHCombatComponent>();
+	if (V && V->SinceHit() + In < DHDirector::Breath && (!C || C->GetLastHit().Causer != Who))
+	{
+		return false;
+	}
+	Mine->bStruck = true;
+	Mine->Lands = Then;
+	Mine->Ends = Then + 0.2;
+	return true;
+}
+
+bool UDHCombatDirector::IsBlowDue(const AActor* On) const
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	return Turns.ContainsByPredicate([On, Now](const FTurn& T) { return T.On == On && T.What == EDHClaim::Blow && T.bStruck && FMath::Abs(T.Lands - Now) < DHDirector::Apart; });
+}
+
 bool UDHCombatDirector::IsFair(const ADHFighter* Who, const AActor* On) const
 {
 	if (Fair(On) < 0.5f)
@@ -407,6 +449,35 @@ void UDHCombatDirector::Arrange(AActor* On)
 			S.Angle += S.Way * 14.f;
 		}
 		S.Feet = Mid + Way * Out;
+	}
+}
+
+void UDHCombatDirector::Daunt(const AActor* By, float Within, float Seconds)
+{
+	if (!By)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	const uint8 Hers = UDHVitalsComponent::Of(By) ? UDHVitalsComponent::Of(By)->Team : 0;
+	for (TActorIterator<ADHFighter> It(GetWorld()); It; ++It)
+	{
+		if (It->Vitals->IsAlive() && It->Vitals->Team != Hers && !Holds(*It) && FVector::DistSquared(It->GetActorLocation(), By->GetActorLocation()) < FMath::Square(Within))
+		{
+			const float Share = It->Vitals->Rank >= EDHRank::Elite ? 0.35f : It->Vitals->Rank == EDHRank::Veteran ? 0.7f : 1.f;
+			double& Until = Resting.FindOrAdd(*It);
+			Until = FMath::Max(Until, Now + Seconds * Share * FMath::FRandRange(0.7f, 1.3f));
+		}
+	}
+}
+
+void UDHCombatDirector::OnWorldBeginPlay(UWorld& World)
+{
+	Super::OnWorldBeginPlay(World);
+	if (UDHMomentumSubsystem* M = World.GetSubsystem<UDHMomentumSubsystem>())
+	{
+		// what she does to one of them the others have seen
+		M->OnSpent.AddWeakLambda(this, [this](AActor* Who, AActor*) { Daunt(Who, 1200.f, 1.3f); });
 	}
 }
 
