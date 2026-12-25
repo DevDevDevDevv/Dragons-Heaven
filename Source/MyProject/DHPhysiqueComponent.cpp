@@ -702,6 +702,18 @@ bool UDHPhysiqueComponent::IsProne() const
 	return (Where(Chest).GetRotation() * Limbs[Chest].Rest.GetRotation().Inverse()).RotateVector(FVector::ForwardVector).Z < 0.f;
 }
 
+bool UDHPhysiqueComponent::IsLow() const
+{
+	if (Phase != EPhase::Fallen || bDead || Time < 0.35f || !Mesh)
+	{
+		return false;
+	}
+	const FBodyInstance* Hips = Mesh->GetBodyInstance(Limbs[0].Bone);
+	const FBodyInstance* Chest = Mesh->GetBodyInstance(TEXT("spine_03"));
+	return Hips && Chest && Hips->GetUnrealWorldTransform().GetLocation().Z < Floor + 45.f && Chest->GetUnrealWorldTransform().GetLocation().Z < Floor + 55.f
+		&& Hips->GetUnrealWorldVelocity().Size() < 160.f && Chest->GetUnrealWorldVelocity().Size() < 160.f;
+}
+
 void UDHPhysiqueComponent::Rise()
 {
 	if (Phase != EPhase::Fallen || bThrowing)

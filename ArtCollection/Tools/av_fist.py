@@ -487,23 +487,26 @@ def finish():
 
 
 def ground_fist():
-    """on somebody who was knocked down and is not beaten: a long step in, down over the bent lead leg without kneeling, the lead hand on his chest to
+    """on somebody who was knocked down and is not beaten: a long step in, astride him: the lead foot beyond him, the rear knee on this side, for she mostly comes from his feet; the lead hand on his chest to
     keep him there and the rear fist short and straight down after it; she is up again before he is"""
     S = .30
-    kn = dict(root=(S, 0), fl=foot('l', S, yaw=10), kl=(.45, -1, .1), kr=(-.30, -1, -.25))
+    kn = dict(root=(S, 0), fl=foot('l', S, yaw=24, wide=.17), kl=(.9, -1, .1), kr=(-.95, -1, -.25))
     ks = [
         (0, GUARD),
-        (.13, key(GUARD, root=(S * .6, 0), hip=(.0, -.020, -.220), hipr=(-24, 0, 16), sp=(-8, 0, 24), gaze=(0, 26, 0), fl=foot('l', S * .9, lift=.030, pitch=-6), fr=foot('r', pitch=36),
+        (.13, key(GUARD, root=(S * .6, 0), hip=(.0, -.020, -.220), hipr=(-24, 0, 16), sp=(-8, 0, 24), gaze=(0, 26, 0), fl=foot('l', S * .9, lift=.060, pitch=-6, yaw=10, wide=.12), fr=foot('r', pitch=36, wide=.02),
                   hl=('m', .100, -.560, .780), pl=(1, .2, -.2), hr=('u', -.170, -.080, .110), pr=(-.8, .8, -.2), sh=(4, 8, 6, -4)), .7),
-        (.25, key(GUARD, **kn, hip=(.010, -.050, -.385), hipr=(-30, -2, 20), sp=(-22, -5, 28), gaze=(4, 24, 0), fr=foot('r', .04, pitch=58, yaw=14),
-                  hl=('m', .090, -.640, .335), pl=(1, .1, .1), al=(-20, .1), hr=('m', -.300, -.080, .900), pr=(-.9, .7, .2), ar=(14, 1), sh=(-2, 14, 11, -10)), .7),
-        (.335, key(GUARD, **kn, hip=(.016, -.090, -.430), hipr=(-2, 2, 26), sp=(14, 4, 38), gaze=(-2, 12, 0), fr=foot('r', .06, pitch=64, yaw=10),
+        (.25, key(GUARD, **kn, hip=(.010, -.050, -.400), hipr=(-30, -2, 20), sp=(-22, -5, 28), gaze=(4, 24, 0), fr=foot('r', .04, pitch=58, yaw=14, wide=.14),
+                  hl=('m', .090, -.640, .335), pl=(1, .1, .1), al=(-20, .1), hr=('m', -.250, -.180, 1.020), pr=(-.9, .5, .3), ar=(14, 1), sh=(-2, 14, 14, -8)), .7),
+        # over his chest first and then down on it: a fist that comes forward and down at once brushes his belt on the way
+        (.297, key(GUARD, **kn, hip=(.014, -.074, -.440), hipr=(-15, 0, 23), sp=(-3, 0, 34), gaze=(0, 17, 0), fr=foot('r', .05, pitch=61, yaw=12, wide=.14),
+                   hl=('m', .100, -.630, .335), pl=(1, .1, .2), al=(-20, .1), hr=('m', -.070, -.610, .660), pr=(-1, .4, .5), ar=(4, 1), sh=(0, 9, 8, 6))),
+        (.335, key(GUARD, **kn, hip=(.016, -.090, -.462), hipr=(-2, 2, 26), sp=(14, 4, 38), gaze=(-2, 12, 0), fr=foot('r', .06, pitch=64, yaw=10, wide=.16),
                    hl=('m', .110, -.620, .335), pl=(1, .2, .3), al=(-20, .1), hr=('m', -.020, -.660, .320), pr=(-1, .3, .3), ar=(-8, 1), sh=(2, 4, 2, 14)), .5),
-        (.385, key(GUARD, **kn, hip=(.016, -.096, -.436), hipr=(1, 2, 27), sp=(17, 5, 40), gaze=(-2, 11, 0), fr=foot('r', .06, pitch=64, yaw=10),
+        (.385, key(GUARD, **kn, hip=(.016, -.096, -.470), hipr=(1, 2, 27), sp=(17, 5, 40), gaze=(-2, 11, 0), fr=foot('r', .06, pitch=64, yaw=10, wide=.16),
                    hl=('m', .112, -.616, .335), pl=(1, .2, .3), al=(-20, .1), hr=('m', -.016, -.664, .290), pr=(-1, .3, .3), ar=(-10, 1), sh=(2, 3, 1, 15)), 0),
-        (.52, key(GUARD, **kn, hip=(.010, -.060, -.360), hipr=(-10, 0, 20), sp=(2, 0, 28), gaze=(0, 18, 0), fr=foot('r', .06, pitch=54, yaw=14),
+        (.52, key(GUARD, **kn, hip=(.010, -.060, -.360), hipr=(-10, 0, 20), sp=(2, 0, 28), gaze=(0, 18, 0), fr=foot('r', .06, pitch=54, yaw=14, wide=.14),
                   hl=('m', .110, -.560, .520), pl=(1, .2, .2), al=(-10, .2), hr=('u', -.090, -.330, -.060), ar=(-4, .9), sh=(2, 5, 3, 6))),
-        (.70, key(GUARD, root=(S, 0), hip=(.006, -.010, -.200), hipr=(-20, 0, 11), sp=(-4, 0, 16), gaze=(0, 18, 0), fl=foot('l', S, yaw=6), fr=foot('r', S * .5, lift=.018, pitch=30),
+        (.70, key(GUARD, root=(S, 0), hip=(.006, -.010, -.200), hipr=(-20, 0, 11), sp=(-4, 0, 16), gaze=(0, 18, 0), fl=foot('l', S, lift=.030, yaw=6, wide=.08), fr=foot('r', S * .5, lift=.040, pitch=30, wide=.07),
                   hl=('u', .070, -.330, .110), hr=('u', -.140, -.210, .100), sh=(4, 4, 4, 0))),
         (.92, stand(S)),
     ]
@@ -516,14 +519,14 @@ def ground_hammer():
     """the heavier of the two: she draws herself up over him with one fist shut in the other hand above her head, and drops onto her rear knee as both
     come down; back, hips and arms arrive together"""
     S = .32
-    kn = dict(root=(S, 0), fl=foot('l', S, yaw=14), fr=(-.150, .290 - S, 0, 66, 14), kl=(.45, -1, .1), kr=(-.22, -1, -.45))
+    kn = dict(root=(S, 0), fl=foot('l', S, yaw=24, wide=.17), fr=(.170, .290 - S, 0, 66, 14), kl=(.9, -1, .1), kr=(-.95, -1, -.45))
     ks = [
         (0, GUARD),
-        (.17, key(GUARD, root=(S * .6, 0), hip=(.0, -.010, -.070), hipr=(-10, 0, -4), sp=(-4, 0, -8), gaze=(0, 26, 0), fl=foot('l', S * .9, lift=.030, pitch=-6), fr=foot('r', pitch=40),
+        (.17, key(GUARD, root=(S * .6, 0), hip=(.0, -.010, -.070), hipr=(-10, 0, -4), sp=(-4, 0, -8), gaze=(0, 26, 0), fl=foot('l', S * .9, lift=.060, pitch=-6, yaw=10, wide=.12), fr=foot('r', pitch=40, wide=.02),
                   hl=('m', .030, -.420, 1.500), hr=('m', -.030, -.420, 1.500), pl=(1, -.3, -.3), pr=(-1, -.3, -.3), ar=(0, 1), al=(0, .8), sh=(12, 6, 12, 6)), .7),
-        (.29, key(GUARD, root=(S, 0), hip=(.0, .010, -.060), hipr=(-6, 0, -10), sp=(-2, 0, -20), gaze=(0, 34, 0), fl=foot('l', S, yaw=14), fr=foot('r', .05, pitch=48, yaw=10),
+        (.29, key(GUARD, root=(S, 0), hip=(.0, .010, -.060), hipr=(-6, 0, -10), sp=(-2, 0, -20), gaze=(0, 34, 0), fl=foot('l', S, yaw=24, wide=.17), fr=foot('r', .05, lift=.02, pitch=48, yaw=10, wide=.08),
                   hl=('m', .030, -.120, 1.760), hr=('m', -.030, -.110, 1.760), pl=(1, -.6, .2), pr=(-1, -.6, .2), ar=(0, 1), al=(0, .8), sh=(20, -2, 20, -2)), .6),
-        (.375, key(GUARD, root=(S, 0), hip=(.004, -.030, -.250), hipr=(-4, 0, 14), sp=(0, 0, 24), gaze=(0, 22, 0), fl=foot('l', S, yaw=14), fr=foot('r', .06, pitch=60, yaw=12),
+        (.375, key(GUARD, root=(S, 0), hip=(.004, -.030, -.250), hipr=(-4, 0, 14), sp=(0, 0, 24), gaze=(0, 22, 0), fl=foot('l', S, yaw=24, wide=.17), fr=foot('r', .06, pitch=60, yaw=12, wide=.14), kl=(.9, -1, .1), kr=(-.95, -1, -.35),
                    hl=('m', .030, -.660, 1.120), hr=('m', -.030, -.660, 1.130), pl=(1, 0, -.3), pr=(-1, 0, -.3), ar=(0, 1), al=(0, .8), sh=(6, 12, 6, 12))),
         (.435, key(GUARD, **kn, hip=(.008, -.080, -.480), hipr=(-2, 0, 24), sp=(4, 0, 42), gaze=(0, 8, 0),
                    hl=('m', .030, -.640, .345), hr=('m', -.030, -.640, .335), pl=(1, .3, .1), pr=(-1, .3, .1), ar=(0, 1), al=(0, .8), sh=(0, 13, 0, 13)), .5),
@@ -531,7 +534,7 @@ def ground_hammer():
                   hl=('m', .030, -.636, .315), hr=('m', -.030, -.636, .305), pl=(1, .3, .1), pr=(-1, .3, .1), ar=(0, 1), al=(0, .8), sh=(0, 13, 0, 13)), 0),
         (.68, key(GUARD, **kn, hip=(.008, -.050, -.440), hipr=(-10, 0, 18), sp=(-2, 0, 28), gaze=(0, 18, 0),
                   hl=('m', .060, -.560, .540), hr=('m', -.070, -.540, .550), pl=(1, .3, -.2), pr=(-1, .3, -.2), ar=(0, .9), al=(0, .7), sh=(3, 8, 3, 8))),
-        (.92, key(GUARD, root=(S, 0), hip=(.006, -.010, -.220), hipr=(-20, 0, 11), sp=(-4, 0, 16), gaze=(0, 18, 0), fl=foot('l', S, yaw=8), fr=foot('r', S * .5, lift=.018, pitch=32),
+        (.92, key(GUARD, root=(S, 0), hip=(.006, -.010, -.220), hipr=(-20, 0, 11), sp=(-4, 0, 16), gaze=(0, 18, 0), fl=foot('l', S, lift=.030, yaw=8, wide=.08), fr=foot('r', S * .5, lift=.040, pitch=32, wide=.07),
                   hl=('u', .070, -.330, .110), hr=('u', -.140, -.210, .100), sh=(4, 4, 4, 0))),
         (1.16, stand(S)),
     ]

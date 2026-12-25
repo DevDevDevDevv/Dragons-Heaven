@@ -160,3 +160,87 @@ def land(moves='Jab_R Straight_L Round_R Palm Heavy_Round Heavy_Body Light_1 Lig
 
 
 land.long = 420
+
+
+def down(after=(1.3, 1.7, 2.2), fall='Heavy_Fwd', top=False, tag='dn'):
+    """somebody knocked down with health left: the light and the heavy key over him, a picture at the contact, how near the fist comes, and that a second press in the same fall does not do it again"""
+    IN = unreal.DHFightInput
+    st, t = [(1, p.on_foot), (3, _begin), (3.3, lambda: p.bench().set_invulnerable(False)), (3.5, _set(DaySpeed=0, Hour=11))], 5.      # nobody follows down one who cannot be hurt
+    N = {'d': [], 'row': [], 'was': ('', 9.)}
+    foe = lambda: f.foes()[0]
+    lies = lambda: foe().get_editor_property('mesh').get_socket_location('spine_03')
+
+    def each(first=True):
+        if first:
+            p.R['follow'] = each
+        if not f.foes():
+            return
+        b = str(f.fighter().get_blow())
+        T = unreal.GameplayStatics.get_time_seconds(p.world())
+        if b != N['was'][0]:
+            if b != 'None':
+                N['row'].append('%s %.2f' % (b, T))
+            N['was'] = (b, T)
+        A, B = p.me().get_editor_property('mesh'), foe().get_editor_property('mesh')
+        for h in ('hand_l', 'hand_r'):
+            k = A.get_socket_location(h)
+            N['d'].append(min((k - B.get_socket_location(b)).length() for b in ('head', 'spine_03', 'spine_02', 'spine_01')) - 23.)
+    st.append((4.5, lambda: each(True)))
+
+    def near():
+        """beside him, facing his chest"""
+        c, m = lies(), p.me().get_actor_location()
+        w = (m - c) * unreal.Vector(1, 1, 0)
+        w = w * (1. / max(w.length(), 1.))
+        a = c + w * 62.
+        p.me().set_actor_location(unreal.Vector(a.x, a.y, m.z), False, True)
+        p.me().set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=unreal.MathLibrary.find_look_at_rotation(a, unreal.Vector(c.x, c.y, a.z)).yaw), True)
+        f.fighter().set_intent(unreal.Vector(-w.x, -w.y, 0))
+
+    def look(top=top):
+        c, m = lies(), p.me().get_actor_location()
+        w = (c - m) * unreal.Vector(1, 1, 0)
+        w = w * (1. / max(w.length(), 1.))
+        q = (c + m) * .5
+        cam = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.CameraActor)[0]
+        at = unreal.Vector(q.x - w.y * 300 - w.x * 60, q.y + w.x * 300 - w.y * 60, m.z + 70)
+        if top:                                                  # from above and behind her: whether her legs are beside his or in them
+            at = unreal.Vector(q.x - w.y * 90 - w.x * 40, q.y + w.x * 90 - w.y * 40, m.z + 230)
+        cam.set_actor_location(at, False, True)
+        cam.set_actor_rotation(unreal.MathLibrary.find_look_at_rotation(at, unreal.Vector(q.x, q.y, m.z - 40)), True)
+    for key, want in ((IN.LIGHT, 'Ground_Fist'), (IN.HEAVY, 'Ground_Hammer')):
+        hit = (META[want].get('marks') or {}).get('hit0', .35)
+        for i, late in enumerate(after):
+            n = tag + '_%s_%d' % (want[7:].lower(), i)
+
+            def press(key=key):
+                N['d'] = []
+                f.fighter().press(key)
+
+            def begun(n=n, want=want, late=late):
+                b = str(f.fighter().get_blow())
+                p.LOG.append('%s, %.1f s after the throw: %s %s, %.0f cm from his chest' % (n, late, 'ok' if b == want else 'WRONG', b, ((lies() - p.me().get_actor_location()) * unreal.Vector(1, 1, 0)).length()))
+
+            def told(n=n):
+                p.LOG.append('%s nearest a hand came to his surface: %.1f cm' % (n, min(N['d'] or [999])))
+
+            def once(n=n, want=want):
+                c = sum(want in x for x in N['row'])
+                p.LOG.append('%s pressed again in the same fall: %s, %d times the follow-up | %s' % (n, 'ok' if c < 2 else 'WRONG', c, ', '.join(N['row'])))
+                N['row'] = []
+            st += [(t, f.place(110)), (t + .1, f.eye()), (t + .4, (lambda k=fall: f.fighter().attack(k, foe())))]
+            a = t + .4 + late
+            st += [(a - .15, near), (a - .05, look), (a, press), (a + .12, begun), (a + hit - .12, p.pic(n + '_a', 900, 900)), (a + hit + .05, p.pic(n + '_b', 900, 900)), (a + hit + .3, p.pic(n + '_c', 900, 900)),
+                   (a + hit + .32, told), (a + hit + .75, press), (a + hit + 1.6, once)]
+            t = a + 5.
+    _end(st, t)
+
+
+down.long = 160
+
+
+def down_top():
+    down(after=(1.5,), top=True, tag='dt')
+
+
+down_top.long = 90

@@ -74,6 +74,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Physique") bool IsDown() const { return Phase == EPhase::Fallen || Phase == EPhase::Rising; }
 	/** Fallen, and come to rest. */
 	UFUNCTION(BlueprintPure, Category = "Physique") bool IsSettled() const { return Phase == EPhase::Fallen && bSettled; }
+	/** He lies on the ground for whoever looks at him, though his limbs may still be coming to rest: earlier than IsSettled by half a second and more. */
+	bool IsLow() const;
 	/** Lying on their face rather than on their back. */
 	UFUNCTION(BlueprintPure, Category = "Physique") bool IsProne() const;
 	UFUNCTION(BlueprintPure, Category = "Physique") bool IsReady() const { return bReady; }
