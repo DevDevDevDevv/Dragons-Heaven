@@ -445,7 +445,7 @@ void UDHShipFrame::BookStation()
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetGenerateOverlapEvents(false);
 			C->SetCanEverAffectNavigation(false);
-			C->bReceivesDecals = false;
+			C->bReceivesDecals = true;	// the marks of shots
 			C->SetRenderCustomDepth(true);
 			C->SetCustomDepthStencilValue(3);
 			// small things are not drawn from where nobody could make them out
@@ -527,7 +527,7 @@ UStaticMeshComponent* UDHShipFrame::Hang(UStaticMesh* Mesh, const FTransform& At
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetGenerateOverlapEvents(false);
 	C->SetCanEverAffectNavigation(false);
-	C->bReceivesDecals = false;
+	C->bReceivesDecals = true;	// the marks of shots
 	C->SetRenderCustomDepth(true);
 	C->SetCustomDepthStencilValue(3);
 	C->RegisterComponent();
