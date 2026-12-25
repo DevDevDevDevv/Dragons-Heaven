@@ -25,27 +25,98 @@ void UDHArmsComponent::BeginPlay()
 	{
 		return;
 	}
-	Parts.SetNum(Carried.Num());
-	Settling.SetNum(Carried.Num());
 	for (int32 i = 0; i < Carried.Num(); ++i)
 	{
-		const UDHWeaponData* W = Carried[i];
-		if (!W || !W->Mesh)
+		Hang(i);
+	}
+	Show();
+}
+
+void UDHArmsComponent::Hang(int32 Slot)
+{
+	Parts.SetNum(FMath::Max(Parts.Num(), Carried.Num()));
+	Settling.SetNum(Parts.Num());
+	while (Used.Num() < Parts.Num())
+	{
+		Used.Add(-Used.Num());
+	}
+	const UDHWeaponData* W = Carried[Slot];
+	if (!W || !W->Mesh || Parts[Slot])
+	{
+		return;
+	}
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Body, *FString::Printf(TEXT("Weapon%d"), Slot));
+	C->SetStaticMesh(W->Mesh);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetGenerateOverlapEvents(false);
+	C->SetCanEverAffectNavigation(false);
+	// drawn with the figure's outline, like the figure
+	C->SetRenderCustomDepth(true);
+	C->SetCustomDepthStencilValue(2);
+	C->SetupAttachment(Body->GetMesh());
+	C->RegisterComponent();
+	Parts[Slot] = C;
+	Place(Slot, false, false);
+}
+
+int32 UDHArmsComponent::Take(UDHWeaponData* Weapon)
+{
+	const int32 Had = Carried.IndexOfByKey(Weapon);
+	if (!Weapon || Had != INDEX_NONE)
+	{
+		return Had;
+	}
+	const int32 Slot = Carried.Add(Weapon);
+	if (Body && HasBegunPlay())
+	{
+		Hang(Slot);
+		Show();
+	}
+	return Slot;
+}
+
+void UDHArmsComponent::Leave(int32 Count)
+{
+	if (Count >= Carried.Num())
+	{
+		return;
+	}
+	if (Drawn >= Count || Moving >= Count || Want >= Count)
+	{
+		Phase = EPhase::None;
+		bTransit = false;
+		Want = Moving = INDEX_NONE;
+		StopAct(0.1f);
+		Hold(INDEX_NONE);
+	}
+	for (int32 i = Count; i < Parts.Num(); ++i)
+	{
+		if (Parts[i])
+		{
+			Parts[i]->DestroyComponent();
+		}
+	}
+	Carried.SetNum(Count);
+	Parts.SetNum(FMath::Min(Parts.Num(), Count));
+	Settling.SetNum(Parts.Num());
+	Used.SetNum(FMath::Min(Used.Num(), Count));
+	Show();
+}
+
+void UDHArmsComponent::Show()
+{
+	for (int32 i = 0; i < Parts.Num(); ++i)
+	{
+		if (!Parts[i] || !Carried.IsValidIndex(i) || !Carried[i])
 		{
 			continue;
 		}
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Body, *FString::Printf(TEXT("Weapon%d"), i));
-		C->SetStaticMesh(W->Mesh);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetGenerateOverlapEvents(false);
-		C->SetCanEverAffectNavigation(false);
-		// drawn with the figure's outline, like the figure
-		C->SetRenderCustomDepth(true);
-		C->SetCustomDepthStencilValue(2);
-		C->SetupAttachment(Body->GetMesh());
-		C->RegisterComponent();
-		Parts[i] = C;
-		Place(i, false, false);
+		bool bSeen = true;
+		for (int32 k = 0; k < Parts.Num() && i != Drawn; ++k)
+		{
+			bSeen &= k == i || k == Drawn || !Parts[k] || Carried[k]->bGun != Carried[i]->bGun || Used[k] < Used[i];
+		}
+		Parts[i]->SetHiddenInGame(!bSeen, true);
 	}
 }
 
@@ -70,6 +141,7 @@ void UDHArmsComponent::Place(int32 Slot, bool bInHand, bool bSettle)
 	S.To = Rel;
 	S.Share = 1.f;
 	S.Lift = FVector::ZeroVector;
+	S.bLong = false;
 	if (!bInHand && C->GetStaticMesh())
 	{
 		const FBox Box = C->GetStaticMesh()->GetBoundingBox();
@@ -80,6 +152,18 @@ void UDHArmsComponent::Place(int32 Slot, bool bInHand, bool bSettle)
 		Axis = AtRest.TransformVectorNoScale(Axis);
 		Axis *= Axis.Z < 0. ? -1. : 1.;
 		const double Low = Box.TransformBy(AtRest).Min.Z;
+		if (Size[Long] > 70. && Axis.Z > 0.4)
+		{
+			// upright it turns about where it passes her shoulder, so its upper end stays beside her head; it does not reach below her feet
+			const FQuat Turn = FQuat::FindBetweenNormals(Axis, FVector::UpVector);
+			const FVector Mid = AtRest.TransformPosition(Box.GetCenter()), Pivot = Mid + Axis * ((148. - Mid.Z) / Axis.Z);
+			FTransform Up = AtRest;
+			Up.SetRotation(Turn * AtRest.GetRotation());
+			Up.SetLocation(Pivot + Turn.RotateVector(AtRest.GetLocation() - Pivot));
+			Up.AddToTranslation(FVector(0, 0, FMath::Max(12. - Box.TransformBy(Up).Min.Z, 0.)));
+			S.Stand = Index != INDEX_NONE ? Up.GetRelativeTransform(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Index)) : Up;
+			S.bLong = true;
+		}
 		if (Size[Long] > 70. && Axis.Z > 0.4 && Low < 96.)
 		{
 			S.Lift = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, FMath::Max(Index, 0)).InverseTransformVectorNoScale(Axis * FMath::Min((96. - Low) / Axis.Z, 75.));
@@ -116,6 +200,38 @@ bool UDHArmsComponent::Draw(int32 Slot)
 	}
 	Want = Slot;
 	return true;
+}
+
+void UDHArmsComponent::Stow()
+{
+	Want = Moving = INDEX_NONE;
+	Phase = EPhase::None;
+	bTransit = false;
+	StopAct(0.1f);
+	if (Drawn != INDEX_NONE)
+	{
+		Place(Drawn, false, true);
+		Hold(INDEX_NONE);
+	}
+}
+
+UStaticMeshComponent* UDHArmsComponent::Rob()
+{
+	const int32 Slot = Drawn;
+	if (!Parts.IsValidIndex(Slot) || !Parts[Slot] || !Carried.IsValidIndex(Slot))
+	{
+		return nullptr;
+	}
+	Want = Moving = INDEX_NONE;
+	Phase = EPhase::None;
+	bTransit = false;
+	StopAct(0.1f);
+	UStaticMeshComponent* C = Parts[Slot];
+	Hold(INDEX_NONE);
+	Parts[Slot] = nullptr;
+	Carried[Slot] = nullptr;
+	C->SetHiddenInGame(false, true);
+	return C;
 }
 
 bool UDHArmsComponent::Cycle(int32 Step)
@@ -171,6 +287,11 @@ float UDHArmsComponent::ActTime(FName Name) const
 void UDHArmsComponent::Hold(int32 Slot)
 {
 	Drawn = Slot;
+	if (Used.IsValidIndex(Slot))
+	{
+		Used[Slot] = ++Uses;
+	}
+	Show();
 	const UDHWeaponData* W = GetWeapon();
 	if (UDHFightComponent* Fight = GetOwner()->FindComponentByClass<UDHFightComponent>())
 	{
@@ -190,28 +311,41 @@ void UDHArmsComponent::Reach()
 	{
 		Moving = Want;
 		Phase = EPhase::Take;
-		bTransit = Play(Carried[Moving], TEXT("Draw"), 0.12f);
+		// straight after putting another away the hand does not stop on the way: one reach flows into the next
+		bTransit = Play(Carried[Moving], TEXT("Draw"), Upper[0].Move ? 0.2f : 0.12f);
 	}
 }
 
 void UDHArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	const float WasUpright = Upright;
+	Upright = FMath::FInterpConstantTo(Upright, bUpright ? 1.f : 0.f, DeltaTime, 1.f / 0.35f);
 	for (int32 i = 0; i < Settling.Num(); ++i)
 	{
 		FSettle& S = Settling[i];
+		const auto Stood = [&](FTransform& T)
+		{
+			if (S.bLong && Upright > 0.f)
+			{
+				const FTransform Hangs = T;
+				T.Blend(Hangs, S.Stand, FMath::SmoothStep(0.f, 1.f, Upright));
+			}
+		};
 		if (S.Share < 1.f && Parts[i])
 		{
 			S.Share = FMath::Min(S.Share + DeltaTime / FMath::Max(SettleTime, 0.01f), 1.f);
 			FTransform T;
 			T.Blend(S.From, S.To, FMath::SmoothStep(0.f, 1.f, S.Share));
 			T.AddToTranslation(S.Lift * Seated);
+			Stood(T);
 			Parts[i]->SetRelativeTransform(T);
 		}
-		else if (Parts[i] && Seated != WasSeated && !S.Lift.IsNearlyZero())
+		else if (Parts[i] && ((Seated != WasSeated && !S.Lift.IsNearlyZero()) || (Upright != WasUpright && S.bLong)))
 		{
 			FTransform T = S.To;
 			T.AddToTranslation(S.Lift * Seated);
+			Stood(T);
 			Parts[i]->SetRelativeTransform(T);
 		}
 	}

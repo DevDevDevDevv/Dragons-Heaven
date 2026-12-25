@@ -798,6 +798,7 @@ void UDHSneakComponent::TickComponent(float Dt, ELevelTick TickType, FActorCompo
 		return;
 	}
 	Clock += Dt;
+	A->Arms->SetUpright(Mode == EDHSneak::Climb);
 	if (Mode != EDHSneak::None && Mode != EDHSneak::Shaft && Mode != EDHSneak::Climb && (!A->IsPlayerControlled() || !A->Vitals->IsAlive() || A->IsHidden()))
 	{
 		Stop();
