@@ -35,6 +35,8 @@ struct FDHPlayerRecord
 	UPROPERTY() TMap<FName, int32> Items;
 	/** Weapons that came to her after the ones she set out with, by the short names of their assets. */
 	UPROPERTY() TArray<FName> Weapons;
+	/** Rounds she has for a weapon, loaded and in the pouch together. One that is not here has as many as she sets out with. */
+	UPROPERTY() TMap<FName, int32> Rounds;
 	/** Houses she has bought, by their Id in homes.json. Those she had from the start are not written here. */
 	UPROPERTY() TArray<FName> Homes;
 	/** Deeds by name: People, Mechs, Vehicles, Missions, Failed, Camps, Parries ... A new one needs no new field. */
@@ -142,6 +144,8 @@ public:
 	UDHSave& Data() { return *Save; }
 	/** Written a moment later, however many things change at once. */
 	void Touch() { Dirty = FMath::Max(Dirty, 0.01f); }
+	/** Worth keeping, but not worth writing by itself: it goes with the next thing that is, or when the game ends. */
+	void Later() { bLate = true; }
 	void Write();
 	/** There is something to go on with. */
 	UFUNCTION(BlueprintPure, Category = "DH|Progress") bool HasGame() const { return bStored; }
@@ -171,7 +175,7 @@ private:
 	void Fresh();
 
 	UPROPERTY() TObjectPtr<UDHSave> Save;
-	bool bStored = false;
+	bool bStored = false, bLate = false;
 	float Dirty = 0.f, Second = 0.f;
 	/** Settled when the game begins: one that began without the saved game must never be written over it. */
 	bool bKeeps = true;
@@ -210,6 +214,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "DH|Player") int32 GetMarks() const { return Now().Marks; }
 	/** A weapon of her own from now on. False when she had it. */
 	UFUNCTION(BlueprintCallable, Category = "DH|Player") bool GiveWeapon(FName Weapon);
+	/** UDHArsenal counts: it asks for this whenever something was fired, found or bought. */
+	void SetRounds(FName Weapon, int32 Number);
 	/** Gives a figure the health of its level, and what she owns to carry. */
 	void Dress(APawn* Pawn);
 

@@ -54,11 +54,19 @@ public:
 	/** Held: the gun comes up and stays up. */
 	UFUNCTION(BlueprintCallable, Category = "Gun") void SetAim(bool bHeld) { bHold = bHeld; }
 	UFUNCTION(BlueprintCallable, Category = "Gun") void Trigger() { Pulled = BufferTime; }
+	/** The finger stays on it: a gun that fires by itself goes on as long as it does. */
+	UFUNCTION(BlueprintCallable, Category = "Gun") void SetFinger(bool bDown) { bFinger = bDown; }
 	UFUNCTION(BlueprintCallable, Category = "Gun") bool Reload();
+	/** It goes off while two are pulling at it: heard, seen, one round fewer, and nobody was aimed at. False when it is empty. */
+	bool GoOff();
 	/** Where the owner looks from and along, and whoever the lock holds: with someone held the shot goes to them. */
 	void SetView(const FVector& From, const FVector& Along, AActor* Held);
-	/** Fills the pouch again. */
+	/** Loads every gun and fills its pouch to what she sets out with. What is thrown has to be found or bought. */
 	UFUNCTION(BlueprintCallable, Category = "Gun") void Refill();
+	/** Some were found or bought: looks up again what she has for the weapon of this slot. What is loaded stays loaded. */
+	void Recount(int32 Slot);
+	/** A new game: everything is counted again from what the saved game says. */
+	void Forget();
 
 	/** Fired from the saddle: the machine that carries the owner, and the figure seen riding it, which has the gun in its hand. The
 	 *  owner is hidden meanwhile. None of either: on foot again. */
@@ -70,7 +78,7 @@ public:
 	/** What the shot is meant for. */
 	FVector GetMark() const;
 
-	/** The gun in hand, or none. */
+	/** What is in hand to be aimed, a gun or something thrown, or none. */
 	UFUNCTION(BlueprintPure, Category = "Gun") const UDHWeaponData* GetGun() const;
 	/** Sighting on purpose: the view comes in over the shoulder. */
 	UFUNCTION(BlueprintPure, Category = "Gun") bool IsAiming() const { return bHold && GetGun() != nullptr; }
@@ -85,6 +93,8 @@ public:
 	float GetRaise() const { return Raise; }
 	float GetPitch() const { return Pitch; }
 	float GetSinceShot() const { return SinceShot; }
+	/** What repeated shots have added to the scatter, in degrees. */
+	float GetBloom() const { return Bloomed; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -93,13 +103,22 @@ protected:
 private:
 	struct FStock
 	{
+		/** The weapon these are the rounds and pieces of: another may have come into its slot. */
+		TWeakObjectPtr<const UDHWeaponData> Of;
+		void Strip();
 		int32 Loaded = 0, Spare = 0;
 		bool bFilled = false, bBreech = true;
 		TWeakObjectPtr<UStaticMeshComponent> Barrel, Shell, Held;
+		TArray<TWeakObjectPtr<UStaticMeshComponent>> Pieces;
+		/** Chambers its drum has gone on, and how far it is drawn to have. */
+		int32 Steps = 0;
+		float Step = 0.f;
 	};
 	struct FShot
 	{
 		FVector At, Speed;
+		/** The motion of the ship it was fired on, cm/s: Speed is what the powder gave it on top of that. */
+		FVector Carry = FVector::ZeroVector;
 		float Gone = 0.f;
 		TWeakObjectPtr<const UDHWeaponData> Gun;
 	};
@@ -122,6 +141,17 @@ private:
 	FTransform Grip(const UDHWeaponData& Gun) const;
 	FVector Mark(const UDHWeaponData& Gun) const;
 	void Fire(const UDHWeaponData& Gun, FStock& S);
+	/** What is thrown leaves the hand. */
+	void LetGo(const UDHWeaponData& Kind, FStock& S);
+	/** Where it is let go and how fast, now. */
+	FVector Toss(const UDHWeaponData& Kind, FVector& From);
+	/** The pieces that move by themselves. T: seconds into the loading, -1 when it is not. */
+	void Work(const UDHWeaponData& Gun, FStock& S, bool bInHand, float Open, float DeltaTime);
+	/** The view thrown up by the shots and coming back. */
+	void Kick(float DeltaTime);
+	/** Hers is counted in the saved game. */
+	bool IsHers() const;
+	float LoadTime() const;
 	void Fly(float DeltaTime);
 	void Eject(const UDHWeaponData& Gun, FStock& S);
 	void OnHud(AHUD* Hud, UCanvas* Canvas);
@@ -138,7 +168,13 @@ private:
 	TWeakObjectPtr<AActor> Locked;
 	TWeakObjectPtr<APawn> Machine;
 	TWeakObjectPtr<USkeletalMeshComponent> Rider;
-	bool bHold = false, bView = false, bReach = true, bSteady = true;
+	bool bHold = false, bView = false, bReach = true, bSteady = true, bFinger = false, bTossing = false;
+	/** The clip it is being loaded with. */
+	FName Loading;
+	float Bloomed = 0.f;
+	/** Degrees of the view still to go up and across, those to come back, and where the view was left. */
+	FVector2D Throw = FVector2D::ZeroVector;
+	float Due = 0.f, DueRate = 0.f, LeftAt = 0.f;
 	float Pulled = 0.f, Raise = 0.f, Pitch = 0.f, SinceShot = 100.f, Up = 0.f, LastReload = -1.f;
 	FDelegateHandle HudHandle;
 };

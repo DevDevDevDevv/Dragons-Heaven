@@ -1,6 +1,7 @@
 #include "SDHWatch.h"
 
 #include "DHArmsComponent.h"
+#include "DHArsenal.h"
 #include "DHAvocet.h"
 #include "DHCityData.h"
 #include "DHDeliverySubsystem.h"
@@ -139,7 +140,12 @@ void SDHWatch::Construct(const FArguments& Args)
 		]
 		]
 	];
-	// the two pages about machines have the whole picture to themselves
+	// the two pages about machines have the whole picture to themselves; the watch's own glass opens on it, over the sheet and under theirs
+	if (UDHHangarSubsystem* H = UDHHangarSubsystem::Get(Owner.Get()))
+	{
+		H->Prepare();
+		All->AddSlot()[H->MakeGlass()];
+	}
 	All->AddSlot()[SAssignNew(Bay, SDHHangar).Owner(Owner).Leaf([this](EDHWatchPage To) { Turn(To); })];
 	Bay->SetVisibility(EVisibility::Collapsed);
 	Whole->SetRenderOpacity(0.f);
@@ -164,7 +170,7 @@ void SDHWatch::Tick(const FGeometry& Geo, const double Now, const float Delta)
 	Shown = FMath::FInterpConstantTo(Shown, Wait <= 0.f ? 1.f : 0.f, Delta, 5.f);
 	Whole->SetRenderOpacity(FMath::Clamp(Shown * 2.f - 1.f, 0.f, 1.f));
 	Hand = FMath::FInterpTo(Hand, float(Page), Delta, 9.f);
-	Lend(Delta);
+	Lend(Geo.GetLocalSize());
 	Mirror();
 	if (bDirty)
 	{
@@ -172,38 +178,38 @@ void SDHWatch::Tick(const FGeometry& Geo, const double Now, const float Delta)
 	}
 }
 
-/** The hangar is somewhere else altogether: a sheet of paper goes across the picture while the view changes places. */
-void SDHWatch::Lend(float Delta)
+void SDHWatch::Lend(const FVector2f& Size)
 {
+	using namespace DHWatchLook;
 	UDHHangarSubsystem* H = UDHHangarSubsystem::Get(Owner.Get());
-	const bool bWant = AtHangar() && Wait <= 0.f, bThere = (H && H->IsOpen()) || bNoBay;
-	if (bWant != bThere)
+	if (AtHangar())
 	{
-		Veil = FMath::Min(Veil + Delta * 5.5f, 1.f);
-		if (Veil >= 1.f)
-		{
-			bNoBay = false;
-			if (!bWant)
-			{
-				if (H)
-				{
-					H->Close();
-				}
-			}
-			else if (!H || !H->Open())
-			{
-				bNoBay = true;		// the sheets are of use without it
-			}
-			Veil = 1.4f;		// a moment for the pictures to arrive
-		}
+		Bay->Fit(Size);
+	}
+	if (H)
+	{
+		const float K = FMath::Min(Size.X / WindowW, Size.Y / WindowH);
+		H->Dial((FVector2f(Size.X - WindowW * K, (Size.Y - WindowH * K) * 0.5f) + Dial * K) / Size, DialR * K / Size.Y);
+	}
+	if (AtHangar() && Wait <= 0.f)
+	{
+		bNoBay = !H || !H->Open();		// the sheets are of use without it
 	}
 	else
 	{
-		Veil = FMath::Max(Veil - Delta * 3.5f, 0.f);
+		bNoBay = false;
+		if (H)
+		{
+			H->Close();
+		}
 	}
-	const bool bNow = (H && H->IsOpen()) || bNoBay;
-	Bay->SetVisibility(AtHangar() && bNow ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
-	Whole->SetVisibility(!AtHangar() && !bNow ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
+	Go = bNoBay ? 1.f : H ? H->GetWay() : 0.f;
+	bAway = bNoBay || (H && H->IsOpen());
+	// the sheet that is left stays where it is until the glass has gone over it; those of the hangar come in from the sides meanwhile
+	const float In = FMath::Clamp((Go - 0.4f) / 0.6f, 0.f, 1.f);
+	Bay->Come(In);
+	Bay->SetVisibility(In <= 0.f ? EVisibility::Collapsed : AtHangar() ? EVisibility::SelfHitTestInvisible : EVisibility::HitTestInvisible);
+	Whole->SetVisibility(bAway || !bSheet ? EVisibility::Collapsed : AtHangar() ? EVisibility::HitTestInvisible : EVisibility::SelfHitTestInvisible);
 }
 
 void SDHWatch::Turn(EDHWatchPage To)
@@ -267,6 +273,7 @@ void SDHWatch::Build()
 		}
 		return;
 	}
+	bSheet = true;
 	Detail = SNew(SBox);
 	TSharedPtr<SWidget> W;
 	switch (Page)
@@ -728,6 +735,10 @@ TSharedRef<SWidget> SDHWatch::WeaponDetail(const FDHBelonging& Of)
 	}
 	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[DHPicture(Owner->Icon(Of.Id), 400, 190)];
 	V->AddSlot().AutoHeight().Padding(0, 10, 0, 8)[Words(Of.Name, 26, true)];
+	if (D && !D->Text.IsEmpty())
+	{
+		V->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Words(D->Text, 14, false, FSlateColor(Soft()), true)];
+	}
 	if (D && D->bGun)
 	{
 		// beside the gun in her hand; when this is that one, or none is, beside the next she carries
@@ -773,14 +784,21 @@ TSharedRef<SWidget> SDHWatch::WeaponDetail(const FDHBelonging& Of)
 			];
 		};
 		Line(LOCTEXT("GDamage", "Damage, each shot"), [](const UDHWeaponData& W) { return W.Damage * FMath::Max(W.Pellets, 1); }, FText::GetEmpty());
+		Line(LOCTEXT("GRate", "Shots a minute"), [](const UDHWeaponData& W) { return UDHArsenal::RateOf(W) * 60.f; }, FText::GetEmpty());
 		Line(LOCTEXT("GHolds", "Shots it holds"), [](const UDHWeaponData& W) { return float(W.Capacity); }, FText::GetEmpty());
 		Line(LOCTEXT("GReach", "Range"), [](const UDHWeaponData& W) { return W.Range / 100.f; }, INVTEXT("m"));
-		Line(LOCTEXT("GSpeed", "Speed of the shot"), [](const UDHWeaponData& W) { return W.ShotSpeed / 100.f; }, INVTEXT("m/s"));
 		int32 Loaded = 0, Spare = 0;
 		if (A->Gun->Count(Of.Slot, Loaded, Spare))
 		{
 			V->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[Words(FText::Format(LOCTEXT("Ammo", "Loaded with {0}, {1} more in the pouch."), Loaded, Spare), 15, true)];
 		}
+	}
+	else if (D && D->bThrown)
+	{
+		int32 Loaded = 0, Spare = 0;
+		A->Gun->Count(Of.Slot, Loaded, Spare);
+		V->AddSlot().AutoHeight().Padding(0, 3)[Words(FText::Format(LOCTEXT("Thrown", "Damage {0}, {1} m around. Goes off after {2} seconds."), FMath::RoundToInt(D->Damage), FText::AsNumber(D->BlastRadius / 100.f), FText::AsNumber(D->Fuse)), 15, true, FSlateColor(Ink()), true)];
+		V->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[Words(FText::Format(LOCTEXT("ThrownLeft", "{0} of {1} in the pouch."), Loaded + Spare, D->GetMost()), 15, true)];
 	}
 	else
 	{
@@ -1157,7 +1175,7 @@ TSharedRef<SWidget> SDHWatch::Call()
 		const FName Id = D.Id;
 		const bool bMine = Mine->Owns(Id);
 		const int32 Index = Rows.Add(Id);
-		const auto Ready = [Men, Mine, Id] { const EDHMachineState S = Men->StateOf(Id); return S == EDHMachineState::Home || S == EDHMachineState::Out || (S == EDHMachineState::None && Mine->WhyNotAcquire(Id).IsEmpty()); };
+		const auto Ready = [Men, Mine, Id] { const EDHMachineState S = Men->StateOf(Id); return (S == EDHMachineState::None || Men->WhyNotHere().IsEmpty()) && (S == EDHMachineState::Home || S == EDHMachineState::Out || (S == EDHMachineState::None && Mine->WhyNotAcquire(Id).IsEmpty())); };
 		const auto Ask = [this, Men, Mine, Id]
 		{
 			if (!Mine->Owns(Id))
@@ -1357,31 +1375,19 @@ int32 SDHWatch::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const FSla
 		Line(D - P * R * 0.2f, D + P * R * 0.76f, Red(), 2.2f);
 		Disc(Out, Base + 9, Geo, D, R * 0.075f, Ink(), Brass());
 	};
-	if (Bay->GetVisibility().IsVisible())
+	const float K = FMath::Min(Size.X / WindowW, Size.Y / WindowH), Out1 = FMath::InterpEaseOut(0.f, 1.f, Shown, 2.5f);
+	const FVector2f Zero(Size.X - WindowW * K, (Size.Y - WindowH * K) * 0.5f);
+	if (Shown > 0.02f && bSheet && !bAway)
 	{
-		// the wide pages: the watch lies on the corner of their top sheet
-		const float K = Bay->GetScale();
-		Layer = SCompoundWidget::OnPaint(Args, Geo, Cull, Out, Layer, Style, bEnabled);
-		Face(FVector2f(92.f, 59.f) * K, 53.f * K, K, Layer + 1);
+		Sheet(Out, Layer, Geo, Zero + FVector2f(SheetX + SheetW * (1.f - Out1), SheetY) * K, FVector2f(SheetW * Out1, SheetH) * K, K, 1.7f);
+	}
+	Layer = SCompoundWidget::OnPaint(Args, Geo, Cull, Out, Layer + 10, Style, bEnabled);
+	if (Shown > 0.02f)
+	{
+		// The face is there on every page. On the wide ones it lies on the corner of their top sheet; it goes over there while its glass opens.
+		const float KBay = Bay->GetScale(), To = FMath::SmoothStep(0.f, 0.8f, Go);
+		Face(FMath::Lerp(Zero + Dial * K, FVector2f(92.f, 59.f) * KBay, To), FMath::Lerp(DialR * K * Out1, 53.f * KBay, To), FMath::Lerp(K, KBay, To), Layer + 1);
 		Layer += 12;
-	}
-	else
-	{
-		const float K = FMath::Min(Size.X / WindowW, Size.Y / WindowH);
-		const FVector2f Zero(Size.X - WindowW * K, (Size.Y - WindowH * K) * 0.5f);
-		if (Shown > 0.02f && Whole->GetVisibility().IsVisible())
-		{
-			const float Out1 = FMath::InterpEaseOut(0.f, 1.f, Shown, 2.5f);
-			Sheet(Out, Layer, Geo, Zero + FVector2f(SheetX + SheetW * (1.f - Out1), SheetY) * K, FVector2f(SheetW * Out1, SheetH) * K, K, 1.7f);
-			Face(Zero + Dial * K, DialR * K, K, Layer);
-		}
-		Layer = SCompoundWidget::OnPaint(Args, Geo, Cull, Out, Layer + 10, Style, bEnabled);
-	}
-	if (Veil > 0.f)
-	{
-		const float Out1 = FMath::InterpEaseInOut(0.f, 1.f, FMath::Min(Veil, 1.f), 2.f), W = Size.X * 1.03f;
-		Sheet(Out, Layer + 1, Geo, FVector2f(Size.X * 1.015f - W * Out1, -0.02f * Size.Y), FVector2f(W * Out1, Size.Y * 1.04f), Size.Y / 900.f, 3.3f);
-		Layer += 6;
 	}
 	return Layer;
 }

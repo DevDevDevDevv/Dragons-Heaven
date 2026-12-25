@@ -3,6 +3,7 @@
 #include "DHArmsComponent.h"
 #include "DHAvocet.h"
 #include "DHFurnishings.h"
+#include "DHGunComponent.h"
 #include "DHLoot.h"
 #include "DHMissions.h"
 #include "DHProgress.h"
@@ -121,11 +122,13 @@ TArray<FDHBelonging> FDHBelongings::Read(const UObject* Context, EDHShelf Shelf)
 			for (int32 I = 0; I < A->Arms->Carried.Num(); ++I)
 			{
 				const UDHWeaponData* D = A->Arms->Carried[I];
-				const int32 Of = !D ? -1 : D->Kind == EDHArmKind::Melee ? 1 : D->Kind == EDHArmKind::Special ? 2 : 0;
+				const int32 Of = !D ? -1 : D->Kind == EDHArmKind::Melee ? 1 : D->Kind == EDHArmKind::Special || D->bThrown ? 2 : 0;
 				if (Of == Pass)
 				{
-					FDHBelonging& B = Add(Groups[Pass], Names[Pass], D->GetFName(), D->DisplayName, FText::GetEmpty());
+					FDHBelonging& B = Add(Groups[Pass], Names[Pass], D->GetFName(), D->DisplayName, D->Text);
 					B.Slot = I;
+					int32 Loaded = 0, Spare = 0;
+					B.Count = D->bThrown && A->Gun->Count(I, Loaded, Spare) ? Loaded + Spare : 1;
 					B.bInUse = A->Arms->GetDrawn() == I;
 				}
 			}

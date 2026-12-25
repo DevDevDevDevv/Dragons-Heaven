@@ -1,6 +1,7 @@
 #include "DHProgress.h"
 
 #include "DHArmsComponent.h"
+#include "DHArsenal.h"
 #include "DHAvocet.h"
 #include "DHFactions.h"
 #include "DHFighter.h"
@@ -99,7 +100,7 @@ void UDHSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UDHSaveSubsystem::Deinitialize()
 {
 	FTSTicker::GetCoreTicker().RemoveTicker(Ticker);
-	if (Dirty > 0.f)
+	if (Dirty > 0.f || bLate)
 	{
 		Write();
 	}
@@ -149,6 +150,7 @@ void UDHSaveSubsystem::NewGame()
 void UDHSaveSubsystem::Write()
 {
 	Dirty = 0.f;
+	bLate = false;
 	if (!bKeeps)
 	{
 		return;
@@ -197,6 +199,10 @@ void UDHPlayerProgress::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		const APlayerController* P = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 		Dress(P ? P->GetPawn() : nullptr);
+		if (const ADHAvocet* A = P ? Cast<ADHAvocet>(P->GetPawn()) : nullptr)
+		{
+			A->Gun->Forget();
+		}
 		Changed();
 	});
 	FelledHandle = FDHFeats::OnFelled().AddUObject(this, &UDHPlayerProgress::Felled);
@@ -273,15 +279,17 @@ void UDHPlayerProgress::Note(FName Deed, int32 Number)
 	Changed();
 }
 
-static UDHWeaponData* DHWeaponNamed(FName Name)
+void UDHPlayerProgress::SetRounds(FName Weapon, int32 Number)
 {
-	const FString N = Name.ToString();
-	return LoadObject<UDHWeaponData>(nullptr, *FString::Printf(TEXT("/Game/DragonsHeaven/Weapons/%s/DA_%s.DA_%s"), *N, *N, *N), nullptr, LOAD_Quiet | LOAD_NoWarn);
+	// no broadcast: a page that is open is no page one fires from, and whoever buys tells of the marks
+	Book->Data().Player.Rounds.Add(Weapon, FMath::Max(Number, 0));
+	Book->Later();
 }
 
 bool UDHPlayerProgress::GiveWeapon(FName Weapon)
 {
-	UDHWeaponData* D = DHWeaponNamed(Weapon);
+	const UDHArsenal* All = UDHArsenal::Get(this);
+	UDHWeaponData* D = All ? All->Find(Weapon) : nullptr;
 	if (!D || Now().Weapons.Contains(Weapon))
 	{
 		return false;
@@ -313,7 +321,10 @@ void UDHPlayerProgress::Dress(APawn* Pawn)
 	}
 	for (const FName& N : Now().Weapons)
 	{
-		A->Arms->Take(DHWeaponNamed(N));
+		if (UDHWeaponData* D = UDHArsenal::Get(this)->Find(N))
+		{
+			A->Arms->Take(D);
+		}
 	}
 	const float Most = CastChecked<ADHAvocet>(A->GetArchetype())->Vitals->MaxHealth + HealthAt(Now().Level);
 	if (!FMath::IsNearlyEqual(Most, A->Vitals->MaxHealth))

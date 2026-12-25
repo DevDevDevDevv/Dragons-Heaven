@@ -1,6 +1,13 @@
 #include "SDHEnemyTestMenu.h"
 
+#include "DHArmsComponent.h"
+#include "DHArsenal.h"
+#include "DHAvocet.h"
 #include "DHCombatTestSubsystem.h"
+#include "EngineUtils.h"
+#include "DHMissions.h"
+#include "DHProgress.h"
+#include "DHStory.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
 #include "Styling/CoreStyle.h"
@@ -51,7 +58,70 @@ void SDHEnemyTestMenu::Construct(const FArguments& InArgs)
 {
 	Owner = InArgs._Owner;
 	using namespace DHTestInk;
+	ChildSlot.HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+	[
+		// laid out for a 900 pixel tall window and scaled to whatever the window is
+		SNew(SScaleBox).Stretch(EStretch::UserSpecified).UserSpecifiedScale_Lambda([this]
+		{
+			return FMath::Max(GetCachedGeometry().GetLocalSize().Y / 900.f, 0.5f);
+		})
+		.HAlign(HAlign_Left).VAlign(VAlign_Center)
+		[
+			SNew(SBox).Padding(FMargin(36, 0, 0, 0))
+			[
+				SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Ink()).Padding(4)
+				[
+					SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Paper()).Padding(FMargin(26, 16, 26, 14))
+					[
+						SNew(SBox).WidthOverride(430)
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Head(Combat, LOCTEXT("Title", "Combat"))]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(26, 0, 0, 0)[Head(Missions, LOCTEXT("TitleTwo", "Missions"))]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(26, 0, 0, 0)[Head(Arms, LOCTEXT("TitleThree", "Weapons"))]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 8)
+							[
+								SNew(STextBlock).Font(Font("Regular", 12)).ColorAndOpacity(Red()).Text(LOCTEXT("Sub", "Developer's bench. Not part of the game."))
+							]
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SAssignNew(List, SVerticalBox)
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)
+							[
+								SNew(STextBlock).Font(Font("Bold", 13)).ColorAndOpacity(Red()).AutoWrapText(true).Text_Lambda([this] { return Said; })
+									.Visibility_Lambda([this] { return Said.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+							[
+								SNew(STextBlock).Font(Font("Regular", 11)).ColorAndOpacity(Soft()).AutoWrapText(true)
+									.Text_Lambda([this]
+									{
+										return Page == Arms
+											? LOCTEXT("KeysThree", "Q E for the other pages.  W S to choose.  A D to show one kind.  Enter gives you the weapon and puts it in your hands; once it is yours, it gives rounds for it.  F6 or Esc closes.  What you take here is kept with your game.")
+											: Page == Missions
+											? LOCTEXT("KeysTwo", "Q E for the other pages.  W S to choose.  A D to change.  Enter to do it.  F6 or Esc closes.  A mission started here is a real one: it ends the one you are on, is saved with your game, and pays when it is done.")
+											: LOCTEXT("Keys", "Q E for the other pages.  W S to choose.  A D to change.  Enter to do it.  F6 or Esc closes.  Blows go to the locked enemy, or the nearest.");
+									})
+							]
+						]
+					]
+				]
+			]
+		]
+	];
+	Fill();
+}
+
+void SDHEnemyTestMenu::FillCombat()
+{
+	using namespace DHTestInk;
 	const TWeakObjectPtr<UDHCombatTestSubsystem> S = Owner;
+	Gaps = {3, 6, 9, 11, 17};
 	static const float Healths[] = {25.f, 50.f, 100.f, 200.f, 400.f, 1000.f, 5000.f};
 
 	Lines.Add({LOCTEXT("Type", "Enemy type"),
@@ -98,53 +168,234 @@ void SDHEnemyTestMenu::Construct(const FArguments& InArgs)
 	Lines.Add({LOCTEXT("Dragon", "Dragon's Fire"), [S] { return S.IsValid() && S->HasDragon() ? LOCTEXT("Carried", "Carried") : LOCTEXT("NotCarried", "Not carried"); }, [S](int32) { if (S.IsValid()) { S->ToggleDragon(); } },
 		[S] { if (S.IsValid()) { S->ToggleDragon(); } }});
 
-	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+}
+
+void SDHEnemyTestMenu::FillMissions()
+{
+	using namespace DHTestInk;
+	struct FMain { FName Id; FText Name; TArray<TPair<FName, FText>> Parts; };
+	const TSharedRef<TArray<FMain>> Mains = MakeShared<TArray<FMain>>();
+	for (const FDHMissionDef& D : FDHMissionBook::Get().Missions)
+	{
+		if (const FDHStoryDef* Plot = D.Story.IsNone() ? nullptr : FDHStoryBook::Get().Story(D.Story))
+		{
+			FMain& M = Mains->AddDefaulted_GetRef();
+			M.Id = D.Id;
+			M.Name = D.Name;
+			for (const FDHStoryState& State : Plot->States)
+			{
+				if (!State.Part.IsEmpty())
+				{
+					M.Parts.Emplace(State.Id, State.Part);
+				}
+			}
+			if (M.Parts.IsEmpty())
+			{
+				M.Parts.Emplace(NAME_None, LOCTEXT("Whole", "From the beginning"));
+			}
+		}
+	}
+	Gaps = {2, 3};
+	if (Mains->IsEmpty())
+	{
+		Lines.Add({LOCTEXT("NoMissions", "There are no main missions yet"), nullptr, nullptr, nullptr});
+		return;
+	}
+	Story = FMath::Clamp(Story, 0, Mains->Num() - 1);
+	Part = FMath::Clamp(Part, 0, (*Mains)[Story].Parts.Num() - 1);
+	const TWeakObjectPtr<UDHCombatTestSubsystem> S = Owner;
+	const auto Jobs = [S] { return S.IsValid() ? UDHMissionSubsystem::Get(S.Get()) : nullptr; };
+	Lines.Add({LOCTEXT("Main", "Mission"), [this, Mains] { return (*Mains)[Story].Name; }, [this, Mains](int32 D) { Story = (Story + D + Mains->Num()) % Mains->Num(); Part = 0; Said = FText::GetEmpty(); }, nullptr});
+	Lines.Add({LOCTEXT("Part", "Begin"), [this, Mains] { return (*Mains)[Story].Parts[Part].Value; },
+		[this, Mains](int32 D) { const int32 N = (*Mains)[Story].Parts.Num(); Part = (Part + D + N) % N; Said = FText::GetEmpty(); }, nullptr});
+	Lines.Add({LOCTEXT("StartNow", "Start it now"), nullptr, nullptr, [this, Mains, Jobs, S]
+	{
+		UDHMissionSubsystem* M = Jobs();
+		if (!M)
+		{
+			return;
+		}
+		Said = M->WhyNotStart();
+		if (Said.IsEmpty())
+		{
+			const TSharedRef<SWidget> Keep = AsShared();
+			const FName Id = (*Mains)[Story].Id, State = (*Mains)[Story].Parts[Part].Key;
+			S->ToggleMenu();		// first the keys go back to the game: a story may want them at once
+			if (!M->StartAt(Id, State) && !S->IsMenuOpen())
+			{
+				UDHSaveSubsystem::Tell(M, LOCTEXT("NotBegun", "The mission could not be started here. Get out into the open and try again."));
+			}
+		}
+	}});
+	Lines.Add({LOCTEXT("GiveBack", "End the present mission"), [Jobs]
+	{
+		const UDHMissionSubsystem* M = Jobs();
+		return M && M->Active() ? M->Active()->Name : LOCTEXT("NoneOn", "None");
+	}, nullptr, [this, Jobs]
+	{
+		UDHMissionSubsystem* M = Jobs();
+		if (M && M->Active())
+		{
+			Said = M->WhyNotStart();
+			if (Said.IsEmpty())
+			{
+				M->GiveUp();
+			}
+		}
+	}});
+}
+
+void SDHEnemyTestMenu::FillArms()
+{
+	UDHArsenal* All = Owner.IsValid() ? UDHArsenal::Get(Owner.Get()) : nullptr;
+	if (!All)
+	{
+		return;
+	}
+	const TWeakObjectPtr<UDHArsenal> S = All;
+	const auto InHand = [S](const UDHWeaponData* D)
+	{
+		TActorIterator<ADHAvocet> It(S->GetWorld());
+		if (const int32 Slot = It ? It->Arms->Carried.IndexOfByKey(D) : INDEX_NONE; Slot != INDEX_NONE && !It->IsHidden())
+		{
+			It->Arms->Draw(Slot);
+		}
+	};
+	TArray<EDHArmKind> Kinds;
+	for (const UDHWeaponData* W : All->All())
+	{
+		Kinds.AddUnique(W->Kind);
+	}
+	Kind = FMath::Clamp(Kind, -1, Kinds.Num() - 1);
+	Lines.Add({LOCTEXT("ArmKind", "Show"), [this, Kinds] { return Kinds.IsValidIndex(Kind) ? UDHArsenal::KindName(Kinds[Kind], true) : LOCTEXT("ArmAll", "All weapons"); },
+		[this, N = Kinds.Num() + 1](int32 D) { Kind = (Kind + 1 + D + N) % N - 1; Again(); }, nullptr});
+	Gaps.Add(1);
+	const UDHWeaponData* Before = nullptr;
+	TArray<FName> Shown;
+	for (const UDHWeaponData* W : All->All())
+	{
+		if (Kinds.IsValidIndex(Kind) && W->Kind != Kinds[Kind])
+		{
+			continue;
+		}
+		if (Before && Before->Kind != W->Kind)
+		{
+			Gaps.Add(Lines.Num());
+		}
+		Before = W;
+		const FName Id = UDHArsenal::IdOf(W);
+		Shown.Add(Id);
+		Lines.Add({W->DisplayName, [S, Id]
+		{
+			const UDHWeaponData* D = S.IsValid() ? S->Find(Id) : nullptr;
+			if (!D || !S->Owns(Id))
+			{
+				return LOCTEXT("ArmNone", "not yours");
+			}
+			return D->HasRounds() ? FText::Format(D->bThrown ? LOCTEXT("ArmLeft", "{0} left") : LOCTEXT("ArmRounds", "{0} rounds"), S->Rounds(Id)) : LOCTEXT("ArmYours", "yours");
+		}, nullptr, [this, S, Id, InHand]
+		{
+			const UDHWeaponData* D = S.IsValid() ? S->Find(Id) : nullptr;
+			if (!D)
+			{
+				Said = LOCTEXT("ArmGone", "There is no such weapon.");
+			}
+			else if (!S->Owns(Id))
+			{
+				Said = S->Grant(Id) ? FText::Format(LOCTEXT("ArmGiven", "{0}: yours now. It is on your wheel."), D->DisplayName) : FText::Format(LOCTEXT("ArmRefused", "{0} could not be added."), D->DisplayName);
+				InHand(D);
+			}
+			else if (!D->HasRounds())
+			{
+				Said = FText::Format(LOCTEXT("ArmTwice", "You have the {0} already. One is enough."), D->DisplayName);
+				InHand(D);
+			}
+			else
+			{
+				const int32 N = S->AddRounds(Id, FMath::Max(D->Pack, D->bThrown ? 1 : D->Capacity));
+				Said = N > 0 ? FText::Format(LOCTEXT("ArmMore", "{0}: {1} more, {2} in all."), D->DisplayName, N, S->Rounds(Id)) : FText::Format(LOCTEXT("ArmFull", "{0}: the pouch is full."), D->DisplayName);
+				InHand(D);
+			}
+		}});
+	}
+	Gaps.Add(Lines.Num());
+	Lines.Add({LOCTEXT("ArmEvery", "Give me all of these"), nullptr, nullptr, [this, S, Shown]
+	{
+		int32 N = 0;
+		for (const FName Id : Shown)
+		{
+			N += S.IsValid() && S->Grant(Id) ? 1 : 0;
+		}
+		Said = N > 0 ? FText::Format(LOCTEXT("ArmManyGiven", "{0} {0}|plural(one=weapon,other=weapons) added."), N) : LOCTEXT("ArmHadAll", "You had them all already.");
+	}});
+	Lines.Add({LOCTEXT("ArmFill", "Fill the pouches of these"), nullptr, nullptr, [this, S, Shown]
+	{
+		int32 N = 0;
+		for (const FName Id : Shown)
+		{
+			N += S.IsValid() ? S->AddRounds(Id, S->Room(Id)) : 0;
+		}
+		Said = N > 0 ? FText::Format(LOCTEXT("ArmFilled", "{0} {0}|plural(one=round,other=rounds) added."), N) : LOCTEXT("ArmWasFull", "Every pouch is full, or you own none of these.");
+	}});
+	Lines.Add({LOCTEXT("ArmMarks", "Marks for the shops"), [S] { const UDHPlayerProgress* P = S.IsValid() ? UDHPlayerProgress::Get(S.Get()) : nullptr; return FText::AsNumber(P ? P->GetMarks() : 0); }, nullptr, [this, S]
+	{
+		if (UDHPlayerProgress* P = S.IsValid() ? UDHPlayerProgress::Get(S.Get()) : nullptr)
+		{
+			P->Earn(1000, 0);
+			Said = LOCTEXT("ArmPaid", "1000 marks added.");
+		}
+	}});
+}
+
+void SDHEnemyTestMenu::Again()
+{
+	const int32 At = Cursor;
+	Fill();
+	Cursor = FMath::Clamp(At, 0, FMath::Max(Lines.Num() - 1, 0));
+}
+
+void SDHEnemyTestMenu::Fill()
+{
+	Lines.Reset();
+	Gaps.Reset();
+	Said = FText::GetEmpty();
+	Page == Arms ? FillArms() : Page == Missions ? FillMissions() : FillCombat();
+	Cursor = 0;
+	List->ClearChildren();
 	for (int32 i = 0; i < Lines.Num(); ++i)
 	{
-		List->AddSlot().AutoHeight().Padding(0, i == 3 || i == 6 || i == 9 || i == 11 || i == 17 ? 12 : 2, 0, 0)[Row(i)];
+		List->AddSlot().AutoHeight().Padding(0, Gaps.Contains(i) ? 10 : 1, 0, 0)[Row(i)];
 	}
+}
 
-	ChildSlot.HAlign(HAlign_Fill).VAlign(VAlign_Fill)
-	[
-		// laid out for a 900 pixel tall window and scaled to whatever the window is
-		SNew(SScaleBox).Stretch(EStretch::UserSpecified).UserSpecifiedScale_Lambda([this]
-		{
-			return FMath::Max(GetCachedGeometry().GetLocalSize().Y / 900.f, 0.5f);
-		})
-		.HAlign(HAlign_Left).VAlign(VAlign_Center)
+void SDHEnemyTestMenu::Turn(int32 To)
+{
+	To = (To + Pages) % Pages;
+	if (To != Page)
+	{
+		Page = To;
+		Fill();
+	}
+}
+
+/** The name of a page, over its list: the open one in ink with a red line under it. */
+TSharedRef<SWidget> SDHEnemyTestMenu::Head(int32 Which, const FText& Name)
+{
+	using namespace DHTestInk;
+	return SNew(SButton).ButtonStyle(Bare()).ContentPadding(0).IsFocusable(false).Cursor(EMouseCursor::Hand)
+		.OnClicked_Lambda([this, Which] { Turn(Which); return FReply::Handled(); })
 		[
-			SNew(SBox).Padding(FMargin(36, 0, 0, 0))
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Ink()).Padding(4)
-				[
-					SNew(SBorder).BorderImage(Flat()).BorderBackgroundColor(Paper()).Padding(FMargin(26, 22, 26, 20))
-					[
-						SNew(SBox).WidthOverride(430)
-						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()
-							[
-								SNew(STextBlock).Font(Font("Black", 24)).ColorAndOpacity(Ink()).Text(LOCTEXT("Title", "Combat test"))
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 14)
-							[
-								SNew(STextBlock).Font(Font("Regular", 12)).ColorAndOpacity(Red()).Text(LOCTEXT("Sub", "Developer's bench. Not part of the game."))
-							]
-							+ SVerticalBox::Slot().AutoHeight()
-							[
-								List
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0, 18, 0, 0)
-							[
-								SNew(STextBlock).Font(Font("Regular", 11)).ColorAndOpacity(Soft()).AutoWrapText(true)
-									.Text(LOCTEXT("Keys", "W S to choose.  A D to change.  Enter to do it.  F6 or Esc closes.  Blows go to the locked enemy, or the nearest."))
-							]
-						]
-					]
-				]
+				SNew(STextBlock).Font(Font("Black", 24)).Text(Name)
+					.ColorAndOpacity_Lambda([this, Which] { return FSlateColor(Page == Which ? Ink() : Soft().CopyWithNewOpacity(0.55f)); })
 			]
-		]
-	];
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 1, 0, 0)
+			[
+				SNew(SBox).HeightOverride(3)[SNew(SImage).Image(Flat()).ColorAndOpacity_Lambda([this, Which] { return FSlateColor(Page == Which ? Red() : FLinearColor::Transparent); })]
+			]
+		];
 }
 
 TSharedRef<SWidget> SDHEnemyTestMenu::Row(int32 Index)
@@ -167,7 +418,7 @@ TSharedRef<SWidget> SDHEnemyTestMenu::Row(int32 Index)
 			return FReply::Handled();
 		});
 	B->SetContent(
-		SNew(SBorder).BorderImage(Flat()).Padding(FMargin(10, 6))
+		SNew(SBorder).BorderImage(Flat()).Padding(FMargin(10, 3))
 			.BorderBackgroundColor_Lambda([this, Index] { return FSlateColor(Cursor == Index ? Wash() : FLinearColor::Transparent); })
 			.OnMouseMove_Lambda([this, Index](const FGeometry&, const FPointerEvent&) { Cursor = Index; return FReply::Unhandled(); })
 		[
@@ -183,12 +434,12 @@ TSharedRef<SWidget> SDHEnemyTestMenu::Row(int32 Index)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
 				// lines that do something are set heavier than lines that only hold a value
-				SNew(STextBlock).Font(Font(bDoes && !bSteps ? "Bold" : "Regular", 15)).Text(L.Name)
+				SNew(STextBlock).Font(Font(bDoes && !bSteps ? "Bold" : "Regular", 14)).Text(L.Name)
 					.ColorAndOpacity_Lambda([this, Index] { return FSlateColor(Cursor == Index ? Ink() : Soft()); })
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Font(Font("Bold", 15)).ColorAndOpacity(Ink())
+				SNew(STextBlock).Font(Font("Bold", 14)).ColorAndOpacity(Ink())
 					.Text_Lambda([this, Index, bSteps]
 					{
 						const FText V = Lines[Index].Value ? Lines[Index].Value() : FText::GetEmpty();
@@ -203,7 +454,8 @@ void SDHEnemyTestMenu::Step(int32 Index, int32 Direction)
 {
 	if (Lines.IsValidIndex(Index) && Lines[Index].Step)
 	{
-		Lines[Index].Step(Direction);
+		const TFunction<void(int32)> Go = Lines[Index].Step;		// it may write the list anew
+		Go(Direction);
 	}
 }
 
@@ -211,7 +463,8 @@ void SDHEnemyTestMenu::Do(int32 Index)
 {
 	if (Lines.IsValidIndex(Index) && Lines[Index].Do)
 	{
-		Lines[Index].Do();
+		const TFunction<void()> Go = Lines[Index].Do;
+		Go();
 	}
 }
 
@@ -226,6 +479,13 @@ FReply SDHEnemyTestMenu::OnKeyDown(const FGeometry& Geo, const FKeyEvent& Event)
 	else if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down)
 	{
 		Cursor = (Cursor + 1) % N;
+	}
+	else if (K == EKeys::Q || K == EKeys::E || K == EKeys::Gamepad_LeftShoulder || K == EKeys::Gamepad_RightShoulder)
+	{
+		if (!Event.IsRepeat())
+		{
+			Turn(Page + (K == EKeys::Q || K == EKeys::Gamepad_LeftShoulder ? -1 : 1));
+		}
 	}
 	else if (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left)
 	{

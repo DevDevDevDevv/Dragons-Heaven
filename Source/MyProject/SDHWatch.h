@@ -69,8 +69,8 @@ private:
 	void Mirror();
 	/** The pages about machines, which have the hangar behind them. */
 	bool AtHangar() const { return Page == EDHWatchPage::Mech || Page == EDHWatchPage::Works; }
-	/** Lends the view to the hangar and takes it back, behind a sheet of paper. */
-	void Lend(float Delta);
+	/** Asks for the hangar or for the way back, and moves the sheets as far as the glass of the watch is open. */
+	void Lend(const FVector2f& Size);
 	bool AtClothes() const { return Page == EDHWatchPage::Things && Shelf == EDHShelf::Clothing; }
 	/** The numbers of a machine, and beside them what they would be with another part. */
 	TSharedRef<SWidget> Numbers(FName Of, TFunction<FName()> With);
@@ -97,8 +97,8 @@ private:
 	TSharedPtr<SScrollBox> Rail;
 	int32 Picked = 0, Tint = 0, Outfit = 0;
 	FDHTurnHer Turning;
-	bool bDirty = false, bNoBay = false, bDrags = false;
-	float Wait = 0.f, Shown = 0.f, Hand = 0.f, Veil = 0.f;
+	bool bDirty = false, bNoBay = false, bDrags = false, bSheet = false, bAway = false;
+	float Wait = 0.f, Shown = 0.f, Hand = 0.f, Go = 0.f;
 	FDelegateHandle Handles[4];
 };
 }
