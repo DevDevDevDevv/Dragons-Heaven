@@ -1,11 +1,27 @@
 import wave,struct,json,os,shutil,array
-N='ArtCollection/FX/Sounds/SW_DH_%s.wav'; O='Saved/Team/agent5/sound/old/SW_DH_%s.wav'; D='Saved/Team/agent5/sound/page/'
+N='ArtCollection/FX/Sounds/SW_DH_%s.wav'; O='Saved/Team/agent5/sound/old/SW_DH_%s.wav'; D='Saved/Team/agent5/sound/page/'; M='Saved/Team/agent5/sound/mix/SW_DH_%s.wav'
+P=lambda n: M%n if os.path.exists(M%n) else N%n
+def rd(p):
+    w=wave.open(p); a=array.array('h',w.readframes(w.getnframes())); c=w.getnchannels(); return [sum(a[i:i+c])/c for i in range(0,len(a),c)],w.getframerate()
+def mix(name,parts,t0=0,secs=0):
+    L=[(rd(p),v) for p,v in parts]; r=L[0][0][1]; n=max(len(x[0][0]) for x in L); y=[0.]*n
+    for (a,q),v in L:
+        assert q==r
+        for i,x in enumerate(a): y[i]+=x*v
+    if secs: y=y[int(t0*r):int((t0+secs)*r)]
+    k=.95*32767/max(max(map(abs,y)),1); os.makedirs('Saved/Team/agent5/sound/mix',exist_ok=True)
+    w=wave.open(M%name,'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(r); w.writeframes(array.array('h',[int(max(-1,min(1,x*k/32767))*32767) for x in y]).tobytes()); w.close()
+BL=[('Fist on cloth','Fist','Cloth',0),('Fist on a helmet','Fist','Helmet',0),('Palm on skin','Palm','Skin',0),('Elbow on leather','Elbow','Leather',1),('Knee on cloth','Knee','Cloth',1),('Kick on plate','Foot','Plate',1),('Staff on plate','Shaft','Plate',1),('Shoulder into somebody','Shoulder','Leather',1)]
+for nm,t,o,h in BL:
+    for i in range(2):
+        e='_2' if i else ''; mix('Mix%s%s%s'%(t,o,e),[(N%('Blow'+t+e),1.),(N%('On'+o+e),.7)]+([(N%('BlowHeavy'+e),.85)] if h else []))
 G=[('Guns in the hand',[('Signal pistol','FootPistol','FootPistol',3),('Dust gun','FootGun','FootGun',3),('Repeater, a burst','FootRepeater','FootRepeater',5)]),
 ('Guns of the machines',[('Autocannon, a burst','GunAuto','GunAuto',4),('Shell gun','GunShell','GunShell',3),('Siege gun','GunSiege','GunSiege',2),('Missile','MissileOut','MissileOut',3),('Beam','Beam','Beam',2)]),
 ('Where shots land',[('On steel','', 'ShotSteel',4),('In sand','','ShotSand',4),('On stone','','ShotStone',3),('In somebody','','ShotBody',4),('Past your head','','ShotPast',4),('Shell blast','BlastShell','BlastShell',3)]),
 ('Takeoff',[('Airship, from outside','ShipLift','ShipLift',1),('Airship, from inside','ShipLift','ShipLiftIn',1),('Airship lands','ShipLand','ShipLand',1),('Your machine jumps','Jump','Jump',2),('Your machine boosts','BoostStart','BoostStart',2),('It lands','LandHeavy','LandHeavy',2)]),
 ('Speeder',[('Start','PowerUp','SkimStart',1),('Riding, slow','LoopSkim','LoopSkim',1),('Riding, full load','LoopSkim','LoopSkimHigh',1),('Boost','BoostStart','SkimBurst',2),('Wind in your ears','','LoopRush',1)]),
-('Takedowns',[('Grab','','TakeGrab',3),('Blow','HitHeavy1','TakeBlow',4),('Joint','','TakeBone',3),('Hold','','TakeChoke',2),('He drops','BodyFall','TakeDrop',3)])]
+('Takedowns',[('Grab','','TakeGrab',3),('Blow','HitHeavy1','TakeBlow',4),('Joint','','TakeBone',3),('Hold','','TakeChoke',2),('He drops','BodyFall','TakeDrop',3)]),
+('Blows, coming with build 30',[(nm,'HitHeavy1' if h else 'HitLight1','Mix'+t+o,2) for nm,t,o,h in BL]+[('Into a wall','','OnWall',3)])]
 def env(p,span,n=150):
     w=wave.open(p); a=array.array('h',w.readframes(w.getnframes())); r=w.getframerate(); k=int(span*r/n)
     return [round(max((abs(v) for v in a[i*k:(i+1)*k]),default=0)/32768,2) for i in range(n)]
@@ -16,10 +32,10 @@ for title,rows in G:
     R=[]
     for name,o,n,t in rows:
         files=[n+('_%d'%(i+1) if i else '') for i in range(t)]
-        for f in files: shutil.copyfile(N%f,D+f+'.wav')
+        for f in files: shutil.copyfile(P(f),D+f+'.wav')
         if o: shutil.copyfile(O%o,D+'old_'+o+'.wav')
-        span=max(long(N%n),long(O%o) if o else 0)
-        R.append(dict(name=name,old='old_'+o if o else '',new=files,eo=env(O%o,span) if o else [],en=env(N%n,span),burst=(9 if n=='FootRepeater' else 8 if n=='GunAuto' else 1),gap=.11 if n=='FootRepeater' else .13))
+        span=max(long(P(n)),long(O%o) if o else 0)
+        R.append(dict(name=name,old='old_'+o if o else '',new=files,eo=env(O%o,span) if o else [],en=env(P(n),span),burst=(9 if n=='FootRepeater' else 8 if n=='GunAuto' else 1),gap=.11 if n=='FootRepeater' else .13))
     out.append(dict(title=title,rows=R))
 json.dump(out,open(D+'sounds.json','w'))
 print(sum(os.path.getsize(D+f) for f in os.listdir(D))/1e6,'MB',len(os.listdir(D)))

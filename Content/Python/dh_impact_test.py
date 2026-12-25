@@ -1,0 +1,68 @@
+"""What is heard, felt and seen of blows and bullets (DHImpact): the picture is taken in the very moment something shows.
+
+    import dh_impact_test as t
+    t.fire()     # eight with guns: under fire, and the warning before a precise shot
+    t.blows()    # six who strike: every blow by what strikes and what it meets, how long she is held still, how it sounds"""
+import re
+import unreal
+import dh_play as p
+import dh_fight_test as f
+import dh_many_test as m
+from dh_watch_test import say
+from dh_interact_test import check
+from dh_sound_test import tape
+
+G = {}
+nerves = lambda: p.sub(unreal.DHSuppression)
+num = lambda what: float((re.search(what + r' (-?[\d.]+)', str(nerves().report())) or [0, 0])[1])
+
+
+def watch(dt):
+    if not p.world() or not p.me() or not nerves():
+        return
+    share = unreal.DHSuppression.get_share(p.me())
+    G['top'] = max(G.get('top', 0), share)
+    G['over'] = G.get('over', 0) + (dt if share > .6 else 0)
+    G['all'] = G.get('all', 0) + dt
+    for name, now in (('hot', share > .5), ('aimed', num('aiming') > 0 and share < .3)):
+        G[name + '_t'] = G.get(name + '_t', 0) + dt if now else 0
+        if G[name + '_t'] > .3 and G.get(name, 0) < 2:
+            G[name] = G.get(name, 0) + 1
+            G[name + '_t'] = -2
+            p.shot('impact_%s_%d_' % (name, G[name]))()
+    if G.get('do') == 'fights':
+        men = m.G.get('men', [])
+        G['c'] = G.get('c', 0) + dt
+        if men and G['c'] > .38:
+            G['c'], G['n'] = 0, G.get('n', 0) + 1
+            at = p.me().get_actor_location()
+            o = min(men, key=lambda q: (q.get_actor_location() - at).length()).get_actor_location() - at
+            p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=unreal.MathLibrary.conv_vector_to_rotator(o).yaw))
+            f.fighter().press(unreal.DHFightInput.HEAVY if G['n'] % 3 == 0 else unreal.DHFightInput.LIGHT)
+
+
+def run(steps, end):
+    G.clear()
+    f._go(sorted([(.3, lambda: f.put(p.me(), 0, 0, 0)), (.4, lambda: m.strong(True)), (.5, lambda: G.update(hook=unreal.register_slate_post_tick_callback(watch)))] + steps
+        + [(end, lambda: say(str(nerves().report()))), (end + .1, m.gone), (end + .2, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), m.strong(False))), (end + .6, lambda: None)], key=lambda q: q[0]), game=False)
+
+
+def fire():
+    run([(6, m.lay('rifles', 8))] + tape('fire', 12)(9) + [(29.5, lambda: (say('most %.2f, over .6 for %.0f %% of the time' % (G.get('top', 0), 100 * G.get('over', 0) / max(G.get('all', 1), 1))),
+        check(G.get('top', 0) > .25, 'under fire she feels it: %.2f' % G.get('top', 0)), check(num('warnings') > 0, 'warned before precise shots: %d' % num('warnings')),
+        check(num('shortest') >= .85 or not num('warnings'), 'the shortest warning: %.2f s' % num('shortest'))))], 30)
+
+
+def blows():
+    def told():
+        r = str(nerves().report()).split('|')[1]
+        kinds = re.findall(r'(\w+)/(\w+) (\d+)', r)
+        check(sum(int(k[2]) for k in kinds) > 8, 'blows heard: ' + r)
+        check(len({k[0] for k in kinds}) > 2, 'different things strike: ' + ' '.join(sorted({k[0] for k in kinds})))
+        check(len({k[1] for k in kinds}) > 1, 'they meet different things: ' + ' '.join(sorted({k[1] for k in kinds})))
+        check(num('held at most') <= .19, 'held still for at most %.2f s in a second' % num('held at most'))
+    run([(6, m.lay('blades', 6)), (8, lambda: G.update(do='fights'))] + tape('blows', 8)(9) + [(q, p.shot('impact_blow_%d_' % q)) for q in (11, 14, 17)] + [(21, lambda: G.update(do='')), (21.2, told)], 22)
+
+
+fire.long, blows.long = 60, 50
+TESTS = [fire, blows]

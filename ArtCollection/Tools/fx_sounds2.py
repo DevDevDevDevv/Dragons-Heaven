@@ -832,10 +832,10 @@ def OnWall(i):
     """a back against a wall: the wall answers, something trickles"""
     x = np.zeros(N(.9))
     put(x, blast(6. + i, 1.1), 0, .5)
-    put(x, sub(.5, 96, 38, .03, .09, 2.6), 0, .75)
-    put(x, band(noise(.2), 160, 1400) * dec(.2, .035, .001), 0, 1.6)
-    put(x, clack(.2, 430 + 60 * i, .02, 460 + i, .5), .012, .4)
-    put(x, grit(.8, .12, .2, 1500, 8000, 380), .05, .35)
+    put(x, sub(.5, 96, 38, .03, .09, 2.6), 0, .42)
+    put(x, band(noise(.2), 160, 1400) * dec(.2, .035, .001), 0, 2.6)
+    put(x, clack(.2, 430 + 60 * i, .02, 460 + i, .5), .012, .8)
+    put(x, grit(.8, .12, .2, 1500, 8000, 380), .05, .5)
     return x
 
 

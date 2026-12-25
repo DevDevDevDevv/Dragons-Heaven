@@ -558,10 +558,12 @@ Two figures in one shared frame, drawn together in Blender, checked for contact 
 | Bullets that land, strike, pass | `FDHSound` (section 13) | New in build 28 |
 | Suppression, warning before a precise shot | nothing | NEW |
 
-### One place, one table: `DHImpact.h/.cpp`, `Content/DragonsHeaven/Data/impacts.json`
+### One place: `DHImpact.h/.cpp` (blows in build 30)
 Agreed with Agent 2 on 24 December, 22:12, header for build 29:
-- `static void FDHImpact::Blow(const FDHHit& Hit, AActor* By, AActor* On, EDHReel Reel)`: called at the end of `DHFightComponent::Land`. The tool (fist, palm, elbow, knee, foot, shoulder, shaft, point, butt) comes from the move and its limb.
-- `static void FDHImpact::Move(FName Cue, const AActor* Who, const FVector& At, float Weight)`: grips, cloth, steps, the swing through the air, a body on the floor or against a wall.
+- `static float FDHImpact::Blow(const FDHHit& Hit, AActor* By, AActor* On, float Stop, float Shake)`: called once for every blow that lands or meets a guard, before `DHFightComponent::Land`. Stop and Shake are the move's own numbers, the tool is `FDHHit::Tool`. Gives back how long both hang still: 0 for light blows.
+- `static void FDHImpact::Move(FName Cue, const AActor* Who, const FVector& At, float Weight)`: Grip, Cloth, Shove, Disarm, Air, AirHeavy, Wall, Floor.
+- The volumes are kept with the recordings (`LOUDER` in `dh_sounds.py`, set with `dh_sounds.loud()`), so balancing needs neither a build nor an import; a table of its own turned out to be unnecessary.
+- Never import over a sound that has been played since Unreal was started: the game holds it for good and Unreal ends at once (happened on 24 December, 22:24). `dh_sounds` refuses to.
 
 It works out the surface, takes the row, plays the two sounds (the tool and the surface are layers, so 10 tools and 6 surfaces need 16 recordings instead of 60), pauses, jolts, makes dust or sparks. `Land` and `Parry` keep their judging and only call this at the end. **Nobody else plays sounds or shakes for a blow.**
 - **Surface:** `UDHVitalsComponent::Shell` (`EDHShell` Cloth, Leather, Plate, from `factions.json`, Agent 2), plus the part of the body: a head under plate is a helmet. For the player from the garments (AGENT 3: a word `"surface"` for each garment? Missing means Cloth).
