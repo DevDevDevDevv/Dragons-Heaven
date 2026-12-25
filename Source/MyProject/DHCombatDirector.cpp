@@ -20,7 +20,7 @@ namespace DHDirector
 	/** Between two blows of different men, between a blow and a careful shot, and after she was struck, before anything new begins. */
 	constexpr double Blows = 0.45, Apart = 0.5, Mercy = 0.35;
 	/** After somebody has hit her, seconds until the blow of another may land. */
-	constexpr double Breath = 1.15;
+	constexpr double Breath = 1.4;
 	/** From where she does not look, one begins at most this often. */
 	constexpr double Behind = 1.2;
 	/** The two rings of those who wait, cm. */
@@ -303,7 +303,8 @@ bool UDHCombatDirector::MayStrike(const ADHFighter* Who, const AActor* On, float
 			Mine = &T;
 		}
 		else if (T.On == On && ((T.What == EDHClaim::Blow && T.bStruck && FMath::Abs(T.Lands - Then) < DHDirector::Blows)
-			|| (T.What == EDHClaim::Precise && FMath::Abs(T.Lands - Then) < DHDirector::Apart)))
+			|| (T.What == EDHClaim::Precise && FMath::Abs(T.Lands - Then) < DHDirector::Apart)
+			|| (T.What == EDHClaim::Burst && Now - T.Since < 0.9)))		// a burst at her is let out first: it is short
 		{
 			return false;
 		}
@@ -314,7 +315,7 @@ bool UDHCombatDirector::MayStrike(const ADHFighter* Who, const AActor* On, float
 		return false;
 	}
 	const UDHCombatComponent* C = On->FindComponentByClass<UDHCombatComponent>();
-	if (V && V->SinceHit() + In < DHDirector::Breath && (!C || C->GetLastHit().Causer != Who))
+	if (V && V->SinceHit() + In < DHDirector::Breath * (V->GetFraction() < 0.4f ? 1.35 : 1.) && (!C || C->GetLastHit().Causer != Who))
 	{
 		return false;
 	}
@@ -327,6 +328,12 @@ bool UDHCombatDirector::MayStrike(const ADHFighter* Who, const AActor* On, float
 bool UDHCombatDirector::IsBlowDue(const AActor* On) const
 {
 	const double Now = GetWorld()->GetTimeSeconds();
+	const UDHVitalsComponent* V = UDHVitalsComponent::Of(On);
+	const UDHCombatComponent* C = V && V->SinceHit() < 0.55f ? On->FindComponentByClass<UDHCombatComponent>() : nullptr;
+	if (C && C->GetLastHit().Kind != EDHHitKind::Bullet && C->GetLastHit().Kind != EDHHitKind::Energy)
+	{
+		return true;		// it has just landed
+	}
 	return Turns.ContainsByPredicate([On, Now](const FTurn& T) { return T.On == On && T.What == EDHClaim::Blow && T.bStruck && FMath::Abs(T.Lands - Now) < 0.65; });
 }
 

@@ -27,7 +27,12 @@ def _tick(dt):
     L['t'] += dt
     L['since'] += dt
     now = v.get_editor_property('health')
-    was, L['h'] = L.get('h', now), now
+    if (L.get('h') or 0) > 5000 and v.get_editor_property('max_health') < 5000:
+        v.set_max_health(1000000.0, True)          # a level gained has set her health anew: that is no blow
+        now = 1000000.0
+        L['h'] = None
+        L['shown'] = FULL
+    was, L['h'] = (L.get('h') or now), now
     down = was - now
     if down > 300:
         near = sorted((round((m.get_actor_location() - me.get_actor_location()).length() / 100), str(m.unit)) for m in L.get('men', []) if m)[:3]
@@ -72,10 +77,16 @@ def begin():
     L['hook'] = unreal.register_slate_post_tick_callback(_tick)
 
 
-def tell(what):
+def tell(what, tally=True):
     s, h, t = L['shots'], L['hits'], max(L['t'], .01)
     say('LIFE %s: %.0f s, %d shots from %.0f m on average, %d hits (%.0f %%), %.1f health a second, lowest %.0f, fallen %d times%s' % (
         what, t, s, L['far'] / max(s, 1), h, 100.0 * h / max(s, 1), L['lost'] / t, L['low'], len(L['falls']), ' at ' + ', '.join('%.0f' % f for f in L['falls'][:8]) if L['falls'] else ''))
+    try:
+        k = str(p.sub(unreal.DHCombatDirector).tally()).split('|') if tally else None
+        if k:
+            say('   of these %s blows and %s shots, %s from where she does not look' % (k[0], k[1], k[5]))
+    except Exception as e:
+        say('   no tally: %s' % e)
     r = dict(shots=s, hits=h, share=h / max(s, 1), rate=L['lost'] / t, falls=len(L['falls']))
     keep = L['guns']
     _new()

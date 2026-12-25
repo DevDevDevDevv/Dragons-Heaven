@@ -135,7 +135,7 @@ def phase(do):
 def tell(kind, n, do):
     def go():
         S = G.pop('S')
-        r = life.tell('%s %d, she %s' % (kind, n, do))
+        r = life.tell('%s %d, she %s' % (kind, n, do), False)
         note('--- %s %d, she %s: %d shots, %d hits, %.1f health a second, fallen %d times' % (kind, n, do, r['shots'], r['hits'], r['rate'], r['falls']))
         life.end()
         t = max(S['t'], .1)
