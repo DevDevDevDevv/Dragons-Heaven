@@ -201,6 +201,8 @@ private:
 	int32 Blows = 0;
 	float NextFeint = 2.f, FeintLeft = 0.f;
 	bool bSeenBlow = false, bBroke = false;
+	/** Clock from which he may jump aside again. */
+	float DodgeFrom = 0.f;
 	/** Whoever has learned to fight notices what she does again and again: her last blows and when they came, and whether this one is no news. */
 	bool Reads(const ADHFighter* Me, const AActor* E);
 	TArray<TPair<FName, float>> Studied;

@@ -581,7 +581,11 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 
 	// ---- a blow on its way is met: with the guard, with a step aside, or with the face
 	const UDHCombatComponent* Theirs = E->FindComponentByClass<UDHCombatComponent>();
-	const bool bBlow = Theirs && Theirs->GetState() == EDHCombatState::Attack && Gap < 260.f && (E->GetActorForwardVector() | -Dir) > 0.4f;
+	// only he whom it is meant for minds it, not everybody who stands about
+	const UDHFightComponent* Hers = E->FindComponentByClass<UDHFightComponent>();
+	const AActor* Meant = Hers ? Hers->GetAim() : nullptr;
+	const float Before = E->GetActorForwardVector() | -Dir;
+	const bool bBlow = Theirs && Theirs->GetState() == EDHCombatState::Attack && Gap < 260.f && (Meant ? Meant == Me && Before > 0.2f : Before > 0.75f);
 	const bool bRead = Reads(Me, E);
 	if (bBlow && !bSeenBlow && Me->Combat->CanAct() && State != EMood::Attack)
 	{
@@ -594,8 +598,9 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 			// some only wait for that
 			NextAttack = Manner == EDHManner::Defensive ? FMath::Min(NextAttack, 0.7f) : NextAttack;
 		}
-		else if (Luck < Guard + Dodge)
+		else if (Luck < Guard + Dodge && Clock > DodgeFrom)
 		{
+			DodgeFrom = Clock + (Manner == EDHManner::Fast ? 2.f : 3.5f);
 			F->SetIntent((-Dir + Round * Side).GetSafeNormal());
 			F->Press(EDHFightInput::Dodge);
 		}

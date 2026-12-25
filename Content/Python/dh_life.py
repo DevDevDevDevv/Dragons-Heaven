@@ -29,6 +29,9 @@ def _tick(dt):
     now = v.get_editor_property('health')
     was, L['h'] = L.get('h', now), now
     down = was - now
+    if down > 300:
+        near = sorted((round((m.get_actor_location() - me.get_actor_location()).length() / 100), str(m.unit)) for m in L.get('men', []) if m)[:3]
+        say('WRONG LIFE: %.0f taken from her at once, near her %s' % (down, near))
     if 0.05 < down < 5000:
         L['hits'] += 1
         L['lost'] += down
