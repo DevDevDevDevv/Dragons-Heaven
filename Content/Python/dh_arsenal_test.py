@@ -57,11 +57,11 @@ def page():
         check(not a.buy('Reaver') and not a.owns('Reaver'), 'without marks: "%s"' % a.why_not_buy('Reaver'))
     go([(.6, count('at first')), (.7, lambda: say('of the list there are: %s' % [n for n in IDS if ar().find(n)]))]
        + keys(2.4, ['F6', 'E', 'E']) + [(3.6, p.shot('ar_f6_weapons'))] + keys(4.0, ['S', 'S', 'Enter'])
-       + [(5.2, lambda: check(ar().owns('Repeater') and slot('Repeater') >= 0, 'given by the menu: Garrison Repeater')), (5.3, keep('n', lambda: ar().rounds('Repeater'))), (5.35, p.shot('ar_f6_given'))]
-       + keys(5.7, ['Enter']) + [(6.3, lambda: check(ar().rounds('Repeater') == S['n'] + 42, 'rounds by the menu: %d, then %d' % (S['n'], ar().rounds('Repeater')))), (6.4, p.shot('ar_f6_rounds'))]
-       + keys(6.8, ['F6']) + [(7.4, draw('Repeater')), (7.5, keep('n', lambda: ar().rounds('Repeater'))), (8.6, p.key('LeftMouseButton', 1.4)), (9.4, p.shot('ar_repeater_fires')),
-       (10.6, lambda: check(ar().rounds('Repeater') <= S['n'] - 6, 'held down it goes on firing, and every shot is counted: %d, then %d' % (S['n'], ar().rounds('Repeater')))),
-       (11.0, lambda: me().earn(1000, 0)), (11.2, bought), (11.6, count('at the end')), (11.8, press('Tab')), (12.2, p.shot('ar_wheel')), (12.6, press('Tab'))])
+       + [(5.2, lambda: check(ar().owns('Courier') and slot('Courier') >= 0, 'given by the menu: Courier')), (5.3, keep('n', lambda: ar().rounds('Courier'))), (5.35, p.shot('ar_f6_given'))]
+       + keys(5.7, ['Enter']) + [(6.3, lambda: check(ar().rounds('Courier') > S['n'], 'rounds by the menu: %d, then %d' % (S['n'], ar().rounds('Courier')))), (6.4, p.shot('ar_f6_rounds'))]
+       + keys(6.8, ['F6']) + [(7.2, lambda: ar().grant('Levy')), (7.4, draw('Levy')), (7.5, keep('n', lambda: ar().rounds('Levy'))), (8.6, p.key('LeftMouseButton', 1.4)), (9.4, p.shot('ar_levy_long')),
+       (10.6, lambda: check(ar().rounds('Levy') <= S['n'] - 6, 'held down it goes on firing, and every shot is counted: %d, then %d' % (S['n'], ar().rounds('Levy')))),
+       (11.0, lambda: me().earn(1000, 0)), (11.2, bought), (11.6, count('at the end')), (11.7, lambda: [ar().grant(n) for n in IDS]), (12.0, p.key('MouseScrollDown')), (12.5, p.shot('ar_wheel')), (13.4, lambda: None)])
 
 
 GUNS, BOMBS = ('Courier', 'Marshal', 'Dromedary', 'Sweeper', 'Longreach', 'Levy'), ('HandBomb', 'RamCharge')
@@ -92,13 +92,22 @@ def guns(names=GUNS):
 
 def bombs(names=BOMBS):
     flying = lambda: len(unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHGrenade))
-    s, t = [(.4, lambda: (p.bench().set_ai(False), p.bench().spawn(0, 3)))], 1.4
+    men = lambda: sorted(unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHFighter), key=lambda a: a.get_distance_to(p.me()))
+
+    def health():
+        return ', '.join('%.0f%% at %.1f m' % (100 * m.get_component_by_class(unreal.DHVitalsComponent).get_fraction(), m.get_distance_to(p.me()) / 100) for m in men())
+
+    def watch():
+        g = unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHGrenade)
+        if g:
+            say('bomb %s, nearest man %.1f m' % (g[0].get_actor_location(), min([m.get_distance_to(g[0]) for m in men()] or [0]) / 100))
+    s, t = [(.4, lambda: (p.bench().set_ai(False), p.bench().spawn(0, 3))), (1.2, lambda: say('men: ' + health()))], 1.4
     for n in names:
-        s += [(t, lambda n=n: check(ar().grant(n) and ar().rounds(n) > 0, 'given: %s, %d of them' % (n, ar().rounds(n)))), (t + .2, draw(n)), (t + 1.6, p.key('RightMouseButton', 1.6)), (t + 2.5, p.shot('ar_%s_aim' % n)),
+        s += [(t, lambda n=n: check(ar().grant(n) and ar().rounds(n) > 0, 'given: %s, %d of them' % (n, ar().rounds(n)))), (t + .2, draw(n)), (t + 1.6, p.key('RightMouseButton', 1.6)), (t + 1.7, p.look_at(lambda: men()[0], -80.)), (t + 2.2, p.look_at(lambda: men()[0], -80.)), (t + 2.5, p.shot('ar_%s_aim' % n)),
               (t + 2.6, keep('n', lambda n=n: (ar().rounds(n), p.bench().count_alive()))), (t + 2.7, p.key('LeftMouseButton', .1)), (t + 3.0, p.shot('ar_%s_throw' % n)),
               (t + 3.4, lambda n=n: check(flying() == 1 and ar().rounds(n) == S['n'][0] - 1, '%s is on its way: %d in the air, %d left of %d' % (n, flying(), ar().rounds(n), S['n'][0])))]
-        s += [(t + 3.8 + .4 * i, p.shot('ar_%s_%d' % (n, i))) for i in range(8)]
-        s += [(t + 8.0, lambda n=n: check(flying() == 0, '%s went off; %d stood before, %d now' % (n, S['n'][1], p.bench().count_alive())))]
+        s += [(t + 3.8 + .4 * i, p.shot('ar_%s_%d' % (n, i))) for i in range(8)] + [(t + 3.5 + .5 * i, watch) for i in range(7)]
+        s += [(t + 8.0, lambda n=n: check(flying() == 0, '%s went off; %d stood before, %d now' % (n, S['n'][1], p.bench().count_alive()))), (t + 8.1, lambda: say('men: ' + health()))]
         t += 8.6
     go(s + [(t, lambda: p.bench().set_ai(True))])
 

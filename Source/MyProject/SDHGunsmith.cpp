@@ -3,7 +3,9 @@
 #include "DHArmsComponent.h"
 #include "DHArsenal.h"
 #include "DHAvocet.h"
+#include "DHFightComponent.h"
 #include "DHKeys.h"
+#include "DHMoveSet.h"
 #include "DHPaper.h"
 #include "DHProgress.h"
 #include "DHWatchSubsystem.h"
@@ -165,7 +167,7 @@ TSharedRef<SWidget> SDHGunsmith::Tile(int32 Index)
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(B && B->GetDrawType() != ESlateBrushDrawType::NoDrawType ? B : FStyleDefaults::GetNoBrush())]]
-						+ SVerticalBox::Slot().AutoHeight()[Words(W->DisplayName, 12, true, FSlateColor(Ink()))]
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)[Words(W->DisplayName, 12, true, FSlateColor(Ink()))]]
 						+ SVerticalBox::Slot().AutoHeight()[Words(Foot, 12, true, FSlateColor(bHers && !W->bThrown ? Green() : bCan ? Red() : Soft()))]
 					]
 				]
@@ -199,7 +201,7 @@ void SDHGunsmith::BuildDetail()
 	const ADHAvocet* A = PC ? Cast<ADHAvocet>(PC->GetPawn()) : nullptr;
 	for (const TObjectPtr<UDHWeaponData>& C : A ? A->Arms->Carried : TArray<TObjectPtr<UDHWeaponData>>())
 	{
-		if (C && C != W && C->bGun && W->bGun && (!Other || C == A->Arms->GetWeapon()))
+		if (C && C != W && C->bGun == W->bGun && !C->bThrown && !W->bThrown && (!Other || C == A->Arms->GetWeapon()))
 		{
 			Other = C;
 		}
@@ -217,7 +219,7 @@ void SDHGunsmith::BuildDetail()
 		V->AddSlot().AutoHeight().Padding(0, 3)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(128)[Words(Name, 13, false, FSlateColor(Soft()))]]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(156)[Words(Name, 13, false, FSlateColor(Soft()))]]
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Gauge(Value(*W) / Most, {}, 8.f)]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(74).HAlign(HAlign_Right)[Words(Unit.IsEmpty() ? FText::AsNumber(N) : FText::Format(INVTEXT("{0} {1}"), N, Unit), 14, true)]]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(54).HAlign(HAlign_Right)[Words(N == M ? FText::GetEmpty() : FText::AsNumber(N - M, &O), 13, true, FSlateColor((N > M) != bLess ? Green() : Red()))]]
@@ -244,7 +246,25 @@ void SDHGunsmith::BuildDetail()
 	}
 	else
 	{
-		V->AddSlot().AutoHeight().Padding(0, 3)[Words(LOCTEXT("Blade", "For close work: light and heavy blows, holds and throws, and a guard that turns a blade aside. It needs no rounds."), 14, false, FSlateColor(Soft()), true)];
+		// what its own blows do, read from the moves that go with it
+		const UDHMoveSet* Set = A && A->Fight ? A->Fight->GetMoves() : nullptr;
+		const auto Best = [Set](const UDHWeaponData& D, const TCHAR* Which, float FDHMove::* What)
+		{
+			float Most = 0.f;
+			const FString Of = D.Prefix.ToString() + Which;
+			for (const FDHMove& M : Set ? Set->Moves : TArray<FDHMove>())
+			{
+				Most = M.HasTool() && M.Name.ToString().StartsWith(Of) ? FMath::Max(Most, M.*What) : Most;
+			}
+			return Most;
+		};
+		Line(LOCTEXT("LightBlow", "Quick blow"), [Best](const UDHWeaponData& D) { return Best(D, TEXT("Light_"), &FDHMove::Damage) * D.Edge; }, FText::GetEmpty());
+		Line(LOCTEXT("HeavyBlow", "Heavy blow"), [Best](const UDHWeaponData& D) { return Best(D, TEXT("Heavy"), &FDHMove::Damage) * D.Edge; }, FText::GetEmpty());
+		Line(LOCTEXT("BlowReach", "Reach"), [Best](const UDHWeaponData& D) { return FMath::Max(Best(D, TEXT("Light_"), &FDHMove::Reach), Best(D, TEXT("Heavy"), &FDHMove::Reach)); }, INVTEXT("cm"));
+		if (Other)
+		{
+			V->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0, 2, 0, 0)[Words(FText::Format(LOCTEXT("Beside", "beside your {0}"), Other->DisplayName), 12, false, FSlateColor(Soft()))];
+		}
 	}
 	V->AddSlot().FillHeight(1.f)[SNullWidget::NullWidget];
 	if (bHers && W->HasRounds())

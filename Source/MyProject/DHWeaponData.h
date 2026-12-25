@@ -161,6 +161,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float BuckUp = 0.f;
 	/** 0 to 1: how slowly it comes up and turns. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun") float Weight = 0.f;
+	/** Times the harm of the blows struck with it, for what is no gun: two weapons may share their moves and still differ. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon") float Edge = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun|Effects") EDHShotLook Shot = EDHShotLook::Ball;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun|Effects") TObjectPtr<UNiagaraSystem> MuzzleEffect;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gun|Effects") TObjectPtr<UNiagaraSystem> HitEffect;

@@ -46,11 +46,26 @@ for _n in ('Courier', 'Marshal', 'Dromedary', 'Sweeper', 'Longreach', 'Levy'):
     GUNS[_n] = dict(muzzle_effect='NS_DH_MuzzleLight', hit_effect='NS_DH_HitSmall', shot_sound='SW_DH_Foot' + _n)
 
 
+def clean(folders=None):
+    """the paint of the machines lays blown sand on the lowest two metres over the foot of a mesh (dh_materials.MECH_CODE): a whole gun lay under it and looked like brass"""
+    n = 0
+    for short in folders or WEAPONS:
+        for p in dv.eal.list_assets('%s/%s' % (DIR, short), False):
+            mi = unreal.load_asset(p)
+            if isinstance(mi, unreal.MaterialInstanceConstant):
+                unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mi, 'SkirtBase', 50.0)
+                unreal.MaterialEditingLibrary.update_material_instance(mi)
+                dv.eal.save_loaded_asset(mi, False)
+                n += 1
+    print('free of sand:', n)
+
+
 def mesh(short):
     name, _, slots = WEAPONS[short]
     folder = '%s/%s' % (DIR, short)
     tx = dv.textures(name, folder, atlases=''.join(sorted(set(slots.values()))), src=SRC, small=('A', 'B'))
     mats = {k: dv.instance('MI_%s_%s' % (short, k), folder, tx, k) for k in set(slots.values())}
+    clean([short])
     ui = unreal.FbxImportUI()
     for k, v in dict(import_mesh=True, import_as_skeletal=False, import_materials=False, import_textures=False, import_animations=False,
                      mesh_type_to_import=unreal.FBXImportType.FBXIT_STATIC_MESH, automated_import_should_detect_type=False).items():

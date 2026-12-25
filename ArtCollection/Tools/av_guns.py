@@ -177,9 +177,10 @@ def long_reload_tube():
     """one shell from the belt into the tube under the breech. It runs once for each shell, end to beginning"""
     port = v3(-.010, 0, -.078)
     A, B = _low(20, 18, -34), _low(16, 18, -30)
-    ks = [(0, A), (.20, key(B, hl=BELT)), (.28, key(B, hl=BELT)), (.48, A), (.58, _low(23, 18, -34)), (.70, A)]
-    c = Clip(ks, .70, marks=dict(eject=9., take=.24, load0=.44, load1=.58, free=.62, snd_RoundIn=.55), branch='spine_01')
-    return lefty(c, (0, .9, port, CUP), (.18, .05, port - (.0, -.06, .10), CUP), (.28, .05, port - (.0, -.06, .10), CUP), (.46, 1, port - (.045, 0, .022), CUP), (.58, 1, port + (.020, 0, .004), CUP), (.70, .9, port, CUP))
+    # what is sent into the hands is over .14 s before its end: the shell has to be home by then, or it is never counted
+    ks = [(0, A), (.16, key(B, hl=BELT)), (.22, key(B, hl=BELT)), (.38, A), (.48, _low(23, 18, -34)), (.70, A)]
+    c = Clip(ks, .70, marks=dict(eject=9., take=.19, load0=.35, load1=.47, free=.52, snd_RoundIn=.44), branch='spine_01')
+    return lefty(c, (0, .9, port, CUP), (.14, .05, port - (.0, -.06, .10), CUP), (.22, .05, port - (.0, -.06, .10), CUP), (.36, 1, port - (.045, 0, .022), CUP), (.48, 1, port + (.020, 0, .004), CUP), (.70, .9, port, CUP))
 
 
 # across her back, the muzzle down behind the left hip and the stock beside her right ear, where the hand finds the grip over the shoulder

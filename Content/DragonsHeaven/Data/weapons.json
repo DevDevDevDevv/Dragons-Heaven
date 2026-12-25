@@ -297,7 +297,7 @@
 		"buck": 9,
 		"buckUp": 14,
 		"weight": 0.45,
-		"reloadTime": 0.62,
+		"reloadTime": 0.72,
 		"loadMove": "Reload_Tube",
 		"fireMove": "Fire_Pump",
 		"tracerWidth": 2.6,
@@ -467,6 +467,7 @@
 		"kind": "Melee",
 		"displayName": "Reaver",
 		"text": "A raider’s cleaving head on a heavy shaft. It takes its time, and then it takes the rest.",
-		"price": 480
+		"price": 480,
+		"edge": 1.35
 	}
 }
