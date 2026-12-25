@@ -314,6 +314,8 @@ private:
 	// ---- the mind
 	enum class EReply : uint8 { None, Parry, Guard, Dodge, Take };
 	EReply Reply = EReply::None;
+	/** A mind that only means to block must not parry by accident as its arms come up. */
+	bool bReads = false;
 	int32 ReplyTo = -1, SameWay = 0, Bouts = 0;
 	EDHBlowWay LastWay = EDHBlowWay::Right;
 	float ReplyIn = 0.f, MindRest = 0.6f, HoldGuard = 0.f, Away = 0.f, Round = 1.f, RoundLeft = 0.f, Pressed = 0.f;

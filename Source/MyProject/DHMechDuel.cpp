@@ -372,7 +372,7 @@ void UDHMechDuel::Guarding(float DeltaTime, bool bKey)
 		return;		// the blow is already on its way
 	}
 	Enter(EDHDuel::Guard, 0.f);
-	if (bPress && SincePress > R.ParryAgain)
+	if (bPress && SincePress > R.ParryAgain && (bReads || Mech->IsPlayerControlled() || Bidden != NAME_None))
 	{
 		WindowLeft = R.ParryWindow * Kind().Parry;
 	}
@@ -721,11 +721,13 @@ bool UDHMechDuel::Think(AActor* Enemy, float DeltaTime, FDHMechOrder& O)
 		if (Reply == EReply::Parry && B.Due < R.ParryWindow * K.Parry * 0.6f)
 		{
 			HoldGuard = 0.32f;
+			bReads = true;
 			Reply = EReply::None;
 		}
 		else if (Reply == EReply::Guard)
 		{
 			HoldGuard = FMath::Max(HoldGuard, 0.3f);
+			bReads = false;
 		}
 		else if (Reply == EReply::Dodge && B.Due < 0.32f)
 		{
