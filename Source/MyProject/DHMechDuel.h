@@ -1,0 +1,313 @@
+// Two machines within arm's length. The weapons only move; whether a blow lands, is caught, turned aside, breaks a guard or locks both
+// machines together is decided here, in one place, by rules that stand in Data/mechduel.json.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "DHMechDuel.generated.h"
+
+class ADHMech;
+class UCanvas;
+class UDHMechMelee;
+struct FDHClash;
+struct FDHMechOrder;
+struct FMinimalViewInfo;
+
+/** What a machine is about while another one is close. */
+UENUM(BlueprintType)
+enum class EDHDuel : uint8
+{
+	Free,
+	Guard,
+	/** Has just turned a blow aside. */
+	Parry,
+	/** Tried to and there was nothing: open. */
+	Missed,
+	/** Its own blow was turned aside: open. */
+	Deflected,
+	/** Struck so hard that it has to catch itself. */
+	Flinch,
+	/** Its guard has been beaten open. */
+	Broken,
+	Clash,
+	Won,
+	Lost,
+	Parted
+};
+
+/** Where a blow comes from, seen by the one who strikes. */
+enum class EDHBlowWay : uint8 { Right, Left, Over, Up, Thrust };
+
+enum class EDHMeet : uint8 { Hit, Blocked, Broken, Parried, Clash };
+
+/** A blow on its way. */
+struct FDHBlow
+{
+	EDHBlowWay Way = EDHBlowWay::Right;
+	bool bHeavy = false, bBlade = false;
+	/** Of a heavy one: how long it was held back, 0 to 1. */
+	float Charge = 0.f;
+	float Damage = 0.f, Push = 0.f;
+	/** Seconds until it can land, below zero once it can; seconds until it no longer can. */
+	float Due = 0.f, Left = 0.f;
+	int32 Serial = 0;
+};
+
+/** The rules, the same for everybody. */
+USTRUCT(BlueprintType)
+struct FDHDuelRules
+{
+	GENERATED_BODY()
+
+	/** Room between two machines, in cm, within which they fight hand to hand. */
+	UPROPERTY() float Near = 1500.f;
+
+	// ---- parry
+	UPROPERTY() float ParryWindow = 0.20f;
+	/** Pressed again sooner than this, it is only a block. */
+	UPROPERTY() float ParryAgain = 0.6f;
+	/** Let go sooner than this, it was meant as a parry. */
+	UPROPERTY() float TapTime = 0.22f;
+	UPROPERTY() float ParryTime = 0.45f;
+	UPROPERTY() float MissedTime = 0.45f;
+	UPROPERTY() float DeflectTime = 1.1f;
+	UPROPERTY() float DeflectHeavyTime = 1.6f;
+	/** After a parry, a guard break or a clash won: how long the answer hurts more, and how much. */
+	UPROPERTY() float AnswerTime = 1.4f;
+	UPROPERTY() float AnswerTimes = 1.35f;
+	/** What strikes a machine that is open hurts so many times as much. */
+	UPROPERTY() float OpenTimes = 1.2f;
+
+	// ---- guard
+	UPROPERTY() float GuardArc = 65.f;
+	UPROPERTY() float GuardPace = 0.5f;
+	UPROPERTY() float GuardTurn = 0.6f;
+	/** Of the store, by the second it is held up; by a plain blow caught; what comes back by the second, and after how long. */
+	UPROPERTY() float GuardDrain = 0.06f;
+	UPROPERTY() float GuardCost = 0.24f;
+	UPROPERTY() float GuardBack = 0.22f;
+	UPROPERTY() float GuardWait = 1.1f;
+
+	// ---- guard break
+	UPROPERTY() float BreakTime = 2.6f;
+	UPROPERTY() float BreakHelpless = 0.9f;
+	UPROPERTY() float BreakPace = 0.45f;
+	/** After it, no guard and no parry for this long. */
+	UPROPERTY() float NoGuard = 0.8f;
+
+	// ---- the heavy blow
+	UPROPERTY() float ChargeTime = 1.3f;
+	/** Held longer than this it lets go by itself. */
+	UPROPERTY() float ChargeMost = 2.6f;
+	UPROPERTY() float ChargeLeast = 0.35f;
+	UPROPERTY() float ChargePace = 0.55f;
+	UPROPERTY() float HeavyLeast = 1.6f;
+	UPROPERTY() float HeavyMost = 2.6f;
+	UPROPERTY() float FlinchTime = 0.85f;
+	UPROPERTY() float FlinchAgain = 1.6f;
+	/** Seconds two machines stand still in each other when a blow lands. */
+	UPROPERTY() float HitStop = 0.07f;
+
+	// ---- clash
+	UPROPERTY() float ClashWindow = 0.24f;
+	UPROPERTY() float ClashChance = 0.35f;
+	UPROPERTY() float ClashRest = 14.f;
+	UPROPERTY() float ClashGap = 480.f;
+	UPROPERTY() float ClashHeavy = 1.6f;
+	UPROPERTY() float ClashMixed = 0.8f;
+	UPROPERTY() float ClashThrust = 0.5f;
+	UPROPERTY() float ClashMeeting = 1.25f;
+	UPROPERTY() float ClashUneven = 0.45f;
+	/** Chance that a blow caught on a fresh guard locks. */
+	UPROPERTY() float CaughtChance = 0.12f;
+
+	// ---- the struggle
+	UPROPERTY() float BindTime = 0.42f;
+	UPROPERTY() float StruggleTime = 4.f;
+	/** What one press gains, what a brain gains in a second, between two equal machines. The balance runs from -1 to 1. */
+	UPROPERTY() float PressGain = 0.085f;
+	UPROPERTY() float MindGain = 0.42f;
+	/** Closer to the middle than this at the end, nobody has won. */
+	UPROPERTY() float DrawBand = 0.15f;
+	UPROPERTY() float WonTime = 0.8f;
+	UPROPERTY() float LostTime = 1.7f;
+	UPROPERTY() float PartedTime = 0.7f;
+	UPROPERTY() float LostPush = 1500.f;
+	UPROPERTY() float LostDamage = 260.f;
+	/** What anybody else does to a machine locked in a clash. */
+	UPROPERTY() float ClashShelter = 0.35f;
+
+	// ---- how it is shown
+	UPROPERTY() float SlowTo = 0.3f;
+	UPROPERTY() float SlowFor = 0.32f;
+	UPROPERTY() float ViewIn = 0.55f;
+	UPROPERTY() float ViewOut = 0.8f;
+	UPROPERTY() float ViewFov = 50.f;
+	UPROPERTY() float ViewTurn = 28.f;
+	UPROPERTY() float ViewShake = 0.35f;
+};
+
+/** What one kind of machine is like at close quarters. 1 is the middle of them all. */
+USTRUCT(BlueprintType)
+struct FDHDuelKind
+{
+	GENERATED_BODY()
+
+	UPROPERTY() float Mass = 1.f;
+	UPROPERTY() float Power = 1.f;
+	/** How fast its blows run, and how fast it is itself again. */
+	UPROPERTY() float Speed = 1.f;
+	UPROPERTY() float Recovery = 1.f;
+	/** Share of a plain blow that its guard keeps out. */
+	UPROPERTY() float Block = 0.75f;
+	UPROPERTY() float GuardStore = 1.f;
+	UPROPERTY() float BreakResist = 1.f;
+	/** Its parry window, times that of the rules. */
+	UPROPERTY() float Parry = 1.f;
+	UPROPERTY() float Clash = 1.f;
+	/** From its middle to where its weapon meets another's, ahead and above the ground, in cm; and the room it leaves when it strikes. */
+	UPROPERTY() float Ahead = 360.f;
+	UPROPERTY() float High = 620.f;
+	UPROPERTY() float Room = 60.f;
+	/** Its longest plain blow, in cm of room between the two bodies. */
+	UPROPERTY() float Reach = 260.f;
+
+	// ---- its mind: chances from 0 to 1, seconds
+	UPROPERTY() float Aggression = 0.6f;
+	UPROPERTY() float Caution = 0.5f;
+	UPROPERTY() float Skill = 0.25f;
+	UPROPERTY() float Heavy = 0.25f;
+	UPROPERTY() float Evade = 0.25f;
+	UPROPERTY() float React = 0.24f;
+	UPROPERTY() float RestLeast = 0.9f;
+	UPROPERTY() float RestMost = 2.2f;
+	/** Room within which it takes up a duel by itself, and how many bouts it stays before it wants its distance back; 0 for as long as it lasts. */
+	UPROPERTY() float Seeks = 1500.f;
+	UPROPERTY() int32 Stays = 0;
+};
+
+UCLASS(ClassGroup = (DragonsHeaven))
+class MYPROJECT_API UDHMechDuel : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UDHMechDuel();
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	static const FDHDuelRules& Rules();
+	const FDHDuelKind& Kind() const;
+
+	/** Once a frame, when the orders are given and before anything moves. */
+	void Step(float DeltaTime);
+
+	UFUNCTION(BlueprintPure, Category = "Duel") EDHDuel GetState() const { return State; }
+	/** Seconds in it, and how long it lasts. */
+	UFUNCTION(BlueprintPure, Category = "Duel") float GetSince() const { return T; }
+	/** What is left to hold a guard up with, 1 to 0. */
+	UFUNCTION(BlueprintPure, Category = "Duel") float GetGuard() const { return Store; }
+	/** Above zero from this one's side while it is winning a clash. */
+	UFUNCTION(BlueprintPure, Category = "Duel") float GetBalance() const;
+	UFUNCTION(BlueprintPure, Category = "Duel") ADHMech* GetFoe() const { return Foe.Get(); }
+	/** One line for the test bench. */
+	UFUNCTION(BlueprintPure, Category = "Duel") FString Say() const;
+	/** For tests: does this by itself for so many seconds: strike, heavy, guard, parry (at the next blow), mash; stop. */
+	UFUNCTION(BlueprintCallable, Category = "Duel") void Bid(FName What, float Seconds);
+	/** For tests: what has happened to this machine so far, by name. */
+	UFUNCTION(BlueprintPure, Category = "Duel") int32 CountOf(FName What) const { return Tally.FindRef(What); }
+	/** For tests: stands and faces its enemy, does nothing of its own accord. */
+	UPROPERTY(BlueprintReadWrite, Category = "Duel") bool bPuppet = false;
+
+	bool IsNear() const { return Foe.IsValid(); }
+	/** Room between the two bodies. */
+	float Gap() const;
+	bool MayStrike() const { return State == EDHDuel::Free || State == EDHDuel::Guard; }
+	/** Neither walks nor shoots. */
+	bool IsHelpless() const;
+	/** Cannot answer just now. */
+	bool IsOpen() const;
+	bool IsGuarding() const { return State == EDHDuel::Guard; }
+	bool IsJudged() const { return bJudged; }
+	bool MayBoost() const { return !(IsNear() && IsGuarding()) && State != EDHDuel::Broken && !IsHelpless(); }
+	float Pace() const;
+	float TurnShare() const;
+	/** Where its weapon is held fast in a clash, and how firmly, 0 to 1. */
+	bool LockedAt(FVector& At, float& Much) const;
+	/** What part of a shot or a blast is felt. */
+	float Shelter(const FVector& Way) const;
+	/** Where the machine is taken by the duel itself, whatever its legs would like. */
+	bool Drives(FVector& Velocity) const;
+	/** The way a blow goes: at the enemy, if one is near enough to where it is aimed. */
+	FVector Front() const;
+	/** Added to the body: ahead, up, and the turn. */
+	void Carry(FVector& Offset, FRotator& Turn) const;
+
+	/** A blow of this machine reaches another one at this point. Does all that follows from it. */
+	EDHMeet Land(UDHMechMelee* With, const FDHBlow& Blow, ADHMech* On, const FVector& At);
+
+	/** What a brain has decided to do with its hands; read by the weapons. */
+	struct FWish
+	{
+		int32 Blows = 0;
+		bool bHeavy = false;
+		float Hold = 0.6f;
+	};
+	FWish Wish;
+	/** The brain at close quarters. True if it leads the machine this frame. */
+	bool Think(AActor* Enemy, float DeltaTime, FDHMechOrder& O);
+
+	/** The view of a clash over the ordinary one. */
+	void View(float DeltaTime, FMinimalViewInfo& Out);
+	void Draw(UCanvas* Canvas, float Scale) const;
+	/** 0 to 1: how much of the ordinary panel is hidden behind the clash. */
+	float Hides() const { return ViewShare; }
+
+	/** Which of its weapons its stances belong to. */
+	UPROPERTY(Transient) TObjectPtr<UDHMechMelee> Hands;
+
+private:
+	friend struct FDHClash;
+	void Enter(EDHDuel New, float Seconds);
+	void Seek();
+	void Guarding(float DeltaTime, bool bKey);
+	void TryClash(float DeltaTime);
+	bool LocksWith(UDHMechDuel* Other, const FDHBlow& Mine, const FDHBlow* Theirs, float Chance);
+	bool NowOf(FDHBlow& Out, UDHMechMelee** By = nullptr) const;
+	bool Faces(const FVector& Way) const;
+	void Note(FName What) { ++Tally.FindOrAdd(What); }
+	/** Sound of the first name, or the second while there is no such sound yet. */
+	void Sound(const TCHAR* Name, const TCHAR* Else, const FVector& At, float Volume = 1.f, float Pitch = 1.f) const;
+	void Sparks(const FVector& At, const FVector& Way, float Size) const;
+
+	UPROPERTY(Transient) TObjectPtr<ADHMech> Mech;
+	mutable int32 KindSerial = -1;
+	mutable FDHDuelKind Mine;
+	TWeakObjectPtr<ADHMech> Foe;
+	EDHDuel State = EDHDuel::Free;
+	float T = 0.f, Length = 0.f, Store = 1.f, SinceHeld = 10.f, SincePress = 10.f, SinceFlinch = 10.f, SinceClash = 100.f, SinceSeek = 1.f;
+	float WindowLeft = 0.f, AnswerLeft = 0.f, NoGuardLeft = 0.f, Clock = 0.f;
+	bool bKeyWas = false, bJudged = false;
+	int32 Tried = -1;
+	FVector Shove = FVector::ZeroVector;
+	TMap<FName, int32> Tally;
+
+	// ---- the clash it is in
+	TSharedPtr<FDHClash> Lock;
+	float ViewShare = 0.f;
+	FVector SeenAt = FVector::ZeroVector, SeenEye = FVector::ZeroVector;
+	float SeenFov = 50.f;
+
+	// ---- the mind
+	enum class EReply : uint8 { None, Parry, Guard, Dodge, Take };
+	EReply Reply = EReply::None;
+	int32 ReplyTo = -1, SameWay = 0, Bouts = 0;
+	EDHBlowWay LastWay = EDHBlowWay::Right;
+	float ReplyIn = 0.f, MindRest = 0.6f, HoldGuard = 0.f, Away = 0.f, Round = 1.f, RoundLeft = 0.f, Pressed = 0.f;
+	bool bGoing = false;
+
+	// ---- a test's wish
+	FName Bidden;
+	float BidLeft = 0.f;
+};

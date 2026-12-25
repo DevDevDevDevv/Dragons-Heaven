@@ -6,6 +6,8 @@
 #include "DHHealthComponent.h"
 #include "DHKeys.h"
 #include "DHMechBrain.h"
+#include "DHMechDuel.h"
+#include "DHMechFists.h"
 #include "DHVehicleAnimInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -135,7 +137,9 @@ ADHTollkeeper::ADHTollkeeper()
 	Cannon->NearRange = 1700.f;
 	Cannon->FarRange = 15000.f;
 
-	Ram = Arms<UDHMechMelee>(TEXT("Ram"), EDHMechWeaponSlot::Melee);
+	UDHMechFists* RamHand = Arms<UDHMechFists>(TEXT("Ram"), EDHMechWeaponSlot::Melee);
+	RamHand->Book = TEXT("Tollkeeper");
+	Ram = RamHand;
 	Ram->Title = LOCTEXT("TollRam", "Ram");
 	Ram->Damage = 520.f;
 	Ram->Reach = 640.f;
@@ -278,7 +282,7 @@ void ADHTollkeeper::Barrier(UDHVehicleAnimInstance* A, float DeltaTime)
 	const float Away = Foe ? FVector::Dist(Foe->GetActorLocation(), GetActorLocation()) : 0.f;
 	const bool bWant = Order.bSecond || Cannon->GetWind() > 0.f || (Foe && Away > Cannon->NearRange && Away < Cannon->FarRange);
 	Hold = bWant ? 5.f : FMath::Max(Hold - DeltaTime, 0.f);
-	const bool bDown = Hold > 0.f && Rest < 0.4f && !bWrecked && Ram->Swing() < 0.f;
+	const bool bDown = Hold > 0.f && Rest < 0.4f && !bWrecked && !Ram->Busy() && !Duel->IsNear();
 	// it falls into its cradle, bounces once, and is wound up again slowly
 	const float Was = Level;
 	if (bDown)
@@ -358,7 +362,8 @@ void ADHTollkeeper::RamArm(UDHVehicleAnimInstance* A)
 	const float Go = -March * FMath::Sin(Step01), S = Ram->Swing();
 	FRotator Upper(13.f * Go + 1.2f * FMath::Sin(Clock * 1.1f + 1.4f) - (bBoosting ? 22.f : 0.f) - 10.f * Aloft - 0.5f * Jolt.X, 0, 14.f * Aloft + (bBoosting ? 7.f : 0.f) + 10.f * Dug);
 	FRotator Fore(9.f * FMath::Max(Go, 0.f) + 14.f * Aloft + 0.6f * FMath::Abs(Jolt.X) + 12.f * Dug, 0, 0);
-	float Out = 0.f, Grip = 0.25f * Aloft;
+	const UDHMechFists* Fists = Cast<UDHMechFists>(Ram);
+	float Out = Fists ? Fists->Snap() : 0.f, Grip = FMath::Max(0.25f * Aloft, Fists ? Fists->Fist() : 0.f);
 	if (S >= 0.f)
 	{
 		const float HangUp = Upper.Pitch, HangSide = Upper.Roll, HangFore = Fore.Pitch;

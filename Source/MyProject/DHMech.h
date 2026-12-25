@@ -15,6 +15,8 @@ class UCameraComponent;
 class UCanvas;
 class UDHHealthComponent;
 class UDHMechBrain;
+class UDHMechDuel;
+class UDHMechMelee;
 class UDHMechWeapon;
 class UDHVehicleAnimInstance;
 class UMaterialInstanceDynamic;
@@ -75,10 +77,15 @@ public:
 	virtual void Landed(const FHitResult& Hit) override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mech") TObjectPtr<UDHGaitComponent> Gait;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mech") TObjectPtr<UDHHealthComponent> Health;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mech") TObjectPtr<UDHMechBrain> Brain;
+	/** What happens when another machine is within arm's length: guard, parry, clash. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mech") TObjectPtr<UDHMechDuel> Duel;
+	/** What it strikes with at close quarters, if none of its four weapons does that. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mech") TObjectPtr<UDHMechMelee> Close;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mech") TObjectPtr<USpringArmComponent> Arm;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mech") TObjectPtr<UCameraComponent> Camera;
 	/** By slot: main, second, missiles, melee. A slot may be empty. */
@@ -171,6 +178,8 @@ public:
 	static bool IsWatched(const AActor* What);
 	UFUNCTION(BlueprintPure, Category = "Mech") bool IsBoosting() const { return bBoosting; }
 	UFUNCTION(BlueprintPure, Category = "Mech") float GetEnergy() const { return Energy / FMath::Max(MaxEnergy, 1.f); }
+	/** How far the upper body is turned on the hips, in degrees. */
+	float GetTwist() const { return Twist; }
 	UFUNCTION(BlueprintPure, Category = "Mech") float GetHeat() const { return Heat; }
 	UFUNCTION(BlueprintPure, Category = "Mech") bool IsOverheated() const { return bOverheated; }
 	UFUNCTION(BlueprintPure, Category = "Mech") AActor* GetLock() const { return Lock.Get(); }
@@ -212,6 +221,8 @@ public:
 	static FVector MiddleOf(const AActor* Who);
 
 protected:
+	friend class UDHMechDuel;
+	friend struct FDHClash;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	/** Turns the upper body, the guns and whatever else moves on this machine. The legs are done. */

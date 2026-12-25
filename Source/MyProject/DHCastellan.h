@@ -11,7 +11,9 @@
 class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 
-enum class EDHSwordMove : uint8 { Rack, Draw, Ready, CutOne, CutTwo, CutThree, Raise, Slam, Thrust, Guard, Sheathe };
+enum class EDHSwordMove : uint8 { Rack, Draw, Ready, CutOne, CutTwo, CutThree, Raise, Slam, Thrust, Guard, Sheathe,
+	/** The duel: a cut upwards, and what becomes of a blow or a guard. */
+	Rise, Parry, Missed, Deflected, Flinch, Broken, Bind, Won, Lost, Parted };
 
 /** Where hands, blade, chest and hips are at one moment, in the machine's own axes and carried by its chest. */
 struct FDHSwordPose
@@ -46,11 +48,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sword") float WardCost = 7.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sword") float WardPrice = 2.6f;
 
+	virtual bool Busy() const override { return IsStriking(); }
+	virtual bool Now(FDHBlow& Out) const override;
+	virtual bool HasStances() const override { return true; }
+	virtual void Stance(EDHDuel State, float Seconds) override;
+	virtual bool Covers() const override { return IsGuarding(); }
+	virtual bool IsCharging() const override { return Do == EDHSwordMove::Raise; }
+	virtual void Met(EDHMeet How) override;
+	virtual bool Steel(FVector& HeelAt, FVector& PointAt) const override;
+	/** For looking at a movement: holds it at this point of it, 0 to 1; a number below zero lets go. */
+	UFUNCTION(BlueprintCallable, Category = "Sword") void Show(int32 Move, float At01);
+
 	const FDHSwordPose& Pose() const { return Shown; }
 	EDHSwordMove Doing() const { return Do; }
 	bool IsDrawn() const { return Do != EDHSwordMove::Rack; }
 	bool IsStriking() const;
-	bool IsGuarding() const { return Do == EDHSwordMove::Guard && Seconds > 0.1f; }
+	bool IsGuarding() const { return Do == EDHSwordMove::Guard && Seconds > 0.07f; }
 	/** 0 cold, 1 white hot: the elements in the blade. */
 	float GetGlow() const { return Glow; }
 	void PutAway();
@@ -80,8 +93,8 @@ private:
 	TArray<FTrace> Traces;
 	EDHSwordMove Do = EDHSwordMove::Rack;
 	FDHSwordPose Shown, Before;
-	float T = 0.f, Seconds = 0.f, BlendFor = 0.f, HeldFor = 0.f, Idle = 0.f, Charge = 0.f, Glow = 0.f, Stop = 0.f, GuardRest = 0.f;
-	int32 Planned = 0;
+	float T = 0.f, Seconds = 0.f, BlendFor = 0.f, HeldFor = 0.f, Idle = 0.f, Charge = 0.f, Glow = 0.f, Stop = 0.f, GuardRest = 0.f, Length = 0.f, ShowsAt = 0.f, SinceSecond = 10.f;
+	int32 Planned = 0, Shows = -1;
 	bool bHeld = false, bQueue = false, bThrown = false, bLanded = false;
 };
 

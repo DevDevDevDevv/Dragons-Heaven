@@ -8,6 +8,7 @@
 #include "DHFlashLight.h"
 #include "DHHealthComponent.h"
 #include "DHMech.h"
+#include "DHMechDuel.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -679,6 +680,21 @@ void UDHMechMelee::Advance(float DeltaTime, bool bTrigger)
 	}
 }
 
+bool UDHMechMelee::Now(FDHBlow& Out) const
+{
+	if (At < 0.f || At > HitTo)
+	{
+		return false;
+	}
+	Out.Way = Which % 2 ? EDHBlowWay::Left : EDHBlowWay::Right;
+	Out.Damage = Damage;
+	Out.Push = Push;
+	Out.Due = (HitFrom - At) * SwingTime;
+	Out.Left = (HitTo - At) * SwingTime;
+	Out.Serial = Count;
+	return true;
+}
+
 FVector UDHMechMelee::Front() const
 {
 	return Mech->GetActorForwardVector();
@@ -690,6 +706,10 @@ void UDHMechMelee::Sweep()
 	const FVector Middle = Mech->GetActorLocation(), Way = Front();
 	TArray<FOverlapResult> Near;
 	const float Out = Reach + Mech->GetSimpleCollisionRadius();
+	FVector Heel, Point;
+	const bool bSteel = Steel(Heel, Point);
+	const FVector Was = bSteel && FVector::DistSquared(WasPoint, Point) < FMath::Square(900.) ? WasPoint : Point;
+	WasPoint = Point;
 	W->OverlapMultiByObjectType(Near, Middle, FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllDynamicObjects), FCollisionShape::MakeSphere(Out));
 	for (const FOverlapResult& O : Near)
 	{
@@ -702,6 +722,43 @@ void UDHMechMelee::Sweep()
 		const FVector To = (A->GetActorLocation() - Middle).GetSafeNormal2D();
 		if ((To | Way) < FMath::Cos(FMath::DegreesToRadians(Arc)) && FVector::Dist2D(A->GetActorLocation(), Middle) > Mech->GetSimpleCollisionRadius() * 1.6f)
 		{
+			continue;
+		}
+		if (ADHMech* M = Cast<ADHMech>(A); M && M->Duel && Mech->Duel && !M->IsWrecked())
+		{
+			// machine against machine: it lands where steel really comes to steel, and then it is judged
+			FVector Where = FMath::Lerp(ADHMech::MiddleOf(M), Middle, 0.15f);
+			if (bSteel)
+			{
+				const float Wide = M->GetSimpleCollisionRadius(), Tall = M->GetSimpleCollisionHalfHeight();
+				const FVector Low = M->GetActorLocation() - FVector(0, 0, FMath::Max(Tall - Wide, 0.f)), High = M->GetActorLocation() + FVector(0, 0, FMath::Max(Tall - Wide, 0.f));
+				FVector P, Q, P2, Q2;
+				FMath::SegmentDistToSegmentSafe(Heel, Point, Low, High, P, Q);
+				FMath::SegmentDistToSegmentSafe(Was, Point, Low, High, P2, Q2);
+				if (FVector::DistSquared(P2, Q2) < FVector::DistSquared(P, Q))
+				{
+					P = P2;
+					Q = Q2;
+				}
+				if (FVector::Dist(P, Q) > Wide + 110.f)
+				{
+					continue;
+				}
+				Where = Q + (P - Q).GetClampedToMaxSize(Wide * 0.8f);
+			}
+			Cut.Add(A);
+			FDHBlow B;
+			if (!Now(B))
+			{
+				B.Damage = Damage;
+				B.Push = Push;
+			}
+			const EDHMeet How = Mech->Duel->Land(this, B, M, Where);
+			Met(How);
+			if (How == EDHMeet::Parried || How == EDHMeet::Clash)
+			{
+				return;
+			}
 			continue;
 		}
 		Cut.Add(A);

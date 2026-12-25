@@ -169,7 +169,7 @@ bool ADHCastellan::Allows(EDHMechWeaponSlot Slot) const
 
 float ADHCastellan::Pace() const
 {
-	return Sword->Doing() == EDHSwordMove::Guard ? 0.55f : Sword->Doing() == EDHSwordMove::Raise ? 0.6f : 1.f;
+	return 1.f;		// what guard and raised blade cost is the same for every machine: UDHMechDuel::Pace
 }
 
 float ADHCastellan::Ward(float Damage, const FVector& Way)

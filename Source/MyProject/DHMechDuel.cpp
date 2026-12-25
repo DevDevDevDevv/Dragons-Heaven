@@ -1,0 +1,903 @@
+#include "DHMechDuel.h"
+
+#include "Camera/CameraTypes.h"
+#include "CanvasItem.h"
+#include "DHBlast.h"
+#include "DHCombatDraw.h"
+#include "DHHealthComponent.h"
+#include "DHKeys.h"
+#include "DHMech.h"
+#include "DHMechBrain.h"
+#include "DHMechClash.h"
+#include "DHMechFists.h"
+#include "DHMechWeapon.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+
+static TAutoConsoleVariable<float> CVarClash(TEXT("dh.DuelClash"), -1.f, TEXT("Chance that two blows that meet lock both machines: 0 never, 1 always and without a pause between; below zero as in mechduel.json"));
+
+UDHMechDuel::UDHMechDuel()
+{
+	PrimaryComponentTick.bCanEverTick = false;
+}
+
+void UDHMechDuel::BeginPlay()
+{
+	Super::BeginPlay();
+	Mech = Cast<ADHMech>(GetOwner());
+	Round = FMath::RandBool() ? 1.f : -1.f;
+	// the weapon that also knows how to stand, catch and stagger
+	TArray<UDHMechMelee*> All;
+	GetOwner()->GetComponents(All);
+	for (UDHMechMelee* W : All)
+	{
+		if (!Hands && W->HasStances())
+		{
+			Hands = W;
+		}
+	}
+}
+
+void UDHMechDuel::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (const TSharedPtr<FDHClash> Held = Lock)
+	{
+		Held->Break();
+	}
+	Super::EndPlay(Reason);
+}
+
+const FDHDuelRules& UDHMechDuel::Rules()
+{
+	return FDHDuelData::Get().Rules;
+}
+
+const FDHDuelKind& UDHMechDuel::Kind() const
+{
+	const FDHDuelData& D = FDHDuelData::Get();
+	if (KindSerial != FDHDuelData::Serial)
+	{
+		KindSerial = FDHDuelData::Serial;
+		const FDHDuelKind* K = nullptr;
+		for (const UClass* C = GetOwner()->GetClass(); C && !K; C = C->GetSuperClass())
+		{
+			FString N = C->GetName();
+			N.RemoveFromStart(TEXT("DH"));
+			K = D.Kinds.Find(*N);
+		}
+		Mine = K ? *K : FDHDuelKind();
+	}
+	return Mine;
+}
+
+float UDHMechDuel::GetBalance() const
+{
+	return Lock ? Lock->For(this) : 0.f;
+}
+
+FString UDHMechDuel::Say() const
+{
+	static const TCHAR* Names[] = {TEXT("free"), TEXT("guard"), TEXT("parry"), TEXT("missed"), TEXT("deflected"), TEXT("flinch"), TEXT("broken"), TEXT("clash"), TEXT("won"), TEXT("lost"), TEXT("parted")};
+	const UDHMechFists* F = Cast<UDHMechFists>(Hands);
+	FString Out = FString::Printf(TEXT("%s %.2f of %.2f, guard %.2f, gap %.0f, move %s %.2f"), Names[static_cast<int32>(State)], T, Length, Store, Foe.IsValid() ? Gap() : -1.f, F ? *F->Doing().ToString() : TEXT("-"), F ? F->DoingAt() : 0.f);
+	for (const TPair<FName, int32>& P : Tally)
+	{
+		Out += FString::Printf(TEXT(" %s %d"), *P.Key.ToString(), P.Value);
+	}
+	return Out;
+}
+
+void UDHMechDuel::Bid(FName What, float Seconds)
+{
+	Bidden = Seconds > 0.f ? What : NAME_None;
+	BidLeft = Seconds;
+	if (What == TEXT("strike"))
+	{
+		Wish = {1, false, 0.6f};
+	}
+	else if (What == TEXT("heavy"))
+	{
+		Wish = {0, true, FMath::Max(Seconds - 0.1f, 0.3f)};
+	}
+	else
+	{
+		Wish = FWish();
+	}
+}
+
+float UDHMechDuel::Gap() const
+{
+	const ADHMech* E = Foe.Get();
+	return E && Mech ? FVector::Dist2D(E->GetActorLocation(), Mech->GetActorLocation()) - E->GetSimpleCollisionRadius() - Mech->GetSimpleCollisionRadius() : 99999.f;
+}
+
+bool UDHMechDuel::Faces(const FVector& Way) const
+{
+	const FVector Look = (Mech->AimPoint - Mech->GetActorLocation()).GetSafeNormal2D(UE_SMALL_NUMBER, Mech->GetActorForwardVector());
+	return (Look | Way.GetSafeNormal2D()) > FMath::Cos(FMath::DegreesToRadians(Rules().GuardArc));
+}
+
+bool UDHMechDuel::IsHelpless() const
+{
+	switch (State)
+	{
+	case EDHDuel::Clash:
+	case EDHDuel::Won:
+	case EDHDuel::Lost:
+	case EDHDuel::Flinch: return true;
+	case EDHDuel::Deflected: return T < Length * 0.7f;
+	case EDHDuel::Broken: return T < Rules().BreakHelpless;
+	case EDHDuel::Parted: return T < Length * 0.6f;
+	default: return false;
+	}
+}
+
+bool UDHMechDuel::IsOpen() const
+{
+	return State == EDHDuel::Missed || State == EDHDuel::Deflected || State == EDHDuel::Broken || State == EDHDuel::Lost || State == EDHDuel::Flinch;
+}
+
+float UDHMechDuel::Pace() const
+{
+	switch (State)
+	{
+	case EDHDuel::Guard: return Hands && Hands->Covers() ? Rules().GuardPace : 1.f;
+	case EDHDuel::Broken: return Rules().BreakPace;
+	case EDHDuel::Missed:
+	case EDHDuel::Deflected:
+	case EDHDuel::Parted: return 0.6f;
+	default: return Hands && Hands->IsCharging() ? Rules().ChargePace : 1.f;
+	}
+}
+
+float UDHMechDuel::TurnShare() const
+{
+	return State == EDHDuel::Guard || State == EDHDuel::Broken ? Rules().GuardTurn : 1.f;
+}
+
+float UDHMechDuel::Shelter(const FVector& Way) const
+{
+	if (State == EDHDuel::Clash)
+	{
+		return Rules().ClashShelter;
+	}
+	// arms before the body keep some of a shot out too; a shield has its own numbers
+	return State == EDHDuel::Guard && !bJudged && Hands && Hands->IsA<UDHMechFists>() && Hands->Covers() && Faces(-Way) ? 0.7f : 1.f;
+}
+
+FVector UDHMechDuel::Front() const
+{
+	const FVector Aimed = (Mech->AimPoint - Mech->GetActorLocation()).GetSafeNormal2D(UE_SMALL_NUMBER, Mech->GetActorForwardVector());
+	if (const ADHMech* E = Foe.Get())
+	{
+		const FVector To = (E->GetActorLocation() - Mech->GetActorLocation()).GetSafeNormal2D();
+		return (To | Aimed) > 0.55f ? To : Aimed;
+	}
+	return Aimed;
+}
+
+bool UDHMechDuel::Drives(FVector& V) const
+{
+	if (State == EDHDuel::Clash && Lock)
+	{
+		// a few heavy steps to where both can brace themselves
+		const FVector To = Lock->StandOf(this) - Mech->GetActorLocation();
+		V = (FVector(To.X, To.Y, 0.) * 5.5).GetClampedToMaxSize(620.);
+		return true;
+	}
+	if (State == EDHDuel::Lost || State == EDHDuel::Parted || State == EDHDuel::Deflected || State == EDHDuel::Won || (State == EDHDuel::Broken && T < Rules().BreakHelpless))
+	{
+		// thrown, and digging its feet in: fast at first, then ground to a halt
+		const float K = FMath::Clamp(1.f - T / FMath::Max(Length * 0.55f, 0.1f), 0.f, 1.f);
+		V = Shove * K * K;
+		return !Shove.IsNearlyZero() && K > 0.f;
+	}
+	return false;
+}
+
+void UDHMechDuel::Carry(FVector& Offset, FRotator& Turn) const
+{
+	if (State != EDHDuel::Clash || !Lock)
+	{
+		return;
+	}
+	// both lean into it; whoever is losing is bent back, and the strain runs through the whole frame
+	const float On = Lock->Bound, B = Lock->For(this), Now = Clock * 31.f + (Lock->IsFirst(this) ? 0.f : 40.f);
+	const float Shiver = On * (0.5f + 0.5f * Lock->Pulse);
+	Offset.X += On * (26.f + 46.f * B) + 3.5f * Shiver * FMath::PerlinNoise1D(Now * 0.4f);
+	Offset.Z -= On * (34.f + 26.f * FMath::Max(-B, 0.f)) - 3.f * Shiver * FMath::PerlinNoise1D(Now * 0.5f + 9.f);
+	Turn.Pitch -= On * (7.f + 9.f * B) + 1.1f * Shiver * FMath::PerlinNoise1D(Now * 0.45f + 5.f);
+	Turn.Roll += On * 1.6f * Shiver * FMath::PerlinNoise1D(Now * 0.3f + 21.f);
+}
+
+void UDHMechDuel::Sound(const TCHAR* Name, const TCHAR* Else, const FVector& At, float Volume, float Pitch) const
+{
+	FDHStock::Play(this, FDHStock::Sound(Name) ? Name : Else, At, Volume, Pitch, 22000.f);
+}
+
+void UDHMechDuel::Sparks(const FVector& At, const FVector& Way, float Size) const
+{
+	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_Clash")))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, At, Way.Rotation(), FVector(Size), true, true, ENCPoolMethod::AutoRelease);
+	}
+}
+
+void UDHMechDuel::Enter(EDHDuel New, float Seconds)
+{
+	State = New;
+	T = 0.f;
+	Length = Seconds;
+	if (New != EDHDuel::Guard)
+	{
+		WindowLeft = 0.f;
+	}
+	if (New != EDHDuel::Free && New != EDHDuel::Guard && New != EDHDuel::Parry)
+	{
+		Wish = FWish();
+		HoldGuard = 0.f;
+	}
+	if (Hands)
+	{
+		Hands->Stance(New, Seconds);
+	}
+}
+
+void UDHMechDuel::Seek()
+{
+	SinceSeek = 0.f;
+	ADHMech* Best = nullptr;
+	float Least = Rules().Near;
+	for (AActor* A : Mech->Foes(Rules().Near + 900.f))
+	{
+		ADHMech* M = Cast<ADHMech>(A);
+		if (!M || M->IsWrecked() || !ADHMech::IsStanding(M))
+		{
+			continue;
+		}
+		const float D = (FVector::Dist2D(M->GetActorLocation(), Mech->GetActorLocation()) - M->GetSimpleCollisionRadius() - Mech->GetSimpleCollisionRadius()) * (M == Foe.Get() ? 0.8f : 1.f)
+			+ FMath::Max(FMath::Abs(M->GetActorLocation().Z - Mech->GetActorLocation().Z) - 400.f, 0.f);
+		if (D < Least)
+		{
+			Least = D;
+			Best = M;
+		}
+	}
+	Foe = Best;
+}
+
+bool UDHMechDuel::NowOf(FDHBlow& Out, UDHMechMelee** By) const
+{
+	if (!Mech || !MayStrike())
+	{
+		return false;
+	}
+	for (UDHMechWeapon* W : Mech->Weapons)
+	{
+		UDHMechMelee* X = Cast<UDHMechMelee>(W);
+		if (X && X->Now(Out))
+		{
+			if (By)
+			{
+				*By = X;
+			}
+			return true;
+		}
+	}
+	if (Mech->Close && Mech->Close->Now(Out))
+	{
+		if (By)
+		{
+			*By = Mech->Close;
+		}
+		return true;
+	}
+	return false;
+}
+
+void UDHMechDuel::Guarding(float DeltaTime, bool bKey)
+{
+	const FDHDuelRules& R = Rules();
+	const bool bPress = bKey && !bKeyWas;
+	bKeyWas = bKey;
+	SincePress += DeltaTime;
+	SinceHeld += DeltaTime;
+	WindowLeft = FMath::Max(WindowLeft - DeltaTime, 0.f);
+	if (State == EDHDuel::Guard)
+	{
+		SinceHeld = 0.f;
+		Store -= R.GuardDrain / FMath::Max(Kind().GuardStore, 0.1f) * DeltaTime;
+		if (Store <= 0.f)
+		{
+			// nothing left to hold it up with
+			Store = 0.f;
+			NoGuardLeft = 1.6f;
+			Note(TEXT("tired"));
+			Enter(EDHDuel::Free, 0.f);
+		}
+		else if (!bKey)
+		{
+			const bool bTried = T < R.TapTime && IsNear() && Gap() < 1100.f;
+			if (bTried)
+			{
+				Note(TEXT("missed"));
+				FDHStock::Play(this, TEXT("SW_DH_Swing"), Mech->GetActorLocation(), 0.6f, 1.3f, 9000.f);
+			}
+			Enter(bTried ? EDHDuel::Missed : EDHDuel::Free, bTried ? R.MissedTime / FMath::Max(Kind().Recovery, 0.2f) : 0.f);
+		}
+		return;
+	}
+	if (SinceHeld > R.GuardWait)
+	{
+		Store = FMath::Min(Store + R.GuardBack * DeltaTime, 1.f);
+	}
+	if (!bKey || State != EDHDuel::Free || NoGuardLeft > 0.f || !Hands || Store < 0.08f || !Mech->IsAble())
+	{
+		return;
+	}
+	FDHBlow B;
+	if (NowOf(B) && B.Due < 0.12f && B.Left > -0.05f)
+	{
+		return;		// the blow is already on its way
+	}
+	Enter(EDHDuel::Guard, 0.f);
+	if (bPress && SincePress > R.ParryAgain)
+	{
+		WindowLeft = R.ParryWindow * Kind().Parry;
+	}
+	SincePress = 0.f;
+}
+
+void UDHMechDuel::Step(float DeltaTime)
+{
+	if (!Mech || DeltaTime <= 0.f)
+	{
+		return;
+	}
+	Clock += DeltaTime;
+	T += DeltaTime;
+	SinceFlinch += DeltaTime;
+	SinceClash += DeltaTime;
+	SinceSeek += DeltaTime;
+	AnswerLeft = FMath::Max(AnswerLeft - DeltaTime, 0.f);
+	NoGuardLeft = FMath::Max(NoGuardLeft - DeltaTime, 0.f);
+	if (Mech->IsWrecked() || Mech->Rest > 0.6f)
+	{
+		if (const TSharedPtr<FDHClash> Held = Lock)
+		{
+			Held->Break();
+		}
+		State = EDHDuel::Free;
+		Foe = nullptr;
+		return;
+	}
+	if (SinceSeek > 0.12f && !Lock)
+	{
+		Seek();
+	}
+	FDHMechOrder& O = Mech->Order;
+	if (BidLeft > 0.f)
+	{
+		BidLeft -= DeltaTime;
+		const bool bHis = Mech->IsPlayerControlled();
+		O.bMelee |= Bidden == TEXT("heavy") ? bHis || Wish.bHeavy : Bidden == TEXT("strike") && (bHis ? BidLeft > 0.f : Wish.Blows > 0);
+		O.bGuard |= Bidden == TEXT("guard");
+		FDHBlow B;
+		if (Bidden == TEXT("parry") && Foe.IsValid() && Foe->Duel->NowOf(B) && B.Due < 0.09f && B.Left > 0.f)
+		{
+			O.bGuard = true;
+			BidLeft = FMath::Min(BidLeft, 0.35f);
+		}
+		if (BidLeft <= 0.f)
+		{
+			Bidden = NAME_None;
+		}
+	}
+	if (const TSharedPtr<FDHClash> Held = Lock)
+	{
+		if (Held->IsFirst(this))
+		{
+			Held->Step(DeltaTime);
+		}
+		if (State == EDHDuel::Clash)
+		{
+			if (const APlayerController* P = Cast<APlayerController>(Mech->GetController()); P && FDHKeys::Hit(P, EDHAct::MechClash))
+			{
+				Pressed += 1.f;
+			}
+			O = FDHMechOrder();
+			if (const UDHMechDuel* You = Held->Other(this))
+			{
+				Mech->AimPoint = You->GetOwner()->GetActorLocation();
+			}
+			return;
+		}
+	}
+	if (State != EDHDuel::Free && State != EDHDuel::Guard && T >= Length)
+	{
+		if (State == EDHDuel::Broken)
+		{
+			NoGuardLeft = Rules().NoGuard;
+			Store = FMath::Max(Store, 0.45f);
+		}
+		Enter(EDHDuel::Free, 0.f);
+	}
+	Guarding(DeltaTime, O.bGuard);
+	if (!MayStrike())
+	{
+		O.bMain = O.bSecond = O.bMissiles = O.bMelee = O.bDragon = O.bBoost = false;
+		if (IsHelpless())
+		{
+			O.Move = FVector::ZeroVector;
+			O.bDodge = O.bJump = O.bHover = false;
+		}
+	}
+	else
+	{
+		TryClash(DeltaTime);
+	}
+}
+
+void UDHMechDuel::TryClash(float DeltaTime)
+{
+	FDHBlow M, Y;
+	UDHMechDuel* You = Foe.IsValid() ? Foe->Duel.Get() : nullptr;
+	if (!You || !NowOf(M) || M.Serial == Tried || M.Due > 0.04f || M.Left <= 0.f)
+	{
+		return;
+	}
+	const FDHDuelRules& R = Rules();
+	if (!You->NowOf(Y) || FMath::Abs(Y.Due - M.Due) > R.ClashWindow || Y.Left <= 0.f)
+	{
+		return;
+	}
+	Tried = M.Serial;
+	You->Tried = Y.Serial;
+	Note(TEXT("met"));
+	// which way they come: two from the right meet in the middle, one from the right and one from the left run beside each other
+	float Chance = R.ClashChance * (M.bBlade == Y.bBlade ? 1.f : R.ClashMixed) * (M.bHeavy && Y.bHeavy ? R.ClashHeavy : M.bHeavy || Y.bHeavy ? (1.f + R.ClashHeavy) * 0.5f : 1.f);
+	Chance *= M.Way == EDHBlowWay::Thrust || Y.Way == EDHBlowWay::Thrust ? R.ClashThrust : M.Way == Y.Way || (M.Way == EDHBlowWay::Over && Y.Way == EDHBlowWay::Up) || (M.Way == EDHBlowWay::Up && Y.Way == EDHBlowWay::Over) ? R.ClashMeeting : 0.8f;
+	LocksWith(You, M, &Y, Chance);
+}
+
+bool UDHMechDuel::LocksWith(UDHMechDuel* You, const FDHBlow& M, const FDHBlow* Y, float Chance)
+{
+	const FDHDuelRules& R = Rules();
+	ADHMech* E = You->Mech;
+	const FVector To = (E->GetActorLocation() - Mech->GetActorLocation()).GetSafeNormal2D();
+	if (Lock || You->Lock || Gap() > R.ClashGap || !Faces(To) || !You->Faces(-To) || !Mech->GetCharacterMovement()->IsMovingOnGround() || !E->GetCharacterMovement()->IsMovingOnGround()
+		|| FMath::Abs(E->GetActorLocation().Z - Mech->GetActorLocation().Z) > 420.f)
+	{
+		return false;
+	}
+	const float Forced = CVarClash.GetValueOnGameThread();
+	const float Uneven = FMath::Max(Kind().Mass, You->Kind().Mass) / FMath::Max(FMath::Min(Kind().Mass, You->Kind().Mass), 0.1f);
+	Chance *= FMath::Lerp(1.f, R.ClashUneven, FMath::Clamp((Uneven - 1.15f) / 1.2f, 0.f, 1.f));
+	if (Forced < 0.f && FMath::Min(SinceClash, You->SinceClash) < R.ClashRest)
+	{
+		return false;
+	}
+	if (FMath::FRand() >= (Forced >= 0.f ? Forced : Chance))
+	{
+		return false;
+	}
+	FVector H, P, H2, P2;
+	const FVector Halfway = (Mech->GetActorLocation() + E->GetActorLocation()) * 0.5;
+	const FVector One = Hands && Hands->Steel(H, P) ? FMath::Lerp(H, P, 0.6) : Halfway, Two = You->Hands && You->Hands->Steel(H2, P2) ? FMath::Lerp(H2, P2, 0.6) : Halfway;
+	const float Power = 1.f + (M.bHeavy ? 0.5f + 0.5f * M.Charge : 0.f) + (Y && Y->bHeavy ? 0.5f + 0.5f * Y->Charge : 0.f);
+	const float Head = 0.16f * ((M.bHeavy ? 0.5f + M.Charge : 0.f) - (Y && Y->bHeavy ? 0.5f + Y->Charge : 0.f));
+	return FDHClash::Begin(this, You, (One + Two) * 0.5, Power, Head);
+}
+
+EDHMeet UDHMechDuel::Land(UDHMechMelee* With, const FDHBlow& B, ADHMech* On, const FVector& At)
+{
+	const FDHDuelRules& R = Rules();
+	UDHMechDuel* You = On->Duel;
+	const FDHDuelKind &I = Kind(), &U = You->Kind();
+	const FVector Way = (On->GetActorLocation() - Mech->GetActorLocation()).GetSafeNormal2D(UE_SMALL_NUMBER, Mech->GetActorForwardVector());
+	const bool bAwake = !On->IsWrecked() && (On->GetController() || On->bAIEnabled);
+	const float Strong = I.Power * (B.bHeavy ? 1.f + 0.6f * B.Charge : 0.6f), Weight = FMath::Pow(I.Mass / FMath::Max(U.Mass, 0.1f), 0.7f);
+	EDHMeet Out = EDHMeet::Hit;
+	float Harm = B.Damage, Push = B.Push;
+	FDHBlow Theirs;
+	if (bAwake && You->State == EDHDuel::Guard && You->Hands && You->Hands->Covers() && You->Faces(-Way))
+	{
+		if (You->WindowLeft > 0.f)
+		{
+			Out = EDHMeet::Parried;
+		}
+		else
+		{
+			const float Had = You->Store;
+			You->Store = FMath::Max(Had - R.GuardCost * (B.Damage / 560.f) * I.Power / FMath::Max(U.GuardStore, 0.1f), 0.f);
+			Out = (B.bHeavy && Strong >= U.BreakResist * (0.55f + 0.35f * Had)) || You->Store <= 0.f ? EDHMeet::Broken : EDHMeet::Blocked;
+			if (Out == EDHMeet::Blocked && You->T < 0.6f && LocksWith(You, B, nullptr, R.CaughtChance))
+			{
+				return EDHMeet::Clash;
+			}
+		}
+	}
+	const float Vol = FMath::Clamp(0.65f + B.Damage / 2200.f, 0.6f, 1.f);
+	switch (Out)
+	{
+	case EDHMeet::Parried:
+	{
+		Harm = 0.f;
+		Push = 0.f;
+		Note(TEXT("wasparried"));
+		You->Note(TEXT("parried"));
+		You->AnswerLeft = R.AnswerTime;
+		You->Store = FMath::Min(You->Store + 0.25f, 1.f);
+		You->Enter(EDHDuel::Parry, R.ParryTime);
+		Shove = -Way * 620.f;
+		Enter(EDHDuel::Deflected, (B.bHeavy ? R.DeflectHeavyTime : R.DeflectTime) / FMath::Max(I.Recovery, 0.2f));
+		Mech->Back.V -= 420.f;
+		Mech->Nod.V += 46.f;
+		Sound(TEXT("SW_DH_MechParry"), TEXT("SW_DH_Clash"), At, 1.f, 1.45f);
+		Sparks(At, -Way, 1.7f);
+		Sparks(At, FVector::UpVector, 1.2f);
+		FDHStock::Shake(this, At, 0.8f, 6000.f);
+		break;
+	}
+	case EDHMeet::Broken:
+	{
+		Harm *= 1.f - U.Block * 0.55f;
+		Push *= 1.25f;
+		Note(TEXT("broke"));
+		You->Note(TEXT("wasbroken"));
+		AnswerLeft = R.AnswerTime + 0.8f;
+		You->Store = 0.f;
+		You->Shove = Way * FMath::Min(1050.f * Weight, 1900.f);
+		You->Enter(EDHDuel::Broken, R.BreakTime / FMath::Max(U.Recovery, 0.2f));
+		On->Back.V -= 520.f;
+		On->Knees.V -= 380.f;
+		Sound(TEXT("SW_DH_GuardBreak"), TEXT("SW_DH_Stagger"), At, 1.f, 0.85f);
+		Sound(TEXT("SW_DH_ClashHit"), TEXT("SW_DH_Clash"), At, 1.f, 0.7f);
+		Sparks(At, -Way, 2.1f);
+		FDHStock::Shake(this, At, 1.2f, 8000.f);
+		if (UDHBlastSubsystem* S = UDHBlastSubsystem::Get(this))
+		{
+			S->Wave(On->GetActorLocation() - FVector(0, 0, On->GetSimpleCollisionHalfHeight()), 1300.f, 150.f, 1.f);
+		}
+		break;
+	}
+	case EDHMeet::Blocked:
+	{
+		// caught early, while the arms are still coming up to meet it, it costs least
+		Harm *= (1.f - U.Block) * (You->T < 0.45f ? 0.6f : 1.f);
+		Push *= 0.35f;
+		Note(TEXT("wasblocked"));
+		You->Note(TEXT("blocked"));
+		On->Back.V -= 190.f * Weight * (B.bHeavy ? 1.6f : 1.f);
+		On->Knees.V -= 120.f * Weight;
+		Mech->Back.V -= 90.f;
+		Sound(TEXT("SW_DH_MechBlock"), TEXT("SW_DH_Clash"), At, Vol, 0.92f + 0.12f * FMath::FRand());
+		Sparks(At, -Way, B.bHeavy ? 1.4f : 1.f);
+		FDHStock::Shake(this, At, B.bHeavy ? 0.8f : 0.5f, 6000.f);
+		break;
+	}
+	default:
+	{
+		Harm *= (You->IsOpen() ? R.OpenTimes : 1.f) * (AnswerLeft > 0.f ? R.AnswerTimes : 1.f);
+		Note(B.bHeavy ? TEXT("hitheavy") : TEXT("hit"));
+		You->Note(TEXT("washit"));
+		if (bAwake && You->State != EDHDuel::Broken && You->State != EDHDuel::Clash)
+		{
+			// a plain blow throws a machine off its own only while it still draws back, and not one after the other
+			const bool bCaught = You->NowOf(Theirs) && Theirs.Due > 0.06f && Strong * Weight > (Theirs.bHeavy ? 0.75f : 0.45f);
+			if (B.bHeavy || (bCaught && You->SinceFlinch > R.FlinchAgain))
+			{
+				You->SinceFlinch = 0.f;
+				You->Shove = FVector::ZeroVector;
+				You->Enter(EDHDuel::Flinch, R.FlinchTime * (B.bHeavy ? 1.f + 0.4f * B.Charge : 0.55f) / FMath::Max(U.Recovery, 0.2f));
+				You->Note(TEXT("flinched"));
+			}
+		}
+		Sound(B.bBlade ? TEXT("SW_DH_Clash") : TEXT("SW_DH_FistHit"), TEXT("SW_DH_Clash"), At, Vol, B.bHeavy ? 0.78f : B.bBlade ? 1.f : 0.85f);
+		Sparks(At, -Way, B.bHeavy ? 1.6f : 1.f);
+		FDHStock::Shake(this, At, B.bHeavy ? 1.3f : 0.8f, 7000.f);
+		Mech->Recoil(Way, 40.f, B.bHeavy ? 0.7f : 0.45f);
+		if (B.bHeavy)
+		{
+			if (UDHBlastSubsystem* S = UDHBlastSubsystem::Get(this))
+			{
+				S->Wave(On->GetActorLocation() - FVector(0, 0, On->GetSimpleCollisionHalfHeight()), 900.f + 700.f * B.Charge, 140.f, 0.9f);
+			}
+		}
+		break;
+	}
+	}
+	if (Harm > 0.f)
+	{
+		FHitResult H;
+		H.ImpactPoint = H.Location = At;
+		H.ImpactNormal = H.Normal = -Way;
+		H.Component = On->GetMesh();
+		H.HitObjectHandle = FActorInstanceHandle(On);
+		You->bJudged = true;
+		UGameplayStatics::ApplyPointDamage(On, Harm, Way, H, Mech->GetController(), Mech, UDHDamageHeavy::StaticClass());
+		You->bJudged = false;
+	}
+	if (Push > 0.f && IsValid(On) && You->State != EDHDuel::Clash && You->State != EDHDuel::Broken)
+	{
+		On->GetCharacterMovement()->AddImpulse((Way + FVector(0, 0, B.bHeavy ? 0.12f : 0.05f)) * Push * Weight / FMath::Max(On->Footing, 0.3f), true);
+	}
+	return Out;
+}
+
+// ---------------------------------------------------------------------------------------------- the mind
+bool UDHMechDuel::Think(AActor* Enemy, float DeltaTime, FDHMechOrder& O)
+{
+	ADHMech* E = Cast<ADHMech>(Enemy);
+	if (!E || !Mech || !Hands || E->IsWrecked())
+	{
+		bGoing = false;
+		return false;
+	}
+	const FDHDuelKind& K = Kind();
+	const FDHDuelRules& R = Rules();
+	Away = FMath::Max(Away - DeltaTime, 0.f);
+	const FVector Off = E->GetActorLocation() - Mech->GetActorLocation(), Dir = Off.GetSafeNormal2D(UE_SMALL_NUMBER, Mech->GetActorForwardVector()), Aside(-Dir.Y * Round, Dir.X * Round, 0.f);
+	const float G = Off.Size2D() - E->GetSimpleCollisionRadius() - Mech->GetSimpleCollisionRadius();
+	if (bPuppet)
+	{
+		return true;
+	}
+	if (Away > 0.f || G > FMath::Min(K.Seeks, R.Near) * (bGoing ? 1.2f : 1.f) || FMath::Abs(Off.Z) > 900.f)
+	{
+		bGoing = false;
+		Wish = FWish();
+		return false;
+	}
+	if (!bGoing)
+	{
+		bGoing = true;
+		Bouts = 0;
+		MindRest = FMath::FRandRange(0.1f, 0.6f);
+	}
+	UDHMechDuel* You = E->Duel;
+	FDHBlow Own, B;
+	const bool bStriking = NowOf(Own), bComes = You->NowOf(B) && B.Left > 0.f && G < You->Kind().Reach + 420.f && You->Faces(-Dir);
+
+	// ---- what comes at it: noticed after a moment, answered once
+	if (bComes && B.Serial != ReplyTo)
+	{
+		ReplyTo = B.Serial;
+		SameWay = B.Way == LastWay ? SameWay + 1 : 0;
+		LastWay = B.Way;
+		ReplyIn = K.React * FMath::FRandRange(0.7f, 1.35f);
+		// what it has seen before, and what is drawn back for a long time, it reads better
+		const float Parry = K.Skill * (1.f + 0.35f * FMath::Min(SameWay, 3)) * (B.bHeavy ? 1.5f : 1.f), Cover = K.Caution * (B.bHeavy ? 0.4f : 1.f) * (0.35f + 0.65f * Store), Slip = K.Evade * (B.bHeavy ? 1.8f : 1.f), Roll = FMath::FRand();
+		Reply = Roll < Parry ? EReply::Parry : Roll < Parry + Cover ? EReply::Guard : Roll < Parry + Cover + Slip ? EReply::Dodge : EReply::Take;
+	}
+	ReplyIn -= DeltaTime;
+	HoldGuard = FMath::Max(HoldGuard - DeltaTime, 0.f);
+	if (!bComes)
+	{
+		Reply = EReply::None;
+	}
+	else if (ReplyIn <= 0.f && MayStrike() && !(bStriking && Own.Due < 0.2f))
+	{
+		if (Reply == EReply::Parry && B.Due < R.ParryWindow * K.Parry * 0.6f)
+		{
+			HoldGuard = 0.32f;
+			Reply = EReply::None;
+		}
+		else if (Reply == EReply::Guard)
+		{
+			HoldGuard = FMath::Max(HoldGuard, 0.3f);
+		}
+		else if (Reply == EReply::Dodge && B.Due < 0.32f)
+		{
+			O.bDodge = true;
+			O.Move = (Aside - Dir * 0.7f).GetSafeNormal();
+			Reply = EReply::None;
+			return true;
+		}
+	}
+	O.bGuard = HoldGuard > 0.f && NoGuardLeft <= 0.f;
+
+	// ---- whom it does not trust itself to strike, it goes round
+	MindRest -= bStriking ? 0.f : DeltaTime;
+	RoundLeft -= DeltaTime;
+	if (RoundLeft <= 0.f)
+	{
+		RoundLeft = FMath::FRandRange(1.4f, 3.4f);
+		Round = FMath::RandBool() ? Round : -Round;
+	}
+	const bool bOpen = You->IsOpen() || (You->State == EDHDuel::Clash);
+	if (IsOpen() || State == EDHDuel::Parted)
+	{
+		// it has just been beaten: first find its feet
+		MindRest = FMath::Max(MindRest, K.RestLeast * 0.7f);
+	}
+	else if (AnswerLeft > 0.f && bOpen && MindRest > 0.12f)
+	{
+		MindRest = 0.12f;
+	}
+	const bool bWants = Wish.Blows > 0 || Wish.bHeavy;
+	if (!bWants && !bStriking && MindRest <= 0.f && HoldGuard <= 0.f && MayStrike() && Mech->IsAble())
+	{
+		const float Great = You->IsGuarding() ? K.Heavy * 2.f + 0.1f : bOpen ? K.Heavy * 1.6f : K.Heavy * 0.7f;
+		Wish.bHeavy = FMath::FRand() < Great;
+		Wish.Hold = FMath::FRandRange(0.45f, 1.15f) * (bOpen ? 0.7f : 1.f);
+		Wish.Blows = Wish.bHeavy ? 0 : 1 + FMath::RandRange(0, FMath::RoundToInt32(K.Aggression * 2.6f));
+		MindRest = FMath::FRandRange(K.RestLeast, K.RestMost);
+		Pressed = 0.f;
+		if (K.Stays > 0 && ++Bouts > K.Stays)
+		{
+			// enough: it wants its distance back
+			Away = FMath::FRandRange(8.f, 14.f);
+			Wish = FWish();
+			return false;
+		}
+	}
+	const bool bNow = Wish.Blows > 0 || Wish.bHeavy;
+	const float Best = K.Reach * 0.8f;
+	if (bNow)
+	{
+		Pressed += DeltaTime;
+		O.Move = G > Best ? Dir + Aside * 0.15f : FVector::ZeroVector;
+		O.bBoost = G > 750.f && Mech->GetEnergy() > 0.2f;
+		if (G < K.Reach || bStriking)
+		{
+			// which of its triggers is the one for its hands
+			const int32 Slot = Mech->Weapons.IndexOfByPredicate([this](const TObjectPtr<UDHMechWeapon>& W) { return W == Hands; });
+			(Slot == 0 ? O.bMain : O.bMelee) = true;
+		}
+		if (Pressed > 4.f && !bStriking)
+		{
+			Wish = FWish();
+		}
+	}
+	else
+	{
+		const float Stay = K.Reach + (IsGuarding() ? 120.f : 260.f);
+		O.Move = (Aside * 0.6f + Dir * FMath::Clamp((G - Stay) / 300.f, -0.85f, 0.85f)).GetClampedToMaxSize(1.f);
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------- what the player sees
+void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
+{
+	const FDHDuelRules& R = Rules();
+	const float Real = DeltaTime / FMath::Max(UGameplayStatics::GetGlobalTimeDilation(this), 0.05f);
+	const bool bOn = State == EDHDuel::Clash && Lock;
+	ViewShare = FMath::FInterpConstantTo(ViewShare, bOn ? 1.f : 0.f, Real, 1.f / FMath::Max(bOn ? R.ViewIn : R.ViewOut, 0.05f));
+	if (ViewShare <= 0.f)
+	{
+		SeenAt = FVector::ZeroVector;
+		return;
+	}
+	if (bOn)
+	{
+		const UDHMechDuel* You = Lock->Other(this);
+		const FVector Way = Lock->WayOf(this), Side = FVector(-Way.Y, Way.X, 0.f);
+		if (SeenAt.IsZero())
+		{
+			// it goes round to the side it is on already
+			Lock->SideOf = ((Out.Location - Lock->Middle) | Side) >= 0. ? 1.f : -1.f;
+			SeenAt = Lock->Point;
+		}
+		const float Wide = FMath::Tan(FMath::DegreesToRadians(R.ViewFov * 0.5f)), Half = You ? FVector::Dist2D(You->Mech->GetActorLocation(), Mech->GetActorLocation()) * 0.5f + 260.f : 700.f;
+		const float Dist = FMath::Max(Half / Wide, 430.f * 1.78f / Wide) * (1.04f - 0.10f * FMath::Clamp(Lock->Seconds / 3.f, 0.f, 1.f));
+		// from beside, a little behind the player's own machine, and low, so that both stand against the sky
+		const float Turned = FMath::DegreesToRadians(R.ViewTurn - 7.f * FMath::Clamp(Lock->Seconds / 4.f, 0.f, 1.f));
+		const FVector Dirs = (Side * Lock->SideOf * FMath::Cos(Turned) - Way * FMath::Sin(Turned));
+		const FVector Mid = Lock->Point - FVector(0, 0, 70.f);
+		FVector Eye = Mid + Dirs * Dist - FVector(0, 0, 190.f), G, N;
+		if (FDHStock::Ground(GetWorld(), Eye, G, N, 1500.f, 3000.f))
+		{
+			Eye.Z = FMath::Max(Eye.Z, G.Z + 160.);
+		}
+		FHitResult H;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(DHClashView), false, Mech);
+		if (GetWorld()->SweepSingleByObjectType(H, Mid, Eye, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(40.f), Q))
+		{
+			Eye = Mid + (Eye - Mid) * FMath::Max(H.Time * 0.96f, 0.35f);
+		}
+		const float Ease = 1.f - FMath::Exp(-7.f * Real);
+		SeenAt = FMath::Lerp(SeenAt, Mid, Ease);
+		SeenEye = SeenEye.IsZero() || ViewShare < 0.1f ? Eye : FMath::Lerp(SeenEye, Eye, Ease);
+		SeenFov = R.ViewFov;
+		const float Rough = R.ViewShake * (0.25f + Lock->Pulse) * Lock->Bound;
+		SeenEye += FVector(FMath::PerlinNoise1D(Clock * 9.f), FMath::PerlinNoise1D(Clock * 9.f + 30.f), FMath::PerlinNoise1D(Clock * 11.f + 60.f)) * 14.f * Rough;
+	}
+	// round the two of them, never through them
+	const float K = ViewShare * ViewShare * ViewShare * (ViewShare * (ViewShare * 6.f - 15.f) + 10.f);
+	const FVector From = Out.Location - SeenAt, To = SeenEye - SeenAt;
+	const FRotator A = From.Rotation(), B = To.Rotation();
+	const FRotator Way(FMath::Lerp(A.Pitch, B.Pitch, K), A.Yaw + FRotator::NormalizeAxis(B.Yaw - A.Yaw) * K, 0.f);
+	const FVector Eye = SeenAt + Way.Vector() * FMath::Lerp(From.Size(), To.Size(), K);
+	Out.Rotation = FQuat::Slerp(Out.Rotation.Quaternion(), (SeenAt - Eye).Rotation().Quaternion(), FMath::Min(K * 1.25f, 1.f)).Rotator();
+	Out.Rotation.Roll = 0.f;
+	Out.Location = Eye;
+	Out.FOV = FMath::Lerp(Out.FOV, SeenFov, K);
+}
+
+void UDHMechDuel::Draw(UCanvas* Canvas, float Scale) const
+{
+	using namespace DHCombatDraw;
+	const float X = Canvas->SizeX, Y = Canvas->SizeY;
+	const auto Slab = [&](const FVector2D& Mid, float W, float H, float Lean, const FLinearColor& C)
+	{
+		// a stroke of the pen: a bar that leans
+		const FVector2D A(Mid.X - W * 0.5f + Lean, Mid.Y - H * 0.5f), B(Mid.X + W * 0.5f + Lean, Mid.Y - H * 0.5f), D(Mid.X + W * 0.5f - Lean, Mid.Y + H * 0.5f), E(Mid.X - W * 0.5f - Lean, Mid.Y + H * 0.5f);
+		FCanvasTriangleItem One(A, B, D, GWhiteTexture), Two(A, D, E, GWhiteTexture);
+		One.SetColor(C);
+		Two.SetColor(C);
+		One.BlendMode = Two.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(One);
+		Canvas->DrawItem(Two);
+	};
+	// ---- the store of the guard, under the sight, only while it matters
+	if (ViewShare < 0.05f && (State == EDHDuel::Guard || Store < 0.98f || State == EDHDuel::Broken || AnswerLeft > 0.f) && IsNear())
+	{
+		const FVector2D At(X * 0.5f, Y * 0.5f + 62.f * Scale);
+		const bool bBroken = State == EDHDuel::Broken || NoGuardLeft > 0.f;
+		Slab(At, 168.f * Scale, 10.f * Scale, 4.f * Scale, Ink(0.75f));
+		const float K = bBroken ? 1.f : Store;
+		const FLinearColor C = bBroken ? Red(0.55f + 0.4f * FMath::Sin(Clock * 14.f)) : AnswerLeft > 0.f ? Hex(TEXT("F4E27A"), 0.95f) : WindowLeft > 0.f ? Hex(TEXT("FFF6D8"), 1.f) : Paper(0.9f);
+		Slab(At, 162.f * Scale * K, 5.f * Scale, 2.f * Scale, C);
+		if (State == EDHDuel::Broken || AnswerLeft > 0.f)
+		{
+			Write(Canvas, At + FVector2D(0, 9.f * Scale), State == EDHDuel::Broken ? NSLOCTEXT("DH", "DuelBroken", "GUARD BROKEN") : NSLOCTEXT("DH", "DuelAnswer", "STRIKE NOW"), Type("Bold", 13.f * Scale), C, 0.5f, 0.8f);
+		}
+	}
+	// ---- the clash: the picture draws together, and one stroke across it that both push at
+	if (ViewShare > 0.f)
+	{
+		const float Bars = Y * 0.105f * FMath::SmoothStep(0.f, 1.f, ViewShare);
+		Box(Canvas, FVector2D(0, 0), FVector2D(X, Bars), FLinearColor(0.008f, 0.006f, 0.005f, 1.f));
+		Box(Canvas, FVector2D(0, Y - Bars), FVector2D(X, Bars + 1.f), FLinearColor(0.008f, 0.006f, 0.005f, 1.f));
+	}
+	if (State != EDHDuel::Clash || !Lock)
+	{
+		return;
+	}
+	const UDHMechDuel* You = Lock->Other(this);
+	if (!You)
+	{
+		return;
+	}
+	const float On = FMath::Clamp((ViewShare - 0.35f) / 0.5f, 0.f, 1.f), W = 620.f * Scale * FMath::InterpEaseOut(0.f, 1.f, On, 3.f), H = 20.f * Scale, B = Lock->For(this);
+	const float Jump = 3.f * Scale * Lock->Pulse;
+	const FVector2D At(X * 0.5f + Jump * FMath::Sin(Clock * 47.f), Y * 0.80f + Jump * FMath::Cos(Clock * 39.f));
+	Slab(At, W + 12.f * Scale, H + 10.f * Scale, 9.f * Scale, Ink(0.85f * On));
+	const float Cut = At.X + W * 0.5f * B, L = At.X - W * 0.5f, Rt = At.X + W * 0.5f;
+	Slab(FVector2D((L + Cut) * 0.5f, At.Y), Cut - L, H, 6.f * Scale, Hex(TEXT("E4D6B4"), 0.95f * On));
+	Slab(FVector2D((Cut + Rt) * 0.5f, At.Y), Rt - Cut, H, 6.f * Scale, Hex(TEXT("9A3F2C"), 0.95f * On));
+	// where it began, and where they stand
+	Slab(At, 2.5f * Scale, H + 8.f * Scale, 6.f * Scale, Ink(0.6f * On));
+	Slab(FVector2D(Cut, At.Y), 9.f * Scale, H + (20.f + 12.f * Lock->Pulse) * Scale, 9.f * Scale, Ink(0.95f * On));
+	Slab(FVector2D(Cut, At.Y), 5.f * Scale, H + (14.f + 12.f * Lock->Pulse) * Scale, 8.f * Scale, Hex(TEXT("F4E27A"), On));
+	Write(Canvas, FVector2D(L, At.Y - 42.f * Scale), Mech->DisplayName.ToUpper(), Type("Bold", 15.f * Scale), Paper(On), 0.f, 0.9f);
+	Write(Canvas, FVector2D(Rt, At.Y - 42.f * Scale), You->Mech->DisplayName.ToUpper(), Type("Bold", 15.f * Scale), Hex(TEXT("E0907A"), On), 1.f, 0.9f);
+	// the key, struck again and again
+	const float Beat = FMath::Frac(Clock * 5.5f), Down = Beat < 0.4f ? 1.f : 0.f, S = (46.f - 5.f * Down) * Scale;
+	const FVector2D Key(X * 0.5f, At.Y + 52.f * Scale + 3.f * Down * Scale);
+	const FText Name = FDHKeys::Label(EDHAct::MechClash);
+	const float Wide = FMath::Max(S, Measure(Name, Type("Bold", 22.f * Scale)).X + 22.f * Scale);
+	Box(Canvas, Key - FVector2D(Wide, S) * 0.5f - FVector2D(3, 3) * Scale, FVector2D(Wide, S) + FVector2D(6, 6) * Scale, Ink(0.9f * On));
+	Box(Canvas, Key - FVector2D(Wide, S) * 0.5f, FVector2D(Wide, S), Hex(Down > 0.f ? TEXT("F4E27A") : TEXT("E4D6B4"), On));
+	Write(Canvas, Key - FVector2D(0, 17.f * Scale), Name, Type("Bold", 22.f * Scale), Ink(On), 0.5f);
+}
+
+bool UDHMechDuel::LockedAt(FVector& At, float& Much) const
+{
+	if (State != EDHDuel::Clash || !Lock)
+	{
+		return false;
+	}
+	At = Lock->Point;
+	Much = Lock->Bound;
+	return true;
+}

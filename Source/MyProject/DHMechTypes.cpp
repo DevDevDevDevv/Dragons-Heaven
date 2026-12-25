@@ -2,6 +2,8 @@
 
 #include "DHHealthComponent.h"
 #include "DHMechBrain.h"
+#include "DHMechDuel.h"
+#include "DHMechFists.h"
 #include "DHMechWeapon.h"
 #include "DHVehicleAnimInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -127,7 +129,9 @@ ADHCarillon::ADHCarillon()
 	Rockets->TopSpeed = 9000.f;
 	Rockets->Turn = 80.f;
 
-	Claw = Arms<UDHMechMelee>(TEXT("Claw"), EDHMechWeaponSlot::Melee);
+	UDHMechFists* ClawHand = Arms<UDHMechFists>(TEXT("Claw"), EDHMechWeaponSlot::Melee);
+	ClawHand->Book = TEXT("Carillon");
+	Claw = ClawHand;
 	Claw->Title = LOCTEXT("CarillonClaw", "Claw");
 	Claw->Damage = 620.f;
 	Claw->Reach = 620.f;
@@ -308,7 +312,9 @@ ADHCourser::ADHCourser()
 	Rockets->MissileScale = 0.8f;
 	Rockets->Direct = 70.f;
 
-	Slash = Arms<UDHMechMelee>(TEXT("Slash"), EDHMechWeaponSlot::Melee);
+	UDHMechFists* SlashHand = Arms<UDHMechFists>(TEXT("Slash"), EDHMechWeaponSlot::Melee);
+	SlashHand->Book = TEXT("Courser");
+	Slash = SlashHand;
 	Slash->Title = LOCTEXT("CourserSlash", "Dash and slash");
 	Slash->Damage = 480.f;
 	Slash->Reach = 560.f;
@@ -447,7 +453,9 @@ ADHThresher::ADHThresher()
 		Jet(J, FVector(-0.50f, -0.34f, 0.80f), 62.f, true);
 	}
 
-	Sickle = Arms<UDHMechMelee>(TEXT("Sickle"), EDHMechWeaponSlot::Main);
+	UDHMechFists* SickleHand = Arms<UDHMechFists>(TEXT("Sickle"), EDHMechWeaponSlot::Main);
+	SickleHand->Book = TEXT("Thresher");
+	Sickle = SickleHand;
 	Sickle->Title = LOCTEXT("ThresherSickle", "Boom sickle");
 	Sickle->Damage = 950.f;
 	Sickle->Reach = 900.f;
@@ -493,7 +501,9 @@ ADHThresher::ADHThresher()
 	Rockets->Direct = 140.f;
 	Rockets->Turn = 90.f;
 
-	Jaws = Arms<UDHMechMelee>(TEXT("Jaws"), EDHMechWeaponSlot::Melee);
+	UDHMechFists* JawsHand = Arms<UDHMechFists>(TEXT("Jaws"), EDHMechWeaponSlot::Melee);
+	JawsHand->Book = TEXT("Thresher.Jaws");
+	Jaws = JawsHand;
 	Jaws->Title = LOCTEXT("ThresherJaws", "Ram and jaws");
 	Jaws->Damage = 780.f;
 	Jaws->Reach = 620.f;
@@ -716,6 +726,13 @@ ADHTheodolite::ADHTheodolite()
 	Sensors->Kick = 0.f;
 	Sensors->Heavy = 0.f;
 	Sensors->FarRange = 100000.f;
+
+	UDHMechFists* Staff = CreateDefaultSubobject<UDHMechFists>(TEXT("Staff"));
+	Staff->Title = LOCTEXT("TheodoliteStaff", "Staff");
+	Staff->Book = TEXT("Theodolite");
+	Staff->Reach = 720.f;
+	Staff->Arc = 70.f;
+	Close = Staff;
 
 	DragonBone = TEXT("yaw");
 	DragonAt = FVector(-20, 210, 1000);

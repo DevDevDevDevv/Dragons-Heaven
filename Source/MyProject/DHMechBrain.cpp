@@ -4,6 +4,7 @@
 #include "DHDragonsFire.h"
 #include "DHHealthComponent.h"
 #include "DHMech.h"
+#include "DHMechDuel.h"
 #include "DHMechWeapon.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -495,4 +496,15 @@ void UDHMechBrain::Think(float DeltaTime)
 	O.bHover = HoverLeft > 0.f || bDrops;
 	Fire(M, DeltaTime, Away);
 	Evade(M, DeltaTime);
+	// at arm's length another machine is fought by hand, and the hands lead the legs
+	FDHMechOrder Hand;
+	if (M->Duel->Think(Enemy.Get(), DeltaTime, Hand))
+	{
+		const bool bFree = !Hand.bGuard && !Hand.bMelee && !Hand.bMain && !M->Duel->bPuppet;
+		Hand.bMain |= bFree && O.bMain && M->Weapons.IsValidIndex(0) && M->Weapons[0] && !M->Weapons[0]->IsMelee();
+		Hand.bSecond = bFree && O.bSecond;
+		Hand.Move = Path(M, Hand.Move);
+		O = Hand;
+		M->AimPoint = FMath::Lerp(M->AimPoint, ADHMech::MiddleOf(Enemy.Get()), 0.8f);
+	}
 }

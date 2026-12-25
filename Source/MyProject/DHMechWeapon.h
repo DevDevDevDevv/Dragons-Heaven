@@ -10,9 +10,13 @@
 #include "DHMechWeapon.generated.h"
 
 class ADHMech;
+class UDHVehicleAnimInstance;
 class UMaterialInstanceDynamic;
 class UNiagaraComponent;
 class UStaticMeshComponent;
+enum class EDHDuel : uint8;
+enum class EDHMeet : uint8;
+struct FDHBlow;
 
 /** A shell or a missile in flight. It carries its own trail and goes off as a blast of its tier. */
 UCLASS(NotPlaceable)
@@ -272,6 +276,25 @@ public:
 	/** Which of its blows this is. */
 	int32 Move() const { return Which; }
 
+	// ---- for the duel
+	/** In the middle of a blow, or drawing back for one. */
+	virtual bool Busy() const { return At >= 0.f; }
+	/** The blow that is on its way, if there is one. */
+	virtual bool Now(FDHBlow& Out) const;
+	/** Has its own ways to guard, stagger and be locked, and takes them up. */
+	virtual bool HasStances() const { return false; }
+	virtual void Stance(EDHDuel State, float Seconds) {}
+	/** The guard is really up. */
+	virtual bool Covers() const { return false; }
+	virtual bool IsCharging() const { return false; }
+	/** What a blow of its own has come to. */
+	virtual void Met(EDHMeet How) {}
+	/** Adds to how the body is carried, and moves the arms after the machine has taken its pose. */
+	virtual void Carry(FVector& Offset, FRotator& Turn) const {}
+	virtual void Apply(UDHVehicleAnimInstance* A, float DeltaTime) {}
+	/** Where the thing it strikes with begins and ends, in the world. */
+	virtual bool Steel(FVector& HeelAt, FVector& PointAt) const { return false; }
+
 protected:
 	virtual void Shoot() override;
 	/** Hurts everyone in the arc who has not had it yet in this blow. */
@@ -281,6 +304,7 @@ protected:
 	float At = -1.f;
 	int32 Which = 0;
 	bool bGround = false;
+	FVector WasPoint = FVector::ZeroVector;
 	TSet<TWeakObjectPtr<AActor>> Cut;
 };
 

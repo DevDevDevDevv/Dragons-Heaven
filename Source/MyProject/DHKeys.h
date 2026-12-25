@@ -14,16 +14,18 @@ enum class EDHKeyGroup : uint8 { Move, Combat, Melee, Guns, Interact, Vehicle, M
 enum class EDHAct : uint8
 {
 	// on foot
-	Forward, Back, Left, Right, Sprint, Walk, Jump,
+	Forward, Back, Left, Right, Sprint, Walk, Sneak, Jump,
 	Lock, NextFoe, LastFoe, Dodge, Slot1, Slot2, Slot3, Slot4, Slot5, NextArm, LastArm, TakeArm, Cover, Shoulder,
 	Strike, Heavy, Guard,
 	Aim, Fire, Reload,
 	// with the world
-	Use,
+	Use, Furnish,
 	// hover vehicles
 	Drive, Reverse, SteerLeft, SteerRight, Brake, Rush, VehicleFire, VehicleSecond,
 	// machines on legs
 	March, MarchBack, MarchLeft, MarchRight, MechMain, MechSecond, MechMissiles, MechMelee, MechGuard, MechDragon, MechLock, MechZoom, MechShoulder,
+	// two machines locked in each other
+	MechClash,
 	Boost, MechDodge, MechJump,
 	// anywhere
 	Watch, Map, Mouse, Controls, Settings, FastPicture, Bench,
@@ -33,7 +35,7 @@ enum class EDHAct : uint8
 /** Where a key counts. Two actions may share a key as long as they never count at the same time. */
 namespace DHWhere
 {
-	enum : uint8 { Hands = 1, Gun = 2, Foot = 3, Vehicle = 4, Mech = 8, All = 15 };
+	enum : uint8 { Hands = 1, Gun = 2, Foot = 3, Vehicle = 4, Mech = 8, All = 15, Clash = 16 };
 }
 
 struct FDHKeyBind

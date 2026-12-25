@@ -17,6 +17,7 @@
 #include "DHHoverVehicle.h"
 #include "DHKeys.h"
 #include "DHMechBrain.h"
+#include "DHMechDuel.h"
 #include "DHMechWeapon.h"
 #include "DHSky.h"
 #include "DHStreets.h"
@@ -80,6 +81,7 @@ ADHMech::ADHMech()
 	Health->MaxHealth = 4000.f;
 	Health->Armour = 5.f;
 	Brain = CreateDefaultSubobject<UDHMechBrain>(TEXT("Brain"));
+	Duel = CreateDefaultSubobject<UDHMechDuel>(TEXT("Duel"));
 
 	Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Arm"));
 	Arm->SetupAttachment(RootComponent);
@@ -313,6 +315,7 @@ void ADHMech::Tick(float DeltaTime)
 			Board(Near);
 		}
 	}
+	Duel->Step(DeltaTime);
 	Drive(DeltaTime);
 	Body(DeltaTime);
 	if (!bWrecked)
@@ -320,11 +323,17 @@ void ADHMech::Tick(float DeltaTime)
 		Seek(P, DeltaTime);
 		const bool bTriggers[4] = {Order.bMain, Order.bSecond, Order.bMissiles, Order.bMelee};
 		const bool bBusy = Dragon && Dragon->IsBusy();
+		// one key for two things: with an enemy machine at arm's length it strikes, else it is what it always was
+		const bool bHands = Close && ((Duel->IsNear() && Duel->Gap() < Duel->Kind().Reach + 350.f) || Close->Busy());
+		if (Close)
+		{
+			Close->Advance(DeltaTime, bTriggers[3] && bHands && !bBusy && Stun <= 0.f && Rest < 0.4f);
+		}
 		for (int32 i = 0; i < Weapons.Num(); ++i)
 		{
 			if (Weapons[i])
 			{
-				Weapons[i]->Advance(DeltaTime, bTriggers[i] && Allows(static_cast<EDHMechWeaponSlot>(i)) && !bBusy && Stun <= 0.f && Rest < 0.4f);
+				Weapons[i]->Advance(DeltaTime, bTriggers[i] && !(i == 3 && bHands) && Allows(static_cast<EDHMechWeaponSlot>(i)) && !bBusy && Stun <= 0.f && Rest < 0.4f);
 			}
 		}
 	}
@@ -488,7 +497,7 @@ void ADHMech::Drive(float DeltaTime)
 	const bool bCrewed = GetController() || bAIEnabled || bArriving;
 	Rest = FMath::FInterpTo(Rest, bCrewed && !bWrecked ? 0.f : 1.f, DeltaTime, bCrewed ? 3.f : 1.6f);
 
-	const bool bHeld = bWrecked || Planted > 0.f || Stun > 0.f || Rest > 0.35f;
+	const bool bHeld = bWrecked || Planted > 0.f || Stun > 0.f || Rest > 0.35f || Duel->IsHelpless();
 	FVector Want = bHeld ? FVector::ZeroVector : FVector(Order.Move.X, Order.Move.Y, 0.f).GetClampedToMaxSize(1.f);
 	if (Energy <= 0.f)
 	{
@@ -501,7 +510,7 @@ void ADHMech::Drive(float DeltaTime)
 
 	// ---- boost
 	const bool bWas = bBoosting;
-	bBoosting = Order.bBoost && !bSpent && !bHeld && Want.SizeSquared() > 0.05f && Stiff <= 0.12f && WindUp < 0.f;
+	bBoosting = Order.bBoost && Duel->MayBoost() && !bSpent && !bHeld && Want.SizeSquared() > 0.05f && Stiff <= 0.12f && WindUp < 0.f;
 	if (bBoosting)
 	{
 		if (!bWas && SinceBoost > 0.35f)
@@ -548,11 +557,17 @@ void ADHMech::Drive(float DeltaTime)
 		const FVector V = DodgeWay * FMath::Lerp(BoostSpeed * 0.75f, DodgeSpeed, FMath::Sqrt(K));
 		M->Velocity = FVector(V.X, V.Y, bGround ? M->Velocity.Z : FMath::Max(M->Velocity.Z, 0.f) * 0.9f);
 	}
+	FVector Thrown;
+	if (Duel->Drives(Thrown))
+	{
+		LungeLeft = DodgeLeft = 0.f;
+		M->Velocity = FVector(Thrown.X, Thrown.Y, M->Velocity.Z);
+	}
 	if (LungeLeft > 0.f)
 	{
 		LungeLeft -= DeltaTime;
 		// stops short of what it strikes
-		const AActor* T = Lock.Get();
+		const AActor* T = Duel->GetFoe() ? Duel->GetFoe() : Lock.Get();
 		const float Gap = T ? FVector::Dist2D(T->GetActorLocation(), GetActorLocation()) - T->GetSimpleCollisionRadius() - GetSimpleCollisionRadius() : 9999.f;
 		const float S = LungeSpeed * FMath::Clamp(Gap / 500.f, 0.f, 1.f);
 		M->Velocity = FVector(LungeWay.X * S, LungeWay.Y * S, M->Velocity.Z);
@@ -602,7 +617,7 @@ void ADHMech::Drive(float DeltaTime)
 	// even such a machine leans into a sandstorm
 	const UDHSkySubsystem* Sky = UDHSkySubsystem::Get(this);
 	const float Wind = Sky ? 1.f - 0.2f * Sky->Against(Want) : 1.f;
-	M->MaxWalkSpeed = (bBoosting ? BoostSpeed : MarchSpeed * Slow * Pace()) * Wind;
+	M->MaxWalkSpeed = (bBoosting ? BoostSpeed : MarchSpeed * Slow * Pace() * Duel->Pace()) * Wind;
 	M->MaxAcceleration = bBoosting ? BoostAccel : MarchAccel;
 	M->GroundFriction = bBoosting ? 1.6f : 3.4f;
 	M->BrakingDecelerationWalking = bHeld ? Brake * 1.8f : Brake;
@@ -629,7 +644,7 @@ void ADHMech::Drive(float DeltaTime)
 			Go = Look;
 		}
 	}
-	const float Rate = TurnRate * (bBoosting || !bGround ? 1.35f : 1.f) * (Stiff > 0.f ? 0.4f : 1.f);
+	const float Rate = TurnRate * (bBoosting || !bGround ? 1.35f : 1.f) * (Stiff > 0.f ? 0.4f : 1.f) * Duel->TurnShare();
 	YawSpeed = FMath::FInterpConstantTo(YawSpeed, FMath::Clamp(FRotator::NormalizeAxis(Go - Yaw) * 5.f, -Rate, Rate), DeltaTime, TurnAccel);
 	SetActorRotation(FRotator(0, Yaw + YawSpeed * DeltaTime, 0));
 	// the upper body stays on its mark while the hips turn under it
@@ -730,6 +745,26 @@ void ADHMech::Body(float DeltaTime)
 	FVector Offset(Back.X, 0, Knees.X);
 	FRotator Turn(Nod.X, 0, Roll.X);
 	Carry(Offset, Turn, DeltaTime);
+	TArray<UDHMechMelee*, TInlineAllocator<3>> Hands;
+	for (UDHMechWeapon* W : Weapons)
+	{
+		if (UDHMechMelee* X = Cast<UDHMechMelee>(W))
+		{
+			Hands.Add(X);
+		}
+	}
+	if (Close)
+	{
+		Hands.Add(Close);
+	}
+	if (!bWrecked)
+	{
+		Duel->Carry(Offset, Turn);
+		for (const UDHMechMelee* X : Hands)
+		{
+			X->Carry(Offset, Turn);
+		}
+	}
 	Gait->ExtraOffset = Offset;
 	Gait->ExtraTurn = Turn.Quaternion();
 	Gait->Advance(DeltaTime, bWrecked ? EDHGait::Dead : !bGround ? EDHGait::Air : bSkate ? EDHGait::Skate : EDHGait::Walk, Xf, bGround ? FVector(V.X, V.Y, V.Z) : V, YawSpeed, A);
@@ -737,6 +772,14 @@ void ADHMech::Body(float DeltaTime)
 	const float Look = bWrecked || Rest > 0.5f ? 0.f : FMath::Clamp(FRotator::NormalizeAxis((AimPoint - GetActorLocation()).Rotation().Yaw - GetActorRotation().Yaw), -TwistLimit, TwistLimit);
 	Twist += FMath::Clamp((Look - Twist) * (1.f - FMath::Exp(-12.f * DeltaTime)), -AimRate * DeltaTime, AimRate * DeltaTime);
 	Pose(A, DeltaTime);
+	if (!bWrecked)
+	{
+		// blows and stances go over whatever the arms were doing
+		for (UDHMechMelee* X : Hands)
+		{
+			X->Apply(A, DeltaTime);
+		}
+	}
 }
 
 void ADHMech::Footfall(const FVector& At, float Weight, int32 Leg)
@@ -822,7 +865,8 @@ float ADHMech::TakeDamage(float Damage, const FDamageEvent& Event, AController* 
 		const FVector Off = GetActorLocation() - static_cast<const FRadialDamageEvent&>(Event).Origin;
 		Way = Off.Size2D() > GetSimpleCollisionRadius() * 0.6f ? Off.GetSafeNormal() : Way;
 	}
-	const float Through = bWrecked || Causer == this ? 1.f : Ward(Damage, Way);
+	// a blow that the duel has judged already is not stopped a second time
+	const float Through = bWrecked || Causer == this || Duel->IsJudged() ? 1.f : Ward(Damage, Way) * Duel->Shelter(Way);
 	const float Taken = Super::TakeDamage(Damage * Share * Through, Event, By, Causer);
 	const float Lost = Before - Health->Health;
 	if (Lost <= 0.f || bWrecked)
@@ -838,8 +882,8 @@ float ADHMech::TakeDamage(float Damage, const FDamageEvent& Event, AController* 
 	Nod.V -= L.X * 30.f * K;
 	Roll.V += L.Y * 34.f * K;
 	Knees.V -= 120.f * K;
-	Shaken += K;
-	if (Shaken > 3.2f && Stun <= 0.f)
+	Shaken += Duel->IsJudged() ? K * 0.4f : K;
+	if (Shaken > 3.2f && Stun <= 0.f && Duel->MayStrike())
 	{
 		// knocked out of its stride
 		Shaken = 0.f;
@@ -1037,6 +1081,12 @@ void ADHMech::View(APlayerController* P, float DeltaTime)
 	// at speed the machine runs ahead of the view before it is caught up with
 	Arm->CameraLagSpeed = FMath::FInterpTo(Arm->CameraLagSpeed, FMath::Lerp(8.f, 5.2f, FMath::Min(Fast, 1.f)), DeltaTime, 3.f);
 	Camera->SetFieldOfView(FMath::Clamp(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaTime, Zoom > 0.f ? 10.f : 4.f) + Wide.X * DeltaTime * 8.f, 34.f, 112.f));
+}
+
+void ADHMech::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	Duel->View(DeltaTime, OutResult);
 }
 
 // ---------------------------------------------------------------------------------------------- friend and foe
@@ -1329,7 +1379,11 @@ void ADHMech::OnHud(AHUD* Hud, UCanvas* Canvas)
 	const UDHCombatTestSubsystem* Bench = GetWorld()->GetSubsystem<UDHCombatTestSubsystem>();
 	if (P && P == GetController() && !(Bench && Bench->IsMenuOpen()))
 	{
-		DrawPanel(Canvas, P, Scale);
+		if (Duel->Hides() < 0.35f)
+		{
+			DrawPanel(Canvas, P, Scale);
+		}
+		Duel->Draw(Canvas, Scale);
 	}
 	else if (P && P != GetController() && !bAIEnabled && !bArriving && NearestToPlayer(P->GetPawn()))
 	{
