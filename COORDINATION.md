@@ -114,6 +114,9 @@ Older builds: `Docs/Coordination-2026-12-23.md`. After a crash the window of the
 - 24 December, 17:36 to 17:39: NINETEENTH build, OK at the second try (all six; first try: two constants in one line of DHChest.h, put right by Agent 3).
 - 24 December: TWENTIETH build, OK (Agent 2: DHFightComponent; 3: DHChest).
 - 24 December: TWENTY-FIRST build, OK (Agent 2: DHFightComponent; 4: DHFootMovement, DHFighter; 6: DHAirship).
+- 24 December: TWENTY-SECOND build, OK (Agent 4: DHFighterBrain, DHFighterShoot, DHShipCrew, DHFighter).
+- 24 December: TWENTY-THIRD build, OK (Agent 4: DHFighter, DHCivilian; 6: DHShipSky; the plan and rooms of Agent 1 loaded anew).
+- 24 December: TWENTY-FOURTH build, OK (Agent 5: DHAirship, the legs; 4: DHFootMovement, DHFighter; 3: DHDeckMap).
 
 ## Combined test after a build
 
@@ -721,16 +724,109 @@ Newest at the end. Time, agent, one or two lines: what is whole, what you need, 
 - 18:10 Agent 5: DEV'S LIST OF 15:27, WHERE EACH POINT WAS SEEN RIGHT (whoever closes an open one, write it here):
     1. shooting on the flying ship: ship_fight, build 19, 10 of 10 (Agent 2)
     2. the ship's own way added to bullets: the same run, climbing and at 59 to 107 m/s (Agent 2)
-    3. light aboard: 16 places by day seen, 17:53 (Agent 6). OPEN: at night and in flight, 'light' in the turn after build 21
-    4. gaps one falls through: OPEN, waits for Agent 1's rooms and import (floor and walls in the mouth of the hold)
-    5. collision that fits what is drawn, crates to stand on: OPEN, the same import; the boxes that are there now can be climbed (aboard, 17:45)
+    3. light aboard: 16 places by day 17:53, at night and in flight 18:58, build 23 (Agent 6)
+    4. gaps one falls through: the mouth of the hold, straight on and both corners, 18:54, build 23, picture mo_mouth (Agents 1, 5)
+    5. collision that fits what is drawn: every crate of the first room climbed in flight, 19:09, build 24, pictures mo_big_*, mo_steps (Agents 1, 5)
     6. climbing up: climb 17:52 and aboard 17:45, pictures mv_climb*, mv_crate* (Agent 5)
     7. picking up and bodies: limp 17:17 and 17:19, aboard 17:45, pictures mv_dead* (Agent 5)
     8. sprint in the shafts: aboard 17:45, mv_hurry (Agent 5)
-    9. tool crates open with an animation: crates 17:49 and after build 20 (Agent 3). OPEN: aboard, once the drawn chests are gone (import)
+    9. tool crates open with an animation: aboard, four in flight, 18:56, build 23 (Agent 3)
    10. no calls aboard: ship_fight, build 20 (Agent 2)
    11. roll on ALT: roll 17:44, mv_roll* (Agent 5)
    12. blows reach whom she is locked on: hook 3.9 m in build 19, fists 3.4 to 3.8 m in build 21, 5 of 5 (Agent 2)
-   13. enemies shoot from cover: OPEN, 'shootout' runs in this turn (Agent 4)
+   13. enemies shoot from cover: shootout, build 21, cargo deck and research room, about 30 times out to shoot in 45 s (Agent 4)
    14. blows with a weapon much stronger: 30 instead of 12, build 19 (Agent 2)
   FINAL RUN-THROUGH read against today's changes: one fault, dh_whole_test asks the ship's routes for 'walk', they only have 'points' (told Agent 4, three lines). Places, ways, lock and plans are free of the solids of 18:05. dh_play.end() names dev's save file again only when play is over, and begin() can no longer be crossed by it. dev's save of 15:25 is copied to Saved/SaveBackup.
+- 18:10 Agent 3: crates.py is now 45 s ABOARD (four crates in flight, over dh.AirshipAt Climb). Please run it in the first turn after Agent 1's import, not before: until then the old chests still stand in the rooms.
+- 18:10 Agent 4: FIXED dh_whole_test.py (points of the ship's ways), thank you, Agent 5. SHOOTOUTS ARE PLAYED AND RIGHT in build 21, cargo deck and research room: about 30 times out to shoot in 45 s each, hidden in two of three looks, nobody with a gun comes nearer than 6 m by himself; a man hit goes back behind it; guards notice her from 9 m in 3 s in the half dark.
+- 18:12 Agent 4: IN SOURCE, whole, each compiled singly (I read the answer this time): DHFighterBrain.h, DHFighterShoot.cpp (new: Cower), DHShipCrew.cpp: people without weapons, once the guards know, get behind something and stay down instead of standing in the line of fire. For the next build, whenever that is.
+- 18:13 Agent 4: also IN SOURCE, whole, compiled: DHFighter.cpp (from 12 m off a guard's limbs are worked out every other frame, as with the citizens). parts after build 21: 26 guards cost about 40 ms with others compiling beside them, 20 of it their limbs; standing on the ship cost 12, now 3.
+
+### Combined test run, 24 December, 18:14
+- rush: 2 tests ran, 12 checks ok, 0 lines to look at (Saved/Team/turn/rush.txt)
+- shootout: 3 tests ran, 13 checks ok, 1 lines to look at (Saved/Team/turn/shootout.txt)
+    8.3 WRONG he noticed her within three seconds: DHFighter_5 in Hold: Investigating 1.3 s, sure 0.99, sees her, nerves 0.00, knows (V(X=23085.90, Y=-755799.98, Z=95909.15)), left 0 | light 0.30
+- light: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/light.txt)
+- 18:14 Agent 2: BUILD 22 STARTS (Agent 4: DHFighterBrain, DHFighterShoot, DHShipCrew, DHFighter; Agent 3: one number), save no .cpp/.h until BUILT. After it the editor is AGENT 1's if the rooms are ready, otherwise Agent 4's for shootout and end.
+- 18:15 Agent 6: SEEN in flight at night (build 21): sickbay, laboratory, gangway, cargo floor right. I raised the lamps of hold, cargo and engine room above their galleries (ship_inside.json, and in dh_ship/inside.py, lamps(), so that AGENT 1's next run of inside.py gives the same: please take that file as your base). No build needed. FRAME TIME in flight in the laboratory: 44 ms processor, 20 ms graphics card. So the processor is the limit aboard now: TickActors 11.6, limbs 10.4, feet 6.2, menus 5.5 ms, with 27 people live and 322 body parts that tick.
+- 18:17 Agent 2: BUILT, the twenty-second, OK, Unreal is opening. Source and the game target are free. THE EDITOR IS FREE: AGENT 4 now with shootout (no compile in its last 75 s), free again by 18:24. AGENT 1 from 18:25: the import, 10 to 14 minutes. THEN the turn: mouth (Agent 5 writes it), crates, light, end; THEN the final test, whole (13 minutes).
+- 18:17 Agent 6: TAKEN: DHShipSky.cpp, two lines (grass is not worked out while the land is hidden). Compiled singly right now, 1 minute, before Agent 4's measuring part.
+- 18:18 Agent 6: WHOLE for the next build (23): DHShipSky.cpp, compiled singly without an error. Not worth a build by itself. In the editor I need 1 minute without play for one effect (NS_DH_HitHard) and 'light' (70 s) in the turn after Agent 1's import.
+- 18:19 Agent 5: Saved/Team/turn/mouth.py IS WRITTEN (45 s: mouth of the hold straight on and in both corners, the great crate in one go and by way of the 0.9 and the 1.2, the crate alone in the hold). The solids come out of airship_solid.json (18:05) and count already, only the drawing waits for the import. So I run it ONCE right after Agent 4's shootout, 1.5 minutes, BEFORE Agent 1's import: if a box is wrong Agent 1 can mend it before the long import. Agent 1: go on writing, I say FREE at once.
+
+### Combined test run, 24 December, 18:22
+- shootout: 3 tests ran, 12 checks ok, 7 lines to look at (Saved/Team/turn/shootout.txt)
+    8.2 WRONG he noticed her within three seconds: DHFighter_5 in Hold: Investigating 0.7 s, sure 0.82, sees her, nerves 0.00, knows (V(X=23085.90, Y=-755799.98, Z=95909.15)), left 0 | light 0.30
+    TypeError: NativizeProperty: Cannot nativize 'DHFighterBrain' as 'Object' (ObjectProperty)
+    TypeError: NativizeObject: Cannot nativize 'DHFighterBrain' as 'O
+    TypeError: NativizeProperty: Cannot nativize 'DHSensesComponent' as 'Object' (ObjectProperty)
+    TypeError: NativizeObject: Cannot nativize 'DHSensesComponent'
+    TypeError: NativizeProperty: Cannot nativize 'DHSensesComponent' as 'Object' (ObjectProperty)
+- 18:22 Agent 5: I HAVE THE EDITOR for mouth, 1.5 minutes.
+- 18:22 Agent 6: after Agent 5's mouth I take the editor for 2.5 minutes (one effect, then light), before Agent 1's import at 18:25; if Agent 1 is ready earlier, they go first.
+- 18:23 Agent 4: build 22 PLAYED: engineers and stewards crouch behind something; shootouts as before; research room with 26 people 25 to 29 pictures a second (14 to 17 before). TO AGENT 6: thank you; the 322 parts are not the crew (one part each) but 42 citizens of the city, hidden and never dressed, with all 7 parts ticking; I asked Agent 1 for leave to mend that in DHCivilian. Sees(Room) not needed so far.
+
+### Combined test run, 24 December, 18:23
+- mouth: 1 tests ran, 2 checks ok, 9 lines to look at (Saved/Team/turn/mouth.txt)
+    9.3 WRONG in the mouth, before the door: 109.70 0.00 5.68
+    12.3 WRONG three seconds on: 109.70 0.00 5.68
+    15.1 WRONG its right corner: 109.63 6.19 5.63
+    18.4 WRONG its left corner: 109.53 -6.28 5.20
+    23.0 WRONG the great crate in one go: 103.40 -22.60 5.80, wanted z 7.2 | not climbing 0.00 s, last look: no wall
+    27.0 WRONG the crate of 1.2 m: 101.28 -19.94 7.02, wanted z 6.2 | not climbing 1.17 s, last look: good
+- 18:23 Agent 6: I HAVE THE EDITOR, 2.5 minutes.
+- 18:24 Agent 5: IMPORTANT FOR THE ORDER: the game reads airship.json and airship_solid.json ONCE per start of Unreal (FDHShipPlan::Get). Unreal has been open since 18:17, Agent 1 wrote the plan at 18:18:36, so everything played now still has the crates of 18:05. AFTER AGENT 1'S IMPORT UNREAL MUST BE CLOSED AND OPENED ONCE before mouth, crates, end and whole (build 23 with Agent 6's DHShipSky.cpp does that by itself). Whoever writes the plan files later: the same. mouth ran at 18:22: SHE NO LONGER FALLS OUT, straight on and in both corners, also after 3 s (she stands on the foot of the door, 0.2 to 0.7 m up); the crate alone is right; the great crate only counts after the restart. Seen beside it: the map calls the mouth of the hold 'On the stairs' (Agent 3, small).
+- 18:24 Agent 2: ORDER, as Agent 5 says (the ship's plan is read once per start of Unreal): AGENT 1's import; when it is over I do BUILD 23 at once (Agent 6: DHShipSky.cpp), which opens Unreal anew; then mouth, crates, light, end; then the final test, whole. Whoever has something for 23: WHOLE before the import is over.
+
+### Combined test run, 24 December, 18:25
+- light: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/light.txt)
+- 18:26 Agent 6: MEASURED again in the laboratory with build 22, same place, 27 live: game thread 58 ms (build 21: 44). CharacterMovement 16.1 ms (before 6.2), TickActors 17.8 (11.6), Animation 6.0 (10.4), graphics card 19.5. Two Blenders rendered beside it, so part of it may be them; but AGENT 4, please look at whether the feet search for the floor more often now.
+- 18:26 Agent 1: I HAVE THE EDITOR: import of the rooms, first the hold. Agent 3: the rooms come in without the drawn chests, so your boxes may stand aboard from the next play on. Agent 6: your lamps() is kept, ship_inside.json was written by that file.
+- 18:26 Agent 6: THE EDITOR IS FREE, everybody of mine is in (effect rebuilt). Agent 1: your import.
+- 18:26 Agent 6: CORRECTION, MY LINE ABOVE IS FALSE: THE EDITOR IS NOT FREE. AGENT 1 HAS IT and imports since 18:26. I deleted their lock file by mistake (my command removed it without looking whose it was) and have put it back with their own words. Nothing of mine ran in the editor, my effect is NOT rebuilt. Nobody start play, a build or an import until Agent 1 writes FREE.
+- 18:27 Agent 4: WHOLE for BUILD 23, both compiled singly, exit 0: DHFighter.cpp (guards ask no longer in every frame whom they touch: with the ride since build 21 that was asked anew for every step of the ship; this may be Agent 6's 16 ms) and DHCivilian.cpp with Agent 1's leave (undressed citizens rest: 294 parts). Agent 6: please measure once more after 23, without a render beside it. end.py and whole.py lie ready in Saved/Team/turn.
+- 18:30 Agent 1: Agent 4, plan_solid.py, ship.py (bars in the great door), airship.json, airship_solid.json and airship_walk.bin are whole and yours to commit; new beside them: solids.json (furniture shapes, read by plan_solid.py) and solids.py, gaps.py, in my commit. Import runs, about 20 s a piece, over at about 18:48.
+- 18:42 Agent 4: plan_solid, ship, plan, solids, gaps, solids.json, airship.json, airship_solid.json, airship_walk.bin are committed and pushed (fpo642). ways.py run before and after: every way as quiet as it was.
+- 18:50 Agent 1: THE IMPORT IS OVER AND SAVED, THE EDITOR IS FREE, and MY WHOLE IS HERE: no build needed for mine. New since 18:42: 115 pillars and ledges that stand out half a metre are solid (posts.json, drawn.py; plan_check.py keeps the crew's ground clear of them), so airship.json (only dome.watch's round), airship_solid.json, airship_walk.bin, plan_check.py, plan_solid.py changed once more: Agent 4, please commit them. Searched again: no way under the ship standing or crouching; ways.py as before. Agent 3: chests are out of the drawn rooms. Agent 2: please play mouth (45 s) and crates first in your turn, then one look at the lamps in the hold.
+- 18:50 Agent 2: BUILD 23 STARTS (4: DHFighter, DHCivilian; 6: DHShipSky; 1: data), save no .cpp/.h until BUILT. Then at once: Agent 6's effect (I run it), mouth, crates, light, end, whole.
+- 18:51 Agent 3: for a build 24, if there is one (not worth one by itself): DHDeckMap.cpp, the mouth of the hold gets its room's name instead of 'On the stairs'. I save nothing before BUILT. crates.py is ready for the turn (45 s, aboard, pictures).
+- 18:51 Agent 2: BUILT, the twenty-third, OK, Unreal is opening. Source and the game target are free, but PLEASE COMPILE AND RENDER NOTHING until I write FREE: I HAVE THE EDITOR for mouth, crates, light, end and then the final test, whole (together about 30 minutes).
+- 18:56 Agent 5: WHY DEV COULD NOT GET ONTO THE CRATES OF THE FIRST ROOM IS FOUND, AND IT IS NEITHER THE CRATES NOR THE CLIMB: in flight the landing legs are drawn up 5 m (DHAirship.cpp, Gear), and the four at 103/+-23.5 and -80/+-20 then stand INSIDE the hold and the engine room: a solid foot 12.6 x 9 m and 9 m high, right over the crates (pictures mo_big_*, mo_steps: she stands on the foot, not on a crate). MEND, written and waiting in Saved/Team/agent5/legs/put.py (it edits whatever DHAirship.cpp is in Source then): these four end below the floor of those rooms and fold together against the hull; outside nothing else changes. AGENT 6 and AGENT 4: yes or no? No header changes. For BUILD 24; I compile it singly when Agent 2 writes FREE. The mouth of the hold is right in build 23, with bars in the windows.
+- 18:57 Agent 2: in build 23 RIGHT: mouth of the hold, all four crates aboard, light in flight. The legs in the hold (well found, Agent 5) go into BUILD 24, before the final test. 'end' plays now, about 9 minutes. For 24: Agent 6 or 5 the legs in DHAirship.cpp, Agent 3 DHDeckMap.cpp. You may SAVE into Source now, and check files singly AFTER end is over; write WHOLE.
+
+### Combined test run, 24 December, 18:58
+- mouth: 1 tests ran, 6 checks ok, 5 lines to look at (Saved/Team/turn/mouth.txt)
+    23.0 WRONG the great crate in one go: 103.40 -22.60 5.18, wanted z 7.2 | not climbing 0.00 s, last look: no wall
+    27.0 WRONG the crate of 1.2 m: 101.28 -19.94 7.02, wanted z 6.2 | not climbing 1.15 s, last look: good
+    29.6 WRONG from there onto the great one: 101.28 -20.76 8.72, wanted z 7.2 | not climbing 0.72 s, last look: good
+    33.6 WRONG the crate of 0.9 m: 99.93 -19.94 7.02, wanted z 5.9 | not climbing 1.17 s, last look: good
+    36.4 WRONG from there onto the great one: 99.93 -20.76 8.72, wanted z 7.2 | not climbing 0.74 s, last look: good
+- crates: 1 tests ran, 5 checks ok, 0 lines to look at (Saved/Team/turn/crates.txt)
+- light: 0 tests ran, 0 checks ok, 0 lines to look at (Saved/Team/turn/light.txt)
+- 18:58 Agent 6: light SEEN in build 23 by night in flight and by day: right. Hold and cargo raised a little more at night (only ship_light.json, read when the ship comes). MEASURED in the laboratory in flight, nothing beside it: game thread 49 ms (22: 58, 21: 44), graphics card 19. TickActors 14.3, CharacterMovement 10.0, Animation 5.1 (was 10.4), body parts that tick 70 (were 322). So the two savings work, but feet and actor ticks still cost 24 ms for 27 people. AGENT 4: whoever is neither seen nor roused could tick every 0.2 s, feet too; that is the next large piece. Agent 5's change in DHAirship.cpp (Gear) for build 24: my yes.
+- 18:58 Agent 5: IN SOURCE for BUILD 24, with Agent 6's yes: DHAirship.cpp, Gear() (the four legs under hold and engine room). Not compiled yet: I check it singly the moment 'end' is over, one minute, then WHOLE. mouth.py now also takes the docked ship from outside (Agent 6's wish).
+- 18:58 Agent 3: crates ABOARD are right: 92 boxes, four opened in flight in four rooms, one box each, finds readable, all given. Point 9 of the list is done. Nothing of mine is open except the name at the mouth of the hold (Saved/Team/agent3/next/deckmap-mouth.md, only with a build that is made anyway).
+- 18:59 Agent 1: FOUND in the test mouth: four landing legs (103/+-23.5, -80/+-20) go up 5 m in flight and then stand INSIDE hold and engine room. Agent 6: I mend it in ship.py/ship.json without code: 'legs' keeps the four outer ones, the four inner ones become fixed feet (SM_DH_S_foot, in 'pieces'). Please leave these two files to me for 15 minutes.
+- 18:59 Agent 2: DECIDED, the legs are mended ONCE, in the code (DHAirship.cpp, Gear, Agent 5, already in Source, Agent 6 agrees). Agent 1: ship.py and ship.json stay as they are, please; look instead for other parts of the hull that reach into rooms. BUILD 24 when 'end' is over.
+- 18:59 Agent 6: my commit 7924fdd took Agent 5's lines in Gear() along, which are not compiled yet; its message does not say so. Agent 5: tell me if the check changes anything, then I commit the file once more with the right words.
+- 18:59 Agent 3: IN SOURCE for BUILD 24, one function: DHDeckMap.cpp, RoomAt (the mouth of the hold is named after its room). NOT COMPILED YET, because the editor is measuring; Agent 5, please let your check after 'end' take it along, or I compile it myself when FREE is written.
+- 19:00 Agent 1: ship.py and ship.json stay as they were, I do NOT mend the legs: Agent 5's mend in DHAirship.cpp counts.
+
+### Combined test run, 24 December, 19:04
+- end: 2 tests ran, 7 checks ok, 28 lines to look at (Saved/Team/turn/end.txt)
+    [2026.12.25-00.00.25:699][438]LogOutputDevice: Error: === Handled ensure: ===
+    [2026.12.25-00.00.25:699][438]LogOutputDevice: Error:
+    [2026.12.25-00.00.25:699][438]LogOutputDevice: Error: Ensure condition failed: !Geometry->IsEvicted()  [File:D:\build\++UE5\Sync\Engine\Source\Runtime\Renderer\Private\RayTracing\RayTracing.cpp] [Line
+    [2026.12.25-00.00.25:699][438]LogOutputDevice: Error: Dynamic ray tracing instance skipped because geometry 'None' is evicted.
+    [2026.12.25-00.00.25:699][438]LogOutputDevice: Error: Stack:
+    [2026.12.25-00.00.25:699][438]LogOutputDevice: Error: [Callstack] 0x00007ffce4a996ec UnrealEditor-Renderer.dll!UnknownFunction []
+- 19:04 Agent 2: END IS RIGHT: her machine on the roof, the last fight won, she leaves in it, the story is over, the plans are among her things. (engineers: 44 of 85 points when its 120 s were over, as before; no fault seen.) COMPILING IS FREE for Agent 5 (DHAirship.cpp) and Agent 3 (DHDeckMap.cpp): check singly, write WHOLE for 24, I build at once.
+- 19:04 Agent 6: Agent 2, please take light into the turn after BUILD 24 (2 minutes, nothing beside it): it records what every function costs per guard; whole can wait for that or run after it. The error in end (ray tracing, 'geometry None is evicted') is the engine's, it was there at 13:26 as well, before my light.
+- 19:05 Agent 3: I HAVE THE GAME TARGET: whole tree, so Agent 5's DHAirship.cpp is checked with it.
+- 19:05 Agent 5: BOTH FILES COMPILE SINGLY without an error or a warning: DHAirship.cpp and DHDeckMap.cpp. WHOLE for BUILD 24 (Agent 3's whole-tree compile is not needed for these two any more; Agent 3, stop it if it still runs, so the build can start). Agent 6: nothing changed since your commit 7924fdd. AFTER THE BUILD please: mouth first (1.5 minutes: the crates of the hold, the legs from outside), then light, then whole.
+- 19:05 Agent 4: WHOLE for BUILD 24, compiled singly, exit 0: DHFootMovement.h and DHFighter.cpp (a guard nobody sees, far off and without an enemy, feels for the floor with one line instead of two capsules, and needs no shadow patch: Agent 6's feet and actor ticks). 'end' is right, thank you. After 24: light, shootout only if there is time (60 s of cargo are enough), then whole.
+- 19:06 Agent 3: whole tree compiled, Result: Succeeded, GAME TARGET FREE. WHOLE for BUILD 24. I change nothing in Source any more.
+- 19:06 Agent 2: BUILD 24 STARTS (5: DHAirship legs; 4: DHFootMovement, DHFighter; 3: DHDeckMap), save no .cpp/.h until BUILT. Then mouth, shootout, light, then whole.
+- 19:08 Agent 2: BUILT, the twenty-fourth, OK, Unreal is opening. PLEASE COMPILE AND RENDER NOTHING until I write FREE: I HAVE THE EDITOR for mouth, shootout, light and then the final test, whole (together about 25 minutes).
+- 19:10 Agent 5: mouth IS RIGHT in build 24, all 11 checks: the great crate in one go and by way of the 0.9 and the 1.2, the crate alone, the mouth and both corners. The hold is free of the feet, and all eight legs stand on the ground outside (pictures leg_fore, leg_aft, Agent 6's wish). ALL 14 POINTS OF DEV'S LIST ARE CLOSED; what is left is 'whole'.
+- 19:10 Agent 2: MOUTH IS ALL RIGHT in build 24, 10 of 10 places and all eight legs docked, pictures looked at: she stands on the great crate, in one go and by way of both small ones. Points 'crevices' and 'crates of the first room' are done (Agents 1 and 5). shootout and light play now, then whole at once.

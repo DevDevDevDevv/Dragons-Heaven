@@ -155,3 +155,55 @@ def aboard():
 
 
 aboard.long = 120
+
+
+def mouth():
+    """where the person fell or could not get up on 24 December, on the ship under way: the mouth of the hold, straight on and into both corners;
+    the great crate at 100.8/-23.6 (top 7.2, floor 5.0) in one go and by way of the two beside it; the crate alone in the middle"""
+    TOP = 7.2
+
+    def deck(what, past=None):
+        def f():
+            x, y, z = inside()
+            # the foot of the great door is a step of its own, up to 0.7 m: she may stand on that
+            check(4.9 < z < 5.8 and (past is None or x > past) and a.ship().holds(feet()), '%s: %.2f %.2f %.2f' % (what, x, y, z))
+        return f
+
+    def on(what, box, top):
+        def f():
+            x, y, z = inside()
+            check(box[0] < x < box[1] and box[2] < y < box[3] and abs(z - top) < .12, '%s: %.2f %.2f %.2f, wanted z %.1f | %s' % (what, x, y, z, top, climber().report()))
+        return f
+    BIG = (99.5, 102.1, -24.9, -22.15)
+
+    def leap(t, walk=.9):
+        """runs, jumps, and lets go of W while she is on her way up"""
+        return [(t, p.key('W', walk)), (t + .22, press('SpaceBar'))]
+    S = [(2.4, a.at('Climb')), (2.8, a.safe()),
+         (6.5, a.to(106, 0, 5, 0)), (7.3, p.key('W', 1.7)), (9.3, deck('in the mouth, before the door', 109)), (9.4, p.shot('mo_mouth')), (12.3, deck('three seconds on', 109)),
+         (12.5, a.to(106.5, 4.5, 5, 40)), (13.2, p.key('W', 1.7)), (15.1, deck('its right corner', 108.5)), (15.2, p.shot('mo_right')),
+         (15.8, a.to(106.5, -4.5, 5, -40)), (16.5, p.key('W', 1.7)), (18.4, deck('its left corner', 108.5)), (18.5, p.shot('mo_left')),
+         (19.2, a.to(103.55, -22.6, 5, 180))] + leap(20.0) + [(20.55, p.shot('mo_big_a')), (23.0, on('the great crate in one go', BIG, TOP)), (23.1, p.shot('mo_big_b')),
+         (23.8, a.to(101.28, -19.0, 5, -90))] + leap(24.6) + [(27.0, on('the crate of 1.2 m', (100.5, 102.05, -22.2, -20.5), 6.2)), (27.1, p.key('W', .6)), (27.2, press('SpaceBar')),
+         (29.6, on('from there onto the great one', BIG, TOP)), (29.7, p.shot('mo_steps')),
+         (30.4, a.to(99.93, -19.15, 5, -90))] + leap(31.2) + [(33.6, on('the crate of 0.9 m', (99.3, 100.6, -22.05, -20.65), 5.9)), (33.7, p.key('W', .6)), (33.8, press('SpaceBar')),
+         (36.4, on('from there onto the great one', BIG, TOP)),
+         (37.0, a.to(81.5, -8.9, 5, -90))] + leap(37.8) + [(40.4, on('the crate alone', (80.4, 82.6, -12.6, -10.4), 6.5)), (40.5, p.shot('mo_alone')), (41.0, p.note('end'))]
+    go(S)
+
+
+mouth.long = 130
+
+
+def legs():
+    """the docked ship from outside: the four legs under hold and engine room end below the floor inside, and still reach the ground"""
+    def gear():
+        for c in a.ship().get_components_by_class(unreal.StaticMeshComponent):
+            if c.static_mesh and 'S_leg' in c.static_mesh.get_name():
+                q, s = c.get_editor_property('relative_location'), c.get_editor_property('relative_scale3d')
+                say('leg at %.0f %.0f: its foot %.2f, its top %.2f' % (q.x / 100, q.y / 100, q.z / 100 - 9 * s.z, q.z / 100 + .6 * s.z))
+                check(abs(q.z / 100 - 9 * s.z) < .1 and (abs(q.y) > 3000 or q.z / 100 + .6 * s.z < 5), 'on the ground and not in a room')
+    go([(2.4, a.at('Infiltrate')), (2.8, a.safe()), (8.0, a.to(134, -66, 1, 127)), (11.0, p.shot('leg_fore')), (11.2, gear), (11.6, a.to(-118, -58, 1, 45)), (14.4, p.shot('leg_aft')), (15.0, p.note('end'))])
+
+
+legs.long = 130
