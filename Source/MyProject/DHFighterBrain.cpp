@@ -173,27 +173,59 @@ void UDHFighterBrain::Carry(const FTransform& Step)
 	Found.Normal = Step.TransformVectorNoScale(Found.Normal);
 }
 
-bool UDHFighterBrain::MayAttack(const ADHFighter* Me) const
+void UDHFighterBrain::SetManner(EDHManner To)
 {
-	int32 Busy = 0;
-	for (TActorIterator<ADHFighter> It(Me->GetWorld()); It; ++It)
-	{
-		if (*It != Me && It->Brain && It->Brain->State == EMood::Attack && It->Brain->Enemy == Enemy && It->Vitals->IsAlive())
-		{
-			++Busy;
-		}
-	}
-	return Busy < Together;
+	Manner = To;
+	struct FShare { float Often, Guard, Dodge, Heavy; };
+	static const FShare Shares[] = {{1.f, 1.f, 1.f, 1.f}, {1.5f, 0.6f, 0.8f, 1.f}, {0.6f, 1.6f, 1.f, 0.8f}, {0.6f, 1.f, 0.2f, 2.4f}, {1.2f, 0.5f, 2.f, 0.15f}, {1.f, 1.2f, 0.7f, 1.f}, {1.1f, 0.7f, 1.3f, 0.8f}};
+	const FShare& S = Shares[static_cast<int32>(To)];
+	Patience /= S.Often;
+	Guard = FMath::Min(Guard * S.Guard, 0.85f);
+	Dodge = FMath::Min(Dodge * S.Dodge, 0.9f - Guard);
+	Heavy = FMath::Min(Heavy * S.Heavy, 0.85f);
 }
 
-bool UDHFighterBrain::MayShoot(const ADHFighter* Me) const
+void UDHFighterBrain::Wait(ADHFighter* Me, AActor* E, const FVector& Dir, float Gap, float DeltaTime)
 {
-	int32 Busy = 0;
-	for (TActorIterator<ADHFighter> It(Me->GetWorld()); It; ++It)
+	const FVector At = Me->GetActorLocation(), Round(-Dir.Y, Dir.X, 0.f);
+	NextFeint -= DeltaTime;
+	if (FeintLeft > 0.f)
 	{
-		Busy += *It != Me && It->Brain && It->Brain->bFiring && It->Brain->Enemy == Enemy && It->Vitals->IsAlive() ? 1 : 0;
+		// quickly in, as if to strike, and the shoulder comes: the blow does not
+		FeintLeft -= DeltaTime;
+		Go(Me, Gap > 175.f ? Dir : FVector::ZeroVector, 350.f, DeltaTime);
+		if (Gap < 235.f || FeintLeft <= 0.f)
+		{
+			FeintLeft = 0.f;
+			Me->Fight->Feint();
+		}
+		return;
 	}
-	return Busy < Shooting.Together;
+	if (NextFeint <= 0.f)
+	{
+		const float Often = Manner == EDHManner::Fast ? 0.7f : Manner == EDHManner::Heavy ? 2.f : Manner == EDHManner::Aggressive ? 1.3f : 1.f;
+		NextFeint = FMath::FRandRange(3.f, 7.f) * Often;
+		if (Gap < 430.f && Me->Combat->CanAct() && UDHCombatDirector::Fair(E) > 0.5f)
+		{
+			FeintLeft = 0.55f;
+		}
+	}
+	FVector To;
+	UDHCombatDirector* D = UDHCombatDirector::Get(Me);
+	if (!D || !D->Place(Me, E, To))
+	{
+		Go(Me, Round * Side * 0.8f + Dir * FMath::Clamp((Gap - WaitRange) / 120.f, -1.f, 1.f), 190.f, DeltaTime);
+		return;
+	}
+	const FVector Way = To - At;
+	const float Off = Way.Size2D();
+	// the place moves on for ever, and so does he; not through her on the way to the other side
+	FVector Go_ = Way.GetSafeNormal2D();
+	if (const float In = Go_ | Dir; In > 0.f && Gap < 230.f)
+	{
+		Go_ = (Go_ - Dir * In).GetSafeNormal2D();
+	}
+	Go(Me, Go_ * FMath::Clamp(Off / 25.f, 0.45f, 1.f), Off > 320.f ? 360.f : FMath::Clamp(95.f + Off * 1.1f, 110.f, 250.f), DeltaTime);
 }
 
 int32 UDHFighterBrain::Hand(const ADHFighter* Me, const AActor* E, float Gap)
@@ -206,7 +238,7 @@ int32 UDHFighterBrain::Hand(const ADHFighter* Me, const AActor* E, float Gap)
 	{
 		return GunSlot >= 0 ? GunSlot : BladeSlot;
 	}
-	return bNearby && UDHVitalsComponent::Of(E) ? BladeSlot : GunSlot;
+	return bNearby && bSwaps && UDHVitalsComponent::Of(E) ? BladeSlot : GunSlot;
 }
 
 float UDHFighterBrain::Distance(const FVector& From, const FVector& To) const
@@ -392,6 +424,9 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 				(W->bGun ? GunSlot : BladeSlot) = i;
 			}
 		}
+		// most keep hold of the gun when she stands before them; who has a blade as well may take that
+		bSwaps = BladeSlot >= 0 && FMath::FRand() < 0.34f;
+		NextFeint = FMath::FRandRange(1.f, 5.f);
 	}
 	if (SinceLook > 0.45f)
 	{
@@ -408,7 +443,7 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	const FVector At = Me->GetActorLocation();
 	UDHFightComponent* F = Me->Fight;
 	const float Reach = Enemy.IsValid() ? FVector::Dist2D(Enemy->GetActorLocation(), At) : 0.f;
-	// it takes her standing right before him for somebody with a gun to let go of it
+	// she stands right before him
 	bNearby = Enemy.IsValid() && Reach < (bNearby ? 380.f : 220.f);
 	if (Enemy.IsValid())
 	{
@@ -516,6 +551,8 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		if (Luck < Guard)
 		{
 			GuardLeft = FMath::FRandRange(0.5f, 1.1f);
+			// some only wait for that
+			NextAttack = Manner == EDHManner::Defensive ? FMath::Min(NextAttack, 0.7f) : NextAttack;
 		}
 		else if (Luck < Guard + Dodge)
 		{
@@ -525,7 +562,7 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	}
 	bSeenBlow = bBlow;
 	const float Health = Fit;
-	const bool bShoots = GunSlot >= 0 && !(bNearby && Theirs);
+	const bool bShoots = GunSlot >= 0 && !(bNearby && bSwaps && Theirs);
 	if (bShoots && (Me->Combat->CanMove() || State == EMood::Shoot))
 	{
 		LastHealth = Health;
@@ -545,8 +582,7 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		{
 			// staggered: the burst is over, and he makes for his place again
 			Me->Gun->SetAim(false);
-			bFiring = false;
-			ShotsLeft = 0;
+			CeaseFire(0.6f);
 			Tactic = Tactic == ETactic::Out ? ETactic::Back : Tactic;
 		}
 		return;
@@ -565,6 +601,7 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		Turn(EMood::Back);
 	}
 
+	UDHCombatDirector* Turns = UDHCombatDirector::Get(Me);
 	switch (State)
 	{
 	case EMood::Idle:
@@ -577,7 +614,7 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		F->SetBlock(GuardLeft > 0.f);
 		// runs up, and slows to a walk where it could be struck
 		Go(Me, Guide ? Toward(Me, E->GetActorLocation()) : Dir, Gap > 620.f ? RunSpeed : 210.f, DeltaTime);
-		if (Gap < WaitRange)
+		if (Gap < WaitRange * 1.6f)
 		{
 			Turn(EMood::Wait);
 		}
@@ -585,16 +622,16 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	case EMood::Wait:
 	{
 		F->SetBlock(GuardLeft > 0.f || (Gap < 230.f && FMath::Fmod(Clock + Me->GetUniqueID() * 0.37f, 4.f) < 1.1f));
-		const float Off = (Gap - WaitRange) / 120.f;
-		Go(Me, Round * Side * 0.8f + Dir * FMath::Clamp(Off, -1.f, 1.f), 190.f, DeltaTime);
-		if (Gap > WaitRange * 1.9f)
+		Wait(Me, E, Dir, Gap, DeltaTime);
+		if (Gap > WaitRange * 2.3f)
 		{
 			Turn(EMood::Close);
 		}
-		else if (NextAttack <= 0.f && Theirs && Theirs->GetState() != EDHCombatState::Down && Theirs->GetState() != EDHCombatState::Dead && Me->Combat->CanAct() && MayAttack(Me))
+		else if (NextAttack <= 0.f && Theirs && Theirs->GetState() != EDHCombatState::Down && Theirs->GetState() != EDHCombatState::Dead && Me->Combat->CanAct() && FeintLeft <= 0.f && Turns && Turns->Ask(Me, E, EDHClaim::Blow, FMath::Max(Gap - StrikeRange, 0.f) / 330.f + 0.3f, 0.9f))
 		{
 			Turn(EMood::Attack);
-			Blows = FMath::FRand() < Heavy ? 0 : FMath::RandRange(1, 3);
+			Blows = FMath::FRand() < Heavy ? 0 : Manner == EDHManner::Aggressive ? FMath::RandRange(2, 4) : Manner == EDHManner::Fast ? FMath::RandRange(2, 3)
+				: Manner == EDHManner::Defensive || Manner == EDHManner::Spear ? FMath::RandRange(1, 2) : FMath::RandRange(1, 3);
 			PressIn = 0.f;
 		}
 		break;
@@ -602,6 +639,21 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	case EMood::Attack:
 	{
 		F->SetBlock(false);
+		if (!Turns || !Turns->Holds(Me))
+		{
+			// lost it: struck, countered, or a blow at nothing. Somebody else comes in
+			NextAttack = Patience * FMath::FRandRange(0.5f, 1.1f);
+			Turn(EMood::Back);
+			break;
+		}
+		if (Me->Combat->GetState() != EDHCombatState::Attack && UDHCombatDirector::Fair(E) < 0.25f)
+		{
+			// she is down, or held by somebody: nobody goes on at her there
+			NextAttack = Patience * FMath::FRandRange(0.5f, 1.f);
+			Turns->Release(Me, 0.5f);
+			Turn(EMood::Back);
+			break;
+		}
 		const bool bNear = Gap < StrikeRange;
 		if (Me->Combat->GetState() == EDHCombatState::Free)
 		{
@@ -631,6 +683,7 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		if ((Blows < 0 && PressIn <= 0.f && Me->Combat->GetState() != EDHCombatState::Attack) || InMood > 4.5f)
 		{
 			NextAttack = Patience * FMath::FRandRange(0.6f, 1.5f);
+			Turns->Release(Me, NextAttack * 0.5f);
 			Turn(FMath::FRand() < 0.6f ? EMood::Back : EMood::Wait);
 		}
 		break;
@@ -638,7 +691,7 @@ void UDHFighterBrain::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	case EMood::Back:
 		F->SetBlock(GuardLeft > 0.f || bBroke);
 		Go(Me, -Dir + Round * Side * 0.5f, bBroke && InMood < 2.5f ? 330.f : 200.f, DeltaTime);
-		if (InMood > (Health < Courage ? 3.2f : 0.8f) || Gap > WaitRange * 1.6f)
+		if (InMood > (Health < Courage ? 3.2f : 0.8f) || Gap > WaitRange * 1.4f)
 		{
 			Turn(EMood::Wait);
 		}

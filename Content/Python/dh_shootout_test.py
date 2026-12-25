@@ -162,26 +162,75 @@ def research():
 
 
 def aim():
-    """How often they hit her and what it costs: she stands in the open, by the old way (dh.EnemyAim 0) and by the new; then she runs to and fro."""
+    """How often they hit her and what it costs: she stands in the open, by the old way (dh.EnemyAim 0) and by the new."""
     R = {}
 
     def told(name):
         return lambda: R.__setitem__(name, life.tell(name))
 
     def judge():
-        old, new, run = R['old'], R['stands'], R['runs']
+        old, new = R['old'], R['stands']
         check(new['shots'] >= 20 and .12 < new['share'] < .42, 'standing in the open one shot in %.1f hits her' % (1 / max(new['share'], .01)))
-        check(run['share'] < new['share'], 'running, one in %.1f' % (1 / max(run['share'], .01)))
-        check(new['rate'] < .5 * old['rate'] / .65, 'health a second: %.1f before, %.1f now, %.1f running' % (old['rate'] / .65, new['rate'], run['rate']))
+        check(new['rate'] < .5 * old['rate'] / .65, 'health a second: %.1f before, %.1f now' % (old['rate'] / .65, new['rate']))
     s = [(2.4, a.at('Climb')), (2.8, a.safe()), (3.6, a.to(*OPEN['cargo'])), (4.2, before), (5.0, lambda: p.cmd('dh.EnemyAim 0')), (12.0, life.begin), (30.0, told('old')),
-         (30.1, lambda: p.cmd('dh.EnemyAim 1')), (32.0, told('between')), (56.0, told('stands')), (80.0, told('runs')), (80.2, judge), (80.4, life.end)]
-    s += [(6.0 + 2 * k, turn) for k in range(25)] + [(56.2 + 1.5 * k, p.key('D' if k % 2 else 'A', 1.35)) for k in range(15)]
-    s += [(q, p.shot('so_aim_%d' % q)) for q in (40.3, 62.3)] + [(q, lines('distances')) for q in (12.0, 30.5, 55.0, 70.0)]
+         (30.1, lambda: p.cmd('dh.EnemyAim 1')), (32.0, told('between')), (56.0, told('stands')), (56.2, judge), (56.4, life.end)]
+    s += [(6.0 + 2 * k, turn) for k in range(24)]
+    s += [(q, p.shot('so_aim_%d' % q)) for q in (40.3,)] + [(q, lines('distances')) for q in (12.0, 30.5, 55.0)]
     go(sorted(s, key=lambda q: q[0]))
 aim.long = 110
+
+
+def running():
+    """The same while she runs to and fro across the longest free way there is where she stands."""
+    R = {'gone': 0.0}
+
+    def way():
+        me = p.me()
+        at, best = me.get_actor_location(), None
+        for deg in range(0, 180, 15):
+            d = unreal.MathLibrary.get_forward_vector(unreal.Rotator(0, 0, deg))
+            free = []
+            for q in (1, -1):
+                h = unreal.SystemLibrary.sphere_trace_single(p.world(), at, at + d * (700 * q), 32, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [me], unreal.DrawDebugTrace.NONE, True)
+                free.append((h.to_tuple()[3] if h else 700.0) - 45)
+            if best is None or sum(free) > best[0]:
+                best = (sum(free), d, free)
+        R.update(d=best[1], free=best[2], side=1)
+        say('she runs to and fro over %.1f m' % (best[0] / 100))
+
+    def run(dt):
+        me = p.me() if p.world() else None
+        if not me or 'd' not in R:
+            return
+        me.add_movement_input(R['d'] * R['side'], 1.0, True)
+        here = a.i.feet()
+        ship = a.ship().get_actor_transform().inverse_transform_location(here)
+        if R.get('was'):
+            step = (ship - R['was'])
+            R['gone'] += step.length()
+            R['out'] = R.get('out', 0) + step.dot(a.ship().get_actor_transform().inverse_transform_rotation(R['d'].rotator()).get_forward_vector())
+            if R['out'] > max(R['free'][0], 60) or R['out'] < -max(R['free'][1], 60):
+                R['side'] = -1 if R['out'] > 0 else 1
+        R['was'] = ship
+
+    def start():
+        way()
+        life.begin()
+        R['h'] = unreal.register_slate_post_tick_callback(run)
+
+    def stop():
+        unreal.unregister_slate_post_tick_callback(R['h'])
+        r = life.tell('runs')
+        life.end()
+        say('she ran %.0f m in 24 s' % (R['gone'] / 100))
+        check(R['gone'] > 6000 and r['share'] < .15, 'running, one shot in %.1f hits her, %.1f health a second' % (1 / max(r['share'], .01), r['rate']))
+    s = [(2.4, a.at('Climb')), (2.8, a.safe()), (3.6, a.to(*OPEN['cargo'])), (4.2, before), (12.0, start), (36.0, stop)]
+    s += [(5.0 + 2 * k, turn) for k in range(3)] + [(20.3, p.shot('so_run'))]
+    go(sorted(s, key=lambda q: q[0]))
+running.long = 70
 
 
 OPEN = {'cargo': (36, -8, 5, 0), 'research': (8, -6, 38, 90)}
 HIDDEN = {'cargo': (48.5, 24, 5, 180), 'research': (0, 25, 38, 270)}
 cargo.long = research.long = 100
-TESTS = [cargo, research, aim]
+TESTS = [cargo, research, aim, running]

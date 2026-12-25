@@ -1,0 +1,164 @@
+"""Eight, twelve and sixteen enemies at once: whether a fight against many is hard and still fair (UDHCombatDirector). On the main avenue.
+
+    import dh_many_test as m
+    m.mixed()     # rifles, a gunner, a marksman and blades together: 8, 12, 16
+    m.rifles()    # twelve with guns only
+    m.blades()    # twelve who strike only
+For every number she first stands, then walks and rolls, then fights back. She cannot die; dh_life says what a player with 100 points would have gone through."""
+import collections
+import math
+import unreal
+import dh_play as p
+import dh_fight_test as f
+import dh_life as life
+from dh_watch_test import say
+from dh_interact_test import check
+
+GUNS = ['Trooper', 'Trooper', 'TrooperShot', 'Gunner', 'Guard', 'Sergeant', 'Trooper', 'TrooperShot']
+BLADES = ['Raider', 'Bruiser', 'Heron', 'Raider', 'Loafer', 'Bruiser']
+KIND = {'mixed': lambda n: [(GUNS if i % 2 else BLADES)[(i // 2) % (len(GUNS) if i % 2 else len(BLADES))] for i in range(n)],
+        'rifles': lambda n: [GUNS[i % len(GUNS)] for i in range(n)], 'blades': lambda n: [BLADES[i % len(BLADES)] for i in range(n)]}
+G = {}
+turns = lambda: p.sub(unreal.DHCombatDirector)
+
+
+def feet(x, y, z):
+    h = unreal.SystemLibrary.line_trace_single(p.world(), unreal.Vector(x, y, z + 250), unreal.Vector(x, y, z - 500), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, G.get('men', []) + [p.me()], unreal.DrawDebugTrace.NONE, True)
+    return h.to_tuple()[4] if h else None
+
+
+def lay(kind, n):
+    def go():
+        gone()
+        f.put(p.me(), 0, 0, 0)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=0))
+        at = p.me().get_actor_location()
+        G['home'] = at
+        for i, unit in enumerate(KIND[kind](n)):
+            gun = unit in GUNS
+            w = math.radians((-115 + 230 * (i + .5) / n))
+            for d in ((1500, 1200, 900, 650) if gun else (650, 500)):
+                g = feet(at.x + d * math.cos(w), at.y + d * math.sin(w), at.z)
+                if g and abs(g.z - at.z) < 160:
+                    break
+            if not g:
+                continue
+            m = p.sub(unreal.DHForceSubsystem).spawn(unit, g, math.degrees(w) + 180, i)
+            if m:
+                m.vitals.set_editor_property('team', 7)          # all on one side, whatever they are
+                m.vitals.set_max_health(4000, True)              # none of them falls: the number stays what it is said to be
+                G['men'].append(m)
+        say('%s: %d of %d stand' % (kind, len(G['men']), n))
+    return go
+
+
+def gone():
+    for m in G.get('men', []):
+        try:
+            m.destroy_actor()
+        except Exception:
+            pass
+    G['men'] = []
+
+
+def _tick(dt):
+    if not p.world() or not p.me() or 'S' not in G:
+        return
+    S, me, D = G['S'], p.me(), turns()
+    S['t'] += dt
+    for k in range(4):
+        n = D.count_turns(me, k)
+        S['most'][k] = max(S['most'][k], n)
+        S['sum'][k] += n * dt
+    aim = D.count_turns(me, 1) + D.count_turns(me, 2)
+    S['aims'] = max(S['aims'], aim)
+    S['press'] += D.pressure(me) * dt
+    at = me.get_actor_location()
+    for m in G['men']:
+        k = m.get_name()
+        r = str(m.brain.report()).split('|')
+        d = (m.get_actor_location() - at).length()
+        S['mood'][(r[0], r[1]) if r[0] == 'shooting' else r[0]] += dt
+        slow = m.get_velocity().length() < 25
+        busy = r[0] in ('attacking', 'shooting') or str(m.combat.get_state()).split('.')[-1][:4] not in ('FREE', '<DHC')
+        S['still'][k] = S['still'].get(k, 0) + dt if slow and not busy else 0
+        S['stood'] = max(S['stood'], S['still'][k])
+        gun = str(m.unit) in GUNS
+        if gun and d < 220 and G['do'] == 'stands':
+            S['came'].add(k)
+        S['near'][k] = d
+    do = G['do']
+    if do == 'moves':
+        w = S['t'] * .9
+        me.add_movement_input(unreal.Vector(math.cos(w), math.sin(w), 0), 1.0, True)
+        if S['t'] - S.get('roll', 0) > 2.2:
+            S['roll'] = S['t']
+            f.fighter().press(unreal.DHFightInput.DODGE)
+    elif do == 'fights' and G['men'] and S['t'] - S.get('hit', 0) > .38:
+        S['hit'] = S['t']
+        m = min(G['men'], key=lambda q: (q.get_actor_location() - at).length())
+        to = m.get_actor_location() - at
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=math.degrees(math.atan2(to.y, to.x))))
+        if to.length() > 260:
+            me.add_movement_input(to.normal(), 1.0, True)
+        S['n'] = S.get('n', 0) + 1
+        f.fighter().press(unreal.DHFightInput.HEAVY if S['n'] % 4 == 0 else unreal.DHFightInput.LIGHT)
+
+
+def phase(do):
+    def go():
+        G['do'] = do
+        G['S'] = dict(t=0.0, most=[0] * 4, sum=[0.0] * 4, aims=0, press=0.0, mood=collections.Counter(), still={}, stood=0.0, came=set(), near={})
+        turns().tally()
+        life.begin()
+    return go
+
+
+def tell(kind, n, do):
+    def go():
+        S = G.pop('S')
+        r = life.tell('%s %d, she %s' % (kind, n, do))
+        life.end()
+        t = max(S['t'], .1)
+        b, s, both, two, held, unseen = [int(x) for x in str(turns().tally()).split('|')]
+        say('   turns at once, most %s, on average %s; pressure %.2f; %s' % (S['most'], ' '.join('%.1f' % (x / t) for x in S['sum']), S['press'] / t, turns().report(p.me())))
+        say('   found her: %d blows, %d shots; blow and shot of two within .5 s: %d; two blows within .33 s: %d; from where she does not look: %d' % (b, s, both, two, unseen))
+        T = sum(S['mood'].values()) or 1
+        say('   they: ' + ', '.join('%s %.0f %%' % ('/'.join(k) if isinstance(k, tuple) else k, 100 * v / T) for k, v in S['mood'].most_common(9)))
+        check(S['most'][0] <= 4 and S['aims'] <= 2 and S['most'][2] <= 1, '%s %d %s: at most %d strike, %d aim well, %d careful' % (kind, n, do, S['most'][0], S['aims'], S['most'][2]))
+        check(both + two <= max(2, .12 * (b + s)), '%s %d %s: %d of %d hits came together with one of somebody else' % (kind, n, do, both + two, b + s))
+        check(S['stood'] < 2.0, '%s %d %s: nobody stood about for longer than %.1f s' % (kind, n, do, S['stood']))
+        check(not S['came'], '%s %d %s: %d with guns came up to her of their own will' % (kind, n, do, len(S['came'])))
+        if do != 'stands':
+            check(r['rate'] < 9, '%s %d %s: %.1f health a second' % (kind, n, do, r['rate']))
+        check(b + s > 0, '%s %d %s: they are a danger, %d hits' % (kind, n, do, b + s))
+    return go
+
+
+def bout(kind, counts):
+    st, t = [(.3, lambda: f.put(p.me(), 0, 0, 0)), (.4, lambda: strong(True)), (.5, lambda: G.update(do='', hook=unreal.register_slate_post_tick_callback(_tick)))], 7.0
+    for n in counts:
+        st += [(t, lay(kind, n))]
+        t += 3
+        for do, long in (('stands', 11), ('moves', 12), ('fights', 14)):
+            st += [(t, phase(do)), (t + long * .6, p.shot('many_%s_%d_%s_' % (kind, n, do))), (t + long, tell(kind, n, do)), (t + long + .1, lambda: G.update(do=''))]
+            t += long + .4
+        st += [(t, gone)]
+        t += 1
+    st += [(t, lambda: (unreal.unregister_slate_post_tick_callback(G.pop('hook')), strong(False)))]
+    f._go(sorted(st, key=lambda q: q[0]) + [(t + .5, lambda: None)], game=False)
+
+
+def strong(on):
+    v = p.me().get_component_by_class(unreal.DHVitalsComponent)
+    v.set_max_health(1000000.0 if on else 100.0, True)
+
+
+def mixed():
+    bout('mixed', (8, 12, 16))
+def rifles():
+    bout('rifles', (12,))
+def blades():
+    bout('blades', (12,))
+mixed.long, rifles.long, blades.long = 145, 60, 60
+TESTS = [mixed, rifles, blades]

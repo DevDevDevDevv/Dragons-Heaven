@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DHCombatTypes.h"
 #include "DHFighterBrain.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "DHFactions.generated.h"
@@ -53,6 +54,12 @@ struct FDHUnitDef
 	/** Its share of what its gun does in the player's hand. */
 	UPROPERTY() float Damage = 1.f;
 	UPROPERTY() FDHShooting Shooting;
+	/** How it fights by hand and with a gun, how well it has learned to stand and how much that takes, and what a blow on it meets. */
+	UPROPERTY() EDHManner Style = EDHManner::Plain;
+	UPROPERTY() EDHRole Role = EDHRole::Rifle;
+	UPROPERTY() EDHRank Rank = EDHRank::Infantry;
+	UPROPERTY() float Balance = 0.f;
+	UPROPERTY() EDHShell Wear = EDHShell::Cloth;
 	UPROPERTY() int32 Marks = 5;
 	UPROPERTY() int32 Xp = 15;
 	/** Carries papers. */
@@ -274,7 +281,7 @@ public:
 	FForce OnCleared;
 
 	/** One person of a kind, at once. Who: a number of his own, by which he has always the same one of the faces of his kind. */
-	ADHFighter* Spawn(FName Unit, const FVector& Feet, float Yaw, int32 Who = 0);
+	UFUNCTION(BlueprintCallable, Category = "DH|Factions") ADHFighter* Spawn(FName Unit, const FVector& Feet, float Yaw, int32 Who = 0);
 	/** One machine with somebody in it. */
 	APawn* SpawnMachine(FName Machine, FName Crew, uint8 Team, const FVector& Ground, float Yaw, float Health);
 	static UClass* MachineClass(FName Id);

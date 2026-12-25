@@ -393,6 +393,11 @@ ADHFighter* UDHForceSubsystem::Spawn(FName Unit, const FVector& Ground, float Ya
 	B->Heavy = U->Heavy;
 	B->Together = U->Together;
 	B->Shooting = U->Shooting;
+	B->Role = U->Role;
+	B->SetManner(U->Style);
+	F->Vitals->Rank = U->Rank;
+	F->Vitals->BalanceMax = U->Balance;
+	F->Vitals->Shell = U->Wear;
 	F->FinishSpawning(T);
 	F->Vitals->SetMaxHealth(U->Health, true);
 	return F;

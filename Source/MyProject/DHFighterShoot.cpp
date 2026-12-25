@@ -8,11 +8,15 @@
 #include "Animation/AnimSequence.h"
 #include "CollisionShape.h"
 #include "DHBlast.h"
+#include "DHArmsComponent.h"
 #include "DHCombatComponent.h"
+#include "DHCombatDirector.h"
 #include "DHFightComponent.h"
 #include "DHFighter.h"
 #include "DHGunComponent.h"
+#include "DHImpact.h"
 #include "DHMech.h"
+#include "DHMomentum.h"
 #include "DHVitalsComponent.h"
 #include "DHWeaponData.h"
 #include "Engine/World.h"
@@ -33,6 +37,8 @@ namespace DHShootout
 	/** Places tried in one search, one a frame; a place this good is taken at once, one worse than the other not at all. */
 	constexpr int32 Tries = 14;
 	constexpr float Good = 45.f, Worst = 330.f;
+	/** The careful shot: seconds from the first glint to the shot, and how long before it his aim stands still. */
+	constexpr float Careful = 1.35f, Still = 0.3f;
 
 	FVector Up(float Z) { return FVector(0, 0, Z); }
 
@@ -226,8 +232,8 @@ void UDHFighterBrain::Drop()
 	Tactic = ETactic::Open;
 	Shelter.bIs = false;
 	bSeeking = false;
-	bFiring = bMoving = false;
-	ShotsLeft = 0;
+	bMoving = false;
+	CeaseFire(0.4f);
 	NextSeek = FMath::FRandRange(0.f, 0.3f);
 }
 
@@ -454,6 +460,7 @@ bool UDHFighterBrain::Burst(ADHFighter* Me, bool bFree)
 	if (G->GetLoaded() < LastLoaded)
 	{
 		--ShotsLeft;
+		++Fired;
 	}
 	LastLoaded = G->GetLoaded();
 	if (ShotsLeft > 0 && bFree && LastLoaded > 0 && !G->IsReloading())
@@ -461,10 +468,178 @@ bool UDHFighterBrain::Burst(ADHFighter* Me, bool bFree)
 		G->Trigger();
 		return true;
 	}
-	ShotsLeft = 0;
-	bFiring = false;
 	Pause = Shooting.Rest * FMath::FRandRange(0.7f, 1.5f);
+	CeaseFire(Pause * 0.6f);
 	return false;
+}
+
+void UDHFighterBrain::CeaseFire(float Rest)
+{
+	ADHFighter* Me = Cast<ADHFighter>(GetOwner());
+	if (bCareful)
+	{
+		FDHImpact::AimOff(Me);
+	}
+	bFiring = bCareful = false;
+	ShotsLeft = 0;
+	AimAt = FVector::ZeroVector;
+	if (bGunTurn)
+	{
+		bGunTurn = false;
+		if (UDHCombatDirector* D = UDHCombatDirector::Get(Me))
+		{
+			D->Release(Me, Rest);
+		}
+	}
+}
+
+bool UDHFighterBrain::Open(ADHFighter* Me, AActor* E, bool bMayPin)
+{
+	UDHCombatDirector* D = UDHCombatDirector::Get(Me);
+	const UDHGunComponent* G = Me->Gun;
+	const UDHWeaponData* W = G->GetGun();
+	if (!D || !W)
+	{
+		return false;
+	}
+	const bool bPerson = UDHVitalsComponent::Of(E) != nullptr;
+	Fired = 0;
+	LastLoaded = G->GetLoaded();
+	if (bSees && Role == EDHRole::Marksman && bPerson)
+	{
+		if (!D->Ask(Me, E, EDHClaim::Precise, DHShootout::Careful, 0.1f))
+		{
+			return false;
+		}
+		bGunTurn = bCareful = true;
+		bBeside = bFiring = false;
+		AimLeft = DHShootout::Careful;
+		LostAim = 0.f;
+		bRolled = false;
+		return true;
+	}
+	const bool bWants = bSees && !(Role == EDHRole::Gunner && FMath::FRand() < 0.5f);
+	const int32 Shots = FMath::Max(1, FMath::RoundToInt(Shooting.Burst * FMath::FRandRange(0.7f, 1.3f)));
+	if (bWants && D->Ask(Me, E, EDHClaim::Burst, 0.1f, Shots * 0.12f))
+	{
+		bBeside = false;
+		ShotsLeft = Shots;
+	}
+	else if (bMayPin && bClear && Shooting.Burst > 1 && D->Ask(Me, E, EDHClaim::Pin, 0.1f, 1.f))
+	{
+		// not his turn to aim at her: he fires past her, to one side and a little high, so that she stays where she is
+		bBeside = true;
+		ShotsLeft = FMath::RoundToInt(Shots * (Role == EDHRole::Gunner ? 2.2f : 1.f));
+		Miss = FVector(0, (FMath::FRand() < 0.5f ? 1.f : -1.f) * FMath::FRandRange(95.f, 150.f), FMath::FRandRange(0.f, 55.f));
+	}
+	else
+	{
+		return false;
+	}
+	bGunTurn = bFiring = true;
+	return true;
+}
+
+void UDHFighterBrain::Careful(ADHFighter* Me, AActor* E, float DeltaTime)
+{
+	const UDHCombatDirector* D = UDHCombatDirector::Get(Me);
+	LostAim = bSees ? 0.f : LostAim + DeltaTime;
+	if (!D || !D->Holds(Me) || LostAim > 0.35f)
+	{
+		Pause = Shooting.Rest * 0.5f;
+		CeaseFire(0.5f);
+		return;
+	}
+	AimLeft -= DeltaTime;
+	FDHImpact::Aimed(Me, E, FMath::Max(AimLeft, 0.f));
+	const UDHCombatComponent* Hers = E->FindComponentByClass<UDHCombatComponent>();
+	bRolled |= AimLeft < 0.45f && Hers && Hers->GetState() == EDHCombatState::Dodge;
+	if (AimLeft > DHShootout::Still)
+	{
+		// where she will be if she goes on as she does
+		const UDHWeaponData* W = Me->Gun->GetGun();
+		const FVector Mid = ADHMech::MiddleOf(E);
+		const float Flight = W ? FVector::Dist(Mid, Me->GetActorLocation()) / FMath::Max(W->ShotSpeed, 1000.f) : 0.f;
+		AimAt = Mid + (E->GetVelocity() - Me->GetVelocity()) * (DHShootout::Still + Flight);
+	}
+	else
+	{
+		AimAt += Me->GetVelocity() * DeltaTime;
+	}
+	if (AimLeft <= 0.f && (D->IsFair(Me, E) || AimLeft < -0.5f))
+	{
+		if (!D->IsFair(Me, E))
+		{
+			// never the right moment: he takes the gun down
+			Pause = Shooting.Rest * 0.4f;
+			CeaseFire(0.4f);
+			return;
+		}
+		FDHImpact::AimOff(Me);
+		Verdict = 0.5f;
+		bCareful = false;
+		bFiring = true;
+		bBeside = false;
+		ShotsLeft = 1;
+		LastLoaded = Me->Gun->GetLoaded();
+	}
+}
+
+void UDHFighterBrain::HoldOff(ADHFighter* Me, AActor* E, const FVector& Dir, float Gap, float DeltaTime)
+{
+	UDHCombatDirector* D = UDHCombatDirector::Get(Me);
+	UDHGunComponent* G = Me->Gun;
+	const FVector At = Me->GetActorLocation();
+	if (bKicked)
+	{
+		bKicked = false;
+		if (D)
+		{
+			D->Release(Me, 1.f);
+		}
+	}
+	if (Tactic != ETactic::Open)
+	{
+		Drop();
+	}
+	bMoving = bSeeking = false;
+	const bool bLoading = G->IsReloading() || G->GetLoaded() <= 0;
+	if (!bFiring && !bCareful && D && Gap < 170.f && NextAttack <= 0.f && Me->Combat->CanAct() && D->Ask(Me, E, EDHClaim::Blow, 0.35f, 0.2f))
+	{
+		G->SetAim(false);
+		Me->Fight->SetTarget(E);
+		NextAttack = Patience * FMath::FRandRange(1.1f, 1.9f);
+		// with room behind him he shoves her off or kicks her away, and can shoot again; with his back to something he uses the gun itself.
+		// The names are those of the moves with a gun in the hand (Pistol_...)
+		const bool bRoom = !Me->GetWorld()->SweepTestByObjectType(At, At - Dir * 230.f, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(28.f), FCollisionQueryParams(SCENE_QUERY_STAT(DHHoldOff), false, Me));
+		const float Luck = FMath::FRand();
+		const FName Move = bRoom ? (Luck < 0.6f ? TEXT("Shove") : Luck < 0.8f ? TEXT("Kick") : TEXT("Butt")) : (Luck < 0.55f ? TEXT("Butt") : TEXT("Muzzle"));
+		bKicked = Me->Fight->Attack(Move, E) || Me->Fight->Attack(TEXT("Heavy_Fwd"), E);
+		if (!bKicked)
+		{
+			D->Release(Me, 0.5f);
+		}
+		return;
+	}
+	G->SetAim(!bLoading);
+	OnTarget = bSees && !bLoading ? OnTarget + DeltaTime : 0.f;
+	Go(Me, (-Dir + Dir.RotateAngleAxis(90.f * Side, FVector::UpVector) * 0.45f).GetSafeNormal2D(), bFiring ? 130.f : 260.f, DeltaTime);
+	if (bCareful || bLoading)
+	{
+		CeaseFire(0.3f);
+	}
+	else if (bFiring)
+	{
+		Burst(Me, bSees);
+	}
+	else if (Pause <= 0.f && OnTarget > Shooting.Aim && D && D->Ask(Me, E, EDHClaim::Burst, 0.1f, 0.4f))
+	{
+		Fired = 0;
+		LastLoaded = G->GetLoaded();
+		bBeside = false;
+		bGunTurn = bFiring = true;
+		ShotsLeft = FMath::Max(1, Shooting.Burst / 2);
+	}
 }
 
 /** How many degrees he is off. Against the player it follows from how often he may hit her: near and standing still about one shot in three, far off and
@@ -478,6 +653,14 @@ float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKno
 		return By;
 	}
 	const UDHVitalsComponent* V = UDHVitalsComponent::Of(E);
+	if (bBeside && bFiring)
+	{
+		return FMath::RadiansToDegrees(FMath::Atan(45.f / FMath::Max(static_cast<float>(FVector::Dist(E->GetActorLocation(), Me->GetActorLocation())), 100.f)));
+	}
+	if (Role == EDHRole::Marksman && V && bKnown && !AimAt.IsZero() && (bCareful || bFiring))
+	{
+		return 0.12f;		// he has taken his time: only moving out of the way helps
+	}
 	if (!V || !bKnown)
 	{
 		return By * 1.7f;		// she sits in a machine, or he only fires at where she was
@@ -500,6 +683,13 @@ float UDHFighterBrain::Unsteady(const ADHFighter* Me, const AActor* E, bool bKno
 	Share *= FMath::GetMappedRangeValueClamped(FVector2f(120.f, 520.f), FVector2f(1.f, 0.5f), Across);
 	Share *= FMath::GetMappedRangeValueClamped(FVector2f(0.4f, 2.6f), FVector2f(0.5f, 1.f), OnTarget);
 	Share *= V->SinceHit() < 0.5f ? 0.45f : 1.f;
+	// the gun climbs in his hands, she rolls, or she cannot see him: that is told by how her combat stands and where she looks
+	Share *= FMath::Max(1.f - 0.09f * Fired, 0.5f);
+	const UDHCombatComponent* Hers = E->FindComponentByClass<UDHCombatComponent>();
+	Share *= Hers && Hers->GetState() == EDHCombatState::Dodge ? 0.3f : 1.f;
+	Share *= UDHCombatDirector::IsSeen(Me, E) ? 1.f : 0.6f;
+	// and bullets about his own ears
+	Share *= 1.f - 0.5f * UDHSuppression::GetShare(Me);
 	const float Wide = FMath::RadiansToDegrees(FMath::Atan(DHShootout::WideFor(Share * Set) / Away));
 	// the gun itself scatters too; a handful of shot does that for itself
 	const UDHWeaponData* W = Me->Gun->GetGun();
@@ -537,7 +727,22 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 	Blind = bSees ? 0.f : Blind + DeltaTime;
 	Pause -= DeltaTime;
 	Me->Fight->SetBlock(false);
-	G->SetView(Eyes, (Foe - Eyes).GetSafeNormal(), bKnown ? E : nullptr);
+	if (bCareful)
+	{
+		Careful(Me, E, DeltaTime);
+	}
+	else if (Verdict > 0.f && (Verdict -= DeltaTime) <= 0.f && bRolled)
+	{
+		// a shot she saw coming and rolled away from is a feat like any other
+		const UDHVitalsComponent* V = UDHVitalsComponent::Of(E);
+		if (V && V->SinceHit() > 0.5f)
+		{
+			UDHMomentumSubsystem::Feed(E, EDHFeat::Dodge, TEXT("Shot"), Me);
+		}
+	}
+	const bool bHeld = Role == EDHRole::Marksman && (bCareful || bFiring) && !AimAt.IsZero();
+	const FVector Sight = bBeside && bFiring ? Foe + Dir.Rotation().RotateVector(Miss) : bHeld ? AimAt : Foe;
+	G->SetView(Eyes, (Sight - Eyes).GetSafeNormal(), bKnown && !bHeld && !(bBeside && bFiring) ? E : nullptr);
 	G->Wander = Unsteady(Me, E, bKnown, Shooting.Wander * (1.f + 1.3f * FMath::Exp(-OnTarget * 0.9f)) + (bKnown ? FMath::Min(FVector::VectorPlaneProject(E->GetVelocity() - Me->GetVelocity(), FVector::UpVector).Size(), 700.f) * 0.0011f : 1.2f));
 
 	const bool bLoading = G->IsReloading() || G->GetLoaded() <= 0;
@@ -548,16 +753,17 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 		OnTarget = 0.f;
 		if (To != ETactic::Out)
 		{
-			bFiring = false;
-			ShotsLeft = 0;
+			CeaseFire(0.4f);
 		}
 	};
-	const auto Begin = [this, G]
+	if (bKnown && Gap < (bKicked ? 330.f : 240.f) && FMath::Abs(Foe.Z - At.Z) < 130.f && UDHVitalsComponent::Of(E))
 	{
-		ShotsLeft = FMath::Max(1, FMath::RoundToInt(Shooting.Burst * FMath::FRandRange(0.7f, 1.3f)));
-		LastLoaded = G->GetLoaded();
-		bFiring = true;
-	};
+		HoldOff(Me, E, Dir, Gap, DeltaTime);
+		return;
+	}
+	bKicked = false;
+	const UDHCombatDirector* Turns = UDHCombatDirector::Get(Me);
+	const EDHClaim Wish = Role == EDHRole::Marksman ? EDHClaim::Precise : EDHClaim::Burst;
 
 	// ---- a better place is looked for, one try a frame
 	if (bSeeking && Seek(Me, E, Foe))
@@ -641,7 +847,7 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 			Blind > Shooting.Hold * 2.f ? Drop() : BeginSeek();
 			return;
 		}
-		if (InTactic > HideFor && !bLoading && (MayShoot(Me) || InTactic > HideFor + 1.6f))
+		if (InTactic > HideFor && !bLoading && ((Turns && Turns->HasRoom(Me, E, Wish)) || InTactic > HideFor + 1.6f))
 		{
 			Turn(ETactic::Out);
 			bShot = false;
@@ -654,16 +860,17 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 	{
 		const bool bArrived = StepTo(Me, Shelter.Out, 250.f, 20.f, DeltaTime), bReady = (bArrived || InTactic > 0.9f) && Pose.Weight < 0.3f;
 		G->SetAim(!bLoading);
-		OnTarget = bReady && (bSees || (bPins && bClear)) ? OnTarget + DeltaTime : bFiring ? OnTarget : 0.f;
+		OnTarget = bReady && (bSees || (bPins && bClear)) ? OnTarget + DeltaTime : bFiring || bCareful ? OnTarget : 0.f;
 		if (bFiring)
 		{
-			bShot |= !Burst(Me, bClear);
+			bShot |= !Burst(Me, bClear && UDHCombatDirector::Fair(E) > 0.25f);
 		}
-		else if (!bShot && OnTarget > Shooting.Aim * (bSees ? 0.6f : 0.9f) && MayShoot(Me))
+		else if (!bShot && !bCareful && OnTarget > Shooting.Aim * (bSees ? 0.6f : 0.9f))
 		{
-			Begin();
+			// not his turn, he keeps her down instead
+			Open(Me, E, !bSees || Role == EDHRole::Gunner || InTactic > 1.6f);
 		}
-		if (bHurt || bLoading || (bShot && !bFiring && G->GetSinceShot() > 0.3f) || (!bFiring && InTactic > (bSees ? 4.5f : 1.9f)))
+		if (bHurt || bLoading || (bShot && !bFiring && G->GetSinceShot() > 0.3f) || (!bFiring && !bCareful && InTactic > (bSees ? 4.5f : 1.9f)))
 		{
 			// one burst, or a bullet that found him, and he is behind it again; hit, he takes his time
 			HideFor = Shooting.Rest * FMath::FRandRange(0.7f, 1.4f) + (bHurt ? 0.8f : 0.f);
@@ -713,8 +920,7 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 		Travel += DeltaTime;
 		const bool bFar = Way.Size2D() > 330.f || !bSees;
 		G->SetAim(!bFar && !bLoading);
-		bFiring = false;
-		ShotsLeft = 0;
+		CeaseFire(0.2f);
 		OnTarget = 0.f;
 		Go(Me, Way.GetSafeNormal2D(), bFar ? RunSpeed : 210.f, DeltaTime);
 		if (Way.SizeSquared2D() < FMath::Square(70.f) || Travel > 4.5f)
@@ -730,20 +936,23 @@ void UDHFighterBrain::Shoot(ADHFighter* Me, AActor* E, bool bKnown, float DeltaT
 	Go(Me, bSees && ShotsLeft <= 0 && FMath::Fmod(Clock + Me->GetUniqueID() * 0.61f, 5.f) < 1.6f ? Dir.RotateAngleAxis(90.f * Side, FVector::UpVector) * 0.8f : FVector::ZeroVector, 150.f, DeltaTime);
 	if (bLoading || !G->GetGun())
 	{
-		bFiring = false;
-		ShotsLeft = 0;
+		CeaseFire(0.3f);
+		return;
+	}
+	if (bCareful)
+	{
 		return;
 	}
 	if (bFiring)
 	{
-		if (!Burst(Me, bSees) && SpotAge > 2.f && !bSeeking && FMath::FRand() < Shooting.Restless)
+		if (!Burst(Me, bSees && UDHCombatDirector::Fair(E) > 0.25f) && SpotAge > 2.f && !bSeeking && FMath::FRand() < Shooting.Restless)
 		{
 			PickSpot(Me, E, false);
 		}
 		return;
 	}
-	if (Pause <= 0.f && OnTarget > Shooting.Aim && MayShoot(Me))
+	if (Pause <= 0.f && OnTarget > Shooting.Aim)
 	{
-		Begin();
+		Open(Me, E, OnTarget > Shooting.Aim + 1.2f || Role == EDHRole::Gunner);
 	}
 }

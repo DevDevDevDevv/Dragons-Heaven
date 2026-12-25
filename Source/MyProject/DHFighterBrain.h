@@ -1,5 +1,6 @@
 // Fights for anyone on foot who is not the player. It only wants things, as a player's keys do: a way to go, a blow, a raised guard, a
-// dodge; the fight component does them. Several who fight the same person take turns: two at most go in, the others go round and wait.
+// dodge; the fight component does them. Several who fight the same person take turns, which UDHCombatDirector gives out: the others go round
+// her, feint and wait for theirs.
 // With a gun in its belt it keeps its distance and gets behind something, and comes out from there only to shoot: DHFighterShoot.cpp.
 // Nobody about, it keeps its post, walks its round, or goes where whoever leads it goes.
 
@@ -7,6 +8,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "DHCombatDirector.h"
 #include "DHCoverComponent.h"
 #include "DHFighterBrain.generated.h"
 
@@ -103,6 +105,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brain") float MachineFear = 2600.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brain") FDHShooting Shooting;
+	/** How it fights hand to hand, and what it does with a gun. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brain") EDHManner Manner = EDHManner::Plain;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Brain") EDHRole Role = EDHRole::Rifle;
+	/** Takes on a manner: what it already has of patience, guard, dodging and heavy blows is changed by it. */
+	void SetManner(EDHManner To);
 
 	/** Where it belongs: it comes back here, looks this way, and does not follow anybody further than Leash from it. */
 	FVector Post = FVector::ZeroVector;
@@ -147,8 +154,16 @@ public:
 private:
 	enum class EMood : uint8 { Idle, Close, Wait, Attack, Back, Flee, Shoot, Seek };
 	void Look(ADHFighter* Me);
-	bool MayAttack(const ADHFighter* Me) const;
-	bool MayShoot(const ADHFighter* Me) const;
+	/** Waiting for its turn: round the enemy to the place that is its own, with a feint now and then. */
+	void Wait(ADHFighter* Me, AActor* E, const FVector& Dir, float Gap, float DeltaTime);
+	/** Asks for a turn to shoot and begins: a burst, one careful shot, or fire beside her that keeps her down. */
+	bool Open(ADHFighter* Me, AActor* E, bool bMayPin);
+	/** Stops shooting and gives the turn back. */
+	void CeaseFire(float Rest);
+	/** The careful shot: he takes aim where she can see and hear it, holds still for the last moment, and fires. */
+	void Careful(ADHFighter* Me, AActor* E, float DeltaTime);
+	/** She is right before him: back, with the gun up, and a kick to make room. */
+	void HoldOff(ADHFighter* Me, AActor* E, const FVector& Dir, float Gap, float DeltaTime);
 	void Shout(ADHFighter* Me);
 	/** What is done while nobody is about. */
 	void Rest(ADHFighter* Me, float DeltaTime);
@@ -184,10 +199,21 @@ private:
 	EMood State = EMood::Idle;
 	float InMood = 0.f, SinceLook = 10.f, NextAttack = 1.f, Side = 1.f, NextSide = 0.f, GuardLeft = 0.f, PressIn = 0.f, Clock = 0.f, SincePath = 1.f, Bend = 0.f, LostFor = 0.f;
 	int32 Blows = 0;
+	float NextFeint = 2.f, FeintLeft = 0.f;
 	bool bSeenBlow = false, bBroke = false;
 	float LastHealth = -1.f;
 
 	// with a gun
+	/** Has a turn to shoot; fires beside her; takes his time over one shot, seconds left of it; and kicked just now. */
+	bool bGunTurn = false, bBeside = false, bCareful = false, bKicked = false;
+	/** Gives his gun up for a blade when she is right before him: only some do. */
+	bool bSwaps = false;
+	float AimLeft = 0.f, LostAim = 0.f;
+	/** Seconds until it is told whether she got out of the way of his careful shot, and whether she tried. */
+	float Verdict = 0.f;
+	bool bRolled = false;
+	int32 Fired = 0;
+	FVector AimAt = FVector::ZeroVector, Miss = FVector::ZeroVector;
 	int32 GunSlot = -1, BladeSlot = -1, ShotsLeft = 0, LastLoaded = 0;
 	bool bKnowsArms = false, bNearby = false, bSees = false, bMoving = false, bFiring = false;
 	float Blind = 0.f, SinceSee = 1.f, OnTarget = 0.f, Pause = 0.f, SpotAge = 100.f, Travel = 0.f;
