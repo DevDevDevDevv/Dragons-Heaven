@@ -122,7 +122,7 @@ def cuts():
                 out.append((np.array([x, y, z + (0 if f == 'z-' else w['h'] / 2)], float), w['w'] + .3, w['h'] + (.3 if f == 'z-' else 0), f, 'way'))
         for d in P['doors']:                                                  # where a gangway goes over into one of the side hulls
             y0, y1 = sorted((abs(d['from'][1]), abs(d['to'][1])))
-            if y0 < 34 < y1:
+            if y0 < 34.4 < y1:                                                # there lies the cut
                 q = np.sign(d['from'][1] + d['to'][1])
                 out.append((np.array([d['from'][0], q * 34.4, d['from'][2] + d['h'] / 2]), d['w'] + .4, d['h'] + .3, 'y+' if q > 0 else 'y-', 'passage'))
         cuts.all = out
@@ -134,7 +134,7 @@ cuts.all = None
 
 def cut_hole(which, margin=.75):
     """for plates(): the cells that make room. which: the ways a wall looks"""
-    C = [(c, w, h, f) for c, w, h, f, _ in cuts() if f in which]
+    C = [(c, w + (.4 if kd == 'passage' else 0), h + (.4 if kd == 'passage' else 0), f) for c, w, h, f, kd in cuts() if f in which]      # nothing may stand up in a passage
     def f(P):
         off = np.zeros(len(P), bool)
         for c, w, h, face in C:
@@ -367,10 +367,57 @@ def rooms_hole(mid, side):
     return f
 
 
+def through(side):
+    """where somebody walks: every door with its passage and every stair house, as boxes in |y|, a hand wider than they are"""
+    if side not in through.all:
+        P, out = json.load(open(PLAN, encoding='utf-8')), []
+        for d in P['doors'] + [d for s in P['stairs'] for d in s['doors']]:
+            a, b, w = d['from'], d['to'], d['w'] / 2 + .3
+            x = abs(a[0] - b[0]) > .05
+            lo, hi = [min(a[i], b[i]) - (.3 if x == (i == 0) else w) for i in (0, 1)], [max(a[i], b[i]) + (.3 if x == (i == 0) else w) for i in (0, 1)]
+            out.append((lo + [a[2] - .05], hi + [a[2] + d['h'] + .3]))
+        for s in P['stairs']:
+            b = s['box']
+            out.append(([b[0] - .35, b[1] - .35, s['floors'][0] - .3], [b[2] + .35, b[3] + .35, s['top'] + .5]))
+        L = []
+        for lo, hi in out:
+            if (lo[1] + hi[1]) * side > 0 or lo[1] * hi[1] < 0:
+                y = sorted((lo[1] * side, hi[1] * side))
+                L.append((np.array([lo[0], y[0], lo[2]]), np.array([hi[0], y[1], hi[2]])))
+        through.all[side] = L
+    return through.all[side]
+
+
+through.all = {}
+
+
+def open_box(k, side, c, size, *look):
+    """a box of the hull without the places where somebody walks through it"""
+    c, h = np.array(c, float), np.array(size, float) / 2
+    parts = [(c - h, c + h)]
+    for lo, hi in through(side):
+        rest = []
+        for a, b in parts:
+            if not ((a < hi - .01) & (b > lo + .01)).all():
+                rest.append((a, b))
+                continue
+            for i in range(3):                                               # what lies before, beside and over the opening stays
+                if a[i] < lo[i] - .05:
+                    q = b.copy(); q[i] = lo[i]
+                    rest.append((a.copy(), q))
+                if b[i] > hi[i] + .05:
+                    q = a.copy(); q[i] = hi[i]
+                    rest.append((q, b.copy()))
+                a, b = a.copy(), b.copy()
+                a[i], b[i] = max(a[i], lo[i]), min(b[i], hi[i])
+        parts = rest
+    for a, b in parts:
+        k.box(tuple((a + b) / 2), tuple(b - a), *look)
+
+
 def bays(k, mid, side, where=lambda x: True):
     """where a room comes past the skin the hull goes round it: a plated box with ribs. |y| throughout; the caller mirrors"""
     T = .6
-    gates = [(c, w, h) for c, w, h, f, kd in cuts() if kd == 'passage' and np.sign(c[1]) == side]
     for id_, face, o, X, Z, M in reach():
         s, m, r = reach.side[(id_, o)]
         if m != mid or s not in (0, side) or not where((X[0] + X[-1]) / 2) or M.max() <= -.3 or M.max() > 8:
@@ -383,27 +430,18 @@ def bays(k, mid, side, where=lambda x: True):
         deep = M.max() + 1.6
         mids = face - o * (deep / 2)
         col, rib = '#4F7F92', '#8A6B45'
-        # its wall, open where a gangway goes through
-        cut = sorted((g[0][0] - g[1] / 2 - .3, g[0][0] + g[1] / 2 + .3, g[0][2] + g[2] / 2 + .3) for g in gates if a < g[0][0] < b and c < g[0][2] < d)
-        at = a
-        for g0, g1, top in cut + [(b, b, 0)]:
-            if g0 - at > .3:
-                k.box(((at + g0) / 2, face + o * T / 2, (c + d) / 2), (g0 - at, T, d - c), col, 'paint')
-            if top and d - top > .3:
-                k.box(((g0 + g1) / 2, face + o * T / 2, (top + d) / 2), (g1 - g0, T, d - top), col, 'paint')
-            at = g1
+        open_box(k, side, ((a + b) / 2, face + o * T / 2, (c + d) / 2), (b - a, T, d - c), col, 'paint')
         if d > z1:
-            k.box(((max(a, x0) + min(b, x1)) / 2, mids, z1 + T / 2), (min(b, x1) - max(a, x0), deep, T), shade(col, 1.12), 'paint')
+            open_box(k, side, ((max(a, x0) + min(b, x1)) / 2, mids, z1 + T / 2), (min(b, x1) - max(a, x0), deep, T), shade(col, 1.12), 'paint')
         if c < z0:
-            k.box(((max(a, x0) + min(b, x1)) / 2, mids, z0 - T / 2), (min(b, x1) - max(a, x0), deep, T), shade(col, .8), 'paint')
+            open_box(k, side, ((max(a, x0) + min(b, x1)) / 2, mids, z0 - T / 2), (min(b, x1) - max(a, x0), deep, T), shade(col, .8), 'paint')
         if a < x0:
-            k.box((x0 - T / 2, mids, (c + d) / 2), (T, deep, d - c), shade(col, .95), 'paint')
+            open_box(k, side, (x0 - T / 2, mids, (c + d) / 2), (T, deep, d - c), shade(col, .95), 'paint')
         if b > x1:
-            k.box((x1 + T / 2, mids, (c + d) / 2), (T, deep, d - c), shade(col, .95), 'paint')
+            open_box(k, side, (x1 + T / 2, mids, (c + d) / 2), (T, deep, d - c), shade(col, .95), 'paint')
         for x in np.arange(a + 1.2, b - .6, 3.1):                              # ribs and a rail
-            if not any(g0 - .5 < x < g1 + .5 for g0, g1, _ in cut):
-                k.box((x, face + o * (T + .12), (c + d) / 2), (.45, .5, d - c + .3), rib, 'metal')
-        k.box(((a + b) / 2, face + o * (T + .1), d - .5), (b - a + .2, .4, .35), '#26324A', 'metal')
+            open_box(k, side, (x, face + o * (T + .12), (c + d) / 2), (.45, .5, d - c + .3), rib, 'metal')
+        open_box(k, side, ((a + b) / 2, face + o * (T + .1), d - .5), (b - a + .2, .4, .35), '#26324A', 'metal')
 
 
 def make_side(side):
