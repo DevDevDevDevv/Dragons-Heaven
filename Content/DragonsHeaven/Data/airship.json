@@ -268,7 +268,7 @@
  ],
  "ways": [
   {"id": "ramp", "name": "The mouth of the ship", "room": "hold", "kind": "ramp", "at": [108, 0, 5], "out": [134, 0, 0], "w": 12, "h": 7},
-  {"id": "bridge", "name": "Loading bridge", "room": "cargo", "kind": "bridge", "at": [30, -28, 5], "out": [30, -100, 0], "w": 3.4, "h": 3.2},
+  {"id": "bridge", "name": "Loading bridge", "room": "cargo", "kind": "bridge", "at": [30, -28, 5], "out": [30, -100, 0], "w": 3.4, "h": 3.2, "lip": 6.9},
   {"id": "stern", "name": "Stern hatch", "room": "engine", "kind": "gantry", "at": [-104, 8, 5], "out": [-146, 8, 0], "w": 1.8, "h": 2.4},
   {"id": "hatch", "name": "Hatch in the belly", "room": "hold", "kind": "ladder", "at": [86, 18, 5], "out": [86, 18, 0], "w": 1.4, "h": 1.4}
  ],
@@ -3860,7 +3860,7 @@
   {"id": "gallery.round", "unit": "Trooper", "zone": "Command", "tour": [{"place": "gallery.fore", "duty": "Look", "secs": [4, 12], "way": [[1.75, -1.75, 46.0]]}, {"place": "gallery.aft", "duty": "Look", "secs": [0, 4], "way": [[-19.75, 0.25, 46.0], [-11.25, 2.75, 46.0], [1.25, 3.25, 46.0], [8.25, 3.25, 46.0]]}]},
   {"id": "gallery.roundb", "unit": "Trooper", "zone": "Command", "tour": [{"place": "gallery.fore", "duty": "Look", "secs": [0, 1]}], "with": "gallery.round", "side": [-0.9, 0.9]},
   {"id": "tower.guard", "unit": "Trooper", "zone": "Command", "tour": [{"place": "towerfoot.door", "duty": "Guard", "secs": [40, 90], "way": [[-37.75, -0.25, 46.0], [-41.25, -1.25, 46.0], [-45.75, -1.25, 46.0], [-48.25, -5.25, 46.0]]}, {"place": "towerfoot.stair", "duty": "Guard", "secs": [40, 90], "way": [[-45.75, -2.25, 46.0], [-45.75, -1.25, 46.0], [-41.75, 1.25, 46.0], [-34.75, 2.25, 46.0]]}]},
-  {"id": "dome.watch", "unit": "TrooperShot", "zone": "Roof", "tour": [{"place": "dome.look1", "duty": "Look", "secs": [40, 80], "way": [[56.75, 70.25, 66.0], [55.25, 70.75, 66.0], [53.25, 64.25, 66.0]]}, {"place": "dome.look2", "duty": "Look", "secs": [40, 80], "way": [[54.75, 70.25, 66.0], [56.25, 70.75, 66.0], [57.25, 69.25, 66.0]]}]},
+  {"id": "dome.watch", "unit": "TrooperShot", "zone": "Roof", "tour": [{"place": "dome.look1", "duty": "Look", "secs": [40, 80], "way": [[56.75, 70.25, 66.0], [55.25, 70.75, 66.0], [54.75, 69.25, 66.0]]}, {"place": "dome.look2", "duty": "Look", "secs": [40, 80], "way": [[54.75, 70.25, 66.0], [56.25, 70.75, 66.0], [57.25, 69.25, 66.0]]}]},
   {"id": "roof.one", "unit": "Trooper", "zone": "Roof", "tour": [{"place": "roof.guard1", "duty": "Guard", "secs": [40, 90]}]},
   {"id": "roof.two", "unit": "TrooperShot", "zone": "Roof", "tour": [{"place": "roof.guard2", "duty": "Look", "secs": [30, 60], "way": []}, {"place": "roof.guard3", "duty": "Look", "secs": [30, 60], "way": []}]},
   {"id": "smithy.one", "unit": "Technician", "zone": "Service", "tour": [{"place": "smithy.anvil", "duty": "Work", "secs": [30, 60], "way": []}, {"place": "smithy.bench", "duty": "Work", "secs": [20, 40], "way": []}]},

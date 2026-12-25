@@ -502,6 +502,8 @@ for w in WAYS:
     if w['kind'] in ('bridge', 'gantry'):
         a, b = in_station(*w['at'][:2]), in_station(*w['out'][:2])
         n = math.dist(a, b)
+        a = tuple(p + (q - p) * w.get('lip', 0) / n for p, q in zip(a, b))
+        n = math.dist(a, b)
         yaw = math.degrees(math.atan2(a[1] - b[1], a[0] - b[0]))
         t = math.degrees(math.atan2(D1, n))
         W2 = w['w'] / 2

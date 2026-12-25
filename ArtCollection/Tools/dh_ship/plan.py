@@ -395,7 +395,7 @@ ladder('courier', 25, -18, 'intel', 'cipher', -90)
 # ways in while she lies at the station: from the ground or a gantry (ship space) to a room
 WAYS = [
     dict(id='ramp', name='The mouth of the ship', room='hold', kind='ramp', at=[108, 0, D1], out=[134, 0, 0], w=12, h=7),
-    dict(id='bridge', name='Loading bridge', room='cargo', kind='bridge', at=[30, -28, D1], out=[30, -100, 0], w=3.4, h=3.2),
+    dict(id='bridge', name='Loading bridge', room='cargo', kind='bridge', at=[30, -28, D1], out=[30, -100, 0], w=3.4, h=3.2, lip=6.9),      # lip: so far out the collar of the hull reaches, there the bridge ends
     dict(id='stern', name='Stern hatch', room='engine', kind='gantry', at=[-104, 8, D1], out=[-146, 8, 0], w=1.8, h=2.4),
     dict(id='hatch', name='Hatch in the belly', room='hold', kind='ladder', at=[86, 18, D1], out=[86, 18, 0], w=1.4, h=1.4),
 ]
