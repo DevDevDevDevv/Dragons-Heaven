@@ -167,7 +167,7 @@ TSharedRef<SWidget> SDHGunsmith::Tile(int32 Index)
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(B && B->GetDrawType() != ESlateBrushDrawType::NoDrawType ? B : FStyleDefaults::GetNoBrush())]]
-						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)[Words(W->DisplayName, 12, true, FSlateColor(Ink()))]]
+						+ SVerticalBox::Slot().AutoHeight()[Words(W->DisplayName, W->DisplayName.ToString().Len() > 14 ? 10 : 12, true, FSlateColor(Ink()))]
 						+ SVerticalBox::Slot().AutoHeight()[Words(Foot, 12, true, FSlateColor(bHers && !W->bThrown ? Green() : bCan ? Red() : Soft()))]
 					]
 				]
