@@ -8,7 +8,9 @@ A movement is a clock from 0 to 1 and tracks of [time, x, y, z]:
   L.pole where the elbow looks                                      L.turn turn of the hand
   bone:x a single bone, turned on top of what it was doing
 Hit is the part of the clock in which it can land."""
-import json, os
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mechends
 
 RULES = dict(ClashChance=.24, ClashRest=24., BreakTime=3., FinishCharge=.5)          # what differs from the numbers in DHMechDuel.h: a clash stays something special
 
@@ -297,8 +299,20 @@ def finishes(books):
     books['Thresher.Jaws']['Moves']['finish'] = j
 
 
+# ------------------------------------------------------------------------------------------------ the last blow is drawn for both machines at once, in mechends.py
+def executions(books):
+    for m, x in mechends.strikes().items():
+        books[m]['Moves']['execute'] = x
+    for m, x in mechends.falls().items():
+        books[m]['Moves']['ended'] = x
+    books['Castellan'] = dict(Trunk=[], Chain=[], Limbs=[], Moves=mechends.castellan())
+    # the jaws hold on while the sickle comes down
+    books['Thresher']['Limbs'].append(dict(books['Thresher.Jaws']['Limbs'][0]))
+
+
 BOOKS = {'Tollkeeper': tollkeeper(), 'Carillon': carillon(), 'Courser': courser(), 'Thresher': thresher(), 'Thresher.Jaws': jaws(), 'Theodolite': theodolite()}
 finishes(BOOKS)
+executions(BOOKS)
 
 
 def check():
@@ -307,10 +321,12 @@ def check():
         for n, m in k['Moves'].items():
             for c, rows in m['Tracks'].items():
                 ts = [r[0] for r in rows]
-                if ts != sorted(ts) or any(len(r) != 4 for r in rows) or (len(ts) > 1 and (ts[0] != 0 or ts[-1] != 1)):
+                if ts != sorted(ts) or any(len(r) != 4 for r in rows) or (len(ts) > 1 and (ts[0] != 0 or abs(ts[-1] - 1) > 1e-4)):
                     print('LOOK', b, n, c, ts); bad += 1
             if 'Hit' in m and not (0 < m['Hit'][0] < m['Hit'][1] < 1):
                 print('LOOK', b, n, 'Hit'); bad += 1
+            if 'Kill' in m and not (0 < m['Setup'] < m['Kill'] < 1):
+                print('LOOK', b, n, 'Kill'); bad += 1
     return bad
 
 
@@ -318,5 +334,5 @@ if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__))
     p = os.path.normpath(os.path.join(here, '..', '..', 'Content', 'DragonsHeaven', 'Data', 'mechduel.json'))
     bad = check()
-    open(p, 'w', encoding='utf-8', newline='\n').write(json.dumps(dict(Rules=RULES, Mechs=MECHS, Books=BOOKS), separators=(',', ':')).replace('"Books"', '\n"Books"').replace('"Seconds"', '\n"Seconds"'))
+    open(p, 'w', encoding='utf-8', newline='\n').write(json.dumps(dict(Rules=RULES, Mechs=MECHS, Points=mechends.POINTS, Books=BOOKS), separators=(',', ':')).replace('"Books"', '\n"Books"').replace('"Seconds"', '\n"Seconds"'))
     print('mechduel.json', os.path.getsize(p), 'bytes', sum(len(b['Moves']) for b in BOOKS.values()), 'movements', bad, 'to look at')

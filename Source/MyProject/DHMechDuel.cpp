@@ -257,7 +257,12 @@ float UDHMechDuel::TurnShare() const
 
 float UDHMechDuel::Shelter(const FVector& Way) const
 {
-	if (State == EDHDuel::Clash || Ending)
+	if (Ending)
+	{
+		// the one who is held belongs to the one who holds him
+		return Ending->IsBy(this) ? Rules().ExecuteShelter : 0.f;
+	}
+	if (State == EDHDuel::Clash)
 	{
 		return Rules().ClashShelter;
 	}
@@ -285,15 +290,13 @@ bool UDHMechDuel::Drives(FVector& V) const
 		V = Lock->Going + (FVector(To.X, To.Y, 0.) * 9.).GetClampedToMaxSize(1500.);
 		return true;
 	}
-	if (State == EDHDuel::Kill && Ending)
+	if (Ending && Ending->Drives(this, V))
 	{
-		V = Ending->Drive();
-		return !Ending->IsFree();
+		return true;
 	}
 	if (State == EDHDuel::Doomed)
 	{
-		const float K = FMath::Clamp(1.f - T / 0.75f, 0.f, 1.f);
-		V = Shove * K * K;
+		V = FVector::ZeroVector;
 		return true;
 	}
 	if (State == EDHDuel::Lost || State == EDHDuel::Parted || State == EDHDuel::Deflected || State == EDHDuel::Won || (State == EDHDuel::Broken && T < Rules().BreakHelpless))
@@ -308,16 +311,6 @@ bool UDHMechDuel::Drives(FVector& V) const
 
 void UDHMechDuel::Carry(FVector& Offset, FRotator& Turn) const
 {
-	if (State == EDHDuel::Doomed)
-	{
-		// off its balance: thrown back on its heels and over to the side away from the hand
-		const float On = FMath::SmoothStep(0.f, 0.16f, T);
-		Offset.X -= 46.f * On;
-		Offset.Z -= 34.f * On;
-		Turn.Pitch += 8.f * On;
-		Turn.Roll += 9.f * On * Tilt;
-		return;
-	}
 	if (State != EDHDuel::Clash || !Lock)
 	{
 		return;
@@ -595,7 +588,7 @@ void UDHMechDuel::Step(float DeltaTime)
 		Last->Step(DeltaTime);
 		if (State == EDHDuel::Kill)
 		{
-			if (const UDHMechDuel* You = Last->Victim(); You && !Last->HasStruck())
+			if (const UDHMechDuel* You = Last->Victim(); You && !Last->IsFree())
 			{
 				Mech->AimPoint = You->GetOwner()->GetActorLocation();
 			}
@@ -996,7 +989,8 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 		// and at the end of the arc, where the weapon goes in
 		const float Goal = bEnd ? Ending->Arc() : HoldRound * FMath::SmoothStep(0.f, 0.7f, R.HoldFor - HoldLeft);
 		const FVector Half2 = Me + Way * Apart * 0.5 + FVector(0, 0, 90.);
-		const FVector At = bClash ? Lock->Point + Lock->Ahead : bEnd ? FMath::Lerp(Half2, Ending->HasStruck() ? Ending->Mark() : You ? ADHMech::MiddleOf(You->Mech) - Way * You->Mech->GetSimpleCollisionRadius() * 0.35 : Half2, FMath::Min(Goal, 1.f) * 0.75f) : Half2;
+		const float ArcEnd = bEnd ? R.EndTo : R.ArcTo;
+		const FVector At = bClash ? Lock->Point + Lock->Ahead : bEnd ? FMath::Lerp(Half2, Ending->HasStruck() ? Ending->Mark() : You ? ADHMech::MiddleOf(You->Mech) - Way * You->Mech->GetSimpleCollisionRadius() * 0.35 : Half2, FMath::Min(Goal, 1.f) * 0.5f) : Half2;
 		const bool bFirst = SeenAt.IsZero();
 		const double Beside = (Out.Location - At).GetSafeNormal2D() | Side;
 		if (bClash && bFirst)
@@ -1009,14 +1003,14 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 			HoldSide = bEnd ? Ending->From() : Beside >= 0. ? 1.f : -1.f;
 			const auto Free = [&](float S)
 			{
-				const float Turned = FMath::DegreesToRadians(R.ArcTo);
+				const float Turned = FMath::DegreesToRadians(ArcEnd);
 				FHitResult Wall;
-				const FVector To = At + (Side * S * FMath::Sin(Turned) - Way * FMath::Cos(Turned)) * 1700.;
+				const FVector To = At + (Side * S * FMath::Sin(Turned) - Way * FMath::Cos(Turned)) * 1500.;
 				return !GetWorld()->SweepSingleByObjectType(Wall, At, To, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(60.f), FCollisionQueryParams(SCENE_QUERY_STAT(DHArcView), false, Mech));
 			};
 			HoldSide = !Free(HoldSide) && Free(-HoldSide) ? -HoldSide : HoldSide;
 			const FVector Back = Out.Location - At;
-			ArcTurn = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Back | (Side * HoldSide), Back | -Way)), -10.f, R.ArcTo);
+			ArcTurn = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Back | (Side * HoldSide), Back | -Way)), -10.f, ArcEnd);
 			ArcNow = 0.f;
 		}
 		if (bArc)
@@ -1066,14 +1060,15 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 			}
 			const float Up = FMath::Clamp(static_cast<float>(Top - At.Z) + 70.f, 340.f, 750.f), Rise = Up * 0.10f;
 			const float Half = Apart * 0.5f + 380.f;
-			const float Dist = FMath::Max(Half / Wide, (Up - Rise) * 1.78f / Wide) * 1.2f;
+			const float Dist = FMath::Max(Half / Wide, (Up - Rise) * 1.78f / Wide) * 1.2f * (bEnd ? R.EndWide : 1.f);
 			// from beside, a little behind the pilot's own machine and low, so that its shoulder stays out of the way and both stand against the sky
 			// one arc: low behind the pilot's own shoulder first, round and nearer to where the weapon goes in
-			ArcTurn = FMath::Lerp(ArcTurn, FMath::Lerp(R.ArcFrom, R.ArcTo, ArcNow), 1.f - FMath::Exp(-12.f * Real));
-			const float Turned = FMath::DegreesToRadians(ArcTurn), In = FMath::Min(ArcNow, 1.f), Beyond = FMath::Max(ArcNow - 1.f, 0.f);
+			ArcTurn = FMath::Lerp(ArcTurn, FMath::Lerp(R.ArcFrom, ArcEnd, ArcNow), 1.f - FMath::Exp(-12.f * Real));
+			const float Turned = FMath::DegreesToRadians(ArcTurn), In = FMath::Min(ArcNow, 1.f);
 			const FVector Dirs = Side * HoldSide * FMath::Sin(Turned) - Way * FMath::Cos(Turned);
 			Mid = At + FVector(0, 0, Rise * 0.5f);
-			Eye = Mid + Dirs * Dist * (FMath::Lerp(1.f, R.ArcNear, In) + 0.9f * Beyond) + FVector(0, 0, FMath::Lerp(60.f, -110.f, In));
+			// low before the two of them, and slowly nearer
+			Eye = Mid + Dirs * Dist * FMath::Lerp(1.f, R.ArcNear, In) + FVector(0, 0, bEnd ? FMath::Lerp(R.ArcLow, R.ArcHigh, In) : FMath::Lerp(60.f, -110.f, In));
 			Fov = R.HoldFov * (1.f - R.ArcPunch * (bEnd ? Ending->Punch() : 0.f));
 		}
 		if (FDHStock::Ground(GetWorld(), Eye, G, N, 1500.f, 3000.f))
@@ -1222,23 +1217,16 @@ void UDHMechDuel::Draw(UCanvas* Canvas, float Scale) const
 	Write(Canvas, Key - FVector2D(0, 17.f * Scale), Name, Type("Bold", 22.f * Scale), Ink(On), 0.5f);
 }
 
-bool UDHMechDuel::LockedAt(FVector& At, float& Much, int32* Beat) const
+bool UDHMechDuel::IsCinema(const UWorld* World)
 {
-	if (Beat)
-	{
-		*Beat = 0;
-	}
-	if (State == EDHDuel::Kill && Ending)
-	{
-		// the hand on the other one's shoulder, then the weapon in its middle
-		const int32 Which = Ending->Beat(Much);
-		At = Ending->Mark();
-		if (Beat)
-		{
-			*Beat = Which;
-		}
-		return Much > 0.f;
-	}
+	const APlayerController* P = World ? World->GetFirstPlayerController() : nullptr;
+	const ADHMech* M = P ? Cast<ADHMech>(P->GetPawn()) : nullptr;
+	const FDHExecution* X = M && M->Duel ? M->Duel->GetEnding() : nullptr;
+	return X && X->IsBy(M->Duel) && !X->IsFree();
+}
+
+bool UDHMechDuel::LockedAt(FVector& At, float& Much) const
+{
 	if (State != EDHDuel::Clash || !Lock)
 	{
 		return false;

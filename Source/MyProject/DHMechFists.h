@@ -27,7 +27,17 @@ struct FDHDuelMove
 	bool bHeavy = false, bGround = false;
 	/** Of the last blow: when the shove and the weapon come home, and the limb that shoves. */
 	float Setup = 0.f, Kill = 0.f;
+	/** and when the other one is wrenched round, and the weapon torn out again */
+	float Turned = 0.f, Yank = 0.f;
 	FName SetupLimb;
+	/** What the hand takes hold of on the other hull; how deep the weapon goes in, in cm, and which way: ahead, right, up. */
+	FName Bite = TEXT("Shoulder");
+	float Depth = 0.f;
+	FVector Drive = FVector(1, 0, 0);
+	/** Hand and weapon: how far that arm is stretched at ease, and how far above its own shoulder it goes for its mark, in cm. */
+	float Stretch[2] = {0.84f, 0.92f}, High[2] = {0.f, -60.f};
+	/** Key poses of a sword, 26 numbers each, for the one who carries it. */
+	TArray<float> Keys;
 	/** for the last blow: the side it is seen from, 1 right, -1 left; 0 the side of the limb that strikes */
 	float View = 0.f;
 	/** The limb that strikes, and the bones its edge runs between if it is no hand. */
@@ -47,6 +57,13 @@ struct FDHDuelLimb
 	int32 Wrist = INDEX_NONE, Pole = INDEX_NONE, Turn = INDEX_NONE;
 	/** Which way the thing in the hand points, from the hand to its Knuckle, whatever the arm does. */
 	int32 Point = INDEX_NONE;
+};
+
+/** A point on the skin of a machine, in the mesh at rest, and the bone that carries it. */
+struct FDHHullPoint
+{
+	FName Bone;
+	FVector At = FVector::ZeroVector;
 };
 
 /** All movements of one set of limbs. */
@@ -72,6 +89,8 @@ struct FDHDuelData
 	TMap<FName, FDHDuelKind> Kinds;
 	/** By "Machine" or "Machine.Set". */
 	TMap<FName, TSharedPtr<FDHDuelBook>> Books;
+	/** Of every machine: where it can be held and where a weapon goes in, each from the highest place to the lowest. */
+	TMap<FName, TMap<FName, TArray<FDHHullPoint>>> Points;
 };
 
 UCLASS(ClassGroup = (DragonsHeaven))

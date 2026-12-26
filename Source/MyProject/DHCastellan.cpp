@@ -5,6 +5,7 @@
 #include "DHHealthComponent.h"
 #include "DHKeys.h"
 #include "DHMechDuel.h"
+#include "DHMechExecution.h"
 #include "DHMechBrain.h"
 #include "DHSwordHands.inl"
 #include "DHVehicleAnimInstance.h"
@@ -299,7 +300,13 @@ void ADHCastellan::Arms2(UDHVehicleAnimInstance* A, const FTransform& Chest, con
 			{
 				// the palm lands, not the wrist
 				const FVector Palm = ShoveAt - (ShoveAt - S).GetSafeNormal() * 75.;
-				Goal += (Palm - Goal).GetClampedToMaxSize(230.) * ShoveMuch;
+				Goal += (Palm - Goal) * ShoveMuch;
+				const double Span = (E - S).Size() + (W - E).Size(), Far = (Palm - S).Size();
+				if (FDHExecution* Pair = Duel->Ending.Get(); Pair && ShoveMuch > 0.6f)
+				{
+					Pair->Short(false, Far - Span * Pair->Stretch(false), DeltaTime);
+					Pair->Gaps[0] = ShoveMuch > 0.98f ? FMath::Max(Pair->Gaps[0], static_cast<float>(Far - Span)) : Pair->Gaps[0];
+				}
 			}
 		}
 		const float Grasp = FMath::Clamp(K.V[s ? FDHSwordPose::Hand : FDHSwordPose::Two], 0.f, 1.f);
@@ -419,7 +426,8 @@ void ADHCastellan::Pose(UDHVehicleAnimInstance* A, float DeltaTime)
 	Step01 = Gait->GetPhase() * UE_TWO_PI;
 	SinceWard += DeltaTime;
 	A->SetBone(TEXT("waist"), FRotator(0, Twist * 0.3f, 0));
-	A->SetBone(TEXT("chest"), FRotator(K.V[FDHSwordPose::Chest + 1] + 0.5f * Breath - FMath::Clamp(Nod.X, -10.f, 10.f) * 0.25f, Twist * 0.7f + K.V[FDHSwordPose::Chest] + 5.f * March * FMath::Sin(Step01), K.V[FDHSwordPose::Chest + 2]));
+	const FVector Bent = Duel->GetEnding() && !Duel->GetEnding()->IsBy(Duel) ? Duel->GetEnding()->Trunk() : FVector::ZeroVector;
+	A->SetBone(TEXT("chest"), FRotator(Bent.X, Bent.Y, Bent.Z) + FRotator(K.V[FDHSwordPose::Chest + 1] + 0.5f * Breath - FMath::Clamp(Nod.X, -10.f, 10.f) * 0.25f, Twist * 0.7f + K.V[FDHSwordPose::Chest] + 5.f * March * FMath::Sin(Step01), K.V[FDHSwordPose::Chest + 2]));
 	Track(A, TEXT("neck"), FVector::ForwardVector, 6.f, -8.f, 26.f, 200.f, DeltaTime);
 	Track(A, TEXT("head"), FVector::ForwardVector, 14.f, -20.f, 34.f, 300.f, DeltaTime);
 	Cannons(A, DeltaTime);
@@ -439,15 +447,30 @@ void ADHCastellan::Pose(UDHVehicleAnimInstance* A, float DeltaTime)
 	const FVector Bob(0, 0, 7.f * March * FMath::Sin(Step01 * 2.f) + 2.f * Breath);
 	FVector Fist = FMath::Lerp(K.At(FDHSwordPose::P) + Bob, Rk.TransformPosition(DHSwordFist), InRack);
 	FVector LockAt;
-	int32 Beat = 0;
 	ShoveMuch = 0.f;
-	if (float Locked = 0.f; Duel->LockedAt(LockAt, Locked, &Beat) && Beat == 1)
+	const FDHExecution* Last = Duel->GetEnding();
+	const bool bEnds = Last && Last->IsBy(Duel) && Sword->IsEnding();
+	float Locked = 0.f;
+	if (bEnds && Last->Holds(false, LockAt, Locked))
 	{
-		// the flat of the left hand, on the shoulder of the other one
+		// the left hand has hold of the other one
 		ShoveMuch = Locked;
 		ShoveAt = C.InverseTransformPosition(GetMesh()->GetComponentTransform().InverseTransformPosition(LockAt));
 	}
-	else if (Locked > 0.f)
+	if (bEnds && Last->Holds(true, LockAt, Locked))
+	{
+		// the blade goes through the wound and nowhere else, however either of them leans
+		const FVector To = C.InverseTransformPosition(GetMesh()->GetComponentTransform().InverseTransformPosition(LockAt)), Along = Sq.RotateVector(DHSwordWay);
+		const double In = (To - Fist) | Along;
+		Fist += (To - (Fist + Along * In)).GetClampedToMaxSize(280.) * Locked;
+		if (Locked > 0.6f)
+		{
+			FDHExecution* Pair = Duel->Ending.Get();
+			Pair->Short(true, In - Last->Stretch(true) * 326., DeltaTime);
+			Pair->Gaps[1] = Locked > 0.98f ? FMath::Max(Pair->Gaps[1], static_cast<float>((To - Fist - Along * In).Size())) : Pair->Gaps[1];
+		}
+	}
+	else if (!bEnds && Duel->LockedAt(LockAt, Locked) && Locked > 0.f)
 	{
 		// the blade really lies in the place where the two are locked, however the balance goes
 		const FVector To = C.InverseTransformPosition(GetMesh()->GetComponentTransform().InverseTransformPosition(LockAt)), Along = Sq.RotateVector(DHSwordWay);

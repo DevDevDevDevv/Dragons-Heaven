@@ -58,6 +58,35 @@ namespace
 		}
 		Num(TEXT("Setup"), M.Setup);
 		Num(TEXT("Kill"), M.Kill);
+		Num(TEXT("Turned"), M.Turned);
+		Num(TEXT("Yank"), M.Yank);
+		Num(TEXT("Depth"), M.Depth);
+		if (const FName Bite = DHNameOf(O, TEXT("Bite")); !Bite.IsNone())
+		{
+			M.Bite = Bite;
+		}
+		const TArray<TSharedPtr<FJsonValue>>* List;
+		if (O.TryGetArrayField(TEXT("Drive"), List))
+		{
+			M.Drive = DHTriple(*List, 0);
+		}
+		if (O.TryGetArrayField(TEXT("Stretch"), List) && List->Num() == 2)
+		{
+			M.Stretch[0] = (*List)[0]->AsNumber();
+			M.Stretch[1] = (*List)[1]->AsNumber();
+		}
+		if (O.TryGetArrayField(TEXT("High"), List) && List->Num() == 2)
+		{
+			M.High[0] = (*List)[0]->AsNumber();
+			M.High[1] = (*List)[1]->AsNumber();
+		}
+		if (O.TryGetArrayField(TEXT("Keys"), List))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *List)
+			{
+				M.Keys.Add(V->AsNumber());
+			}
+		}
 		M.SetupLimb = DHNameOf(O, TEXT("SetupLimb"));
 		Num(TEXT("View"), M.View);
 		O.TryGetBoolField(TEXT("Heavy"), M.bHeavy);
@@ -188,6 +217,22 @@ void FDHDuelData::Read()
 				}
 			}
 			D->Books.Add(FName(FString(P.Key)), B);
+		}
+	}
+	if (Root->TryGetObjectField(TEXT("Points"), Part))
+	{
+		for (const auto& P : (*Part)->Values)
+		{
+			TMap<FName, TArray<FDHHullPoint>>& Mine = D->Points.Add(FName(FString(P.Key)));
+			for (const auto& Q : P.Value->AsObject()->Values)
+			{
+				TArray<FDHHullPoint>& Out = Mine.Add(FName(FString(Q.Key)));
+				for (const TSharedPtr<FJsonValue>& V : Q.Value->AsArray())
+				{
+					const TArray<TSharedPtr<FJsonValue>>& Row = V->AsArray();
+					Out.Add({FName(*Row[0]->AsString()), DHTriple(Row, 1)});
+				}
+			}
 		}
 	}
 	*DHDuelAll = MoveTemp(*D);
@@ -347,8 +392,12 @@ void UDHMechFists::Show(FName Move, float At01)
 
 void UDHMechFists::Stance(EDHDuel State, float InSeconds)
 {
-	static const FName Names[] = {NAME_None, TEXT("guard"), TEXT("parry"), TEXT("missed"), TEXT("deflected"), TEXT("flinch"), TEXT("broken"), TEXT("clash"), TEXT("won"), TEXT("lost"), TEXT("parted"), TEXT("execute"), TEXT("broken")};
-	const FName N = Names[static_cast<int32>(State)];
+	static const FName Names[] = {NAME_None, TEXT("guard"), TEXT("parry"), TEXT("missed"), TEXT("deflected"), TEXT("flinch"), TEXT("broken"), TEXT("clash"), TEXT("won"), TEXT("lost"), TEXT("parted"), TEXT("execute"), TEXT("ended")};
+	FName N = Names[static_cast<int32>(State)];
+	if (State == EDHDuel::Doomed && !(Pages() && Pages()->Find(N)))
+	{
+		N = TEXT("broken");
+	}
 	bCharging = bQueue = false;
 	HeldFor = 0.f;
 	if (N.IsNone())
@@ -371,20 +420,50 @@ bool UDHMechFists::Ends(float InCharge, FDHEnding& Out) const
 {
 	const FDHDuelBook* B = Pages();
 	const FDHDuelMove *X = B ? B->Find(TEXT("execute")) : nullptr, *F = B ? B->Find(TEXT("finish")) : nullptr;
-	if (!X || !F || !Mech || !Mech->Duel || X->Setup <= 0.f || X->Kill <= X->Setup)
+	if (!X || !F || !Mech || !Mech->Duel || X->Setup <= 0.f || X->Turned <= X->Setup || X->Kill <= X->Turned || X->Yank <= X->Kill)
 	{
 		return false;
 	}
 	const FDHDuelRules& R = UDHMechDuel::Rules();
 	Out.Seconds = X->Seconds;
 	Out.One = X->Setup;
+	Out.Turned = X->Turned;
 	Out.Two = X->Kill;
+	Out.Three = X->Yank;
+	Out.Page = Book;
 	Out.Damage = F->Damage * Mech->Duel->Kind().Power * FMath::Lerp(R.HeavyLeast, R.HeavyMost, InCharge);
 	const FName Hand = X->SetupLimb.IsNone() ? X->Limb : X->SetupLimb;
 	const FDHDuelLimb* L = B->Limbs.FindByPredicate([Hand](const FDHDuelLimb& Y) { return Y.Name == Hand; });
 	Out.Side = L ? L->Side : 1.f;
 	const FDHDuelLimb* K = B->Limbs.FindByPredicate([X](const FDHDuelLimb& Y) { return Y.Name == X->Limb; });
 	Out.View = X->View != 0.f ? X->View : K ? K->Side : 1.f;
+	const UDHVehicleAnimInstance* A = Mech->Anim();
+	const auto Begins = [A](const FDHDuelLimb* Y, float Stretched, FVector& From, float& Reaches)
+	{
+		if (A && Y)
+		{
+			From = A->RestOf(Y->Upper).GetLocation();
+			const FVector E = A->RestOf(Y->Lower).GetLocation(), W = A->RestOf(Y->Hand).GetLocation();
+			Reaches = ((E - From).Size() + (W - E).Size()) * Stretched + (Y->bKnuckle ? (Y->Knuckle - W).Size() * 0.85 : 0.);
+		}
+	};
+	Begins(L, X->Stretch[0], Out.HandAt, Out.HandLong);
+	Begins(K, X->Stretch[1], Out.ToolAt, Out.ToolLong);
+	// as it leans by then
+	const auto Leans = [&](FVector& P, float When)
+	{
+		FVector V[3] = {FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector};
+		for (const FDHDuelMove::FTrack& Y : X->Tracks)
+		{
+			if (Y.Channel < 3)
+			{
+				V[Y.Channel] = Y.At(When);
+			}
+		}
+		P = FDHExecution::Posed(Mech, B->Trunk.IsEmpty() ? NAME_None : B->Trunk[B->Trunk.Num() / 2], P, V[0], V[1], V[2]);
+	};
+	Leans(Out.HandAt, X->Setup);
+	Leans(Out.ToolAt, X->Kill);
 	return true;
 }
 
@@ -602,6 +681,10 @@ void UDHMechFists::Advance(float DeltaTime, bool bTrigger)
 	{
 		X = T = Last->At01();						// both beats wait for the machine to be near enough
 	}
+	else if (Last && Last->IsHeld() && Do == TEXT("ended"))
+	{
+		X = T = Last->You01();						// one clock for the two of them
+	}
 	const FLine Goal = Sample(Doing2(), X);
 	const float K = FMath::Clamp(Seconds / BlendFor, 0.f, 1.f);
 	Mix(Shown, Before, Goal, K * K * (3.f - 2.f * K));
@@ -706,9 +789,11 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 		}
 	};
 	// ---- the trunk, shared out over its joints
-	if (Shown.W[2] > 0.001f && !B->Trunk.IsEmpty())
+	const FDHExecution* Last = Mech->Duel && Mech->Duel->Hands == this ? Mech->Duel->GetEnding() : nullptr;
+	const FVector Bent = Last && !Last->IsBy(Mech->Duel) ? Last->Trunk() : FVector::ZeroVector;
+	if ((Shown.W[2] > 0.001f || !Bent.IsZero()) && !B->Trunk.IsEmpty())
 	{
-		const FVector C = Shown.V[2] * Shown.W[2] / B->Trunk.Num();
+		const FVector C = (Shown.V[2] * Shown.W[2] + Bent) / B->Trunk.Num();
 		for (const FName& N : B->Trunk)
 		{
 			Add(N, FRotator(C.X, C.Y, C.Z));
@@ -734,9 +819,10 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 	UDHMechDuel* Duel = Mech->Duel;
 	FVector LockAt = FVector::ZeroVector;
 	float Locked = 0.f;
-	int32 Beat = 0;
-	const bool bLocked = Duel && Duel->LockedAt(LockAt, Locked, &Beat) && Duel->Hands == this;
-	const FName Striker = M ? Beat == 1 && !M->SetupLimb.IsNone() ? M->SetupLimb : M->Limb : NAME_None;
+	const bool bLocked = Duel && Duel->LockedAt(LockAt, Locked) && Duel->Hands == this;
+	// in the last blow hand and weapon each hold on to their own place of the other hull
+	const bool bEnds = Last && Last->IsBy(Mech->Duel) && M && M->Kill > 0.f;
+	const FName Striker = M ? M->Limb : NAME_None;
 	for (const FDHDuelLimb& L : B->Limbs)
 	{
 		if (!A->HasBone(L.Upper) || !A->HasBone(L.Lower) || !A->HasBone(L.Hand))
@@ -745,7 +831,22 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 		}
 		const float W = Shown.W[L.Wrist];
 		const bool bMine = M && (Striker == L.Name || (Striker.IsNone() && &L == &B->Limbs[0]));
-		const float Hold = bLocked && bMine ? Locked : 0.f;
+		float Hold = bLocked && bMine && !bEnds ? Locked : 0.f;
+		bool bTool = false;
+		if (bEnds)
+		{
+			for (const bool bWeapon : {false, true})
+			{
+				FVector Held;
+				float Much = 0.f;
+				if (L.Name == (bWeapon || M->SetupLimb.IsNone() ? M->Limb : M->SetupLimb) && Last->Holds(bWeapon, Held, Much) && Much > Hold)
+				{
+					Hold = Much;
+					LockAt = Held;
+					bTool = bWeapon;
+				}
+			}
+		}
 		// close to the body it means, the arm goes for it, not past it
 		float Seek = 0.f;
 		FVector Mark = FVector::ZeroVector;
@@ -798,14 +899,15 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 				return;
 			}
 			const FQuat Q = A->DeltaOf(L.Hand).GetRotation(), Above = A->DeltaOf(A->ParentOf(L.Hand)).GetRotation();
-			const FVector Now2 = Q.RotateVector((L.Knuckle - End).GetSafeNormal()), To = Aimed.RotateVector(Shown.V[L.Point]).GetSafeNormal(UE_SMALL_NUMBER, Now2);
+			const FVector Now2 = Q.RotateVector((L.Knuckle - End).GetSafeNormal()), Drawn = Aimed.RotateVector(Shown.V[L.Point]).GetSafeNormal(UE_SMALL_NUMBER, Now2);
+			const FVector To = bTool && Last->IsThrust() ? FMath::Lerp(Drawn, Here.InverseTransformVectorNoScale(Last->Into()), Hold).GetSafeNormal(UE_SMALL_NUMBER, Drawn) : Drawn;
 			A->SetBoneQuat(L.Hand, Above.Inverse() * FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Now2, To), Share) * Q);
 		};
 		Aim2();
 		if (Hold > 0.001f || Seek > 0.001f)
 		{
 			// a long thing held across is met near the hand, not at its end
-			const FVector Tool = !L.bKnuckle ? End : Hold > 0.001f && Beat == 0 && Shown.W[L.Point] > 0.5f ? FMath::Lerp(End, L.Knuckle, 0.3) : L.Knuckle;
+			const FVector Tool = !L.bKnuckle ? End : Hold > 0.001f && !bEnds && Shown.W[L.Point] > 0.5f ? FMath::Lerp(End, L.Knuckle, 0.3) : L.Knuckle;
 			if (Hold <= 0.001f)
 			{
 				// the nearest of the enemy's hull at the height the fist comes in
@@ -831,6 +933,20 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 					break;
 				}
 			}
+			if (bEnds && Hold > 0.6f)
+			{
+				// the whole machine comes as much nearer as the arm is too short, or gives way
+				const FVector Fist = A->DeltaOf(L.Grip).TransformPosition(Tool);
+				const float Miss = (Mark - Fist).Size();
+				FDHExecution* Pair = Mech->Duel->Ending.Get();
+				Pair->Short(bTool, (Goal - Shoulder).Size() - Long * Last->Stretch(bTool), DeltaTime);
+				float& Gap = Pair->Gaps[bTool ? 1 : 0];
+				if (Hold > 0.98f && Miss > Gap)
+				{
+					Gap = Miss;
+					Pair->GapsAt[bTool ? 1 : 0] = Pair->At01();
+				}
+			}
 		}
 	}
 }
@@ -841,7 +957,7 @@ float UDHMechFists::Snap() const
 	if (M && M->Kill > 0.f)
 	{
 		// the ram goes out as the fist is home, and stays in until the arm draws back
-		return FMath::Clamp((T - M->Kill + 0.012f) / 0.022f, 0.f, 1.f) * FMath::Clamp((M->Kill + 0.26f - T) / 0.08f, 0.f, 1.f);
+		return FMath::Clamp((T - M->Kill + 0.012f) / 0.022f, 0.f, 1.f) * FMath::Clamp((M->Yank + 0.05f - T) / 0.05f, 0.f, 1.f);
 	}
 	if (!M || !M->IsBlow() || T < M->From)
 	{

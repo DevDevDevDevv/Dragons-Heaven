@@ -22,9 +22,14 @@ struct FDHBlow;
  *  does, and which hand shoves: 1 right, -1 left. */
 struct FDHEnding
 {
-	float Seconds = 2.1f, One = 0.2f, Two = 0.42f, Damage = 0.f, Side = 1.f;
+	/** When the hand takes hold, wrenches it round, the weapon goes in and is torn out again, 0 to 1. */
+	float Seconds = 5.f, One = 0.11f, Turned = 0.3f, Two = 0.46f, Three = 0.66f, Damage = 0.f, Side = 1.f;
 	/** the side the weapon goes in from, which is the side it is seen from: 1 right, -1 left */
 	float View = 1.f;
+	/** Whose book in mechduel.json it is drawn in; where the hand's arm and that of the weapon begin, at rest, and how far they reach at ease. */
+	FName Page;
+	FVector HandAt = FVector::ZeroVector, ToolAt = FVector::ZeroVector;
+	float HandLong = 400.f, ToolLong = 400.f;
 };
 
 /** A shell or a missile in flight. It carries its own trail and goes off as a blast of its tier. */

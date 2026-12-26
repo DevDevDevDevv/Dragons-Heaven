@@ -1,5 +1,5 @@
 """The last blow, given by every machine, as its pilot sees it and as somebody beside it does.
-    import dh_execute_test as x; x.seen(('Castellan', 'Tollkeeper'))     the pilot's own view, a picture every other 1/30 s
+    import dh_execute_test as x; x.seen(('Castellan', 'Tollkeeper'))     the pilot's own view, a picture every 4/30 s
                                  x.side(('Castellan', 'Tollkeeper'))     two puppets from the side
                                  x.rules()                              only the checks, in real time: an open enemy, one that is nearly done for, one that stands too far off
 Pictures: Saved/Screenshots/WindowsEditor/exe_<machine>_<nn>.png"""
@@ -56,7 +56,7 @@ def _run(kinds, steps, every, frames, tag, each):
     d.w.go(sorted(s, key=lambda x: x[0]))
 
 
-def seen(kinds=tuple(FOE), gap=700, every=3, frames=105):
+def seen(kinds=tuple(FOE), gap=700, every=4, frames=172):
     """boarded, its enemy so far before it from hull to hull"""
     def steps(k):
         def there():
@@ -75,7 +75,7 @@ def seen(kinds=tuple(FOE), gap=700, every=3, frames=105):
     _run(kinds, steps, every, frames, '', (3.15, .4))
 
 
-def side(kinds=tuple(FOE), gap=600, every=3, frames=84, yaw=72):
+def side(kinds=tuple(FOE), gap=600, every=4, frames=168, yaw=72):
     def steps(k):
         return [(0, lambda: f.fixed(False)), (.1, d.put(k, FOE[k], hulls=gap)), (1.7, p.view(around=d.Middle, yaw=yaw, dist=2300, high=240, up=60, fov=54)), (1.9, lambda: f.fixed(True)), (2.1, lambda: M['a'].duel.bid('execute', .5))]
     _run(kinds, steps, every, frames, 'side_', (2.05, .4))

@@ -18,7 +18,7 @@ FPS = 30
 SHOTS = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()) + 'Screenshots/WindowsEditor/'
 FOE = {'a': ('Tollkeeper', 3300), 'b': ('Thresher', 3300), 'c': ('Tollkeeper', 330), 'd': ('Castellan', 330), 'e': ('Carillon', 330)}
 HERO = {'d': 'Thresher', 'e': 'Tollkeeper'}
-LONG = {'a': 7.0, 'b': 6.0, 'c': 6.0, 'd': 6.0, 'e': 6.0}
+LONG = {'a': 7.0, 'b': 6.0, 'c': 9.2, 'd': 9.2, 'e': 9.2}
 F = {}
 
 

@@ -3,6 +3,8 @@
 #include "DHBlast.h"
 #include "DHMechDuel.h"
 #include "DHMechExecution.h"
+#include "DHMechFists.h"
+#include "DHVehicleAnimInstance.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -29,8 +31,20 @@ struct FDHSwordBlow
 	float From, To, Damage, Reach, Arc, Push, Lunge, LungeTime, Next, Heat;
 };
 
-static const FDHSwordMoveDef& DHMoveOf(EDHSwordMove M)
+static FDHSwordMoveDef DHMoveOf(EDHSwordMove M)
 {
+	if (M == EDHSwordMove::Execute || M == EDHSwordMove::Ended)
+	{
+		// the last blow is drawn together with whoever takes it: both stand in mechduel.json
+		static_assert(sizeof(FDHSwordKey) == 26 * sizeof(float));
+		const TSharedPtr<FDHDuelBook>* B = FDHDuelData::Get().Books.Find(TEXT("Castellan"));
+		const FDHDuelMove* X = B ? (*B)->Find(M == EDHSwordMove::Execute ? TEXT("execute") : TEXT("ended")) : nullptr;
+		if (X && X->Keys.Num() >= 52)
+		{
+			return {reinterpret_cast<const FDHSwordKey*>(X->Keys.GetData()), X->Keys.Num() / 26, X->Seconds};
+		}
+		M = M == EDHSwordMove::Ended ? EDHSwordMove::Broken : M;
+	}
 #define DH_MOVE(N, S) {N, UE_ARRAY_COUNT(N), S}
 	static const FDHSwordMoveDef All[] = {DH_MOVE(DHSwordDraw, 0.85f), DH_MOVE(DHSwordDraw, 0.85f), DH_MOVE(DHSwordReady, 1.f), DH_MOVE(DHSwordCut1, 0.95f), DH_MOVE(DHSwordCut2, 0.9f),
 		DH_MOVE(DHSwordCut3, 1.2f), DH_MOVE(DHSwordRaise, 0.9f), DH_MOVE(DHSwordSlam, 1.35f), DH_MOVE(DHSwordThrust, 0.85f), DH_MOVE(DHSwordGuard, 1.f), DH_MOVE(DHSwordSheathe, 1.1f),
@@ -40,8 +54,8 @@ static const FDHSwordMoveDef& DHMoveOf(EDHSwordMove M)
 	return All[static_cast<int32>(M)];
 }
 
-/** The last blow: when the hand and when the blade come home. As drawn in cf_moves.py. */
-static constexpr float DHExecuteOne = 0.20f, DHExecuteTwo = 0.40f;
+/** From the fist to the place on the blade that is in the wound, in cm. */
+static constexpr float DHBladeIn = 300.f;
 
 static const FDHSwordBlow* DHBlowOf(EDHSwordMove M)
 {
@@ -83,7 +97,7 @@ FDHSwordPose FDHSwordPose::Mix(const FDHSwordPose& A, const FDHSwordPose& B, flo
 FDHSwordPose UDHMechSword::Sample(EDHSwordMove Move, float At01) const
 {
 	// curves through the keys that never swing past them, as cf_moves.py draws them
-	const FDHSwordMoveDef& M = DHMoveOf(Move);
+	const FDHSwordMoveDef M = DHMoveOf(Move);
 	const float X = Move == EDHSwordMove::Rack ? 0.f : FMath::Clamp(At01, 0.f, 1.f);
 	int32 i = 0;
 	while (i < M.Num - 2 && X > M.Keys[i + 1].T)
@@ -191,7 +205,7 @@ void UDHMechSword::Show(int32 Move, float At01)
 	{
 		Go(EDHSwordMove::Ready, 0.2f);
 	}
-	Shows = FMath::Min(Move, static_cast<int32>(EDHSwordMove::Execute));
+	Shows = FMath::Min(Move, static_cast<int32>(EDHSwordMove::Ended));
 	ShowsAt = At01;
 }
 
@@ -218,7 +232,7 @@ void UDHMechSword::Stance(EDHDuel State, float InSeconds)
 	case EDHDuel::Lost: M = EDHSwordMove::Lost; break;
 	case EDHDuel::Parted: M = EDHSwordMove::Parted; Blend = 0.14f; break;
 	case EDHDuel::Kill: M = EDHSwordMove::Execute; Blend = IsDrawn() ? 0.12f : 0.2f; break;
-	case EDHDuel::Doomed: M = EDHSwordMove::Broken; Blend = 0.07f; break;
+	case EDHDuel::Doomed: M = EDHSwordMove::Ended; Blend = 0.09f; break;
 	}
 	Go(M, Blend);
 	Length = InSeconds;
@@ -269,9 +283,32 @@ void UDHMechSword::Go(EDHSwordMove Move, float Blend)
 
 bool UDHMechSword::Ends(float InCharge, FDHEnding& Out) const
 {
-	Out.Seconds = DHMoveOf(EDHSwordMove::Execute).Seconds;
-	Out.One = DHExecuteOne;
-	Out.Two = DHExecuteTwo;
+	const TSharedPtr<FDHDuelBook>* B = FDHDuelData::Get().Books.Find(TEXT("Castellan"));
+	const FDHDuelMove* X = B ? (*B)->Find(TEXT("execute")) : nullptr;
+	const UDHVehicleAnimInstance* A = Mech->Anim();
+	if (!X || !A || X->Keys.Num() < 52 || X->Setup <= 0.f || X->Turned <= X->Setup || X->Kill <= X->Turned || X->Yank <= X->Kill)
+	{
+		return false;
+	}
+	Out.Seconds = X->Seconds;
+	Out.One = X->Setup;
+	Out.Turned = X->Turned;
+	Out.Two = X->Kill;
+	Out.Three = X->Yank;
+	Out.Page = TEXT("Castellan");
+	const FVector S = A->RestOf(TEXT("upperarm_L")).GetLocation(), E = A->RestOf(TEXT("forearm_L")).GetLocation(), W = A->RestOf(TEXT("hand_L")).GetLocation();
+	Out.HandAt = S;
+	Out.HandLong = ((E - S).Size() + (W - E).Size()) * X->Stretch[0] + 75.;
+	const auto Leans = [&](const FVector& P, const FDHSwordPose& Q)
+	{
+		const float* V = Q.V;
+		return FDHExecution::Posed(Mech, TEXT("chest"), P, FVector(V[FDHSwordPose::Hip], 0., V[FDHSwordPose::Hip + 1]), FVector(V[FDHSwordPose::Hip + 3], V[FDHSwordPose::Hip + 2], 0.), FVector(V[FDHSwordPose::Chest + 1], V[FDHSwordPose::Chest], V[FDHSwordPose::Chest + 2]));
+	};
+	const FDHSwordPose Home = Sample(EDHSwordMove::Execute, X->Kill);
+	Out.HandAt = Leans(S, Sample(EDHSwordMove::Execute, X->Setup));
+	Out.ToolAt = Leans(Home.At(FDHSwordPose::P), Home);
+	Out.ToolLong = DHBladeIn;
+	Out.View = 1.f;
 	Out.Damage = DHBlowOf(EDHSwordMove::Finish)->Damage * Edge * (0.8f + 0.45f * InCharge);
 	Out.Side = -1.f;
 	return true;
@@ -412,6 +449,10 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 	else if (const FDHExecution* Last = Duel->GetEnding(); Last && Last->IsBy(Duel) && Do == EDHSwordMove::Execute)
 	{
 		T = Last->At01();		// it waits for the machine to be near enough
+	}
+	else if (Last && Last->IsHeld() && Do == EDHSwordMove::Ended)
+	{
+		T = Last->You01();		// one clock for the two of them
 	}
 	if (Shows >= 0)
 	{
@@ -596,17 +637,26 @@ void UDHMechSword::Ribbon(float DeltaTime)
 {
 	const FDHSwordBlow* B = DHBlowOf(Do);
 	const float Life = 0.17f;
-	const bool bLive = B ? T > B->From - 0.10f && T < B->To + 0.06f : Do == EDHSwordMove::Execute && T > DHExecuteTwo - 0.10f && T < DHExecuteTwo + 0.02f;
+	const bool bLive = B ? T > B->From - 0.10f && T < B->To + 0.06f : false;
+	float Two = 0.f, Three = 0.f;
+	if (const TSharedPtr<FDHDuelBook>* Book = Do == EDHSwordMove::Execute ? FDHDuelData::Get().Books.Find(TEXT("Castellan")) : nullptr)
+	{
+		const FDHDuelMove* X = (*Book)->Find(TEXT("execute"));
+		Two = X ? X->Kill : 0.f;
+		Three = X ? X->Yank : 0.f;
+	}
+	const float Long = DHMoveOf(EDHSwordMove::Execute).Seconds;
+	const bool bIn = Two > 0.f && T > Two - 0.16f / Long && T < Two + 0.02f / Long, bOut = Two > 0.f && T > Three && T < Three + 0.34f / Long;
 	for (FTrace& X : Traces)
 	{
 		X.Age += DeltaTime;
 	}
 	Traces.RemoveAll([Life](const FTrace& X) { return X.Age > Life; });
-	if (bLive)
+	if (bLive || bIn || bOut)
 	{
 		// a thrust leaves a thin line behind its point, not a sheet over the one it goes into
 		const FVector Root = Mech->PlaceOf(TEXT("edge_1")), Point = Mech->PlaceOf(TEXT("edge_2"));
-		Traces.Add({B ? Root : FMath::Lerp(Root, Point, 0.86), Point, 0.f});
+		Traces.Add({B ? Root : FMath::Lerp(Root, Point, bOut ? 0.62 : 0.86), Point, 0.f});
 	}
 	if (!Trail)
 	{

@@ -172,13 +172,18 @@ struct FDHDuelRules
 	/** With no more than this share of its health left a plain press is enough; above it only a great blow that would have ended it anyway. */
 	UPROPERTY() float ExecuteShare = 0.35f;
 	/** Seconds both stand still at the shove and as the weapon goes in; how soon after it the pilot has the machine back. */
-	UPROPERTY() float ShoveStop = 0.034f;
-	UPROPERTY() float ExecuteStop = 0.085f;
-	UPROPERTY() float ExecuteFree = 0.55f;
+	UPROPERTY() float ShoveStop = 0.05f;
+	UPROPERTY() float ExecuteStop = 0.10f;
+	/** Seconds after the weapon is torn out */
+	UPROPERTY() float ExecuteFree = 1.1f;
+	/** What everybody else can do to the one who strikes while his hands are full. */
+	UPROPERTY() float ExecuteShelter = 0.1f;
+	/** The star where the weapon goes in. */
+	UPROPERTY() float StarSize = 0.34f;
 	/** The stagger of the one that is shoved, drawn out so that it is wide open when the weapon comes. */
 	UPROPERTY() float DoomTime = 3.0f;
 	/** Seconds it sags and breaks before it blows up. */
-	UPROPERTY() float SlumpTime = 1.1f;
+	UPROPERTY() float SlumpTime = 1.5f;
 
 	// ---- a quick boost out of a light blow, or out of a clash: what it costs of the store on top of the boost itself
 	UPROPERTY() float CancelCost = 18.f;
@@ -215,8 +220,14 @@ struct FDHDuelRules
 	UPROPERTY() float ArcNear = 0.84f;
 	UPROPERTY() float ArcPunch = 0.12f;
 	/** Seconds the view stays after the blow, and how long it takes to go back behind the machine. */
-	UPROPERTY() float ExecuteShow = 0.75f;
+	UPROPERTY() float ExecuteShow = 1.0f;
+	/** Its first height and its last, in cm over the middle of the two: low, and it comes up a little as it comes nearer. */
+	UPROPERTY() float ArcLow = -190.f;
+	UPROPERTY() float ArcHigh = -60.f;
 	UPROPERTY() float ArcOut = 1.7f;
+	/** The arc of a last blow ends nearly beside the two, and stands back far enough for both to be whole in the picture. */
+	UPROPERTY() float EndTo = 80.f;
+	UPROPERTY() float EndWide = 1.3f;
 	UPROPERTY() float ViewShake = 0.35f;
 };
 
@@ -307,8 +318,8 @@ public:
 	bool MayBoost() const { return !(IsNear() && IsGuarding()) && State != EDHDuel::Broken && !IsHelpless(); }
 	float Pace() const;
 	float TurnShare() const;
-	/** Where its weapon is held fast in a clash, or goes in the last blow, and how firmly, 0 to 1. Beat: 1 the hand that shoves, 2 the weapon; 0 in a clash. */
-	bool LockedAt(FVector& At, float& Much, int32* Beat = nullptr) const;
+	/** Where its weapon is held fast in a clash, and how firmly, 0 to 1. */
+	bool LockedAt(FVector& At, float& Much) const;
 	/** What part of a shot or a blast is felt. */
 	float Shelter(const FVector& Way) const;
 	/** Where the machine is taken by the duel itself, whatever its legs would like. */
@@ -350,6 +361,8 @@ public:
 	void Draw(UCanvas* Canvas, float Scale) const;
 	/** 0 to 1: how much of the ordinary panel is hidden behind the clash. */
 	float Hides() const { return ViewShare; }
+	/** The pilot at the screen ends another machine: from the first picture on nothing else is drawn over it. */
+	static bool IsCinema(const UWorld* World);
 
 	/** Which of its weapons its stances belong to. */
 	UPROPERTY(Transient) TObjectPtr<UDHMechMelee> Hands;
@@ -358,6 +371,7 @@ private:
 	friend struct FDHClash;
 	friend struct FDHExecution;
 	friend class ADHMech;
+	friend class ADHCastellan;
 	friend class UDHMechFists;
 	friend class UDHMechSword;
 	void Enter(EDHDuel New, float Seconds);
