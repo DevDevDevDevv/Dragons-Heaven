@@ -41,6 +41,9 @@ void UDHHoverMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	FVector GroundUp = FVector::ZeroVector;
 	float Near = 0.f;
 	const FVector Flat(Vel.X, Vel.Y, 0.f);
+	Clock += Dt;
+	Share = Flat.Size() / FMath::Max(MaxSpeed, 1.f);
+	const float Ride = RideHeight + Breath * FMath::Sin(Clock * 1.9f) * (1.f - FMath::Min(Share * 3.f, 1.f));
 	for (int32 i = 0; i < N; ++i)
 	{
 		FDHLiftState& S = Lift[i];
@@ -62,7 +65,7 @@ void UDHHoverMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			}
 		}
 		S.Distance = P.Z - Ground;
-		S.Compression = RideHeight - S.Distance;
+		S.Compression = Ride - S.Distance;
 		S.Ground = bHere ? FVector(Here.ImpactPoint) : P - FVector(0, 0, Len);
 		S.bGrounded = S.Distance < Len - 1.f;
 		S.Load = 0.f;
@@ -92,19 +95,24 @@ void UDHHoverMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	const FVector Side = FVector::CrossProduct(GroundUp, Fwd);
 	ForwardSpeed = FVector::DotProduct(Vel, Fwd);
 	const float SideSpeed = FVector::DotProduct(Vel, Side);
+	Slip = FMath::Clamp(SideSpeed / FMath::Max(Vel.Size(), 300.), -1., 1.);
+	Push = FMath::Lerp(Push, FMath::Clamp((ForwardSpeed - WasForward) / Dt, -9000.f, 9000.f), 1.f - FMath::Exp(-10.f * Dt));
+	WasForward = ForwardSpeed;
+	const float Air = bBrake ? AirBrake * FMath::Abs(FMath::Clamp(Steering, -1.f, 1.f)) * FMath::Clamp(FMath::Abs(ForwardSpeed) / FMath::Max(MaxSpeed * 0.35f, 1.f), 0.f, 1.f) : 0.f;
 	const float Boost = bBoost && Throttle > 0.f ? BoostFactor : 1.f;
-	Thrust = FMath::FInterpTo(Thrust, bPowered ? FMath::Clamp(Throttle, -1.f, 1.f) * Boost : 0.f, Dt, 3.5f);
+	Thrust = FMath::FInterpTo(Thrust, bPowered ? FMath::Clamp(Throttle, -1.f, 1.f) * Boost : 0.f, Dt, ThrustRate);
 	const float Grip = FMath::Clamp(Contact * 1.25f, 0.f, 1.f) * Power;
 	float Acc = 0.f;
 	if (bBrake)
 	{
-		Acc = -FMath::Sign(ForwardSpeed) * FMath::Min(Braking, FMath::Abs(ForwardSpeed) / Dt);
+		Acc = -FMath::Sign(ForwardSpeed) * FMath::Min(Braking * (1.f - 0.5f * FMath::Min(Air * 2.f, 1.f)), FMath::Abs(ForwardSpeed) / Dt);
 	}
 	else if (FMath::Abs(Throttle) > 0.05f)
 	{
 		const float Top = Thrust >= 0.f ? MaxSpeed * Boost : MaxReverse;
 		const float Ratio = FMath::Clamp(ForwardSpeed * FMath::Sign(Thrust) / Top, -1.f, 1.6f);
-		Acc = Thrust * Acceleration * (1.f - FMath::Abs(Ratio) * Ratio);	// thrust runs out at top speed
+		// thrust runs out at top speed, and is greatest off the mark
+		Acc = Thrust * Acceleration * (1.f + Punch * FMath::Square(1.f - FMath::Clamp(Ratio * 2.f, 0.f, 1.f))) * (1.f - FMath::Sign(Ratio) * FMath::Pow(FMath::Abs(Ratio), Taper));
 		if (Ratio < 0.f)
 		{
 			Acc += FMath::Sign(Thrust) * Braking * 0.5f;	// thrust against the motion also brakes
@@ -114,22 +122,24 @@ void UDHHoverMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		Acc = -FMath::Sign(ForwardSpeed) * FMath::Min(Coasting, FMath::Abs(ForwardSpeed) / Dt);
 	}
-	const float SideAcc = -FMath::Clamp(SideSpeed * 3.f, -SideGrip, SideGrip);
+	const float SideAcc = -FMath::Clamp(SideSpeed * SideRate, -SideGrip, SideGrip) * (1.f - 0.35f * FMath::Min(Air * 2.f, 1.f));
 	Body->AddForce((Fwd * Acc + Side * SideAcc) * Grip, NAME_None, true);
 
 	// ---- turning, leaning into the turn, and staying level with the ground
 	const float SpeedK = FMath::Clamp(FMath::Abs(ForwardSpeed) / MaxSpeed, 0.f, 1.f);
 	const float Steer = FMath::Clamp(Steering, -1.f, 1.f) * (ForwardSpeed < -80.f && Throttle < 0.f ? -1.f : 1.f);
-	float WantYaw = FMath::DegreesToRadians(TurnRate) * Steer * FMath::Lerp(1.f, TurnAtSpeed, SpeedK);
+	float WantYaw = FMath::DegreesToRadians(TurnRate) * Steer * FMath::Lerp(1.f, TurnAtSpeed, SpeedK) * (1.f + Air);
 	const float YawNow = FVector::DotProduct(Spin, Up);
 	const float Heading = FMath::Atan2(Fwd.Y, Fwd.X);
-	if (FMath::Abs(Steer) > 0.02f || FMath::Abs(ForwardSpeed) > 200.f || Grip < 0.2f)
+	Turning = FMath::Clamp(YawNow / FMath::Max(FMath::DegreesToRadians(TurnRate), 0.01f), -1.f, 1.f);
+	const float Off = FMath::FindDeltaAngleRadians(Heading, HeldHeading);
+	if (FMath::Abs(Steer) > 0.02f || Grip < 0.2f || (FMath::Abs(ForwardSpeed) > 200.f && (FMath::Abs(YawNow) > 0.12f || FMath::Abs(Off) > 0.2f)))
 	{
-		HeldHeading = Heading;
+		HeldHeading = Heading;	// steered, in the air, still coming out of a bend, or knocked off its line
 	}
 	else
 	{
-		WantYaw = FMath::Clamp(FMath::FindDeltaAngleRadians(Heading, HeldHeading) * 1.6f, -0.4f, 0.4f);	// parked: no drifting round
+		WantYaw = FMath::Clamp(Off * 1.6f, -0.4f, 0.4f);	// with the bar let go it neither turns round when parked nor creeps off its line when it runs
 	}
 	const FVector YawAcc = Up * FMath::Clamp((WantYaw - YawNow) * TurnResponse / (1.f + TurnResponse * Dt), -4.f, 4.f) * FMath::Lerp(0.25f, 1.f, Grip);
 	const float Bank = MaxBank * (YawNow / FMath::Max(FMath::DegreesToRadians(TurnRate), 0.01f)) * (0.25f + 0.75f * SpeedK);

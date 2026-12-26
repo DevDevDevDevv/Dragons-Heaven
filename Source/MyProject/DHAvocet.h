@@ -81,6 +81,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float WalkSpeed = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float RunSpeed = 470.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float SprintSpeed = 680.f;
+	/** How quickly she goes from one of these paces to another, in cm/s2. Her legs themselves are tuned in Data/feel.json. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float SpeedRise = 900.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float FieldOfView = 78.f;
 	/** Length of the camera arm when no enemy is locked, in cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet") float ArmLength = 400.f;

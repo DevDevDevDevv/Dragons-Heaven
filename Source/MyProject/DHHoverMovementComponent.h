@@ -59,6 +59,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Drive") float Coasting = 220.f;
 	/** How hard sideways sliding is fought. Low values drift. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Drive") float SideGrip = 900.f;
+	/** How quickly a slide is caught, per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Drive") float SideRate = 3.f;
+	/** How quickly the engine answers the hand, per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Drive") float ThrustRate = 3.5f;
+	/** Extra share of thrust from a standstill, gone at half speed; and how late the thrust runs out: 2 is early, 4 keeps pulling. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Drive") float Punch = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Drive") float Taper = 2.f;
+	/** Brake and steer together: how much tighter it turns, while it brakes with half its strength and lets go a little sideways. 0 has no such brake. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Drive") float AirBrake = 0.f;
+	/** Rise and fall in cm while it stands on its lift; gone at speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Suspension") float Breath = 0.f;
 
 	// ---- attitude (degrees)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hover|Attitude") float TurnRate = 48.f;
@@ -81,6 +92,14 @@ public:
 	// ---- results
 	UPROPERTY(BlueprintReadOnly, Category = "Hover|State") TArray<FDHLiftState> Lift;
 	UFUNCTION(BlueprintPure, Category = "Hover|State") float GetForwardSpeed() const { return ForwardSpeed; }
+	/** Real speed over the ground as a share of MaxSpeed: above 1 on boost, and for as long after it as it is that fast. */
+	UFUNCTION(BlueprintPure, Category = "Hover|State") float GetSpeedShare() const { return Share; }
+	/** How much of its motion goes sideways: -1 left to 1 right. */
+	UFUNCTION(BlueprintPure, Category = "Hover|State") float GetSlip() const { return Slip; }
+	/** What it gains along its way just now, in cm/s2; below zero it brakes. */
+	UFUNCTION(BlueprintPure, Category = "Hover|State") float GetPush() const { return Push; }
+	/** How fast it turns, -1 to 1 of its best. */
+	UFUNCTION(BlueprintPure, Category = "Hover|State") float GetTurn() const { return Turning; }
 	/** 0 in the air, 1 with every lift point near the ground. */
 	UFUNCTION(BlueprintPure, Category = "Hover|State") float GetGroundContact() const { return Contact; }
 	/** Smoothed thrust, -1 to 1 (above 1 with boost). */
@@ -95,4 +114,5 @@ private:
 	float Power = 0.f;
 
 	float HeldHeading = 0.f;
+	float Share = 0.f, Slip = 0.f, Push = 0.f, Turning = 0.f, WasForward = 0.f, Clock = 0.f;
 };

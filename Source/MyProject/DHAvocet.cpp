@@ -28,6 +28,7 @@
 #include "DHRestComponent.h"
 #include "DHClimbComponent.h"
 #include "DHSneakComponent.h"
+#include "DHSpeedSense.h"
 #include "DHTram.h"
 #include "DHVitalsComponent.h"
 #include "DHWardrobe.h"
@@ -104,6 +105,8 @@ ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
 	Vitals = CreateDefaultSubobject<UDHVitalsComponent>(TEXT("Vitals"));
 	// left alone for a few seconds she gets her breath back
 	Vitals->RestRate = 9.f;
+	// she is one against many: what throws anybody else down in four hits takes her six
+	Vitals->HurtShare = 0.65f;
 	Combat = CreateDefaultSubobject<UDHCombatComponent>(TEXT("Combat"));
 	Combat->bRespawns = true;
 	Fight = CreateDefaultSubobject<UDHFightComponent>(TEXT("Fight"));
@@ -301,6 +304,7 @@ void ADHAvocet::ShadeUnder(const ACharacter* Body, UStaticMeshComponent* Patch, 
 void ADHAvocet::BeginPlay()
 {
 	Super::BeginPlay();
+	FDHFeel::Apply(this);
 	if (GetMesh()->GetSkeletalMeshAsset())
 	{
 		const FReferenceSkeleton& Ref = GetMesh()->GetSkeletalMeshAsset()->GetRefSkeleton();
@@ -529,7 +533,7 @@ void ADHAvocet::Tick(float DeltaTime)
 		return;
 	}
 	const float Want = IsValid(Dragon) ? (Dragon->IsBusy() ? 40.f : bWalk ? WalkSpeed * 0.8f : 260.f) : Sneak->LimitSpeed(Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed), bWalk);
-	GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpConstantTo(GetCharacterMovement()->MaxWalkSpeed, Want, DeltaTime, 900.f);
+	GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpConstantTo(GetCharacterMovement()->MaxWalkSpeed, Want, DeltaTime, SpeedRise);
 
 	// Watching someone, ahead is toward them and sideways goes round them, wherever the camera has got to; otherwise the camera says
 	FRotator Flat(0, R.Yaw, 0);
@@ -576,6 +580,7 @@ void ADHAvocet::Tick(float DeltaTime)
 	const bool bDragon = IsValid(Dragon);
 	Fight->SetBlock(bRaise && !bGun && !bDragon && !bCovered);
 	Gun->SetAim(bGun && (bCovered ? Cover->IsReady() : bRaise));
+	Gun->SetFinger(bGun && FDHKeys::Down(P, EDHAct::Fire));
 	if (const APlayerCameraManager* View = P->PlayerCameraManager)
 	{
 		// the picture is one frame old: aboard a ship under way the eye has gone on with her since, up as well as along
@@ -602,7 +607,15 @@ void ADHAvocet::Tick(float DeltaTime)
 	}
 	if (FDHKeys::Hit(P, EDHAct::Reload))
 	{
-		Gun->Reload();
+		if (bGun)
+		{
+			Gun->Reload();
+		}
+		else if (!bDragon && !bCovered)
+		{
+			// empty hands have nothing to load: they take hold
+			Fight->Press(EDHFightInput::Grab);
+		}
 	}
 	if (bDragon)
 	{

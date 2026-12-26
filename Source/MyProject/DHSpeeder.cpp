@@ -186,9 +186,10 @@ void ADHSpeeder::HandGun(APlayerController* Player, float DeltaTime)
 	if (!Arms)
 	{
 		bSighting = false;
+		Trail(DeltaTime);
 		return;
 	}
-	const auto IsGun = [Arms](int32 Slot) { return Arms->Carried.IsValidIndex(Slot) && Arms->Carried[Slot] && Arms->Carried[Slot]->bGun; };
+	const auto IsGun = [Arms](int32 Slot) { return Arms->Carried.IsValidIndex(Slot) && Arms->Carried[Slot] && Arms->Carried[Slot]->bGun && !Arms->Carried[Slot]->bTwoHands; };
 
 	// ---- which one: the same numbers as on foot, or the wheel. Only firearms are of use up here
 	for (int32 i = 0; i < 5; ++i)
@@ -242,6 +243,7 @@ void ADHSpeeder::HandGun(APlayerController* Player, float DeltaTime)
 	{
 		A->RideAim = Pointed;
 	}
+	Hand->SetFinger(bSighting && FDHKeys::Down(Player, EDHAct::VehicleFire));
 	if (bSighting && FDHKeys::Down(Player, EDHAct::VehicleFire))
 	{
 		Hand->Trigger();
@@ -251,11 +253,17 @@ void ADHSpeeder::HandGun(APlayerController* Player, float DeltaTime)
 		Hand->Reload();
 	}
 
+	Trail(DeltaTime);
+}
+
+void ADHSpeeder::Trail(float DeltaTime)
+{
 	// ---- the view comes in over the shoulder, and stops trailing behind the machine
 	Sighting = FMath::FInterpConstantTo(Sighting, bSighting ? 1.f : 0.f, DeltaTime, bSighting ? 4.5f : 3.f);
 	const float K = FMath::SmoothStep(0.f, 1.f, Sighting);
-	Arm->TargetArmLength = FMath::Lerp(FarLength, RideArmLength, K);
-	Arm->SocketOffset = FMath::Lerp(FarOffset, RideOffset, K);
+	// at speed it runs ahead of the view and the view sinks towards the sand
+	Arm->TargetArmLength = FMath::Lerp(FarLength * (1.f + SpeedLook.Behind * FMath::Min(Hover->GetSpeedShare(), 1.4f)) + Ride.Back.X, RideArmLength, K);
+	Arm->SocketOffset = FMath::Lerp(FarOffset - FVector(0., 0., Ride.Low.X), RideOffset, K);
 	Arm->CameraLagSpeed = FMath::Lerp(FarLag, 60.f, K);
 	Arm->CameraRotationLagSpeed = FMath::Lerp(FarTurn, 60.f, K);
 	FovShare = FMath::Lerp(1.f, RideView, K);
@@ -270,15 +278,22 @@ void ADHSpeeder::Animate(UDHVehicleAnimInstance* Anim, float DeltaTime)
 	{
 		Gun->bTrigger = false;
 	}
-	Steer = FMath::FInterpTo(Steer, Hover->Steering, DeltaTime, 6.f);
-	Trim = FMath::FInterpTo(Trim, Hover->bBrake ? -1.f : Hover->GetThrust(), DeltaTime, 4.f);
+	// as quick as the rider's hands (UDHAvocetAnimInstance), which lie on the bar
+	Steer = FMath::FInterpTo(Steer, Hover->Steering, DeltaTime, 10.f);
+	Trim = FMath::FInterpTo(Trim, Hover->bBrake ? 0.f : Hover->GetThrust(), DeltaTime, 6.f);
+	const float Share = FMath::Min(Hover->GetSpeedShare(), 1.4f);
+	Haul = FMath::FInterpTo(Haul, FMath::Clamp(Hover->GetPush() / 1900.f, -1.3f, 1.3f) * Power, DeltaTime, 9.f);
+	// the brakes are flaps in the wind: standing still there is nothing for them to catch
+	Bite = FMath::FInterpTo(Bite, Hover->bBrake && !bWrecked ? FMath::Min(Share * 2.f, 1.f) * Power : 0.f, DeltaTime, Hover->bBrake ? 10.f : 5.f);
+	Round = FMath::FInterpTo(Round, Hover->GetTurn() * (0.35f + 0.65f * FMath::Min(Share, 1.f)), DeltaTime, 8.f);
 
 	// ---- skates: each rides its own patch of sand, stays upright and noses along the slope under it
 	const FVector Ahead = GetActorForwardVector();
 	for (int32 i = 0; i < 4; ++i)
 	{
 		const bool bHas = Hover->Lift.IsValidIndex(i) && Hover->Lift[i].bGrounded;
-		const float Push = bHas ? Hover->Lift[i].Compression * 0.6f : -SkateTravel;
+		// in a bend the outer ones reach out and down, the inner ones are drawn in
+		const float Push = bHas ? Hover->Lift[i].Compression * 0.6f + 6.f * SkateSide[i] * Round : -SkateTravel;
 		SkateLift[i] = FMath::FInterpTo(SkateLift[i], bWrecked ? SkateTravel * 0.5f : FMath::Clamp(Push, -SkateTravel, SkateTravel), DeltaTime, 11.f);
 		float Slope = 0.f;
 		if (bHas)
@@ -286,11 +301,12 @@ void ADHSpeeder::Animate(UDHVehicleAnimInstance* Anim, float DeltaTime)
 			const FVector Along = FVector::VectorPlaneProject(Ahead, Hover->Lift[i].Normal).GetSafeNormal();
 			Slope = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Along.Z, -1.0, 1.0))) - GetActorRotation().Pitch;
 		}
-		const float Lean = i < 2 ? 5.f * Trim : -3.f * Trim;
-		SkatePitch[i] = FMath::FInterpTo(SkatePitch[i], FMath::Clamp(Slope + Lean, -14.f, 14.f) * Power, DeltaTime, 7.f);
+		// pushed, the front ones nose up and the rear ones dig in; braking, all four set themselves against the wind
+		const float Lean = i < 2 ? 3.f * Trim + 5.f * FMath::Max(Haul, 0.f) + 13.f * Bite : -2.f * Trim - 4.f * FMath::Max(Haul, 0.f) + 9.f * Bite;
+		SkatePitch[i] = FMath::FInterpTo(SkatePitch[i], FMath::Clamp(Slope + Lean, -16.f, 24.f) * Power, DeltaTime, 9.f);
 		const FQuat A(FVector::ForwardVector, SkateSide[i] * FMath::Asin(SkateLift[i] / LegLength[i]));
 		Anim->SetBoneQuat(SkateBone(TEXT("arm"), Skates[i]), A);
-		Anim->SetBoneQuat(SkateBone(TEXT("skate"), Skates[i]), A.Inverse() * FRotator(SkatePitch[i], (i < 2 ? 10.f : -5.f) * Steer, 9.f * Steer).Quaternion());
+		Anim->SetBoneQuat(SkateBone(TEXT("skate"), Skates[i]), A.Inverse() * FRotator(SkatePitch[i], (i < 2 ? 13.f : -7.f) * Steer, 5.f * Steer + 9.f * Round).Quaternion());
 	}
 
 	// ---- propellers run up and down with the throttle, against each other
@@ -299,10 +315,17 @@ void ADHSpeeder::Animate(UDHVehicleAnimInstance* Anim, float DeltaTime)
 	Turns = FMath::Fmod(Turns + DeltaTime * Spin * PropellerSpeed * 360.f, 360.f);
 	Anim->SetBone(TEXT("prop_a"), FRotator(0, 0, Turns));
 	Anim->SetBone(TEXT("prop_b"), FRotator(0, 0, -Turns));
-	Anim->SetBone(TEXT("rudder_L"), FRotator(0, -26.f * Steer, 0));
-	Anim->SetBone(TEXT("rudder_R"), FRotator(0, -26.f * Steer, 0));
-	Anim->SetBone(TEXT("trim"), FRotator(14.f * Trim, 0, 0));
-	Anim->SetBone(TEXT("yoke"), FRotator(-4.f * Trim, 0, 16.f * Steer));
+	// the rudders turn against a slide as well, and open to both sides to brake
+	const float Rudder = FMath::Clamp(-24.f * Steer - 16.f * Hover->GetSlip() * FMath::Min(Share, 1.f), -30.f, 30.f);
+	Anim->SetBone(TEXT("rudder_L"), FRotator(0, Rudder + 20.f * Bite, 0));
+	Anim->SetBone(TEXT("rudder_R"), FRotator(0, Rudder - 20.f * Bite, 0));
+	Anim->SetBone(TEXT("trim"), FRotator(12.f * Trim - 26.f * Bite, 0, 0));
+	Anim->SetBone(TEXT("yoke"), FRotator(-3.f * Trim, 0, 16.f * Steer));
+	if (UDHAvocetAnimInstance* R = Rider->IsVisible() ? Cast<UDHAvocetAnimInstance>(Rider->GetAnimInstance()) : nullptr)
+	{
+		// she lies down behind the screen at speed, is pressed back by the start, holds herself off the bar in braking, and goes with the bend, on top of what her clips do with the wheel
+		R->Bent = FVector2D(FMath::Clamp(6.f * FMath::Square(FMath::Min(Share, 1.2f)) - (Haul > 0.f ? 7.f : 9.f) * Haul, -6.f, 15.f), 5.f * Round);
+	}
 
 	// ---- gun
 	if (!bWrecked)

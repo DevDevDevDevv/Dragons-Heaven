@@ -9,12 +9,15 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "DHAvocetAnimInstance.h"
 #include "DHBlast.h"
+#include "DHEngine.h"
 #include "DHHealthComponent.h"
 #include "DHHoverBrain.h"
 #include "DHHoverMovementComponent.h"
 #include "DHKeys.h"
+#include "DHStreets.h"
 #include "DHVehicleAnimInstance.h"
 #include "DHTitleSubsystem.h"
+#include "DHWardrobe.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
@@ -88,33 +91,34 @@ ADHHoverVehicle::ADHHoverVehicle()
 void ADHHoverVehicle::BeginPlay()
 {
 	Super::BeginPlay();
+	FDHFeel::Apply(this);
 	Health->OnDestroyed.AddDynamic(this, &ADHHoverVehicle::Wreck);
 	HudHandle = AHUD::OnHUDPostRender.AddUObject(this, &ADHHoverVehicle::OnHud);
 	AimPoint = GetActorLocation() + GetActorForwardVector() * 20000.f + FVector(0, 0, 150);
 	BaseFov = Camera->FieldOfView;
 	OnTakeAnyDamage.AddDynamic(this, &ADHHoverVehicle::Hurt);
-	if (USoundBase* S = EngineLoop.IsEmpty() ? nullptr : FDHStock::Sound(*EngineLoop))
-	{
-		USoundAttenuation* Fall = NewObject<USoundAttenuation>(this);
-		Fall->Attenuation.bAttenuate = Fall->Attenuation.bSpatialize = true;
-		Fall->Attenuation.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
-		Fall->Attenuation.dBAttenuationAtMax = -46.f;
-		Fall->Attenuation.AttenuationShapeExtents = FVector(700.f, 0, 0);
-		Fall->Attenuation.FalloffDistance = EngineReach;
-		Engine = UGameplayStatics::SpawnSoundAttached(S, Body, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, false, 0.001f, 1.f, 0.f, Fall, nullptr, false);
-	}
 	Hover->bBrake = true;
 	if (DustEffect)
 	{
-		for (int32 i = 0; i < Hover->LiftPoints.Num(); ++i)
+		RaiseDust();
+	}
+}
+
+void ADHHoverVehicle::RaiseDust()
+{
+	bDustAsked = true;
+	if (!DustEffect)
+	{
+		DustEffect = FDHStock::Fx(TEXT("NS_DH_Wake"));
+	}
+	for (int32 i = 0; DustEffect && i < Hover->LiftPoints.Num(); ++i)
+	{
+		UNiagaraComponent* N = UNiagaraFunctionLibrary::SpawnSystemAttached(DustEffect, Body, NAME_None, Hover->LiftPoints[i], FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
+		if (N)
 		{
-			UNiagaraComponent* N = UNiagaraFunctionLibrary::SpawnSystemAttached(DustEffect, Body, NAME_None, Hover->LiftPoints[i], FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
-			if (N)
-			{
-				N->SetUsingAbsoluteLocation(true);
-				N->SetUsingAbsoluteRotation(true);
-				Dust.Add(N);
-			}
+			N->SetUsingAbsoluteLocation(true);
+			N->SetUsingAbsoluteRotation(true);
+			Dust.Add(N);
 		}
 	}
 }
@@ -124,33 +128,8 @@ void ADHHoverVehicle::Hurt(AActor*, float, const UDamageType*, AController* By, 
 	Brain->Felt(By && By->GetPawn() ? By->GetPawn() : Causer);
 }
 
-void ADHHoverVehicle::Sing(float DeltaTime)
-{
-	const float Push = FMath::Abs(Hover->GetThrust()), Speed = FMath::Clamp(FMath::Abs(Hover->GetForwardSpeed()) / FMath::Max(Hover->MaxSpeed, 1.f), 0.f, 1.5f);
-	const bool bManned = GetController() || bAIEnabled || Arriving > 0.f;
-	// nobody aboard: it idles, and one hears it only beside it
-	const float Loud = Arriving > 0.f ? 0.9f : Hover->GetPower() * (bManned ? 0.42f + 0.28f * FMath::Min(Push, 1.5f) + 0.2f * Speed : 0.14f);
-	Song = FMath::FInterpTo(Song, Loud, DeltaTime, 3.5f);
-	Singing = FMath::FInterpTo(Singing, EnginePitch * (0.35f + 0.65f * FMath::Max(Hover->GetPower(), Arriving > 0.f ? 1.f : 0.f)) * (0.82f + 0.22f * Speed + 0.16f * Push - (bManned ? 0.f : 0.12f)), DeltaTime, 3.f);
-	if (Engine)
-	{
-		Engine->SetVolumeMultiplier(FMath::Max(Song, 0.001f));
-		Engine->SetPitchMultiplier(FMath::Clamp(Singing, 0.2f, 2.2f));
-	}
-	const bool bRush = Hover->bBoost && Hover->Throttle > 0.5f && !bWrecked;
-	if (bRush && !bRushed)
-	{
-		FDHStock::Play(this, TEXT("SW_DH_BoostStart"), GetActorLocation(), 0.7f, 1.1f, 14000.f);
-	}
-	bRushed = bRush;
-}
-
 void ADHHoverVehicle::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (Engine)
-	{
-		Engine->Stop();
-	}
 	AHUD::OnHUDPostRender.Remove(HudHandle);
 	Super::EndPlay(Reason);
 }
@@ -176,7 +155,11 @@ void ADHHoverVehicle::FaceAtRest(USceneComponent* Component, FName Bone, const F
 
 void ADHHoverVehicle::AddJet(FName Bone)
 {
-	if (JetEffect)
+	if (!Engines)
+	{
+		Engines = UDHEngineComponent::Fit(this, FName(*GetClass()->GetDefaultObject<ADHHoverVehicle>()->DisplayName.BuildSourceString()), Mesh);
+	}
+	if (JetEffect && !Engines)
 	{
 		if (UNiagaraComponent* N = UNiagaraFunctionLibrary::SpawnSystemAttached(JetEffect, Mesh, Bone, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false))
 		{
@@ -195,7 +178,6 @@ FRotator ADHHoverVehicle::AimFrom(FName Pivot) const
 void ADHHoverVehicle::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	Sing(DeltaTime);
 	if (Arriving > 0.f)
 	{
 		Arriving = FMath::Max(Arriving - DeltaTime, 0.f);
@@ -211,6 +193,10 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 		}
 		const float Left = 1.f - Ease;
 		SetActorLocationAndRotation(P, FRotator(7.f * FMath::Sin(T * UE_PI) - 3.f * Left, ArriveYaw + 14.f * FMath::Sin(Left * 5.f) * Left, 6.f * FMath::Sin(Left * 5.f) * Left), false, nullptr, ETeleportType::TeleportPhysics);
+		if (Engines)
+		{
+			Engines->Drive(0.35f + 0.9f * Left, 1.f, DeltaTime);
+		}
 		for (UNiagaraComponent* J : Jets)
 		{
 			J->SetVariableFloat(TEXT("Rate"), 110.f);
@@ -232,6 +218,10 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 		Body->SetSimulatePhysics(true);
 		Body->SetMassOverrideInKg(NAME_None, MassKg, true);
 		Body->SetCenterOfMass(CentreOfMass);
+		if (!Running.IsNearlyZero())
+		{
+			Body->SetPhysicsLinearVelocity(Running);
+		}
 	}
 	SinceBoarding += DeltaTime;
 	APlayerController* Player = Cast<APlayerController>(GetController());
@@ -251,7 +241,7 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 	{
 		APlayerController* P = GetWorld()->GetFirstPlayerController();
 		if (P && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance)
-			&& FDHKeys::Hit(P, EDHAct::Use))
+			&& FDHKeys::Hit(P, EDHAct::Use) && !UDHStreetsSubsystem::Forbids(this))
 		{
 			Board(P);
 		}
@@ -265,6 +255,10 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 		R->Steer = Hover->Steering;
 	}
 	const float Speed = FMath::Clamp(FMath::Abs(Hover->GetForwardSpeed()) / FMath::Max(Hover->MaxSpeed, 1.f), 0.f, 1.5f);
+	if (Player && !bDustAsked)
+	{
+		RaiseDust();
+	}
 	for (int32 i = 0; i < Dust.Num() && i < Hover->Lift.Num(); ++i)
 	{
 		const FDHLiftState& S = Hover->Lift[i];
@@ -277,6 +271,10 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 		Dust[i]->SetVariableFloat(TEXT("GritRate"), DustRate * K * (0.5f + 2.f * Speed));
 	}
 	const float Burn = FMath::Max(Hover->GetThrust(), 0.f) * Hover->GetPower();
+	if (Engines)
+	{
+		Engines->Drive(Burn, bWrecked ? 0.f : FMath::Clamp(Hover->GetPower(), 0.f, 1.f), DeltaTime);
+	}
 	for (UNiagaraComponent* J : Jets)
 	{
 		J->SetVariableFloat(TEXT("Rate"), (40.f + 70.f * Burn) * Hover->GetPower());
@@ -285,9 +283,16 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 	}
 	if (Player)
 	{
-		const float Want = BaseFov * (1.f + 0.16f * FMath::Clamp(Speed - 0.6f, 0.f, 0.9f)) * FovShare;
-		Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Want, DeltaTime, FovShare < 1.f ? 9.f : 2.5f));
+		Ride.Step(SpeedLook, Hover->GetSpeedShare(), Hover->GetPush(), Hover->GetTurn(), DeltaTime);
+		// the springs carry it smoothly; sighting along a gun it narrows as quickly as the hand asks
+		Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, (BaseFov + Ride.Wide.X) * FovShare, DeltaTime, FovShare < 1.f ? 9.f : 14.f));
 	}
+}
+
+void ADHHoverVehicle::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	OutResult.Rotation.Roll += Ride.Roll.X * FMath::Clamp((FovShare - 0.75f) * 4.f, 0.f, 1.f);
 }
 
 void ADHHoverVehicle::Arrive(const FVector& At, float Yaw, float Seconds)
@@ -312,6 +317,21 @@ void ADHHoverVehicle::Drive(APlayerController* Player, float DeltaTime)
 	R.Yaw += (Mx * 1.1f + Stick(EKeys::Gamepad_RightX) * 110.f * DeltaTime) * LookShare;
 	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + (My * 1.1f + Stick(EKeys::Gamepad_RightY) * 70.f * DeltaTime) * LookShare, -42.f, LookTop);
 	R.Roll = 0.f;
+	// the view goes round with the machine, and comes back behind it when the hand has let it be; whoever aims has it to themselves
+	const float Yaw = GetActorRotation().Yaw, Went = FRotator::NormalizeAxis(Yaw - WasYaw);
+	WasYaw = Yaw;
+	const bool bAims = FovShare < 0.98f || FDHKeys::Down(Player, EDHAct::VehicleFire) || FDHKeys::Down(Player, EDHAct::VehicleSecond);
+	SinceLook = bAims || FMath::Abs(Mx) + FMath::Abs(My) > 0.05f || Stick(EKeys::Gamepad_RightX) != 0.f || Stick(EKeys::Gamepad_RightY) != 0.f ? 0.f : SinceLook + DeltaTime;
+	if (!bAims && Follow > 0.f && SinceBoarding > 0.1f)
+	{
+		R.Yaw += FMath::Clamp(Went, -8.f, 8.f) * Follow;
+		if (SinceLook > FollowAfter && Hover->GetForwardSpeed() > 700.f)
+		{
+			const float Home = FMath::Min((SinceLook - FollowAfter) * 1.5f, 1.f) * FollowHome;
+			R.Yaw += FRotator::NormalizeAxis(Yaw - R.Yaw) * (1.f - FMath::Exp(-Home * DeltaTime));
+			R.Pitch += FRotator::NormalizeAxis(-8.f - R.Pitch) * (1.f - FMath::Exp(-Home * 0.7f * DeltaTime));
+		}
+	}
 	Player->SetControlRotation(R);
 
 	// what the driver is looking at, ignoring anything between the camera and the machine
@@ -327,14 +347,14 @@ void ADHHoverVehicle::Drive(APlayerController* Player, float DeltaTime)
 
 void ADHHoverVehicle::Board(APlayerController* Player)
 {
-	if (!Player || bWrecked || Arriving > 0.f || bAIEnabled)
+	if (!Player || bWrecked || Arriving > 0.f || bAIEnabled || UDHStreetsSubsystem::Forbids(this))
 	{
 		return;
 	}
 	Driver = Player->GetPawn();
 	Player->Possess(this);
 	Player->SetControlRotation(FRotator(-9.f, GetActorRotation().Yaw, 0.f));
-	FDHStock::Play(this, TEXT("SW_DH_PowerUp"), GetActorLocation(), 0.55f, 1.15f, 6000.f);
+	FDHStock::Play(this, *StartSound, GetActorLocation(), 0.8f, 1.f, 7000.f);
 	if (Driver)
 	{
 		Driver->SetActorHiddenInGame(true);
@@ -360,6 +380,11 @@ void ADHHoverVehicle::SeatRider(APawn* Who)
 		{
 			A->bSeated = true;
 		}
+	}
+	// she rides in what she wears
+	if (UDHWardrobe* W = UDHWardrobe::Get(this))
+	{
+		bSit ? W->Follow(Rider) : W->Unfollow(Rider);
 	}
 }
 
@@ -423,6 +448,9 @@ void ADHHoverVehicle::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 	SinceBoarding = 0.f;
+	SinceLook = 9.f;
+	WasYaw = GetActorRotation().Yaw;
+	Ride.Clear();
 	Hover->bBrake = false;
 }
 
@@ -529,7 +557,7 @@ void ADHHoverVehicle::OnHud(AHUD* Hud, UCanvas* Canvas)
 	{
 		DrawSight(Hud, Canvas, Scale);
 	}
-	else if (P && Arriving <= 0.f && !bAIEnabled && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance))
+	else if (P && Arriving <= 0.f && !bAIEnabled && P->GetPawn() && !P->GetPawn()->IsA<ADHHoverVehicle>() && !ADHMech::Claims(P->GetPawn(), GetActorLocation()) && FVector::DistSquared(P->GetPawn()->GetActorLocation(), GetActorLocation()) < FMath::Square(BoardDistance) && !UDHStreetsSubsystem::Forbids(this))
 	{
 		FCanvasTextItem T(FVector2D(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.78f), FText::Format(NSLOCTEXT("DH", "BoardVehicle", "{0}   Board the {1}"), FDHKeys::Label(EDHAct::Use), DisplayName), GEngine->GetMediumFont(), HudCream);
 		T.Scale = FVector2D(1.6f * Scale);

@@ -1,0 +1,33 @@
+{
+  "_": "How machines and Avocet move and how the view answers. Read again in the running game with dh.FeelReload. A section is a class (or Class.Component), a name in it is a property of that class; whatever is not named keeps the value from the code. A later class in the family wins over an earlier one. cm, seconds, degrees.",
+  "Air": { "Grains": 120, "From": 0.3, "Full": 1.05, "Seconds": 0.022, "Longest": 190, "Thick": 1.7, "Most": 0.62, "PassNudge": 14 },
+
+  "DHMech": {
+    "Spool": 0.18, "BoostPunch": 1.3, "BoostTaper": 1.5, "BoostLast": 0.07, "KickTime": 0.09,
+    "CoastDrag": 1.1, "CoastBrake": 700, "BoostBrake": 4200, "BiteTime": 0.12,
+    "GripRate": 7, "Grip": 4500, "GripFast": 6500, "GripKeeps": 0.4, "SlopeShare": 0.22, "TurnFast": 1.25,
+    "SpeedLook": { "Widen": 13, "Late": 1.3, "WidenPush": 3, "FullPush": 6000, "Trail": 170, "Gather": 110, "Behind": -0.16, "Lower": 60, "Lean": 2.6, "Quick": 5.5 }
+  },
+  "DHCarillon":   { "Spool": 0.3,  "CoastDrag": 0.8, "CoastBrake": 480, "BoostBrake": 2900, "BiteTime": 0.22, "GripRate": 4.5, "Grip": 3200, "GripFast": 3900, "BoostPunch": 1.45, "BoostTaper": 1.3, "TurnFast": 1.05,
+                    "SpeedLook": { "FullPush": 4200, "Quick": 4.2, "Lower": 60 } },
+  "DHTollkeeper": { "Spool": 0.26, "CoastDrag": 0.85, "CoastBrake": 520, "BoostBrake": 3200, "BiteTime": 0.18, "GripRate": 5, "GripFast": 4600, "TurnFast": 1.1, "SpeedLook": { "Quick": 4.6 } },
+  "DHThresher":   { "Spool": 0.22, "CoastDrag": 0.95, "CoastBrake": 620, "BoostBrake": 4000, "BiteTime": 0.15, "GripRate": 5.5, "GripFast": 6200, "TurnFast": 1.15 },
+  "DHTheodolite": { "BoostBrake": 4600, "GripFast": 7200 },
+  "DHCastellan":  { "Spool": 0.14, "BoostBrake": 5200, "GripRate": 8, "GripFast": 8800, "BiteTime": 0.1 },
+  "DHCourser":    { "Spool": 0.1, "CoastDrag": 1.25, "CoastBrake": 900, "BoostBrake": 7000, "BiteTime": 0.07, "GripRate": 9.5, "Grip": 7000, "GripFast": 12500, "TurnFast": 1.35,
+                    "SpeedLook": { "Widen": 16, "FullPush": 10000, "Quick": 5.8, "Lean": 3.6 } },
+
+  "DHSpeeder": {
+    "DustEffect": "/Game/DragonsHeaven/FX/NS_DH_SpeedWake.NS_DH_SpeedWake", "DustRate": 40, "Follow": 1.0, "FollowHome": 2.2, "FollowAfter": 1.1,
+    "SpeedLook": { "Widen": 17, "Late": 1.25, "WidenPush": 4, "FullPush": 3200, "Trail": 110, "Gather": 150, "Behind": -0.3, "Lower": 62, "Lean": 8.5, "Quick": 6 }
+  },
+  "DHSpeeder.Hover": {
+    "Acceleration": 2600, "ThrustRate": 7, "Punch": 0.5, "Taper": 2.8, "Braking": 4200, "Coasting": 800,
+    "SideGrip": 4600, "SideRate": 5, "AirBrake": 0.55,
+    "TurnRate": 96, "TurnResponse": 6, "TurnAtSpeed": 0.5, "MaxBank": 32, "PitchWithThrust": 4.5, "LevelFrequency": 1.6,
+    "Frequency": 1.55, "Damping": 0.8, "Breath": 2.2
+  },
+
+  "DHAvocet": { "SpeedRise": 1700 },
+  "DHAvocet.CharMoveComp": { "MaxAcceleration": 2600, "BrakingDecelerationWalking": 1900, "GroundFriction": 8, "RotationRate": { "pitch": 0, "yaw": 780, "roll": 0 } }
+}

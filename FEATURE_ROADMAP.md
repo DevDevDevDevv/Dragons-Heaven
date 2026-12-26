@@ -9,23 +9,23 @@ One plan for both of dev's prompts. A phase begins when the one before it is bui
 | Phase | What | Who | State |
 |---|---|---|---|
 | 0 | Audit and plan | 2, all | written 22:15 |
-| 1 | Director for blows and shots with one pressure budget; places round her, circling, feints, flanking | 4 | in the game (29, 30); counted with 8, 12, 16 |
+| 1 | Director for blows and shots with one pressure budget; places round her, circling, feints, flanking | 4 | in the game (29 to 32); counted with 8, 12, 16 |
 | 1 | Stagger in steps, balance, ranks (infantry falls easily, elites hold), no endless stun, recovery after a miss | 2 | in the game (29), tested |
 | 1 | Counting varied blows (no finishers yet) | 3 | in the game (29, 30), tested |
 | 2 | Hands: jab, cross, hook, uppercut, elbow, knee, palm, shoulder, chosen by distance, side, movement and his state | 2 | in the game (30) |
 | 2 | Lean, sidestep, wrist catch, turning a blow aside, counterpunch, shove | 2 | in the game (30); second counter in 31 |
-| 2 | Grabs, throws, sweep, against a wall, on the ground, one man thrown into others | 2 | in the game (30), all seven played |
-| 2 | Gunmen: taking the gun away, pushing the barrel aside, spoiling the aim | 2, 4 | in the game (30); struggle for the gun in 31 |
-| 2 | Gunmen keep their guns close up: butt, shove, step back | 4, clips 2 | |
-| 3 | The spear (ward staff): thrust, quick jab, sweep, shaft, parry, legs, takedown, disarm; hands when too near | 2 | nine moves and the choice of them in 31; disarm with it still to draw |
-| 4 | Takedowns from the side, at a wall, crouched, with the spear, without killing, on the distracted; finishers by place | 2, stealth 5 | five new ones in 31 (sides, wall, ankles, shaft); finishers by place next |
-| 5 | Hands that hold, contact, feet, physical reactions, transitions | 6, 2 | |
-| 6 | Momentum opens finishers | 3, 2 | |
-| 6 | Personalities, gunners' roles, precision shots with a warning, elites that defend against grabs | 4 | |
+| 2 | Grabs, throws, sweep, against a wall, on the ground, one man thrown into others | 2 | in the game (30), all seven played; follow-up at somebody lying down, also after a throw (35, 36), played and seen |
+| 2 | Gunmen: taking the gun away, pushing the barrel aside, spoiling the aim | 2, 4 | in the game (30); struggle for the gun played and right (32), its key shown on screen (33) |
+| 2 | Gunmen keep their guns close up: butt, shove, step back | 4, clips 2 | in the game (31 to 33), played: crowded they shove, butt and kick and keep their guns |
+| 3 | The spear (ward staff): thrust, quick jab, sweep, shaft, parry, legs, takedown, disarm; hands when too near | 2 | in the game (32, 33): nine moves, choice of them, its own hold (Lever), which strikes his gun away; played |
+| 4 | Takedowns from the side, at a wall, crouched, with the spear, without killing, on the distracted; finishers by place | 2, stealth 5 | nine takedowns (the ninth over an edge, 34) and four finishers by place in the game, all played, also on a guard distracted by a noise (36) |
+| 5 | Hands that hold, contact, feet, physical reactions, transitions | 6, 2 | in the game (29 to 36): hands within 5 to 14 cm of him in every hold, planted feet, momentum carried from move to move (`dh.Inertia`), so nothing jumps when one cuts into another; measured and seen |
+| 6 | Momentum opens finishers | 3, 2 | in the game (32, 33), one against one right; in crowds of 8, 12 and 16 (35, 36) the first after 10 to 24 s of varied fighting, one or two in 45 s; from up to 2.4 m off. DONE |
+| 6 | Personalities, gunners' roles, precision shots with a warning, elites that defend against grabs | 4 | in the game (30 to 36); final fights on 36, 50 s at real strength: 8 cost her 3.2 health a second, 12 5.6, 16 5.7; five with guns, elites among them (38): 3 and 4 of 5 down in 60 s, 3 a second; a lone gunman 9 s, a guard 13; running under fire 2.7 a second (39) |
 | 6 | Impact sounds by armour, camera, hit-stop, suppression, warning before a precise shot | 5 | in the game (29 to 31), tested and seen in pictures; holds, throws, walls and falls use them too; larger warning star in 32 |
 | after each | 8, 12, 15 and more enemies, mixed; clipping; missions, guns, wheel, vehicles still right | 2 runs it | |
 
-**Clips that do not exist yet** (all drawn by us in Blender, none bought or copied): elbow L/R, knee L/R, palm, shoulder, body hook, lean B/L/R, wrist catch, turning aside, counterpunch, shove and being shoved, the attackers' feint and circling steps; pairs: front throw, shoulder throw, sweep, wall slam, ground blow, gun taken away (pistol, rifle), four finishers, takedowns from the side, at a wall, crouched, spear, knock-out; spear: thrust, jab, two sweeps, shaft blow, shaft parry, leg sweep, heavy, carry, guard; gun: butt stroke, shove, holding on to the gun. About 60 single clips and 16 pairs.
+**Clips: what exists and what is still missing** (looked through 25 December, 04:05; all drawn by us in Blender, none bought or copied). In the game, none of them a placeholder: all blows of the hands on dev's list (jabs, cross, hooks, uppercut, both elbows, knee, palm, shoulder, heavy blows, two ground blows), leaning, sidesteps, parries, shove and being shoved, falling and getting up both ways, reactions by where a blow lands; nine blows of the spear; close-quarters blows with a gun; the pairs (throws, sweep, wall, gun taken away, struggle for the gun, counterpunch, four finishers); nine takedowns. Still to be drawn, the game does without them today: a knee with the left leg; dodges, guard steps and reactions of their own for the spear (it borrows those of the staff and the bare hands); a finisher and a takedown made for the big armoured men (they use the same ones as everybody).
 
 ## In development
 
@@ -42,6 +42,9 @@ One plan for both of dev's prompts. A phase begins when the one before it is bui
 | | Rest for chosen hours, through the existing clock | 5 | played and passed: hours, lying, getting up, refused with enemies near |
 | | The city while the hours race past, as dev asked on 24 December | 5 | played and passed in the fifteenth build (13:33); four small mends wait for the sixteenth, then once more from a real bed |
 | | What stands where, saved for each home | 5 | written and read back in a file of its own, passed; still to be played with a real home |
+| Weapons | Weapons from data: asset and a line of json; F6 page, ammunition, saved | 3 | in the game, played (arsenal on 48, 25 December, 07:46) |
+| | Eight new weapons with pictures and clips of their own | 3 | in the game, all drawn, fired, loaded, thrown (48); look of the shots by Agent 6, small smoke (50) |
+| | Counter of the Gunsmith's: categories, the piece in 3D, buying weapons and rounds | 3 (house: 1) | in the game, bought, refused, kept after a new start (47, 48); melee too (48, 08:00) |
 | Train | Sitting on the seats of the tram | 5 | played and passed (24 December, 13:35): a whole ride; what got her up once was very likely a key pressed by hand |
 | Airship mission | Phases, facts, checkpoints, saving (`DHStory`) | 5 | played and passed aboard (24 December, 14:36): checkpoints after falls, saving and loading at the climb and in the escape |
 | | Stealth: sight, hearing, light, bodies, search, zones (`DHStealth`) | 5 | played in the desert; aboard seen at the ramp, the alarm raised and still not lost (24 December, 14:23) |
@@ -91,6 +94,7 @@ dev has not yet said anything about: cover, fight camera, the city rule for vehi
 | Switching to Maximum during play is slow for 4 to 30 seconds (8 GB card) | 6 |
 | Low land can hide the foot of a far dust trail | 6 |
 | Kneeling behind low cover, a heel can still show a little through the back of the long coats | 3 |
+| Started with -game, the weapons can be missing from the arsenal (log: "has no asset yet"): `UDHArsenal::Initialize` asks the asset registry before it has finished its search. Not yet mended or measured; likely mend: `ScanPathsSynchronous` on /Game/DragonsHeaven/Weapons before `GetAssetsByClass`, then one start with -game and a look at the log | 3 |
 
 ## Planned
 
@@ -102,3 +106,45 @@ dev has not yet said anything about: cover, fight camera, the city rule for vehi
 ## Remaining work of the team
 
 - The work of 23 December lies on several branches that are not merged with each other; only the working folder holds all of it. One commit of everything, agreed by all six, once the homes are in and tested.
+
+## Mech melee (dev, 25 December, 05:36; led by Agent 2, plan in SYSTEM_ARCHITECTURE.md section 19)
+
+| Step | State |
+|---|---|
+| 1 rules, block, parry, guard break, charged heavy blow | played on 47: 33 cases ok, pushes made calmer in 48 |
+| 2 blows and stances of Tollkeeper, Carillon, Courser, Thresher, Theodolite; new sword moves | looked at in the game on 47 and 48 |
+| 3 clash: contact, struggle, view, meter | played on 47, view and struggle of the player on 48 |
+| 4 enemy mechs that do all this | four pairs fought by themselves on 47: block, parry, charge, break, clash |
+| 5 tests of every named case, pictures, report | all named cases played on 49, the player wins and loses a clash on 50 |
+| 6 finishing blows, one for each machine | played on 51: they land and end it |
+| 7 clash addendum: short clashes in full motion, paper star, close view from the side, boost out of it, longer look only for guard breaks and finishing blows | played on 55 to 59, pictures sent to dev |
+| 8 execution in two beats: shove, weapon in, one sweeping camera, low dust, plates, the beaten machine sags before it goes | built in 62 to 64, played with all six machines as attacker |
+| 9 paired terminations: both machines on one anchor and one clock, grab, twist, drive in, yank free, 5.2 s, clean screen | built in 68, camera and Carillon corrected for 69 |
+
+## Sound of machines in motion (dev, 25 December, 19:47; Agent 9, SYSTEM_ARCHITECTURE.md section 21)
+
+| Step | State |
+|---|---|
+| 1 sounds of mechs, speeder, clash and finishing blows made | done, on the listening page |
+| 2 heard from the measured speed (`DHDriveSound`) | done, in the game since build 67 |
+| 3 played, recorded, measured, nothing clipped | done on build 68 (turn `drive_sound`) |
+| 4 what dev says after listening | open |
+
+## Weight in motion (dev, 25 December, 19:48; Agent 8, SYSTEM_ARCHITECTURE.md section 25)
+
+| Step | State |
+|---|---|
+| 1 footwork, posture and landings of the six mechs | compiles, waits for build 67 |
+| 2 speeder: skates, rudders, air brakes, rider | compiles, waits for build 67 |
+| 3 Avocet: starts, stops, turns | after 67: looked at with the new pace of Agent 5, new clips only where the present ones fall short |
+| 4 played, filmed, measured | open |
+
+## Movement and the sense of speed (dev, 25 December, 19:47; led by Agent 5, SYSTEM_ARCHITECTURE.md section 24)
+
+| Part | State |
+|---|---|
+| 1 mechs: thrust that builds and tapers, coasting, braking and grip by weight, all six measured against the old drive | done, build 67 |
+| 2 speeder: acceleration, grip, air brake, camera that follows, sinks and closes up with speed | done, build 68, keeps its line from 69 |
+| 3 Avocet: starts, stops and turns in a fifth of a second | done, build 67 |
+| 4 sand in the air, nudge of the view when something passes close, painted trail behind the speeder | done, build 68 |
+| Numbers | `Data/feel.json`, tuned in the running game with `dh.FeelReload` |

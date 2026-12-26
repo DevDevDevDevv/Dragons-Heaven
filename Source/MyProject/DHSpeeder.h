@@ -48,6 +48,8 @@ protected:
 private:
 	/** The rider's own firearm: which one, where it points, and the view that goes with it. */
 	void HandGun(APlayerController* Player, float DeltaTime);
+	/** Where the view stands behind the machine. */
+	void Trail(float DeltaTime);
 	bool bSighting = false;
 	float Sighting = 0.f;
 	FRotator Pointed = FRotator::ZeroRotator;
@@ -61,5 +63,7 @@ private:
 	float Spin = 0.f;
 	float Steer = 0.f;
 	float Trim = 0.f;
+	/** What it feels, eased: pushed ahead or held back (-1.3 to 1.3), how far its air brakes stand open, how hard it goes round. */
+	float Haul = 0.f, Bite = 0.f, Round = 0.f;
 	FRotator Swing = FRotator::ZeroRotator;
 };
