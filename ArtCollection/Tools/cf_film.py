@@ -7,6 +7,12 @@ k = a[0]
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 pics = sorted(glob.glob(os.path.join(root, 'Saved', 'Screenshots', 'WindowsEditor', 'film_%s_*.png' % k)))
 first, last = int(a[1]) if len(a) > 1 else 0, int(a[2]) if len(a) > 2 else len(pics)
+# now and then a picture shows the editor's own window instead of the game, much smaller than those beside it: the one before stands in for it
+size = [os.path.getsize(q) for q in pics]
+bad = [i for i in range(1, len(pics) - 1) if size[i] < size[i - 1] - 250000 and size[i] < size[i + 1] - 250000]
+for i in bad:
+    pics[i] = pics[i - 1]
+print('of the editor, left out:', bad)
 pics = pics[first:last]
 wav = os.path.join(root, 'Saved', 'BouncedWavFiles', 'sound', 'film_%s.wav' % k)
 out = os.path.join(root, 'Saved', 'Films')

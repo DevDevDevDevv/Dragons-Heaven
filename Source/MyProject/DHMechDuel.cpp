@@ -896,6 +896,7 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 	if (ViewShare <= 0.f)
 	{
 		SeenAt = SeenEye = FVector::ZeroVector;
+		Wash(Out, 0.f);		// made ready before it is wanted: the first clash showed one wrong picture
 		return;
 	}
 	// everything from the middle of the pilot's own machine: the two of them slide, and the view slides along
@@ -908,28 +909,59 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 		const float Apart = You ? FVector::Dist2D(You->Mech->GetActorLocation(), Me) : 900.f;
 		// where steel meets steel; for a longer look, half way between the two
 		const FVector At = bClash ? Lock->Point + Lock->Ahead : Me + Way * Apart * 0.5 + FVector(0, 0, 40.);
-		if (SeenAt.IsZero())
+		const bool bFirst = SeenAt.IsZero();
+		const double Beside = (Out.Location - At).GetSafeNormal2D() | Side;
+		if (bClash && bFirst)
+		{
+			HoldSide = Beside >= 0. ? 1.f : -1.f;		// the shoulder it looks over already
+		}
+		else if (bHold && (bFirst || HoldShare <= 5.f * Real + 0.001f))
 		{
 			// from the left of a swordsman, whose blade lies across to that side; for the others the side it is on already
-			const double Beside = (Out.Location - At).GetSafeNormal2D() | Side;
 			HoldSide = Beside >= (Hands && !Hands->IsA<UDHMechFists>() ? 0.5 : 0.) ? 1.f : -1.f;
-			SeenAt = At - Me;
 		}
-		const float Fov = bClash ? R.ViewFov : R.HoldFov, Wide = FMath::Tan(FMath::DegreesToRadians(Fov * 0.5f));
-		// the higher of the two heads stays just inside the picture, the point where they are locked a little below its middle
-		double Top = At.Z + 300.;
-		for (const UDHMechDuel* D : {static_cast<const UDHMechDuel*>(this), You})
+		FVector Mid, Eye, G, N;
+		float Fov = R.HoldFov;
+		if (bClash)
 		{
-			Top = D ? FMath::Max(Top, D->Mech->GetActorLocation().Z + D->Mech->GetSimpleCollisionHalfHeight()) : Top;
+			// no cut: the eye stays behind the pilot's own shoulder, comes closer, and steps aside only as far as the shoulder needs
+			Lock->Aside = Side * HoldSide * R.PointAside;
+			if (APlayerController* Pilot = Cast<APlayerController>(Mech->GetController()))
+			{
+				// it turns to the other machine by itself, so that the view needs no jump when it is over
+				FRotator Turn = Pilot->GetControlRotation();
+				Turn.Yaw += FRotator::NormalizeAxis(Way.Rotation().Yaw - Turn.Yaw) * (1.f - FMath::Exp(-7.f * Real));
+				Turn.Pitch = FMath::Lerp(FRotator::NormalizeAxis(Turn.Pitch), FMath::Clamp(FRotator::NormalizeAxis(Turn.Pitch), -14., 2.), 1. - FMath::Exp(-7. * Real));
+				Pilot->SetControlRotation(Turn);
+			}
+			const FVector Back = Out.Location - At;
+			const float Off = FMath::RadiansToDegrees(FMath::Atan2(Back | (Side * HoldSide), Back | -Way)), Turned = FMath::DegreesToRadians(FMath::Clamp(R.ViewTurn, Off - R.ViewStep, Off + R.ViewStep));
+			Eye = At + (Side * HoldSide * FMath::Sin(Turned) - Way * FMath::Cos(Turned)) * Back.Size2D() * R.ViewNear;
+			Eye.Z = FMath::Lerp(Out.Location.Z, At.Z, R.ViewLow);
+			FRotator Look = (At - Eye).Rotation();
+			Look.Yaw = Way.Rotation().Yaw + FMath::Clamp(FRotator::NormalizeAxis(Look.Yaw - Way.Rotation().Yaw), -R.ViewAside, R.ViewAside);
+			Look.Pitch -= 3.;		// what the two do stands a little above the middle, the meter below it
+			Mid = Eye + Look.Vector() * (At - Eye).Size();
+			Fov = FMath::Clamp(Out.FOV * R.ViewPunch, R.ViewLeast, R.ViewMost);
 		}
-		const float Up = FMath::Clamp(static_cast<float>(Top - At.Z) + (bClash ? 10.f : 70.f), 340.f, bClash ? 600.f : 750.f), Rise = Up * (bClash ? 0.20f : 0.10f);
-		const float Half = Apart * 0.5f + (bClash ? 170.f : 380.f);
-		const float Dist = FMath::Max(Half / Wide, (Up - Rise) * 1.78f / Wide) * (bClash ? 1.02f - 0.07f * FMath::Clamp(Lock->Seconds, 0.f, 1.f) : 1.2f);
-		// from beside, a little behind the pilot's own machine and low, so that its shoulder stays out of the way and both stand against the sky
-		const float Turned = FMath::DegreesToRadians(bClash ? R.ViewTurn - 4.f * FMath::Clamp(Lock->Seconds, 0.f, 1.f) : R.HoldTurn);
-		const FVector Dirs = Side * HoldSide * FMath::Cos(Turned) - Way * FMath::Sin(Turned);
-		const FVector Mid = At + FVector(0, 0, Rise);
-		FVector Eye = Mid + Dirs * Dist - FVector(0, 0, (bClash ? R.ViewLow : 190.f) + Rise), G, N;
+		else
+		{
+			const float Wide = FMath::Tan(FMath::DegreesToRadians(Fov * 0.5f));
+			// the higher of the two heads stays just inside the picture, the point where they are locked a little below its middle
+			double Top = At.Z + 300.;
+			for (const UDHMechDuel* D : {static_cast<const UDHMechDuel*>(this), You})
+			{
+				Top = D ? FMath::Max(Top, D->Mech->GetActorLocation().Z + D->Mech->GetSimpleCollisionHalfHeight()) : Top;
+			}
+			const float Up = FMath::Clamp(static_cast<float>(Top - At.Z) + 70.f, 340.f, 750.f), Rise = Up * 0.10f;
+			const float Half = Apart * 0.5f + 380.f;
+			const float Dist = FMath::Max(Half / Wide, (Up - Rise) * 1.78f / Wide) * 1.2f;
+			// from beside, a little behind the pilot's own machine and low, so that its shoulder stays out of the way and both stand against the sky
+			const float Turned = FMath::DegreesToRadians(R.HoldTurn);
+			const FVector Dirs = Side * HoldSide * FMath::Cos(Turned) - Way * FMath::Sin(Turned);
+			Mid = At + FVector(0, 0, Rise);
+			Eye = Mid + Dirs * Dist - FVector(0, 0, 190.f + Rise);
+		}
 		if (FDHStock::Ground(GetWorld(), Eye, G, N, 1500.f, 3000.f))
 		{
 			Eye.Z = FMath::Max(Eye.Z, G.Z + 160.);
@@ -941,7 +973,7 @@ void UDHMechDuel::View(float DeltaTime, FMinimalViewInfo& Out)
 			Eye = Mid + (Eye - Mid) * FMath::Max(H.Time * 0.96f, 0.35f);
 		}
 		const float Ease = 1.f - FMath::Exp(-(bClash ? 16.f : 7.f) * Real);
-		SeenAt = FMath::Lerp(SeenAt, Mid - Me, Ease);
+		SeenAt = bFirst ? Mid - Me : FMath::Lerp(SeenAt, Mid - Me, Ease);
 		SeenEye = SeenEye.IsZero() || ViewShare < 0.1f ? Eye - Me : FMath::Lerp(SeenEye, Eye - Me, Ease);
 		SeenFov = Fov;
 		if (bClash)
@@ -984,6 +1016,9 @@ void UDHMechDuel::Wash(FMinimalViewInfo& Out, float Much)
 		bNoWash = !Washing;
 		if (Washing)
 		{
+#if WITH_EDITOR
+			M->EnsureIsComplete();
+#endif
 			// light rather than grey: the sky keeps being a sky
 			Washing->SetScalarParameterValue(TEXT("Dull"), Rules().WashDull);
 			Washing->SetScalarParameterValue(TEXT("Veil"), Rules().WashVeil);

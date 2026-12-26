@@ -181,6 +181,7 @@ private:
 	FVector ClearEye = FVector::ZeroVector, ClearAt = FVector::ZeroVector;
 	float ClearFloor = 0.f, ClearLeft = 0.f, ClearNext = 0.f;
 	bool bClearEye = false;
+	float ClearLow = 0.f;
 	TArray<TWeakObjectPtr<UDecalComponent>> Scars;
 	int32 Shown = 0, NextPrint = 0;
 };

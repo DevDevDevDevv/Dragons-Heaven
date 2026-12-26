@@ -408,13 +408,14 @@ void UDHBlastSubsystem::Puff(const FVector& At, const FVector& Speed, float Size
 void UDHBlastSubsystem::Clear(const FVector& Eye, const FVector& Place, float Floor, bool bEyeOnly)
 {
 	bClearEye = bEyeOnly;
+	ClearLow = bEyeOnly ? 380.f : 210.f;
 	ClearEye = Eye;
 	ClearAt = Place;
 	ClearFloor = Floor;
 	const float Now = GetWorld()->GetTimeSeconds();
 	const bool bBegins = ClearLeft <= 0.f;
 	ClearLeft = 0.05f;
-	if (bEyeOnly || (!bBegins && Now < ClearNext))
+	if (!bBegins && Now < ClearNext)
 	{
 		return;
 	}
@@ -429,7 +430,8 @@ void UDHBlastSubsystem::Clear(const FVector& Eye, const FVector& Place, float Fl
 			continue;
 		}
 		const FName N = C->GetAsset()->GetFName();
-		if ((bBegins || N != Clouds[7]) && FVector::DistSquared(C->GetComponentLocation(), Place) < FMath::Square(3200.) && MakeArrayView(Clouds).Contains(N))
+		// in the longer look only the sand that a great blow throws up goes, before it has grown: the fire belongs to it
+		if ((bEyeOnly ? N == Clouds[0] || N == Clouds[1] : bBegins || N != Clouds[7]) && FVector::DistSquared(C->GetComponentLocation(), Place) < FMath::Square(3200.) && MakeArrayView(Clouds).Contains(N))
 		{
 			C->DeactivateImmediate();
 		}
@@ -821,7 +823,8 @@ void UDHBlastSubsystem::Roll(FWave& W, float DeltaTime)
 	Build(W);
 	// loose dust torn off the crest: it hangs where the wall has passed
 	const float Step = FMath::Max(W.Radius * 0.16f, 320.f);
-	if (W.Front - W.Dusted > Step && T < 0.92f)
+	const bool bSeen = ClearLeft > 0.f && FVector::Dist2D(W.At, ClearAt) < 3200.;		// somebody looks on closely: no cloud before the two
+	if (W.Front - W.Dusted > Step && T < 0.92f && !bSeen)
 	{
 		W.Dusted = W.Front;
 		if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_SandFront")))
@@ -1018,7 +1021,9 @@ void UDHBlastSubsystem::Tick(float DeltaTime)
 			// two of them are locked and somebody looks on: the dust stays at their feet
 			const double Wide = P.Size * 0.6;
 			const bool bNear = bClearEye ? FMath::PointDistToSegment(P.P, ClearEye, FMath::Lerp(ClearEye, ClearAt, 0.45)) < 500. + Wide : FVector::Dist(P.P, ClearAt) < 1500. + Wide || FMath::PointDistToSegment(P.P, ClearEye, Beyond) < 700. + Wide;
-			if (bNear && (P.P.Z + Wide > ClearFloor + 210.f || FVector::Dist(P.P, ClearEye) < 700. + Wide))
+			// in the longer look fire and black smoke may stand, but the dust of a blow stays under the knees of the two
+			const bool bHigh = bClearEye && P.Heat <= 0.f && P.P.Z + Wide > ClearFloor + ClearLow && FVector::Dist(P.P, ClearAt) < 1500. + Wide;
+			if (bHigh || (bNear && (P.P.Z + Wide > ClearFloor + 210.f || FVector::Dist(P.P, ClearEye) < 700. + Wide)))
 			{
 				P.Size *= Shrink;
 				P.V.Z = FMath::Min(P.V.Z, 0.);

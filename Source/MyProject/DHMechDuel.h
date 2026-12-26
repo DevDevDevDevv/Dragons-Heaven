@@ -129,11 +129,11 @@ struct FDHDuelRules
 	UPROPERTY() float CaughtChance = 0.12f;
 
 	// ---- the struggle
-	UPROPERTY() float BindTime = 0.16f;
+	UPROPERTY() float BindTime = 0.12f;
 	/** After it whoever is ahead has won; and nobody has won sooner than this. */
 	UPROPERTY() float StruggleTime = 0.90f;
 	UPROPERTY() float ClashLeast = 0.60f;
-	/** Seconds both stand quite still as they meet, and at every push. */
+	/** Seconds both stand quite still as steel meets steel, and at every push. */
 	UPROPERTY() float ClashStop = 0.05f;
 	UPROPERTY() float TickStop = 0.017f;
 	/** Of the speed they brought with them, what the two slide on with together; how fast at most; how soon it runs out by the second. */
@@ -168,11 +168,20 @@ struct FDHDuelRules
 	// ---- how it is shown
 	UPROPERTY() float ViewIn = 0.10f;
 	UPROPERTY() float ViewOut = 0.25f;
-	UPROPERTY() float ViewFov = 40.f;
-	/** Degrees off the beam, towards the back of the pilot's own machine. */
-	UPROPERTY() float ViewTurn = 16.f;
-	/** How far below the point where they are locked the eye is, in cm. */
-	UPROPERTY() float ViewLow = 250.f;
+	/** A clash is no cut: the eye stays behind the pilot's own shoulder. Its angle of view times this, within these limits. */
+	UPROPERTY() float ViewPunch = 0.68f;
+	UPROPERTY() float ViewLeast = 46.f;
+	UPROPERTY() float ViewMost = 60.f;
+	/** Of its distance to the point where they are locked, what is left. */
+	UPROPERTY() float ViewNear = 0.90f;
+	/** Degrees off the line between the two, on the side of the shoulder it looks over; and by how much it may step aside for that at most. */
+	UPROPERTY() float ViewTurn = 36.f;
+	UPROPERTY() float ViewStep = 18.f;
+	/** Degrees it turns away from that line at most to look at the point, and how much of its height it gives up for it. */
+	UPROPERTY() float ViewAside = 30.f;
+	UPROPERTY() float ViewLow = 0.80f;
+	/** How far towards the eye they are locked, in cm, so that the pilot's own shoulder does not hide it. */
+	UPROPERTY() float PointAside = 280.f;
 	/** Of the far desert behind a clash: how much of its colour goes, how much paper comes over it. */
 	UPROPERTY() float WashDull = 0.28f;
 	UPROPERTY() float WashVeil = 0.40f;

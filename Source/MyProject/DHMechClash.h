@@ -44,8 +44,8 @@ struct FDHClash
 	/** How fast the two of them slide over the ground together, and how far that is in one frame. */
 	FVector Going = FVector::ZeroVector, Ahead = FVector::ZeroVector;
 	bool bBlades = false;
-	/** From which side it is watched. */
-	float SideOf = 1.f, Orbit = 0.f;
+	/** Where the point goes so that the pilot who looks on can see it past his own shoulder. */
+	FVector Aside = FVector::ZeroVector;
 
 private:
 	void End(UDHMechDuel* Winner, UDHMechDuel* Loser);
@@ -63,5 +63,5 @@ private:
 	float Heave[2] = {0.f, 0.f};
 	FVector Drift = FVector::ZeroVector;
 	double Began = 0., Until = 0.;
-	bool bFrozen = false;
+	bool bFrozen = false, bMet = false, bStruck = false;
 };

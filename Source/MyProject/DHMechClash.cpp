@@ -66,20 +66,9 @@ bool FDHClash::Begin(UDHMechDuel* One, UDHMechDuel* Two, const FVector& At, floa
 	{
 		UCharacterMovementComponent* M = D->Mech->GetCharacterMovement();
 		M->Velocity = FVector(C->Drift.X, C->Drift.Y, M->Velocity.Z);
-		if (APlayerController* Pilot = Cast<APlayerController>(D->Mech->GetController()))
-		{
-			// when the view comes back it stands behind the machine and looks at the other one
-			FRotator Look = Pilot->GetControlRotation();
-			Look.Yaw = C->WayOf(D).Rotation().Yaw;
-			Pilot->SetControlRotation(Look);
-		}
 		D->Mech->Back.V -= 160.f;
 		D->Mech->Knees.V -= 160.f;
 	}
-	One->Sound(TEXT("SW_DH_ClashHit"), TEXT("SW_DH_Clash"), At, 1.f, C->bBlades ? 0.9f : 0.7f);
-	C->Flash(1.f, 1.f);
-	FDHStock::Shake(One, At, FMath::Min(0.9f * InPower, 1.6f), 8000.f);
-	C->Freeze(R.ClashStop);
 	return true;
 }
 
@@ -142,7 +131,7 @@ void FDHClash::Flash(float Size, float Grit) const
 	{
 		// a little towards whoever looks on, so that the star stands before the steel and not behind it
 		const APlayerCameraManager* Eye = UGameplayStatics::GetPlayerCameraManager(One, 0);
-		One->Effect(TEXT("NS_DH_ClashCore"), Eye ? At + (Eye->GetCameraLocation() - At).GetClampedToMaxSize(170.) : At, FVector::UpVector, Size);
+		One->Effect(TEXT("NS_DH_ClashCore"), Eye ? At + (Eye->GetCameraLocation() - At).GetClampedToMaxSize(260.) : At, FVector::UpVector, Size);
 	}
 	if (Grit > 0.f)
 	{
@@ -201,18 +190,20 @@ void FDHClash::Step(float DeltaTime)
 	{
 		Thaw();
 	}
-	Bound = FMath::SmoothStep(0.f, 1.f, (Seconds - R.ClashStop * 0.5f) / FMath::Max(R.BindTime, 0.05f));
+	Bound = FMath::SmoothStep(0.f, 1.f, Seconds / FMath::Max(R.BindTime, 0.05f));
 	Pulse = FMath::Max(Pulse - Real * 5.f, 0.f);
 	Tick = FMath::Max(Tick - Real * 9.f, 0.f);
 	for (UDHMechDuel* D : {One, Two})
 	{
 		D->Pressed += D->Bidden == TEXT("mash") ? 7.f * Real : 0.f;		// a test's thumb
 	}
+	bool bNow = false;
 	if (Phase == EPhase::Bind)
 	{
 		if (Seconds >= R.BindTime)
 		{
 			Phase = EPhase::Struggle;
+			bNow = true;
 		}
 	}
 	else
@@ -250,12 +241,21 @@ void FDHClash::Step(float DeltaTime)
 	Met += Ahead;
 	// whoever gains ground takes it: the point where they are locked wanders, and both have to step after it
 	Pushed += (Balance - Pushed) * (1.f - FMath::Exp(-7.f * DeltaTime));
-	const FVector Rest = Middle + Axis * Pushed * 95.f - FVector(0, 0, 22.f * FMath::Abs(Pushed));
+	const FVector Rest = Middle + Aside + Axis * Pushed * 95.f - FVector(0, 0, 22.f * FMath::Abs(Pushed));
 	const float N = Seconds * 13.f + Seed;
 	const FVector Tremble = FVector(FMath::PerlinNoise1D(N), FMath::PerlinNoise1D(N + 31.f), FMath::PerlinNoise1D(N + 67.f)) * (3.f + 5.f * Pulse);
 	Point = FMath::Lerp(Met, Rest, Bound) + Tremble * Bound;
 
-	// ---- steel on steel
+	// ---- steel on steel. The first time it is heard, seen and felt only when it really touches: one picture later, when both have come to the point
+	if (bMet && !bStruck)
+	{
+		bStruck = true;
+		One->Sound(TEXT("SW_DH_ClashHit"), TEXT("SW_DH_Clash"), Point, 1.f, bBlades ? 0.9f : 0.7f);
+		Flash(1.f, 1.f);
+		FDHStock::Shake(One, Point, FMath::Min(0.9f * Power, 1.6f), 8000.f);
+		Freeze(R.ClashStop);
+	}
+	bMet |= bNow;
 	NextSpark -= Real;
 	if (NextSpark <= 0.f)
 	{

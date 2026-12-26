@@ -5,6 +5,7 @@ a: rushes in, clashes, wins, strikes after. b: boosts out of a clash with the Th
 Pictures: Saved/Screenshots/WindowsEditor/film_<scene>_*.png, sound: Saved/BouncedWavFiles/sound/film_<scene>.wav. cf_film.py makes the mp4."""
 import ctypes
 import glob
+import json
 import os
 import time
 import unreal
@@ -163,3 +164,50 @@ def film(k):
 
 def sound(k):
     _scene(k, False)
+
+
+DATA = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()) + 'DragonsHeaven/Data/mechduel.json'
+
+
+def views(ways, foes=('Tollkeeper', 'Thresher'), at=(.75, 1.4, 2.1)):
+    """the same clash looked at in several ways: ways is a list of rules to change (ViewTurn, PointAside and so on), only for this test.
+    Pictures: view_<way>_<foe>_<moment>"""
+    old = open(DATA, encoding='utf-8').read()
+    M = d.M
+
+    def rule(way):
+        def f():
+            j = json.loads(old)
+            j['Rules'].update(way)
+            open(DATA, 'w', encoding='utf-8', newline='').write(json.dumps(j))
+            p.cmd('dh.DuelReload')
+        return f
+
+    def back():
+        open(DATA, 'w', encoding='utf-8', newline='').write(old)
+        p.cmd('dh.DuelReload')
+
+    def seat():
+        p.me().set_actor_location(unreal.Vector(d.AT[0], d.AT[1], d.ground(*d.AT) + p.me().capsule_component.get_scaled_capsule_half_height() + 30), False, True)
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-6, yaw=0))
+
+    def there(foe):
+        def f():
+            if M.get('b'):
+                M['b'].destroy_actor()
+            m = p.bench().spawn_mech(d.KIND[foe], 1)
+            x, y = p.me().get_actor_location().x + 1080, p.me().get_actor_location().y
+            m.set_actor_location_and_rotation(unreal.Vector(x, y, d.ground(x, y) + m.capsule_component.get_scaled_capsule_half_height() + 20), unreal.Rotator(roll=0, pitch=0, yaw=180), False, True)
+            m.duel.set_editor_property('bPuppet', True)
+            M.update(a=p.me(), b=m)
+            d.near(p.me(), m, 330)
+            p.bench().set_invulnerable(True)
+        return f
+    M.clear()
+    s, t = [(2.4, lambda: p.me().set_actor_location(unreal.Vector(d.AT[0], d.AT[1], d.ground(*d.AT) + 150), False, True)), (3.4, p.board(d.KIND['Castellan'])), (4.5, d.clash(1))], 5.0
+    for i, way in enumerate(ways):
+        for foe in foes:
+            s += [(t, rule(way)), (t, seat), (t + .1, there(foe)), (t + 1.5, p.look_at(lambda: M['b'], 60)), (t + 1.88, lambda: M['a'].duel.bid('lock', 1400)), (t + 1.9, lambda: d.tell(d.state('a'))), (t + 1.92, lambda: p.cmd('slomo 0.3'))]
+            s += [(t + 1.9 + q, p.shot('view_%d_%s_%d' % (i, foe, n))) for n, q in enumerate(at)] + [(t + 1.9 + max(at) + .05, lambda: p.cmd('slomo 1'))]
+            t += 5
+    d.w.go(sorted(s + [(t, back), (t, d.clash(-1)), (t + .1, M.clear)], key=lambda x: x[0]))
