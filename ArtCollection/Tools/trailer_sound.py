@@ -47,7 +47,7 @@ def place(dst, x, at, g=1., pan=0.):
 
 
 # ---------------------------------------------------------------- the music
-# D minor, two bars a chord: D, B flat, G minor, A; the tune is of fourths and fifths, a horn over the dunes
+# D minor, a bar a chord: D, B flat, G minor, A; the tune is of fourths and fifths, a horn over the dunes
 CH = [(38, (50, 57, 62, 65)), (34, (50, 58, 62, 65)), (31, (50, 55, 58, 67)), (33, (52, 57, 61, 64))]
 TUNE = [(0, 62, 1.5), (1.5, 69, .5), (2, 67, 1), (3, 65, 1), (4, 70, 2.5), (6.5, 69, .5), (7, 65, 1), (8, 67, 1.5), (9.5, 70, .5), (10, 74, 1.5), (11.5, 72, .5), (12, 69, 3), (15, 64, 1)]
 M = np.zeros((2, N(LONG + 6)))
@@ -56,7 +56,7 @@ WET = np.zeros((2, N(LONG + 6)))
 
 
 def chord(bar):
-    return CH[int(bar // 2) % 4]
+    return CH[int(bar) % 4]
 
 
 def drone(b0, b1):
@@ -75,12 +75,12 @@ def wind(b0, b1):
 
 
 def pad(b0, b1, g=.34):
-    for b in np.arange(b0, b1, 2):
-        s = min(2, b1 - b) * BAR + .5
+    for b in np.arange(b0, b1):
+        s = min(1, b1 - b) * BAR + .5
         root_, ns = chord(b)
         x = sum(saw(s, note(n), .008, 5, n) for n in ns)
         x = two(lambda q: moving(q, 500 + 1700 * np.clip(T(s) / s, 0, 1) ** 1.5), x)
-        place(M, x * shape(s, .5, .6), b * BAR, g)
+        place(M, x * shape(s, .3, .5), b * BAR, g)
         place(WET, x * shape(s, .5, .6), b * BAR, g * .5)
 
 
@@ -95,11 +95,11 @@ def pulse(b0, b1, g=.62):
 
 
 def horn(b0, b1, up=0, g=.5):
-    k = 0
-    while b0 + k * 4 < b1:
+    k = int(b0 // 4)                                         # the tune goes with the chords, wherever it comes in
+    while k * 4 < b1:
         for at, n, long in TUNE:
-            t = (b0 + k * 4) * BAR + at * BEAT
-            if t >= b1 * BAR - .01:
+            t = k * 4 * BAR + at * BEAT
+            if t >= b1 * BAR - .01 or t < b0 * BAR - .01:
                 continue
             s = long * BEAT + .25
             v = 1 + .004 * np.sin(2 * np.pi * 5.2 * T(s)) * np.clip(T(s) / .5 - .4, 0, 1)

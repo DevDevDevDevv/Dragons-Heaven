@@ -22,6 +22,7 @@ from dh_watch_test import go, press
 
 FPS = 30
 W, H = 1920, 804
+SIZES = dict(film=(1920, 804), wide=(2560, 1440), up=(810, 1440))            # up: written as 1080 x 1920, the window itself may not be higher than the screen
 V = unreal.Vector
 OPEN = (0., -40000.)
 M = d.M
@@ -157,8 +158,12 @@ def _whole():
         press('F11')()
 
 
-def _film(k, every, preset=None):
-    c = C[k]() if callable(C[k]) else C[k]
+def _film(k, every, preset=None, size='film'):
+    c = dict(C[k]() if callable(C[k]) else C[k])
+    if size == 'up' and c.get('camup'):
+        c['cam'] = c['camup']
+    if size != 'film':
+        k += '_' + size
     F.clear()
     F.update(k=k, n=0, on=False, next=0, free=0., log={})
     keys, do = c.get('keys', []), sorted(c.get('do', []), key=lambda s: s[0])
@@ -222,12 +227,12 @@ def _film(k, every, preset=None):
                 F.update(next=F['next'] + 1, free=time.time() + n)
                 tell('%s for %.2f, %.0f cm/s' % (what, secs, p.me().get_velocity().length()))
         if F['n'] % every == 0:
-            p.cmd('shot filename=tr_%s_%04d' % (k, F['n']))
+            p.cmd(('HighResShot 1080x1920 filename=tr_%s_%04d' if size == 'up' else 'shot filename=tr_%s_%04d') % (k, F['n']))
         F['n'] += 1
         if F['n'] == 6:
             F.update(wall=time.time() - (time.time() - F['wall']) * .5)
 
-    for f in glob.glob(cf.SHOTS + 'tr_%s_*' % k):
+    for f in glob.glob(cf.SHOTS + 'tr_%s_[0-9]*' % k):
         os.remove(f)
     s = [(.2, lambda: p.cmd('DisableAllScreenMessages')), (.3, lambda: p.cmd('dh.Music 0')), (.4, lambda: p.cmd('dh.DaySpeed 0')), (.5, lambda: p.cmd('dh.Hour %s' % c.get('hour', 17.4))),
          (.6, lambda: p.bench().set_invulnerable(True)), (.7, lambda: p.bench().set_editor_property('bShowHealth', False)), (.8, lambda: p.sub(unreal.DHConvoySubsystem).set_editor_property('bQuiet', True)),
@@ -243,9 +248,12 @@ def _film(k, every, preset=None):
     go(sorted(s, key=lambda x: x[0]))
 
 
-def take(k, every=1, preset=None):
+def take(k, every=1, preset=None, size='film'):
+    """size: film, wide or up (upright, for telephones). wide and up get names of their own: tr_<scene>_wide_0000.png. A scene may have a camera of its own for up: 'camup'"""
     def f():
-        _film(k, every, preset)
+        global W, H
+        W, H = SIZES[size]
+        _film(k, every, preset, size)
     f.long = 900 if every == 1 else 150
     return f
 
@@ -410,7 +418,7 @@ C['hunt'] = _hunt
 C['rise'] = walk('Castellan', lambda t, at, y: (beside(at, 180, 950, 330 - 200 * ease(t, 0, 6), mix(-480, 330, ease(t, .3, 6))) + hand(t, 4), at + V(0, 0, mix(-420, 330, ease(t, .3, 5.5))), 50, 0), 180, [('W', .2, 5.)], 7., 17.5, (9000., -40000.))
 C['boost'] = walk('Courser', lambda t, at, y: (beside(at, 90, mix(700, -900, ease(t, .5, 5)), -2100, mix(-250, 60, ease(t, 0, 5))) + hand(t, 10), at + V(0, 150, 40), 48, 0), 90, [('W+LeftShift', .3, 30.)], 6., 17.4, (-2000., -60000.))
 C['boost2'] = walk('Courser', lambda t, at, y: (at + V(-2000, mix(900, -500, ease(t, .5, 5)), mix(-330, -100, ease(t, 0, 5))) + hand(t, 10), at + V(0, 150, 40), 48, 0), 90, [('W+LeftShift', .3, 30.)], 6., 17.3, (-2000., -60000.))
-C['away'] = walk('Castellan', lambda t, at, y: (beside(at, 0, mix(-1500, -1900, ease(t, 1, 6)), 420, -330) + hand(t, 9), at + V(500, 0, 60), 58, 0), 0, [('W+LeftShift', .5, 30.)], 6., 18.6)
+C['away'] = walk('Castellan', lambda t, at, y: (beside(at, 0, mix(700, -500, ease(t, .5, 6)), mix(-1700, -2300, ease(t, 1, 6)), mix(-320, 60, ease(t, 1.5, 6))) + hand(t, 9), at + V(150, 0, 60), 58, 0), 0, [('W+LeftShift', .5, 30.)], 6., 18.6)
 C['rush'] = pair('Castellan', 'Tollkeeper', 3300, lambda t, m, a, b: (V(m.x + mix(-900, 300, ease(t, 0, 4)), m.y - mix(2900, 1500, ease(t, .5, 3.2)), m.z - 330) + hand(t, 8), m + V(0, 0, 130), 56, 0),
                  [(.6, lambda: [q.duel.bid('strike', 2.2) for q in (M['a'], M['b'])]), (3.2, lambda: M['a'].duel.bid('mash', 2.))], 6.5, 8.2, clash=1)
 C['blows'] = pair('Castellan', 'Thresher', 330, lambda t, m, a, b: (m + way(200 + 70 * ease(t, 0, 6)) * 1500 + V(0, 0, -260 + 200 * ease(t, 2, 6)) + hand(t, 9), m + V(0, 0, 120), 58, 0),
@@ -427,6 +435,8 @@ def _battle():
     S = {}
 
     def look(t):
+        if t > 3.2:
+            t = 3.2 + (t - 3.2) * .6
         q = [m for m in unreal.GameplayStatics.get_all_actors_of_class(p.world(), unreal.DHMech) if not m.is_wrecked()]
         if 'me' not in S:
             S['me'] = [m for m in q if 'Castellan' in m.get_name()][0]
@@ -539,6 +549,7 @@ def _brawl(units, hour, at, cam, long=9., health=70., every=.36, full=4.):
 
         def lay():
             o = p.me().get_actor_location()
+            p.me().get_component_by_class(unreal.DHVitalsComponent).set_max_health(1e5, True)
             for i, u in enumerate(units):
                 a = math.radians(-100 + 200 * (i + .5) / len(units))
                 x, y = o.x + 430 * math.cos(a), o.y + 430 * math.sin(a)
@@ -585,8 +596,8 @@ def _brawl(units, hour, at, cam, long=9., health=70., every=.36, full=4.):
     return f
 
 
-C['brawl'] = _brawl(['Raider', 'Raider', 'Bruiser', 'Raider', 'RaiderChief'], 17.4, OPEN, lambda t, at: (at + way(205 - 9 * t) * mix(620, 470, ease(t, 0, 6)) + V(0, 0, mix(-50, 40, ease(t, 2, 8))) + hand(t, 9), at + V(0, 0, 10), 48, 0))
-C['brawlday'] = _brawl(['Raider', 'Bruiser', 'Raider', 'Heron', 'Raider', 'Bruiser'], 9.3, (2000., -52000.), lambda t, at: (at + way(150 + 12 * t) * 560 + V(0, 0, mix(150, -30, ease(t, 1, 6))) + hand(t, 9), at + V(0, 0, 10), 50, 0))
+C['brawl'] = _brawl(['Raider', 'Raider', 'RaiderChief', 'Raider', 'Raider'], 17.4, OPEN, lambda t, at: (at + way(198 - 5 * t) * mix(640, 540, ease(t, 0, 6)) + V(0, 0, mix(-50, 60, ease(t, 2, 8))) + hand(t, 9), at + V(0, 0, 10), 46, 0), health=48.)
+C['brawlday'] = _brawl(['Raider', 'Raider', 'RaiderChief', 'Raider', 'Raider', 'Raider'], 9.3, (2000., -52000.), lambda t, at: (at + way(150 + 12 * t) * 620 + V(0, 0, mix(190, 40, ease(t, 1, 6))) + hand(t, 9), at + V(0, 0, 10), 48, 0), health=48.)
 
 
 def _shoot(gun, units, hour, at, cam, keys, long=8.):
@@ -622,16 +633,135 @@ def _shoot(gun, units, hour, at, cam, keys, long=8.):
                     S['foe'] = min(q, key=lambda a: (a.get_actor_location() - p.me().get_actor_location()).length())
                 e = unreal.GameplayStatics.get_player_camera_manager(p.world(), 0).get_camera_location() if False else p.me().get_actor_location() + V(0, 0, 55)
                 p.pc().set_control_rotation(unreal.MathLibrary.find_look_at_rotation(e, S['foe'].get_actor_location() + V(0, 0, 25)))
+                # the shots start from the player's own eye, which is the film's camera here and beside her: what would have hit is given by hand
+                if any(a + .5 < t < a + b for _, a, b in keys) and t - S.get('hit', 0.) > .42:
+                    S['hit'] = t
+                    h = unreal.DHHit()
+                    w = (S['foe'].get_actor_location() - p.me().get_actor_location()).normal()
+                    for k_, v_ in (('damage', 17.), ('stagger', .5), ('direction', w)):
+                        h.set_editor_property(k_, v_)
+                    S['foe'].vitals.apply_hit(h)
 
         def look(t):
             return cam(t, me()[0])
-        return dict(hour=hour, begin=[(2.0, p.on_foot), (2.6, stand(at[0], at[1], 0.)), (3.2, lambda: ar.ar().grant(gun)), (3.5, ar.draw(gun)), (4.6, lay)], wait=1.6, long=long, each=each, cam=look, keys=keys)
+        return dict(hour=hour, begin=[(2.0, p.on_foot), (2.6, stand(at[0], at[1], 0.)), (3.0, lambda: p.me().get_component_by_class(unreal.DHVitalsComponent).set_max_health(1e5, True)), (3.2, lambda: ar.ar().grant(gun)), (3.5, ar.draw(gun)), (4.6, lay)], wait=1.6, long=long, each=each, cam=look, keys=keys)
     return f
 
 
-C['shoot'] = _shoot('Courier', ['RaiderGun', 'RaiderShot', 'RaiderGun', 'RaiderGun', 'Raider'], 17.35, OPEN,
+C['shoot'] = _shoot('Levy', ['RaiderGun', 'RaiderShot', 'RaiderGun', 'RaiderGun', 'RaiderGun'], 17.35, OPEN,
                     lambda t, at: (at + V(mix(-330, -230, ease(t, 0, 6)), mix(170, -150, ease(t, 1, 7)), 10) + hand(t, 6), at + V(700, 0, 30), 52, 0),
                     [('RightMouseButton+LeftMouseButton', .2, 2.2), ('RightMouseButton+LeftMouseButton+D', 2.6, 2.2), ('RightMouseButton+LeftMouseButton+A', 5., 3.)])
-C['shootday'] = _shoot('Dromedary', ['RaiderGun', 'RaiderGun', 'RaiderShot', 'RaiderGun'], 9.3, (2000., -52000.),
+C['shootday'] = _shoot('Levy', ['RaiderGun', 'RaiderGun', 'RaiderShot', 'RaiderGun'], 9.3, (2000., -52000.),
                        lambda t, at: (at + V(mix(420, 300, ease(t, 0, 6)), mix(-330, 60, ease(t, .5, 7)), -20) + hand(t, 6), at + V(0, 0, 32), 46, 0),
                        [('RightMouseButton+LeftMouseButton', .2, 2.2), ('RightMouseButton+LeftMouseButton+A', 2.6, 2.2), ('RightMouseButton+LeftMouseButton+D', 5., 3.)])
+
+
+# ---------------------------------------------------------------- the first video of the open world (V1 to V12 of the capture list), places in metres off the map
+def gm(x, y, up=0.):
+    return V(x * 100, y * 100, d.ground(x * 100, y * 100) + up)
+
+
+def still(eye_, to, long, hour, at, fov=50., go=(0., 0., 0.), clock=None, begin=(), **more):
+    """a camera on a stand or on a slow rail: eye_ and to are (x, y, up in cm) in metres off the map, go in cm a second, clock (from, to) lets the hours pass"""
+    def f():
+        S = {}
+
+        def look(t):
+            if not S:
+                S.update(e=gm(*eye_), to=gm(*to))
+            return S['e'] + V(*go) * t, S['to'], fov, 0
+        c = dict(more, hour=clock[0] if clock else hour, begin=[(2.0, p.on_foot), (2.6, stand(at[0] * 100, at[1] * 100, 0.))] + list(begin), wait=5., long=long, cam=look)
+        if clock:
+            c['each'] = lambda t: p.sub(unreal.DHSkySubsystem).set_hour(clock[0] + (clock[1] - clock[0]) * min(max((t - 3.) / (long - 6.), 0.), 1.))
+        return c
+    return f
+
+
+BEHIND = lambda t, at, y: (beside(at, y, mix(-950, -1250, ease(t, 0, 16)), 130, mix(190, 330, ease(t, 0, 16))) + hand(t, 6), beside(at, y, 1500, 0, 90), 54, 0)
+BESIDE = lambda t, at, y: (beside(at, y, mix(700, -300, ease(t, 1, 11)), mix(-1500, -1000, ease(t, 0, 11)), mix(330, 120, ease(t, 0, 10))) + hand(t, 6), beside(at, y, 250, 0, 60), 50, 0)
+C['v1_sand'] = drive(BEHIND, 90, RIDE, 24., 9.5, (-330000., 170000.))
+C['v2_rim'] = still((-1835, -560, 260), (1400, 30, 6000), 16., 9.2, (-1850, -545), 40., (150., 25., 14.))
+C['v4_dunes'] = drive(BESIDE, 65, RIDE, 14., 9.5, (-280000., -150000.))
+C['v4_canyon'] = drive(BESIDE, -120, RIDE, 14., 11.5, (-123000., 20000.))
+C['v4_mesas'] = drive(BESIDE, 40, RIDE, 14., 9.5, (168000., -180000.))
+C['v4_valley'] = drive(BESIDE, 10, RIDE, 14., 9.5, (30000., 215000.))
+C['v4_mountains'] = drive(BESIDE, -150, RIDE, 14., 9.5, (-82000., -260000.))
+C['v5_needle'] = drive(BEHIND, -51, RIDE, 22., 16.3, (-300000., -10000.))
+C['v6_whale'] = drive(BEHIND, 180, [('W+LeftShift', .1, 12.), ('S', 13., 2.5)], 20., 9.6, (-262000., -62200.))
+C['v6_fingers'] = drive(BEHIND, 0, [('W+LeftShift', .1, 11.), ('S', 12., 2.5)], 20., 16.6, (246000., -25700.))
+
+
+def _storm():
+    """the wall of a sandstorm stands far off, comes, goes over a mech and on"""
+    me = Follow(p.me, .3, .6)
+    face = 74.9 - 180.                                       # it comes from there (dh_storm_test)
+
+    def look(t):
+        at, _ = me()
+        return at - way(face) * 2300 + way(face + 90) * 900 + V(0, 0, -250) + hand(t, 6), at + way(face) * 1500 + V(0, 0, 350), 58, 0
+    return dict(hour=9.5, begin=in_mech('Castellan', (0., -40000.), face) + [(8., lambda: p.cmd('dh.Storm 1 1400'))], wait=3., long=34., cam=look, keys=[('W', 2., 30.)])
+
+
+C['v10_storm'] = _storm
+C['v9_day'] = still((200, -330, 420), (1400, 30, 9000), 30., 5., (190, -335), 52., clock=(5.1, 21.))
+C['p1_thumb'] = still((-1835, -560, 700), (900, -120, 0), 2., 16.6, (-1850, -545), 46.)
+
+
+def _campday():
+    """the raiders' camp by day from high ground, a long lens, nobody has seen her"""
+    c = _camp()
+    S = {}
+
+    def look(t):
+        if 'at' not in S:
+            E_ = p.sub(unreal.DHEncounterSubsystem)
+            q = min((E_.where_is('Camp_0_%d' % n) for n in range(9)), key=lambda q: (q - p.me().get_actor_location()).length() if q.x or q.y else 1e9)
+            S['at'] = V(q.x, q.y, d.ground(q.x, q.y))
+            # the highest ground 90 to 150 m off is the ridge
+            S['eye'] = max((V(q.x + r * math.cos(a), q.y + r * math.sin(a), d.ground(q.x + r * math.cos(a), q.y + r * math.sin(a)) + 220) for r in (9000, 12000, 15000) for a in [i * math.pi / 12 for i in range(24)]), key=lambda v: v.z)
+            tell('ridge %.0f m off, %.0f m above' % ((S['eye'] - S['at']).length() / 100, (S['eye'].z - S['at'].z) / 100))
+        return S['eye'] + hand(t, 4), S['at'] + V(0, 0, 150), 20, 0
+    return dict(c, hour=16.4, long=16., cam=look)
+
+
+C['v7_camp'] = _campday
+CITY = lambda x, y: (1400 + x, 30 + y)
+
+
+def v11(k, eye_, to, long, hour, at, fov=52., go=(0., 0., 0.), **more):
+    C['v11_' + k] = still(CITY(*eye_[:2]) + (eye_[2],), CITY(*to[:2]) + (to[2],), long, hour, CITY(*at), fov, go, **more)
+
+
+C['v11_gate'] = foot(lambda t, at, y: (beside(at, y, -520, mix(170, 60, ease(t, 0, 10)), mix(110, 70, ease(t, 0, 10))) + hand(t, 6), beside(at, y, 500, 0, 90), 58, 0), 0, 14., 9.5, (87500., 3000.))
+v11('tram', (-262, -66, 260), (-228, -84, 1300), 16., 10., (-275, -60), 58.)
+v11('market', (-170, 104, 190), (-130, 84, 150), 14., 10.5, (-182, 108), 50., (45., -18., 0.))
+v11('lamps', (-172, 60, 230), (-130, 96, 260), 14., 20., (-184, 54), 54., (30., 12., 6.))
+
+
+def _army():
+    """a convoy of the army: first only dust on the horizon, then the machines go by"""
+    B = lambda: p.sub(unreal.DHConvoySubsystem)
+    S = {}
+
+    def call():
+        B().clear()
+        S['id'] = B().call('Empire', 520., 9)
+
+    def first():
+        S['was'] = (B().where_is(S['id']), now())
+
+    def look(t):
+        at = B().where_is(S['id'])
+        if 'eye' not in S:
+            v = (at - S['was'][0]) * (1. / max(now() - S['was'][1], .01))
+            v.z = 0
+            w = v.normal()
+            e = at + w * v.length() * 19. + V(-w.y, w.x, 0) * 1500
+            S.update(eye=V(e.x, e.y, d.ground(e.x, e.y) + 170), w=w, at=at)
+            tell('%.0f cm/s' % v.length())
+        S['at'] = S['at'] + (at + V(0, 0, 80) - S['at']) * .1
+        return S['eye'], S['at'], mix(54, 26, ease((S['at'] - S['eye']).length(), 3000, 16000)), 0
+    return dict(hour=9.8, begin=[(2.4, stand(-26000., -40000., 0.)), (4., call), (6., first)], wait=2., long=26., cam=look)
+
+
+C['v8_army'] = _army

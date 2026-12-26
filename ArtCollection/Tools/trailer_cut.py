@@ -32,7 +32,7 @@ def write(path, frames, rate, sound):
 
 
 def roll(k, first=0, last=None):
-    pics = sorted(glob.glob(os.path.join(root, 'Saved', 'Screenshots', 'WindowsEditor', 'tr_%s_*.png' % k)))
+    pics = sorted(glob.glob(os.path.join(root, 'Saved', 'Screenshots', 'WindowsEditor', 'tr_%s_[0-9]*.png' % k)))
     size = [os.path.getsize(q) for q in pics]
     dims = bpy.data.images.load(pics[len(pics) // 2]).size[:]
     # now and then a picture shows the editor's own window instead of the game: found by its shape or by being much smaller than those beside it
@@ -45,6 +45,7 @@ def roll(k, first=0, last=None):
         if wh != tuple(dims) or size[i] < near[len(near) // 2] * .6:
             bad.append(i)
             pics[i] = pics[i - 1]
+    S.render.resolution_x, S.render.resolution_y = dims[0] // 2 * 2, dims[1] // 2 * 2
     print(k, len(pics), 'pictures', tuple(dims), 'of the editor, left out:', bad)
     pics = pics[first:last]
     s = S.new_image('p', pics[0], 1, 1, fit_method='FILL')
