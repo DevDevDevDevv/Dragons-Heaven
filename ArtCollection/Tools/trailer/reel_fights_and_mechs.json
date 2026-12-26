@@ -1,0 +1,71 @@
+{
+ "rate": "HIGH",
+ "small": 50,
+ "shots": [
+  {
+   "film": "brawl",
+   "from": 0.3,
+   "secs": 8.65
+  },
+  {
+   "film": "brawlday",
+   "from": 0.3,
+   "secs": 8.65
+  },
+  {
+   "film": "shoot",
+   "from": 0.6,
+   "secs": 7.35
+  },
+  {
+   "film": "shootday",
+   "from": 4.2,
+   "secs": 3.75
+  },
+  {
+   "film": "rise",
+   "from": 0,
+   "secs": 6.95
+  },
+  {
+   "film": "dune",
+   "from": 0.2,
+   "secs": 4.25
+  },
+  {
+   "film": "rush",
+   "from": 0.6,
+   "secs": 2.75
+  },
+  {
+   "film": "blows",
+   "from": 1.2,
+   "secs": 5.15
+  },
+  {
+   "film": "guns",
+   "from": 0.6,
+   "secs": 4.75
+  },
+  {
+   "film": "battle",
+   "from": 0.2,
+   "secs": 9.75
+  },
+  {
+   "film": "end",
+   "from": 0.2,
+   "secs": 7.15
+  },
+  {
+   "film": "away",
+   "from": 0.3,
+   "secs": 5.55
+  },
+  {
+   "film": "camp",
+   "from": 0,
+   "secs": 7.95
+  }
+ ]
+}

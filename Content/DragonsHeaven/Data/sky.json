@@ -13,8 +13,8 @@
   ],
 
   "keys": [
-    { "hour": 0,    "night": 1,    "lit": "8EAAF2", "shadow": "566AA8", "haze": "3A4B7A", "hazeSun": "4A6294", "dust": "303E64", "zenith": "0D1740", "mid": "16285A", "horizon": "2E4674", "glow": "3A5688", "cloud": "56689A", "band": "24406C", "fx": "7484B4" },
-    { "hour": 4.4,  "night": 1,    "lit": "8EAAF2", "shadow": "566AA8", "haze": "3A4B7A", "hazeSun": "4A6294", "dust": "303E64", "zenith": "0D1740", "mid": "16285A", "horizon": "2E4674", "glow": "3A5688", "cloud": "56689A", "band": "24406C", "fx": "7484B4" },
+    { "hour": 0,    "night": 1,    "lit": "83ABF8", "shadow": "566AA8", "haze": "3A4B7A", "hazeSun": "4A6294", "dust": "303E64", "zenith": "0D1740", "mid": "16285A", "horizon": "2E4674", "glow": "3A5688", "cloud": "56689A", "band": "24406C", "fx": "7484B4" },
+    { "hour": 4.4,  "night": 1,    "lit": "83ABF8", "shadow": "566AA8", "haze": "3A4B7A", "hazeSun": "4A6294", "dust": "303E64", "zenith": "0D1740", "mid": "16285A", "horizon": "2E4674", "glow": "3A5688", "cloud": "56689A", "band": "24406C", "fx": "7484B4" },
     { "hour": 5.3,  "night": 0.8,  "lit": "A4AEDA", "shadow": "7E84B2", "haze": "685C80", "hazeSun": "B07C80", "dust": "605478", "zenith": "101E46", "mid": "3E4C80", "horizon": "A87484", "glow": "9A5458", "cloud": "7A6C98", "band": "5C5C8C", "fx": "8486AC" },
     { "hour": 6.1,  "night": 0.3,  "lit": "FFBE94", "shadow": "9E92BC", "haze": "D09A92", "hazeSun": "FFB27C", "dust": "BE8E84", "zenith": "2A4C88", "mid": "8294BC", "horizon": "FFB48C", "glow": "FF9C60", "cloud": "F4B4A4", "band": "D8A8A8", "fx": "D8B4A8" },
     { "hour": 7.2,  "night": 0,    "lit": "FFE6C4", "shadow": "BEB0CC", "haze": "ECCCAC", "hazeSun": "FFDC9E", "dust": "E6C092", "zenith": "2A68AE", "mid": "7AAED0", "horizon": "F8DAB0", "glow": "FFD48C", "cloud": "FFE6D2", "band": "D4DCD0", "fx": "FCECD8" },
@@ -23,7 +23,7 @@
     { "hour": 16.8, "night": 0,    "lit": "FFDCA4", "shadow": "C6ACC8", "haze": "F0CC94", "hazeSun": "FFD07C", "dust": "E8BA7C", "zenith": "2C62A4", "mid": "88AFC4", "horizon": "F6D298", "glow": "FFC06A", "cloud": "FFE2BE", "band": "DCD2B4", "fx": "FCE0B8" },
     { "hour": 17.7, "night": 0.12, "lit": "FFAE6C", "shadow": "A48EBA", "haze": "E89C78", "hazeSun": "FFA24C", "dust": "DA9068", "zenith": "2C4684", "mid": "A2809C", "horizon": "F89A5A", "glow": "FF7C3A", "cloud": "F2A488", "band": "D88C84", "fx": "E8AC8C" },
     { "hour": 18.4, "night": 0.6,  "lit": "B6AAD6", "shadow": "8884B4", "haze": "8C6A88", "hazeSun": "CC7868", "dust": "7E6280", "zenith": "18285A", "mid": "4C4C84", "horizon": "BC6A6C", "glow": "A84844", "cloud": "8C7098", "band": "7C5C88", "fx": "9484A8" },
-    { "hour": 19.5, "night": 1,    "lit": "92AAF0", "shadow": "5C6EAA", "haze": "3E4E7E", "hazeSun": "4E6698", "dust": "34426A", "zenith": "0F1944", "mid": "182C5E", "horizon": "364C7A", "glow": "3C588A", "cloud": "5C6C9E", "band": "284472", "fx": "7888B8" },
-    { "hour": 24,   "night": 1,    "lit": "8EAAF2", "shadow": "566AA8", "haze": "3A4B7A", "hazeSun": "4A6294", "dust": "303E64", "zenith": "0D1740", "mid": "16285A", "horizon": "2E4674", "glow": "3A5688", "cloud": "56689A", "band": "24406C", "fx": "7484B4" }
+    { "hour": 19.5, "night": 1,    "lit": "87ABF6", "shadow": "5C6EAA", "haze": "3E4E7E", "hazeSun": "4E6698", "dust": "34426A", "zenith": "0F1944", "mid": "182C5E", "horizon": "364C7A", "glow": "3C588A", "cloud": "5C6C9E", "band": "284472", "fx": "7888B8" },
+    { "hour": 24,   "night": 1,    "lit": "83ABF8", "shadow": "566AA8", "haze": "3A4B7A", "hazeSun": "4A6294", "dust": "303E64", "zenith": "0D1740", "mid": "16285A", "horizon": "2E4674", "glow": "3A5688", "cloud": "56689A", "band": "24406C", "fx": "7484B4" }
   ]
 }

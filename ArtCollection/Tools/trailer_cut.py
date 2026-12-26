@@ -45,7 +45,7 @@ def roll(k, first=0, last=None):
         if wh != tuple(dims) or size[i] < near[len(near) // 2] * .6:
             bad.append(i)
             pics[i] = pics[i - 1]
-    S.render.resolution_x, S.render.resolution_y = dims[0] // 2 * 2, dims[1] // 2 * 2
+    r.resolution_x, r.resolution_y = dims[0] // 2 * 2, dims[1] // 2 * 2
     print(k, len(pics), 'pictures', tuple(dims), 'of the editor, left out:', bad)
     pics = pics[first:last]
     s = S.new_image('p', pics[0], 1, 1, fit_method='FILL')
@@ -54,7 +54,8 @@ def roll(k, first=0, last=None):
     write(os.path.join(ROLL, k + '.mp4'), len(pics), 'HIGH', False)
 
 
-def cut(name):
+def cut(name, share=False):
+    """share: a smaller file beside it, <name>_small.mp4, for the project folder (20 MB is the most it takes)"""
     J = json.load(open(os.path.join(root, 'ArtCollection', 'Tools', 'trailer', name + '.json'), encoding='utf-8'))
     at = 1
     for i, q in enumerate(J['shots']):
@@ -110,10 +111,12 @@ def cut(name):
     if os.path.exists(wav):
         t = S.new_sound('sound', wav, 8, 1)
         t.frame_final_duration = min(t.frame_final_duration, at - 1)
-    write(os.path.join(root, 'Saved', 'Films', name + '.mp4'), at - 1, J.get('rate', 'HIGH'), os.path.exists(wav))
+    if share:
+        r.resolution_percentage = J.get('small', 75)
+    write(os.path.join(root, 'Saved', 'Films', name + ('_small' if share else '') + '.mp4'), at - 1, J.get('small_rate', 'LOW') if share else J.get('rate', 'HIGH'), os.path.exists(wav))
 
 
 if a[0] == 'roll':
     roll(a[1], *(int(q) for q in a[2:4]))
 else:
-    cut(a[1])
+    cut(a[1], 'small' in a[2:])

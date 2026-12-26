@@ -1,0 +1,66 @@
+{
+ "rate": "HIGH",
+ "small": 54,
+ "shots": [
+  {
+   "film": "city",
+   "from": 0,
+   "secs": 7.95
+  },
+  {
+   "film": "run",
+   "from": 0.4,
+   "secs": 6.05
+  },
+  {
+   "film": "runday",
+   "from": 0.6,
+   "secs": 5.85
+  },
+  {
+   "film": "leap",
+   "from": 0.6,
+   "secs": 3.35
+  },
+  {
+   "film": "side",
+   "from": 1.45,
+   "secs": 4.9
+  },
+  {
+   "film": "front",
+   "from": 1.6,
+   "secs": 4.75
+  },
+  {
+   "film": "pass",
+   "from": 0.6,
+   "secs": 4.35
+  },
+  {
+   "film": "crane",
+   "from": 1.5,
+   "secs": 4.95
+  },
+  {
+   "film": "day",
+   "from": 2.6,
+   "secs": 3.75
+  },
+  {
+   "film": "convoy",
+   "from": 0.2,
+   "secs": 5.15
+  },
+  {
+   "film": "band",
+   "from": 1.2,
+   "secs": 3.15
+  },
+  {
+   "film": "hunt",
+   "from": 0.4,
+   "secs": 8.55
+  }
+ ]
+}

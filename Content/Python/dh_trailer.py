@@ -512,7 +512,7 @@ def _camp():
 
     def look(t):
         a = S['at']
-        return a + way(200 + 6 * t) * mix(3600, 2300, ease(t, 0, 8)) + V(0, 0, mix(700, 260, ease(t, 0, 7))), a + V(0, 0, 230), 48, 0
+        return a + way(214 + 5 * t) * mix(2600, 1500, ease(t, 0, 8)) + V(0, 0, mix(480, 170, ease(t, 0, 7))), a + V(0, 0, 190), 48, 0
     return dict(hour=20.2, begin=[(2.4, there), (6., lambda: stand(S['at'].x - 9000, S['at'].y, 0., 200)()), (14., again)], wait=3., long=8., cam=look)
 
 
@@ -765,3 +765,90 @@ def _army():
 
 
 C['v8_army'] = _army
+
+
+# ---------------------------------------------------------------- video 1, numbers of its storyboard. NOT TO BE FILMED before dev approves recording (26 December), test takes neither. Only 10 and 12 are dev's alone; 19 and 20 are spares
+def seen(eye_, to, fov, go=(0., 0., 0.), low=45., lens=None):
+    """a camera on a stand; eye_ and to in metres off the map and cm above the ground, go in cm a second; lens(t): another angle of view"""
+    S = {}
+
+    def cam(t, *_):
+        if not S:
+            S.update(e=gm(*eye_), to=gm(*to))
+        return S['e'] + V(*go) * t, S['to'], lens(t) if lens else fov, 0
+    return cam
+
+
+def watch(eye_, fov, up=60., soft=.08):
+    """a camera on a stand that turns after whoever moves"""
+    S = {}
+
+    def cam(t, at, y):
+        if not S:
+            S.update(e=gm(*eye_), to=at)
+        S['to'] = S['to'] + (at + V(0, 0, up) - S['to']) * soft
+        return S['e'], S['to'], fov, 0
+    return cam
+
+
+M100 = lambda *q: tuple(v * 100. for v in q)
+NEEDLE = (-2440, -800)
+C['s01'] = foot(lambda t, at, y: (beside(at, y, -1200, 420, -20 + 200 * ease(t, 4, 11)), beside(at, y, 3000, 420, 330 + 60 * ease(t, 4, 11)), 44, 0), -150, 13., 6.35, M100(-1083, -20), [])
+C['s02'] = drive(watch((-1960, -640, 6000), 46, 0.), -160, RIDE, 14., 6.5, M100(-2010, -650))
+C['s03'] = drive(lambda t, at, y: (gm(-2130, -560, 60), at + V(0, 0, 40), mix(40, 58, 1 - ease((at - gm(-2130, -560, 60)).length(), 900, 7000)), 0), 35, RIDE, 9., 6.75, M100(-2130 - 130, -560 - 95))
+C['s04'] = still((260, 20, 190), (1400, 30, 24000), 14., 7.25, (240, -20), 50., (45., 0., 0.))
+C['s05'] = foot(lambda t, at, y: (beside(at, y, 400, mix(-70, 60, ease(t, 0, 10)), 10) + hand(t, 4), at + V(0, 0, 22), 44, 0), 170, 11., 8., M100(1500, -1650))
+C['s06'] = walk('Castellan', lambda t, at, y: (gm(*S06) + V(0, 0, 50), at + V(0, 0, mix(-300, 100, ease(t, 0, 5))), 72, 0), 60, [('W', 1., 30.)], 13., 8.5, M100(-2120 - 11, 2120 - 14))
+S06 = (-2120, 2116)
+C['s07'] = still((-1235, 190, 170), (-1150, 60, 6000), 14., 10.5, (-1260, 230), 50., (-70., -110., 0.))
+C['s08'] = walk('Tollkeeper', lambda t, at, y: (beside(at, y, mix(330, 470, ease(t, 3, 12)), mix(330, 210, ease(t, 3, 12)), mix(-120, 330, ease(t, 3, 12))), beside(at, y, 30, mix(180, 40, ease(t, 3, 12)), mix(-130, 320, ease(t, 3, 12))), 34, 0), 200, [], 15., 10., M100(-20, -400))
+C['s09'] = still((-3440, 1446, 90), (-3300, 1500, 500), 13., 11., (-3460, 1420), 44.)
+C['s11'] = drive(seen((-3230, 900, 4200), (-3040, 1290, 1500), 52, (-90., 30., 0.)), 200, RIDE, 15., 12.1, M100(-2900, 1190))
+C['s13'] = walk('Courser', seen((2560, -330, 300), (3050, -260, 6500), 24), 100, [('W', .2, 40.)], 14., 14., M100(2850, -330))
+C['s14'] = foot(lambda t, at, y: (beside(at, y, -420, 170, -60), at + way(y) * 900 + V(0, 0, mix(80, 1500, ease(t, 3, 11))), 62, 0), -51, 14., 15.6, M100(-2480, -750), [])
+C['s15'] = foot(lambda t, at, y: (gm(-3222, -642, 0) + V(-90 * t, 60 * t, 0) * .4 + V(0, 0, 45), at + V(0, 0, 10), 40, 0), 175, 13., 16.1, M100(-3216, -626), [('W', 1., 7.)])
+
+
+def _palms():
+    """raiders cross the horizon, seen out of the shade of an oasis"""
+    c = _convoy()
+    B = lambda: p.sub(unreal.DHConvoySubsystem)
+    S = {}
+
+    def call():
+        p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-4, yaw=0))
+        B().clear()
+        S['id'] = B().call('Raiders', 330., 7)
+
+    def look(t):
+        at = B().where_is(S['id'])
+        if 'eye' not in S:
+            S['eye'], S['at'] = gm(-3216, -636, 170), at
+        S['at'] = S['at'] + (at - S['at']) * .06
+        return S['eye'], S['at'] + V(0, 0, 200), 26, 0
+    return dict(c, hour=16.5, begin=[(2.4, stand(-321000., -63000., 0.)), (4., call), (4.4, lambda: tell(B().report()))], wait=5., long=16., cam=look, do=[(5, lambda: tell(B().report()))])
+
+
+C['s16'] = _palms
+
+
+def _wall(first):
+    def f():
+        """17: the wall comes and swallows a mech; 18: inside it"""
+        me = Follow(p.me, .3, .6)
+        face = 74.9 - 180.
+
+        def look(t):
+            at, _ = me()
+            if first:
+                return at - way(face) * 2600 + way(face - 90) * 700 + V(0, 0, -390), at + way(face) * 1500 + way(face - 90) * 500 + V(0, 0, 420), 62, 0
+            return at + way(face + 70) * 1500 + V(0, 0, -300) + hand(t, 9), at + V(0, 0, 60), 46, 0
+        return dict(hour=16.75, begin=in_mech('Castellan', M100(0, -400), face) + [(8., lambda: p.cmd('dh.Storm 1 %d' % (900 if first else 60)))], wait=3. if first else 8., long=38. if first else 11., cam=look,
+                    keys=[('W', 22. if first else .2, 40.)])
+    return f
+
+
+C['s17'], C['s18'] = _wall(True), _wall(False)
+C['s21'] = still((120, -350, 500), (1400, 30, 7000), 16., 17.8, (100, -330), 44., clock=(17.83, 19.17))
+C['s22'] = still((-1862, -140, 170), (1400, 30, 3000), 15., 20.5, (-1880, -150), 40., (-30., 0., 0.))
+C['s23'] = drive(lambda t, at, y: (gm(-2560, 1010, 300) + V(0, 0, 500 * ease(t, 1, 8)), at + V(0, 0, 60) if t < .1 else gm(-3050, 1250, 2500), 42, 0), 154, RIDE, 16., 21.5, M100(-2552, 1006))
