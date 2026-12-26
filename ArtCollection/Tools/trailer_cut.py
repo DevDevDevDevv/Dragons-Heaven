@@ -31,6 +31,15 @@ def write(path, frames, rate, sound):
     print('FILM', path, frames, 'pictures', round(os.path.getsize(path) / 1e6, 2), 'MB')
 
 
+def clean(s, by=8):
+    """the last two columns on the right and the last line below are coloured noise in every picture the editor hands out: the picture is drawn 8 points wider and pushed over the right and the lower edge"""
+    k = r.resolution_x / (r.resolution_x - by)
+    s.transform.scale_x *= k
+    s.transform.scale_y *= k
+    s.transform.offset_x += by / 2 * k
+    s.transform.offset_y -= r.resolution_y * (k - 1) / 2
+
+
 def roll(k, first=0, last=None):
     pics = sorted(glob.glob(os.path.join(root, 'Saved', 'Screenshots', 'WindowsEditor', 'tr_%s_[0-9]*.png' % k)))
     size = [os.path.getsize(q) for q in pics]
@@ -51,6 +60,7 @@ def roll(k, first=0, last=None):
     s = S.new_image('p', pics[0], 1, 1, fit_method='FILL')
     for q in pics[1:]:
         s.elements.append(os.path.basename(q))
+    clean(s)
     write(os.path.join(ROLL, k + '.mp4'), len(pics), 'HIGH', False)
 
 
@@ -73,6 +83,8 @@ def cut(name, share=False):
                     d = S.new_movie('d%d_%d' % (i, p), os.path.join(ROLL, q['film'] + '.mp4'), 5, 1, fit_method='FILL')
                     d.frame_start = at + p - a0 - (p - 1)
                     d.frame_final_start, d.frame_final_end = at + p - a0, at + p - a0 + 1
+                    clean(d)
+            clean(s)
             if q.get('zoom'):
                 s.transform.scale_x *= q['zoom']
                 s.transform.scale_y *= q['zoom']

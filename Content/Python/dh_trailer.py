@@ -159,9 +159,12 @@ def _hear(n, t):
     """each picture: a mark in the log between the sounds the engine writes there, the camera, her feet over the ground, and how loud each machine's voices are"""
     unreal.log('TAKEMARK %s %d' % (F['k'], n))
     h = p.sub(unreal.DHSkySubsystem).get_hour()
+    if F.get('runs'):                                        # the hours are meant to pass
+        HEAR['hour'] = h
     if abs(h - HEAR.setdefault('hour', h)) > .002:           # the clock went on although it stands still: back, or the sun slides through the picture
         unreal.log('CLOCK %d %.3f' % (n, h))
-    p.cmd('DEFER dh.Hour %.4f' % HEAR['hour'])              # after the clock's own second, before the next picture (a picture takes most of a real second, and the clock counts those)
+    if not F.get('runs'):
+        p.cmd('DEFER dh.Hour %.4f' % HEAR['hour'])              # after the clock's own second, before the next picture (a picture takes most of a real second, and the clock counts those)
     m = unreal.GameplayStatics.get_player_camera_manager(p.world(), 0)
     c, o = m.get_camera_location(), m.get_camera_rotation()
     row = dict(n=n, cam=[round(v, 1) for v in (c.x, c.y, c.z, o.yaw, o.pitch)])
@@ -206,16 +209,27 @@ def _whole():
         press('F11')()
 
 
-def _film(k, every, preset=None, size='film', part=None):
+def _film(k, every, preset=None, size='film', part=None, n=1):
     c = dict(C[k]() if callable(C[k]) else C[k])
     a_, b_ = part or (0., 1e9)
     c['long'] = min(c['long'], b_)
+    if size == 'up' and c.get('cam') and not c.get('camup'):     # upright without a camera of its own: the same eye with a narrower lens, or everything stands small in the middle
+        wide_ = c['cam']
+        c['camup'] = lambda t: (lambda q: (q[0], q[1], q[2] * .62, q[3]))(wide_(t))
     if size == 'up' and c.get('camup'):
-        c['cam'] = c['camup']
+        # the engine keeps the height a 16 to 9 picture would have, so an upright one came out three times too narrow: here the angle is what one sees from left to right
+        up_cam = c['camup']
+        c['cam'] = lambda t: (lambda q: (q[0], q[1], math.degrees(2 * math.atan(math.tan(math.radians(q[2] / 2)) * (16 / 9.) ** 2)), q[3]))(up_cam(t))
     if size != 'film':
         k += '_' + size
+    if n > 1:                                                   # another take: a little higher or lower, a little closer or wider
+        k += '_n%d' % n
+        if c.get('cam'):
+            one = c['cam']
+            up, lens = {2: (22., .94), 3: (-12., 1.07)}.get(n, (0., 1.))
+            c['cam'] = lambda t: (lambda q: (q[0] + V(0, 0, up), q[1], q[2] * lens, q[3]))(one(t))
     F.clear()
-    F.update(k=k, n=0, on=False, next=0, free=0., log={})
+    F.update(k=k, n=0, on=False, next=0, free=0., log={}, runs=c.get('runs'))
     keys, do = c.get('keys', []), sorted(c.get('do', []), key=lambda s: s[0])
     F['do'] = 0
 
@@ -303,13 +317,13 @@ def _film(k, every, preset=None, size='film', part=None):
     go(sorted(s, key=lambda x: x[0]))
 
 
-def take(k, every=1, preset=None, size='film', part=None):
+def take(k, every=1, preset=None, size='film', part=None, n=1):
     """part: (from, to) in seconds of the scene: only these pictures are written, the rest is played at full speed (what was heard before them is kept, with pictures below 0)
     size: film, wide or up (upright, for telephones). wide and up get names of their own: tr_<scene>_wide_0000.png. A scene may have a camera of its own for up: 'camup'"""
     def f():
         global W, H
         W, H = SIZES[size]
-        _film(k, every, preset, size, part)
+        _film(k, every, preset, size, part, n)
     f.long = 900 if every == 1 else 150
     return f
 
@@ -742,6 +756,7 @@ def still(eye_, to, long, hour, at, fov=50., go=(0., 0., 0.), clock=None, begin=
             return S['e'] + V(*go) * t, S['to'], fov, 0
         c = dict(more, hour=clock[0] if clock else hour, begin=[(2.0, p.on_foot), (2.6, stand(at[0] * 100, at[1] * 100, 0.))] + list(begin), wait=5., long=long, cam=look)
         if clock:
+            c['runs'] = True
             c['each'] = lambda t: p.sub(unreal.DHSkySubsystem).set_hour(clock[0] + (clock[1] - clock[0]) * min(max((t - 3.) / (long - 6.), 0.), 1.))
         return c
     return f
@@ -750,6 +765,7 @@ def still(eye_, to, long, hour, at, fov=50., go=(0., 0., 0.), clock=None, begin=
 BEHIND = lambda t, at, y: (beside(at, y, mix(-950, -1250, ease(t, 0, 16)), 130, mix(190, 330, ease(t, 0, 16))) + hand(t, 6), beside(at, y, 1500, 0, 90), 54, 0)
 BESIDE = lambda t, at, y: (beside(at, y, mix(700, -300, ease(t, 1, 11)), mix(-1500, -1000, ease(t, 0, 11)), mix(330, 120, ease(t, 0, 10))) + hand(t, 6), beside(at, y, 250, 0, 60), 50, 0)
 C['v1_sand'] = drive(BEHIND, 90, RIDE, 24., 9.5, (-330000., 170000.))
+# (1400, 30) is the roof of the great tower: a fourth number is the height above the sea instead of above the ground there
 C['v2_rim'] = still((-1835, -560, 260), (1400, 30, 6000), 16., 9.2, (-1850, -545), 40., (150., 25., 14.))
 C['v4_dunes'] = drive(BESIDE, 65, RIDE, 14., 9.5, (-280000., -150000.))
 C['v4_canyon'] = drive(BESIDE, -120, RIDE, 14., 11.5, (-123000., 20000.))
@@ -910,12 +926,15 @@ def beast(kind, at, yaw, cam, long, hour, speed=0., when=0., her=None, look=0., 
                 c, w_ = m.character_movement, way(yaw) * m.get_editor_property('march_speed') * speed * ease(t, when, when + 1.2)
                 c.set_editor_property('velocity', V(w_.x, w_.y, c.get_editor_property('velocity').z))
         w = Follow(lambda: F.get('m'), .3, .6)
+        own = dict(more)
 
         def view(t):
             a, y = w()
             return cam(t, a, y)
+        if more.get('camup'):
+            own['camup'] = lambda t: more['camup'](t, *w())
         h = her or (at[0] - 60, at[1] - 60)
-        return dict(more, hour=hour, begin=[(2.0, p.on_foot), (2.6, stand(h[0] * 100, h[1] * 100, look)), (3.6, bring)], wait=3., keys=list(keys), long=long, each=each, cam=view)
+        return dict(own, hour=hour, begin=[(2.0, p.on_foot), (2.6, stand(h[0] * 100, h[1] * 100, look)), (3.6, bring)], wait=3., keys=list(keys), long=long, each=each, cam=view)
     return f
 
 
@@ -924,11 +943,11 @@ N = (-2440., -800.)
 RIM = (-1037., 247.2)
 Y1 = math.degrees(math.atan2(N[1] - RIM[1], N[0] - RIM[0]))
 E1 = back(*RIM, Y1, 45., 7.)
-C['s01'] = foot(seen(E1 + (100,), back(*E1, Y1 - 4.4, -1500.) + (5600,), 24, up_(lambda t: 300 * ease(t, 6, 14))), Y1, 17., 6.68, M100(*RIM), [],
-                camup=seen(back(*RIM, Y1, 45., 1.) + (70,), N + (8500,), 9.5, up_(lambda t: 200 * ease(t, 6, 14))))
+C['s01'] = foot(seen(E1 + (100,), back(*E1, Y1 - 4.4, -1500.) + (900,), 24, up_(lambda t: 200 * ease(t, 6, 14))), Y1, 17., 6.68, M100(*RIM), [],
+                camup=seen(back(*RIM, Y1, 45., 1.) + (70,), N + (-2600,), 9.5, up_(lambda t: 150 * ease(t, 6, 14))))
 C['s02'] = drive(watch((-2200, -300, 6000), 46, 0.), -160, RIDE, 14., 6.9, M100(-2235, -335))
-C['s03'] = drive(lambda t, at, y: (gm(-2130, -560, 60), at + V(0, 0, 40), mix(40, 58, 1 - ease((at - gm(-2130, -560, 60)).length(), 900, 7000)), 0), 35, RIDE, 11., 6.75, M100(-2130 - 190, -560 - 135))
-C['s04'] = still((260, 20, 190), (1400, 30, 24000), 14., 7.25, (240, -20), 50., (45., 0., 0.))
+C['s03'] = drive(lambda t, at, y: (gm(-2130, -560, 60), at + V(0, 0, 40), mix(40, 58, 1 - ease((at - gm(-2130, -560, 60)).length(), 900, 7000)), 0), -55, RIDE, 13., 6.75, M100(*back(-2130, -560, -55, 233., .5)))      # it comes from where the needle is not
+C['s04'] = still((-450, 20, 190), (1400, 30, 0, 34100), 14., 7.25, (-470, -20), 50., (45., 0., 0.))
 
 
 def _choice():
@@ -947,21 +966,28 @@ def _choice():
 
 
 C['s05'] = _choice
-S06 = (-2120., 2116.)
-C['s06'] = beast('Castellan', back(*S06, 60, 16., 4.), 60, lambda t, at, y: (gm(*S06) + V(0, 0, 45), gm(*back(*S06, 60, -14.)) + V(0, 0, 500 + 250 * ease(t, 3, 7) - 300 * ease(t, 8, 12)), 76, 0), 14., 8.5, .55, .8, back(*S06, 60, -9., -3.), 60.)
+S06, W06 = (-2150., 1890.), 140.                             # a flat back of a dune with nothing but sky behind it (found in the height data)
+_foot = lambda fov: lambda t, at=None, y=None: (gm(*S06) + V(0, 0, 45), gm(*S06) + way(W06) * 1400 + V(0, 0, 420 + 250 * ease(t, 3, 7) - 300 * ease(t, 8, 12)), fov, 0)
+C['s06'] = beast('Castellan', back(*S06, W06, 16., 4.), W06, _foot(76), 14., 8.5, .55, .8, back(*S06, W06, -9., -3.), W06, camup=_foot(64))
 C['s07'] = still((-1354, 1050, 150), (-1290, 1560, 2500), 16., 9., (-1380, 1010), 50., (-85., 0., 0.))
-C['s08'] = beast('Tollkeeper', (-20., -400.), 200, lambda t, at, y: (beside(at, y, mix(330, 470, ease(t, 3, 13)), mix(330, 210, ease(t, 3, 13)), mix(-150, 330, ease(t, 3, 13))), beside(at, y, 30, mix(180, 40, ease(t, 3, 13)), mix(-160, 320, ease(t, 3, 13))), 34, 0), 16., 9.33)
-C['s09'] = drive(seen((-3440, 1446, 55), (-3400, 1470, 700), 50), -60, RIDE, 14., 9.66, M100(*back(-3420, 1458, -60, 160.)))
+_armour = lambda out, fov: lambda t, at, y: (beside(at, y, mix(330, 470, ease(t, 3, 13)) * out, mix(330, 260, ease(t, 3, 13)) * out, mix(-150, 430, ease(t, 3, 13))), beside(at, y, 30, mix(180, 20, ease(t, 3, 13)), mix(-160, 470, ease(t, 3, 13))), fov, 0)
+C['s08'] = beast('Tollkeeper', (-20., -400.), 200, _armour(1., 36), 16., 9.33, camup=_armour(1.5, 38))
+C['s09'] = drive(seen((-2030, 1830, 55), (-1990, 1830, 700), 50), 90, RIDE, 14., 9.66, M100(*back(-2006, 1830, 90, 160.)))
 C['s10'] = drive(None, -51, RIDE, 40., 10., (-300000., -10000.), each=along([(-2930, -150), (-2880, -290), (-2760, -400), (-2700, -540), (-2590, -640), (-2440, -790)], 4500.))
-C['s11'] = drive(seen((-3045, 1165, 170), (-3035, 1230, 2300), 65, lambda t: V(-230. * max(t - 1., 0.), 0, 0)), 22, RIDE, 17., 10.75, M100(-3040, 1149))
+def _rib(z, fov):
+    return seen((-3045, 1165, 170), (-3035, 1230, z), fov, lambda t: V(-230. * max(t - 5., 0.), 0, 0))
+
+
+# the speeder comes past the camera on the right and goes away to the left, between the camera and the foot of the leg (22 m off, 4 m to the left)
+C['s11'] = drive(_rib(2300, 65), 45, [('W+LeftShift', 2.4, 30.)], 20., 10.75, M100(*back(-3045, 1165, 45, 15., 5.3)), camup=_rib(1500, 58))
 ROAD = [(-2300, -600), (-2080, -520), (-1900, -430), (-1720, -330), (-1570, -230), (-1450, -130), (-1400, 60), (-1410, 260), (-1420, 500)]
 C['s12'] = drive(None, 20, RIDE, 30., 12.5, M100(-2330, -611), each=along(ROAD))
 S13 = (-1296., 1160.)
 Y13 = math.degrees(math.atan2(1545 - S13[1], -1240 - S13[0]))
 C['s13'] = beast('Castellan', (-1304., 1618.), -90, seen(S13 + (180,), (-1275, 1560, 0, -1700.), 50), 15., 14., .5, .1, back(*S13, Y13, -8., -2.2), Y13)
 W14 = -25.73 + 180.
-C['s14a'] = foot(seen(back(*N, W14 + 180., 400.) + (60,), N + (8000,), 52), W14 + 180., 18., 15.5, M100(*back(*N, W14 + 180., 383., 1.6)), [('W+LeftControl', .1, 60.)],
-                 camup=seen(back(*N, W14 + 180., 400.) + (60,), N + (8300,), 17.5))
+C['s14a'] = foot(seen(back(*N, W14 + 180., 400.) + (60,), N + (4700,), 52), W14 + 180., 18., 15.5, M100(*back(*N, W14 + 180., 383., 1.6)), [('W+LeftControl', .1, 60.)],
+                 camup=seen(back(*N, W14 + 180., 400.) + (60,), N + (4100,), 17.5))
 W14B = -23.5
 C['s14b'] = foot(seen(back(*N, W14B, -42.) + (30,), N + (0,), 85, None, lambda t: mix(18, 74, ease(t, 4, 14))), W14B + 180., 17., 15.67, M100(*back(*N, W14B, -38., 1.2)), [])
 W15 = (-3265., -622.)
@@ -1010,13 +1036,13 @@ def _wall(first):
             at, _ = me()
             if first:
                 return at - way(face) * 2600 + way(face - 90) * 700 + V(0, 0, -390), at + way(face) * 1500 + way(face - 90) * 500 + V(0, 0, 420), 62, 0
-            return at + way(face + 70) * 1500 + V(0, 0, -300) + hand(t, 9), at + V(0, 0, 60), 46, 0
+            return at + way(face + 58) * 3000 + V(0, 0, -330) + hand(t, 9), at + V(0, 0, 230), 46, 0
 
         def up(t):
             at, _ = me()
             return at - way(face) * 2600 + V(0, 0, -390), at + way(face) * 1500 + V(0, 0, 1050), 38, 0
-        return dict(hour=16.75, begin=in_mech('Castellan', M100(0, -400), face) + [(8., lambda: p.cmd('dh.Storm 1 %d' % (900 if first else 60)))], wait=3. if first else 8., long=38. if first else 11., cam=look, camup=up if first else None,
-                    keys=[('W', 22. if first else .2, 40.)], do=[(i, lambda: tell(str(p.sub(unreal.DHSkySubsystem).report())[:160])) for i in range(1, 38, 4)])
+        return dict(hour=16.75, begin=in_mech('Castellan', M100(0, -400), face) + [(8., lambda: p.cmd('dh.Storm 1 %d' % (1300 if first else 60)))], wait=3. if first else 8., long=52. if first else 11., cam=look, camup=up if first else None,
+                    keys=[('W', 38. if first else .2, 40.)], do=[(i, lambda: tell(str(p.sub(unreal.DHSkySubsystem).report())[:160])) for i in range(1, 52, 4)])
     return f
 
 
@@ -1044,10 +1070,10 @@ def _market():
 
 
 C['s20a'] = _market
-C['s21'] = still((120, -350, 500), (1400, 30, 7000), 16., 17.8, (100, -330), 44., clock=(17.83, 19.17))
-C['s22'] = still((-1781, -140, 170), (1400, 30, 4000), 21., 20.5, (-1830, -150), 34., (-42., 0., 0.))
+C['s21'] = still((120, -350, 500), (1400, 30, 0, 7800), 16., 17.8, (100, -330), 44., clock=(17.83, 19.17))
+C['s22'] = still((-1781, -140, 170), (1400, -112, 0, 18500), 21., 20.5, (-1830, -150), 26., (-42., 0., 0.))
 W23 = math.degrees(math.atan2(200., -330.)) + 9.
-C['s23'] = drive(seen((-2700, 1050, 300), back(-2700, 1050, W23, -300.) + (1500,), 46, up_(lambda t: 500 * ease(t, 3, 11))), W23, RIDE, 17., 21.5, M100(*back(-2700, 1050, W23, -9.)))
+C['s23'] = drive(seen((-2700, 1050, 950), back(-2700, 1050, W23, -300.) + (2150,), 46, up_(lambda t: 350 * ease(t, 3, 13))), W23, [('W', .1, 30.)], 17., 21.5, M100(*back(-2700, 1050, W23, -9.)))
 
 
 # ---------------------------------------------------------------- the second cut of trailer 1 (dev, 26 December, 03:01): more of the world, machines from below, few and clear blows
@@ -1193,8 +1219,12 @@ def _dusk(k):
 C['t_market'], C['t_marketside'] = _dusk('t_market'), _dusk('t_marketside')
 
 # ---------------------------------------------------------------- the empty site of Veyra (V14), before anything stands there: eyes where the plan has them, so that the same pictures can be taken again later
-C['v14_turn'] = still((-400, 2210, 170), (-150, 1800, 1200), 16., 16.2, (-430, 2235), 62.)                           # what the arrival shall show
+C['v14_turn'] = still((-400, 2210, 170), (-150, 1800, 1200), 16., 10.2, (-430, 2235), 62.)                           # what the arrival shall show
 C['v14_road'] = still((-560, 2090, 170), (-200, 1840, 1500), 14., 9.2, (-590, 2110), 54., (40., 25., 0.))            # the resting place at the road
 C['v14_down'] = still((-150, 1560, 200), (-150, 2120, 600), 14., 17.5, (-170, 1530), 62., (0., 60., 6.))             # from the upper gate down into the valley
 C['v14_air'] = still((-420, 2330, 14000), (-140, 1840, 0), 18., 16.2, (-430, 2360), 50., (420., 0., 0.))             # the whole slope, from the height of the great tower
 C['v14_day'] = still((-250, 2260, 900), (-140, 1830, 1500), 26., 6., (-270, 2290), 60., clock=(6.2, 20.4))           # one day over the slope
+
+# hundreds of roofs in the last sun round the foot of the great tower (shot 20B), and the same with lit windows
+C['s20b'] = still(CITY(-300, 95) + (2600,), CITY(0, 0) + (0, 4300), 14., 17.83, CITY(-330, 60), 56., (0., -45., 0.))
+C['s20bn'] = still(CITY(-300, 95) + (2600,), CITY(0, 0) + (0, 4300), 14., 19.5, CITY(-330, 60), 56., (0., -45., 0.))
