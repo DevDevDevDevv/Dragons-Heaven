@@ -25,6 +25,11 @@ struct FDHDuelMove
 	float Seconds = 1.f, From = -1.f, To = -1.f, Damage = 0.f, Push = 1500.f, Lunge = 0.f, LungeTime = 0.3f, Next = 0.75f, Heat = 2.f;
 	EDHBlowWay Way = EDHBlowWay::Right;
 	bool bHeavy = false, bGround = false;
+	/** Of the last blow: when the shove and the weapon come home, and the limb that shoves. */
+	float Setup = 0.f, Kill = 0.f;
+	FName SetupLimb;
+	/** for the last blow: the side it is seen from, 1 right, -1 left; 0 the side of the limb that strikes */
+	float View = 0.f;
 	/** The limb that strikes, and the bones its edge runs between if it is no hand. */
 	FName Limb, Heel, Point;
 	TArray<FTrack> Tracks;
@@ -83,6 +88,7 @@ public:
 	virtual bool Covers() const override;
 	virtual bool HasStances() const override;
 	virtual bool IsCharging() const override { return bCharging; }
+	virtual bool Ends(float InCharge, FDHEnding& Out) const override;
 	virtual void Carry(FVector& Offset, FRotator& Turn) const override;
 	virtual void Apply(UDHVehicleAnimInstance* A, float DeltaTime) override;
 	virtual bool Steel(FVector& HeelAt, FVector& PointAt) const override;

@@ -295,6 +295,12 @@ void ADHCastellan::Arms2(UDHVehicleAnimInstance* A, const FTransform& Chest, con
 			const float Ruled = FMath::Clamp(K.V[FDHSwordPose::Left], 0.f, 1.f);
 			Goal = FMath::Lerp(Goal, K.At(FDHSwordPose::L) + FVector(0, 0, Breath), Ruled);
 			Bow = FMath::Lerp(Bow, K.At(FDHSwordPose::Pole), Ruled);
+			if (ShoveMuch > 0.f)
+			{
+				// the palm lands, not the wrist
+				const FVector Palm = ShoveAt - (ShoveAt - S).GetSafeNormal() * 75.;
+				Goal += (Palm - Goal).GetClampedToMaxSize(230.) * ShoveMuch;
+			}
 		}
 		const float Grip = FMath::Clamp(K.V[s ? FDHSwordPose::Hand : FDHSwordPose::Two], 0.f, 1.f);
 		const FQuat Hold = DHBasis(Blade, Edge) * DHBasis(DHHandAlong[s], DHHandDown[s]).Inverse();
@@ -433,7 +439,15 @@ void ADHCastellan::Pose(UDHVehicleAnimInstance* A, float DeltaTime)
 	const FVector Bob(0, 0, 7.f * March * FMath::Sin(Step01 * 2.f) + 2.f * Breath);
 	FVector Fist = FMath::Lerp(K.At(FDHSwordPose::P) + Bob, Rk.TransformPosition(DHSwordFist), InRack);
 	FVector LockAt;
-	if (float Locked = 0.f; Duel->LockedAt(LockAt, Locked))
+	int32 Beat = 0;
+	ShoveMuch = 0.f;
+	if (float Locked = 0.f; Duel->LockedAt(LockAt, Locked, &Beat) && Beat == 1)
+	{
+		// the flat of the left hand, on the shoulder of the other one
+		ShoveMuch = Locked;
+		ShoveAt = C.InverseTransformPosition(GetMesh()->GetComponentTransform().InverseTransformPosition(LockAt));
+	}
+	else if (Locked > 0.f)
 	{
 		// the blade really lies in the place where the two are locked, however the balance goes
 		const FVector To = C.InverseTransformPosition(GetMesh()->GetComponentTransform().InverseTransformPosition(LockAt)), Along = Sq.RotateVector(DHSwordWay);

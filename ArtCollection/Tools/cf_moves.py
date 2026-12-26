@@ -100,6 +100,15 @@ MOVES = dict(
                   K(.52, (-1.96, -2.84, 7.70), (-.63, -.77, -.04), (.31, -.32, -.89), chest=(30, 17, 0), hip=(.92, -.78, 12, 15), L=(2.7, 1.1, 6.1)),
                   K(.68, (-2.25, -.75, 7.55), (.50, -.86, .06), (.23, .10, -.96), chest=(-34, 2, 0), hip=(-.30, -.42, -11, 3), L=(2.0, -1.7, 6.9), pole=(1, .1, -.5)),
                   K(1, *READY, chest=(-8, 3, 0), hip=(0, -.22, 0, 1), L=COVER, pole=(1, .2, -.6), left=.55)]),
+    # the last blow, in two beats: the open left hand against the other one's shoulder, which winds the sword back by itself, and the blade through its middle. .20 and .40 stand in DHMechSword.cpp too
+    execute=(2.1, [K(0, *READY, chest=(-8, 3, 0), hip=(0, -.22, 0, 1), L=COVER, pole=(1, .2, -.6), left=.55),
+                   K(.10, (-1.75, -1.90, 7.05), (.30, -.72, .30), (.16, -.40, -.90), chest=(24, 6, 2), hip=(-.30, -.55, 8, 6), L=(2.55, -.95, 7.15), pole=(1, .5, -.4)),
+                   K(.20, (-2.25, -.85, 7.45), (.56, -.82, .06), (.22, .12, -.96), chest=(-34, 9, 0), hip=(.62, -.50, -12, 11), L=(1.55, -3.55, 8.35), pole=(1, .2, -.5)),
+                   K(.29, (-2.25, -.75, 7.55), (.58, -.81, .06), (.22, .12, -.96), chest=(-38, 4, 0), hip=(.30, -.56, -13, 6), L=(2.0, -2.5, 7.75), pole=(1, .1, -.5)),
+                   K(.40, (-1.93, -2.80, 7.85), (-.59, -.80, -.04), (.33, -.30, -.89), chest=(26, 13, 0), hip=(.86, -.68, 12, 13), L=(2.7, 1.1, 6.1)),
+                   K(.57, (-1.96, -2.84, 7.70), (-.63, -.77, -.04), (.31, -.32, -.89), chest=(30, 17, 0), hip=(.94, -.78, 12, 15), L=(2.7, 1.1, 6.1)),
+                   K(.70, (-2.25, -.75, 7.55), (.50, -.86, .06), (.23, .10, -.96), chest=(-34, 2, 0), hip=(-.10, -.42, -11, 3), L=(2.0, -1.7, 6.9), pole=(1, .1, -.5)),
+                   K(1, *READY, chest=(-8, 3, 0), hip=(0, -.22, 0, 1), L=COVER, pole=(1, .2, -.6), left=.55)]),
     guard=(1.0, [K(0, (-1.55, -2.10, 6.85), (.52, -.30, .80), (-.25, -.95, -.18), chest=(-4, 5, 0), hip=(-.05, -.42, 0, 3), L=(1.20, -2.10, 7.35), pole=(1, -.35, -.18)),
                  K(1, (-1.55, -2.10, 6.85), (.52, -.30, .80), (-.25, -.95, -.18), chest=(-4, 5, 0), hip=(-.05, -.42, 0, 3), L=(1.20, -2.10, 7.35), pole=(1, -.35, -.18))]),
     sheathe=(1.25, [K(0, *READY, chest=(-8, 3, 0), hip=(0, -.22, 0, 1), L=COVER, pole=(1, .2, -.6), left=.55),
@@ -235,7 +244,7 @@ def pose(name, t, say=False):
         kids.setdefault(p, []).append(n)
     H = {n: np.asarray(h, float) for n, h, _, p in B}
     pel = (c[17], 0, c[16], 0, -c[14], c[15])
-    up = 0 if name in ('ready', 'guard', 'draw', 'sheathe', 'thrust', 'finish', 'parry', 'missed', 'deflected', 'flinch', 'broken', 'bind', 'won', 'lost', 'parted') else -14 * min(t / .15, 1, max((1 - t) / .15, 0) if name != 'raise_' else 1)
+    up = 0 if name in ('ready', 'guard', 'draw', 'sheathe', 'thrust', 'finish', 'execute', 'parry', 'missed', 'deflected', 'flinch', 'broken', 'bind', 'won', 'lost', 'parted') else -14 * min(t / .15, 1, max((1 - t) / .15, 0) if name != 'raise_' else 1)
     q = dict(pelvis=pel, chest=(c[12], c[13], c[11]), rack=(0, 0, -c[10]), gun_L=(up, 0, 0), gun_R=(up, 0, 0))
     W = mp.world(B, q)
     feet = dict(ik_foot_L=(0, 0, 0, .15, -.55 - .4 * max(c[14], 0), 0), ik_foot_R=(0, 0, 0, -.15, .45, 0))
@@ -310,7 +319,7 @@ def rotm(ax, a):
 
 # where the point has to be at some of the keys: on the sand for the blows that end there, level for the thrust. The blade is tipped until it is
 POINT = {('cut3', 4): .45, ('cut3', 5): .45, ('slam', 3): -.30, ('slam', 4): -.25, ('thrust', 1): 7.3, ('thrust', 2): 6.7, ('thrust', 3): 6.6, ('finish', 1): 7.3, ('finish', 2): 6.7, ('finish', 3): 6.3, ('finish', 4): 7.0,
-         ('broken', 3): .15, ('broken', 4): .05, ('broken', 5): .10, ('lost', 3): .25, ('lost', 4): .35, ('deflected', 3): .9}
+         ('execute', 2): 7.3, ('execute', 3): 7.3, ('execute', 4): 6.7, ('execute', 5): 6.3, ('execute', 6): 7.0, ('broken', 3): .15, ('broken', 4): .05, ('broken', 5): .10, ('lost', 3): .25, ('lost', 4): .35, ('deflected', 3): .9}
 for (_n, _i), _z in POINT.items():
     _t, _v = MOVES[_n][1][_i]
     _q0, _a = tom(_v[3:7]), (-80., 80.)

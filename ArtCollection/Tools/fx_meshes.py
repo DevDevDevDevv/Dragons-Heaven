@@ -1,10 +1,11 @@
 """Small meshes that the blasts, shots and beams of the war machines are drawn with. Run: run.ps1 fx_meshes.py
 Writes ArtCollection/FX/Exports/SM_DH_*.fbx, in metres, X ahead, Z up. Vertex colours carry what the materials need."""
-import bpy, bmesh, math, os, random
-from mathutils import Vector, noise
+import bpy, bmesh, math, os, random, sys
+from mathutils import Matrix, Vector, noise
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'FX', 'Exports')
 os.makedirs(OUT, exist_ok=True)
+ONLY = [x for x in (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) if x.startswith('SM_')]      # names: only these are written
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
 
@@ -39,6 +40,8 @@ def finish(name, bm, colour=None, uvs=None, smooth=True, angle=None):
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
+    if ONLY and name not in ONLY:
+        return
     bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, name + '.fbx'), use_selection=True, object_types={'MESH'}, mesh_smooth_type='EDGE', colors_type='LINEAR', add_leaf_bones=False, bake_anim=False)
     print(name, len(me.vertices), 'verts', len(me.polygons), 'tris', [round(x, 3) for x in ob.dimensions])
 
@@ -204,3 +207,49 @@ for a, b in zip(rows, rows[1:]):
             bm.faces.new((a[i], b[i], b[j], a[j]))
 # (Blender writes V upside down for Unreal, so the third set's V is given as one minus it)
 finish('SM_DH_MechPrint', bm, None, [lambda v, l: (v.co.x, v.co.y), lambda v, l: (info[v][0], 0), lambda v, l: (info[v][1], 1 - info[v][2])])
+
+# ---- armour torn off a machine: bent plates about a metre across, painted outside, bare steel inside and along the torn edge
+TORN = [lin('#B4452F'), lin('#E9DFC2'), lin('#B3A492'), lin('#C08A3C')]       # inside warm and light: a plate against the sky is no black hole
+
+
+def plate(name, seed, outline, bend, top):
+    """outline: points round it, X along, Y across; bend: how far it is curled about X, in radians over a metre; top: paint of the middle and of the rim"""
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    p = bm.faces.layers.int.new('p')
+    cut = []                                                          # more points on the torn side, thrown in and out
+    for i, (a, b) in enumerate(zip(outline, outline[1:] + outline[:1])):
+        n = 6 if i in (0, 1) else 3
+        for k in range(n):
+            t = k / n
+            q = Vector((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+            if n == 6 and k:
+                q *= 1 + rnd.uniform(-.16, .10)
+            cut.append(q)
+
+    def lay(q, up):
+        a = q.y * bend
+        r = 1 / bend
+        return Vector((q.x, math.sin(a) * (r + up), math.cos(a) * (r + up) - r))
+    rings = [[lay(q * s, u) for q in cut] for s, u in ((.52, .075), (.93, .075), (1.0, .035), (1.0, -.02), (.95, -.045), (.5, -.045))]
+    vs = [[bm.verts.new(v) for v in r] for r in rings]
+    N = len(cut)
+    for j, (a, b) in enumerate(zip(vs, vs[1:])):
+        for i in range(N):
+            f = bm.faces.new((a[i], a[(i + 1) % N], b[(i + 1) % N], b[i]))
+            f[p] = top[1] if j == 0 else STEEL
+    f = bm.faces.new(vs[0])
+    f[p] = top[0]
+    f = bm.faces.new(vs[-1][::-1])
+    f[p] = STEEL
+    # a rib inside and two bolts outside
+    for x0, x1, y, z0, z1, c in ((-.34, .30, 0, -.13, -.04, STEEL), (-.22, -.12, .16, .06, .115, BRASS), (.10, .20, .16, .06, .115, BRASS)):
+        g = bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(((x0 + x1) / 2, y, (z0 + z1) / 2 - (y * y * bend / 2))) @ Matrix.Diagonal((x1 - x0, .09, z1 - z0, 1)))
+        for f in {f for v in g['verts'] for f in v.link_faces}:
+            f[p] = c
+    painted(name, bm, TORN, angle=28)
+
+
+plate('SM_DH_Plate1', 5, [(-.50, -.36), (.18, -.42), (.52, -.10), (.44, .36), (-.12, .40), (-.54, .22)], 1.2, (IVORY, RED))
+plate('SM_DH_Plate2', 9, [(-.56, -.20), (.30, -.30), (.58, .02), (.36, .28), (-.40, .30)], 1.9, (RED, RED))
+plate('SM_DH_Plate3', 14, [(-.34, -.40), (.32, -.34), (.40, .16), (.04, .46), (-.38, .30)], 1.0, (IVORY, IVORY))

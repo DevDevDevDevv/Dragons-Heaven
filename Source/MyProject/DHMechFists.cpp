@@ -1,5 +1,7 @@
 #include "DHMechFists.h"
 
+#include "DHMechExecution.h"
+
 #include "DHBlast.h"
 #include "DHMech.h"
 #include "DHVehicleAnimInstance.h"
@@ -54,6 +56,10 @@ namespace
 			M.From = (*Hit)[0]->AsNumber();
 			M.To = (*Hit)[1]->AsNumber();
 		}
+		Num(TEXT("Setup"), M.Setup);
+		Num(TEXT("Kill"), M.Kill);
+		M.SetupLimb = DHNameOf(O, TEXT("SetupLimb"));
+		Num(TEXT("View"), M.View);
 		O.TryGetBoolField(TEXT("Heavy"), M.bHeavy);
 		O.TryGetBoolField(TEXT("Ground"), M.bGround);
 		M.Limb = DHNameOf(O, TEXT("Limb"));
@@ -341,7 +347,7 @@ void UDHMechFists::Show(FName Move, float At01)
 
 void UDHMechFists::Stance(EDHDuel State, float InSeconds)
 {
-	static const FName Names[] = {NAME_None, TEXT("guard"), TEXT("parry"), TEXT("missed"), TEXT("deflected"), TEXT("flinch"), TEXT("broken"), TEXT("clash"), TEXT("won"), TEXT("lost"), TEXT("parted")};
+	static const FName Names[] = {NAME_None, TEXT("guard"), TEXT("parry"), TEXT("missed"), TEXT("deflected"), TEXT("flinch"), TEXT("broken"), TEXT("clash"), TEXT("won"), TEXT("lost"), TEXT("parted"), TEXT("execute"), TEXT("broken")};
 	const FName N = Names[static_cast<int32>(State)];
 	bCharging = bQueue = false;
 	HeldFor = 0.f;
@@ -357,8 +363,29 @@ void UDHMechFists::Stance(EDHDuel State, float InSeconds)
 	bStance = true;
 	Step = 0;
 	const FDHDuelBook* B = Pages();
-	const float Blend = State == EDHDuel::Guard ? 0.13f : State == EDHDuel::Parry ? 0.06f : State == EDHDuel::Clash ? 0.07f : State == EDHDuel::Missed ? 0.18f : 0.09f;
+	const float Blend = State == EDHDuel::Guard ? 0.13f : State == EDHDuel::Parry ? 0.06f : State == EDHDuel::Clash ? 0.07f : State == EDHDuel::Missed ? 0.18f : State == EDHDuel::Kill ? 0.12f : 0.09f;
 	Go(B && B->Find(N) ? N : NAME_None, Blend, InSeconds);
+}
+
+bool UDHMechFists::Ends(float InCharge, FDHEnding& Out) const
+{
+	const FDHDuelBook* B = Pages();
+	const FDHDuelMove *X = B ? B->Find(TEXT("execute")) : nullptr, *F = B ? B->Find(TEXT("finish")) : nullptr;
+	if (!X || !F || !Mech || !Mech->Duel || X->Setup <= 0.f || X->Kill <= X->Setup)
+	{
+		return false;
+	}
+	const FDHDuelRules& R = UDHMechDuel::Rules();
+	Out.Seconds = X->Seconds;
+	Out.One = X->Setup;
+	Out.Two = X->Kill;
+	Out.Damage = F->Damage * Mech->Duel->Kind().Power * FMath::Lerp(R.HeavyLeast, R.HeavyMost, InCharge);
+	const FName Hand = X->SetupLimb.IsNone() ? X->Limb : X->SetupLimb;
+	const FDHDuelLimb* L = B->Limbs.FindByPredicate([Hand](const FDHDuelLimb& Y) { return Y.Name == Hand; });
+	Out.Side = L ? L->Side : 1.f;
+	const FDHDuelLimb* K = B->Limbs.FindByPredicate([X](const FDHDuelLimb& Y) { return Y.Name == X->Limb; });
+	Out.View = X->View != 0.f ? X->View : K ? K->Side : 1.f;
+	return true;
 }
 
 int32 UDHMechFists::Bound() const
@@ -384,6 +411,10 @@ void UDHMechFists::Strike(bool bChain)
 	}
 	const bool bHeavy = bCharging;
 	bCharging = false;
+	if (!bChain && Mech->Duel->Execute(bHeavy ? Charge : -1.f))
+	{
+		return;
+	}
 	Step = bHeavy ? 0 : bChain ? (Step + 1) % B->Chain.Num() : 0;
 	FName N = bHeavy ? FName(TEXT("heavy")) : B->Chain[Step];
 	if (bHeavy && Charge > UDHMechDuel::Rules().FinishCharge && B->Find(TEXT("finish")) && Mech->Duel->GetFoe() && Mech->Duel->GetFoe()->Duel->IsOpen())
@@ -445,7 +476,7 @@ void UDHMechFists::Advance(float DeltaTime, bool bTrigger)
 		{
 			bQueue |= bPress && T > 0.25f;
 		}
-		else if (bPress && !bCharging && Rest <= 0.f)
+		else if (bPress && !bCharging && Rest <= 0.f && !Duel->Execute(-1.f))
 		{
 			bCharging = true;
 			HeldFor = Charge = 0.f;
@@ -561,6 +592,10 @@ void UDHMechFists::Advance(float DeltaTime, bool bTrigger)
 	if (Do == TEXT("clash"))
 	{
 		X = 0.5f + 0.5f * Duel->GetBalance();		// not a movement in time: from losing to winning
+	}
+	else if (const FDHExecution* Last = Duel->GetEnding(); Last && Last->IsBy(Duel) && Do == TEXT("execute"))
+	{
+		X = T = Last->At01();						// both beats wait for the machine to be near enough
 	}
 	const FLine Goal = Sample(Doing2(), X);
 	const float K = FMath::Clamp(Seconds / BlendFor, 0.f, 1.f);
@@ -694,7 +729,9 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 	UDHMechDuel* Duel = Mech->Duel;
 	FVector LockAt = FVector::ZeroVector;
 	float Locked = 0.f;
-	const bool bLocked = Duel && Duel->LockedAt(LockAt, Locked) && Duel->Hands == this;
+	int32 Beat = 0;
+	const bool bLocked = Duel && Duel->LockedAt(LockAt, Locked, &Beat) && Duel->Hands == this;
+	const FName Striker = M ? Beat == 1 && !M->SetupLimb.IsNone() ? M->SetupLimb : M->Limb : NAME_None;
 	for (const FDHDuelLimb& L : B->Limbs)
 	{
 		if (!A->HasBone(L.Upper) || !A->HasBone(L.Lower) || !A->HasBone(L.Hand))
@@ -702,7 +739,7 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 			continue;
 		}
 		const float W = Shown.W[L.Wrist];
-		const bool bMine = M && (M->Limb == L.Name || (M->Limb.IsNone() && &L == &B->Limbs[0]));
+		const bool bMine = M && (Striker == L.Name || (Striker.IsNone() && &L == &B->Limbs[0]));
 		const float Hold = bLocked && bMine ? Locked : 0.f;
 		// close to the body it means, the arm goes for it, not past it
 		float Seek = 0.f;
@@ -763,7 +800,7 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 		if (Hold > 0.001f || Seek > 0.001f)
 		{
 			// a long thing held across is met near the hand, not at its end
-			const FVector Tool = !L.bKnuckle ? End : Hold > 0.001f && Shown.W[L.Point] > 0.5f ? FMath::Lerp(End, L.Knuckle, 0.3) : L.Knuckle;
+			const FVector Tool = !L.bKnuckle ? End : Hold > 0.001f && Beat == 0 && Shown.W[L.Point] > 0.5f ? FMath::Lerp(End, L.Knuckle, 0.3) : L.Knuckle;
 			if (Hold <= 0.001f)
 			{
 				// the nearest of the enemy's hull at the height the fist comes in
@@ -796,6 +833,11 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 float UDHMechFists::Snap() const
 {
 	const FDHDuelMove* M = Doing2();
+	if (M && M->Kill > 0.f)
+	{
+		// the ram goes out as the fist is home, and stays in until the arm draws back
+		return FMath::Clamp((T - M->Kill + 0.012f) / 0.022f, 0.f, 1.f) * FMath::Clamp((M->Kill + 0.26f - T) / 0.08f, 0.f, 1.f);
+	}
 	if (!M || !M->IsBlow() || T < M->From)
 	{
 		return 0.f;

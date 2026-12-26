@@ -174,6 +174,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Mech") ADHDragonsFire* CarryDragon(bool bCarry);
 	UFUNCTION(BlueprintPure, Category = "Mech") ADHDragonsFire* GetDragon() const { return Dragon; }
 	UFUNCTION(BlueprintPure, Category = "Mech") bool IsWrecked() const { return bWrecked; }
+	/** Whatever destroys it now does so slowly: it is run through along Way, sags to that side, loses plates, and only then blows up. No way takes it back. */
+	void Fell(const FVector& Way, float Side);
+	bool IsFelled() const { return bFelled; }
 	/** Whether the player is near enough to see this thing go, and has it in the picture. */
 	static bool IsWatched(const AActor* What);
 	UFUNCTION(BlueprintPure, Category = "Mech") bool IsBoosting() const { return bBoosting; }
@@ -230,6 +233,7 @@ public:
 protected:
 	friend class UDHMechDuel;
 	friend struct FDHClash;
+	friend struct FDHExecution;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	/** Turns the upper body, the guns and whatever else moves on this machine. The legs are done. */
@@ -270,6 +274,10 @@ protected:
 	virtual void LifeSpanExpired() override;
 	bool bWrecked = false;
 	float SinceWreck = 0.f;
+	bool bFelled = false, bBlown = false, bShed = false;
+	FVector FellWay = FVector::ForwardVector;
+	float FellSide = 1.f;
+	TWeakObjectPtr<AActor> FellBy;
 	/** Body springs: how far it is down in its knees, tipped forward, tipped sideways, thrown back by its own gun. */
 	FDHSpring Knees, Nod, Roll, Back;
 	float Burn = 0.f;
@@ -280,6 +288,8 @@ protected:
 
 private:
 	UFUNCTION() void Wreck(AActor* Killer);
+	/** The end of the slow end: what is left of it goes up, low and short. */
+	void Blow();
 	void Keys(APlayerController* P, float DeltaTime);
 	void Drive(float DeltaTime);
 	void Body(float DeltaTime);

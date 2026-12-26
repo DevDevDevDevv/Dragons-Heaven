@@ -50,7 +50,7 @@ return c * (1.0 - step(0.30, h) * step(0.02, Heat));
 SMOKE_HOT = r'''
 float n = N.f3(Lp * 5.0 + Seed * 31.0);
 float h = Heat * 1.25 + (0.45 - Fold) * 0.35 + (n - 0.5) * 0.55 - 0.18;
-float3 c = float3(0.30, 0.050, 0.020);
+float3 c = float3(0.42, 0.095, 0.035);
 c = lerp(c, float3(0.86, 0.190, 0.030), smoothstep(0.40, 0.43, h));
 c = lerp(c, float3(1.00, 0.50, 0.090), smoothstep(0.58, 0.61, h));
 c = lerp(c, float3(1.00, 0.86, 0.46), smoothstep(0.80, 0.84, h));
@@ -269,7 +269,7 @@ def materials(only=None):
         heat, wear, tone, seed = (data(g, i) for i in range(4))
         ins = [('Lp', lp), ('Fold', (vc, 'R')), ('Heat', heat), ('Seed', seed)]
         g.out(g.custom(NOISE + SMOKE_COL, ins + [('Tone', tone), ('Sand', g.vp('Sand', lin('#EFD79A'))), ('Dust', g.vp('Dust', lin('#DDC193'))), ('Smoke', g.vp('Smoke', lin('#B7A08A'))),
-                                                 ('Soot', g.vp('Soot', lin('#7C675C')))], desc='smoke paint'), MP.MP_BASE_COLOR)
+                                                 ('Soot', g.vp('Soot', lin('#9C8676')))], desc='smoke paint'), MP.MP_BASE_COLOR)
         g.out(g.custom(NOISE + SMOKE_HOT, ins, desc='fire inside'), MP.MP_EMISSIVE_COLOR)
         g.out(g.custom(NOISE + SMOKE_MASK, [('Lp', lp), ('Fold', (vc, 'R')), ('Wear', wear), ('Seed', seed)], out_type=F1, desc='worn away'), MP.MP_OPACITY_MASK)
         g.flat_pbr()
@@ -291,6 +291,14 @@ def materials(only=None):
         mel.update_material_instance(mi)
         eal.save_loaded_asset(mi)
         out['chip'] = mi
+
+    if todo('M_DH_Plate'):                                                    # torn armour: its colours stand in the mesh
+        g = begin('M_DH_Plate', blend=BM.BLEND_OPAQUE, usage=(MU.MATUSAGE_INSTANCED_STATIC_MESHES,))
+        vc = g.node(unreal.MaterialExpressionVertexColor)
+        g.out(g.custom('return C.rgb;', [('C', vc)], desc='paint'), MP.MP_BASE_COLOR)
+        g.out(g.custom('return C.rgb * float3(0.34, 0.27, 0.22);', [('C', vc)], desc='warm shade, never black'), MP.MP_EMISSIVE_COLOR)
+        g.flat_pbr()
+        out['plate'] = g.done()
 
     if todo('M_DH_Scar'):                                                     # what a blast leaves on stone and plaster: soot in the middle, a ragged edge, a few long licks
         g = begin('M_DH_Scar', blend=BM.BLEND_TRANSLUCENT)
@@ -379,10 +387,11 @@ def materials(only=None):
 
 # ---------------------------------------------------------------------------------------------- meshes
 MESHES = dict(SM_DH_Puff1='M_DH_Smoke', SM_DH_Puff2='M_DH_Smoke', SM_DH_Puff3='M_DH_Smoke', SM_DH_Clod='M_DH_Clod', SM_DH_Dome='M_DH_DragonDome', SM_DH_Tube='M_DH_Beam',
-              SM_DH_Shell='M_DH_Shot', SM_DH_Missile='M_DH_Shot', SM_DH_MechPrint='M_DH_Track')
+              SM_DH_Shell='M_DH_Shot', SM_DH_Missile='M_DH_Shot', SM_DH_MechPrint='M_DH_Track',
+              SM_DH_Plate1='M_DH_Plate', SM_DH_Plate2='M_DH_Plate', SM_DH_Plate3='M_DH_Plate')
 
 
-def meshes():
+def meshes(only=None):
     ui = unreal.FbxImportUI()
     for k, v in dict(import_mesh=True, import_as_skeletal=False, import_materials=False, import_textures=False, import_animations=False,
                      mesh_type_to_import=unreal.FBXImportType.FBXIT_STATIC_MESH, automated_import_should_detect_type=False).items():
@@ -392,6 +401,8 @@ def meshes():
                      remove_degenerates=True, vertex_color_import_option=unreal.VertexColorImportOption.REPLACE).items():
         d.set_editor_property(k, v)
     for n, mt in MESHES.items():
+        if only is not None and n not in only:
+            continue
         import_file(SRC + n + '.fbx', FXD + '/Meshes', n, ui)
         m = load(FXD + '/Meshes/' + n)
         m.set_material(0, load(FXD + '/' + mt))
@@ -496,6 +507,84 @@ def clash_material():
 
 
 HARD = [(0.0, 1.0), (0.72, 1.0), (1.0, 0.0)]
+AMBER, VERMILION = (0.90, 0.47, 0.10, 1.0), (0.68, 0.075, 0.025, 1.0)
+KILL = r'''
+// the weapon goes in: a star cut out of warm paper, amber and vermilion ink running out of it in uneven spikes, a thin dark line round all of it. Flat, nothing above 1
+float2 p = UV * 2 - 1;
+float r = length(p), a = atan2(p.y, p.x) / 6.28318 + 0.5;
+float n = 11, i = floor(a * n), f = 1 - abs(frac(a * n) * 2 - 1);
+float h = frac(sin(i * 12.9898 + 4.1) * 43758.5453), g = frac(sin(i * 78.233 + 1.7) * 24634.6345);
+float len = lerp(0.50, 0.97, h) * lerp(0.75, 1, saturate(PCA));
+float v = lerp(0.26, len, pow(f, 2.9)), m = lerp(0.22, len * lerp(0.55, 0.80, g), pow(f, 2.5)), c = lerp(0.165, len * 0.46, pow(f, 2.1));
+float w = fwidth(r) + 0.003;
+float body = 1 - smoothstep(v + 0.012 - w, v + 0.012 + w, r);
+float3 col = lerp(float3(0.10, 0.045, 0.03), float3(0.68, 0.075, 0.025), 1 - smoothstep(v - 0.012 - w, v - 0.012 + w, r));
+col = lerp(col, float3(0.90, 0.47, 0.10), 1 - smoothstep(m - w, m + w, r));
+col = lerp(col, float3(0.97, 0.91, 0.78), 1 - smoothstep(c - w, c + w, r));
+return float4(col, body * step(r, 0.985));
+'''
+
+
+def kill_material():
+    """the star of the last blow, in flat paint"""
+    m = new_material('M_DH_KillCore', folder=FXD, blend=BM.BLEND_TRANSLUCENT, shading=SM.MSM_UNLIT, two_sided=True)
+    m.set_editor_property('translucency_pass', unreal.MaterialTranslucencyPass.MTP_AFTER_DOF)
+    MEL.set_material_usage(m, MU.MATUSAGE_NIAGARA_SPRITES)
+    g = M(m)
+    pc = g.node(unreal.MaterialExpressionParticleColor)
+    c = g.custom(KILL, [('UV', g.uv(0)), ('PCA', (pc, 'A'))], out_type=F4, desc='star of ink')
+    g.out(g.custom('return S.rgb;', [('S', c)], desc='colour'), MP.MP_EMISSIVE_COLOR)
+    g.out(g.custom('return S.a;', [('S', c)], out_type=F1, desc='shape'), MP.MP_OPACITY)
+    return g.done()
+
+
+SLIVER = r'''
+// one spark as a pen draws it: a sliver pointed at both ends, flat colour with a dark line round it
+float x = abs(UV.x * 2 - 1), t = UV.y;
+float hw = 0.96 * pow(saturate(4 * t * (1 - t)), 0.8);
+float w = fwidth(UV.x) * 2 + 0.01;
+float body = 1 - smoothstep(hw - w, hw, x), core = 1 - smoothstep(hw * 0.62 - w, hw * 0.62, x);
+return float4(lerp(float3(0.10, 0.045, 0.03), PC.rgb, core), body);
+'''
+
+
+def spark_material():
+    m = new_material('M_DH_InkSpark', folder=FXD, blend=BM.BLEND_TRANSLUCENT, shading=SM.MSM_UNLIT, two_sided=True)
+    MEL.set_material_usage(m, MU.MATUSAGE_NIAGARA_SPRITES)
+    g = M(m)
+    pc = g.node(unreal.MaterialExpressionParticleColor)
+    c = g.custom(SLIVER, [('UV', g.uv(0)), ('PC', pc)], out_type=F4, desc='sliver')
+    g.out(g.custom('return S.rgb;', [('S', c)], desc='colour'), MP.MP_EMISSIVE_COLOR)
+    g.out(g.custom('return S.a * step(0.02, A);', [('S', c), ('A', (pc, 'A'))], out_type=F1, desc='shape'), MP.MP_OPACITY)
+    return g.done()
+
+
+def blast_kill_core():
+    """the weapon goes in: the star stands while both stand still, thin lines of ink round it"""
+    s = Sys('NS_DH_KillCore')
+    one(s, 'Star', 1, (0.17, 0.18), (430, 470), 'M_DH_KillCore', grow=(1.0, 0.95, 0.7), alpha=((0.0, 1.0), (1.0, 0.4)))
+    burst_cone(s, 'Amber', 9, (0.10, 0.18), AMBER, (7, 200, 13, 460), (2800, 5600), 180, 1.5, (1, 1, .4), None, streak=True, radius=110.0, fade=HARD)
+    burst_cone(s, 'Ink', 9, (0.08, 0.14), INK, (5, 180, 9, 420), (3400, 6400), 180, 1.0, (1, 1, .5), None, streak=True, radius=170.0, fade=HARD)
+    return s.finish()
+
+
+def blast_kill_sparks():
+    """what the weapon drives out ahead of itself: ink sparks in one direction"""
+    s = Sys('NS_DH_KillSparks')
+    burst_cone(s, 'Amber', 34, (0.28, 0.75), AMBER, (22, 130, 40, 380), (1300, 4800), 26, 1.4, (1, 1, .5), 'M_DH_InkSpark', gravity=(0, 0, -1300), streak=True, radius=22.0, fade=HARD)
+    burst_cone(s, 'Vermilion', 16, (0.35, 0.85), VERMILION, (22, 110, 42, 330), (1000, 3800), 36, 1.3, (1, 1, .5), 'M_DH_InkSpark', gravity=(0, 0, -1300), streak=True, radius=22.0, fade=HARD)
+    burst_cone(s, 'White', 9, (0.12, 0.26), PAPER, (20, 260, 34, 620), (3400, 6800), 14, 1.6, (1, 1, .6), 'M_DH_InkSpark', streak=True, radius=14.0, fade=HARD)
+    return s.finish()
+
+
+def blast_kill_end():
+    """what is left of it goes up: a flat star, a few lumps of drawn fire, sand kicked out under its knees. The machine stays to be seen"""
+    s = Sys('NS_DH_KillBlast')
+    one(s, 'Star', 1, (0.10, 0.12), (900, 1000), 'M_DH_KillCore', grow=(0.8, 1.0, 0.6), alpha=((0.0, 1.0), (1.0, 0.4)))
+    _burst(s, 'Fire', 9, (0.25, 0.60), W1, (80, 190), 60, (250, 1100), (0, 0, 380), 3.2, (0.5, 1.2, 1.1), material='M_DH_FireCel', fade=HOT)
+    burst_cone(s, 'Amber', 26, (0.4, 1.0), AMBER, (18, 90, 34, 260), (1000, 3200), 180, 1.0, (1, 1, .5), 'M_DH_InkSpark', gravity=(0, 0, -1100), streak=True, radius=60.0, fade=HARD)
+    burst_cone(s, 'Vermilion', 14, (0.4, 1.0), VERMILION, (18, 80, 34, 230), (900, 2600), 180, 1.0, (1, 1, .5), 'M_DH_InkSpark', gravity=(0, 0, -1100), streak=True, radius=60.0, fade=HARD)
+    return s.finish()
 
 
 def blast_clash():
@@ -677,7 +766,7 @@ def beam_gather():
     return gather('NS_DH_Gather', (1.0, 0.82, 0.50, 1.0), 1.0)
 
 
-EFFECTS = (blast_burst, blast_missile, blast_shell, blast_siege, blast_slam, blast_clash, blast_clash_core, blast_clash_grind, sand_front, linger, trails, muzzle_auto, muzzles, beam_hit, beam_gather, mech_jet, mech_step, mech_wake, dragon_burst, dragon_muzzle, dragon_gather)
+EFFECTS = (blast_burst, blast_missile, blast_shell, blast_siege, blast_slam, blast_clash, blast_clash_core, blast_clash_grind, blast_kill_core, blast_kill_sparks, blast_kill_end, sand_front, linger, trails, muzzle_auto, muzzles, beam_hit, beam_gather, mech_jet, mech_step, mech_wake, dragon_burst, dragon_muzzle, dragon_gather)
 
 
 def effects(only=None):

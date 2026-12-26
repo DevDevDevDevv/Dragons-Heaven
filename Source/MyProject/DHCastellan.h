@@ -13,7 +13,7 @@ class UProceduralMeshComponent;
 
 enum class EDHSwordMove : uint8 { Rack, Draw, Ready, CutOne, CutTwo, CutThree, Raise, Slam, Thrust, Guard, Sheathe,
 	/** The duel: a cut upwards, the blade run through somebody who cannot answer, and what becomes of a blow or a guard. */
-	Rise, Finish, Parry, Missed, Deflected, Flinch, Broken, Bind, Won, Lost, Parted };
+	Rise, Finish, Parry, Missed, Deflected, Flinch, Broken, Bind, Won, Lost, Parted, Execute };
 
 /** Where hands, blade, chest and hips are at one moment, in the machine's own axes and carried by its chest. */
 struct FDHSwordPose
@@ -56,6 +56,7 @@ public:
 	virtual bool IsCharging() const override { return Do == EDHSwordMove::Raise; }
 	virtual void Met(EDHMeet How) override;
 	virtual int32 Bound() const override;
+	virtual bool Ends(float InCharge, FDHEnding& Out) const override;
 	virtual void Loose() override;
 	virtual bool Steel(FVector& HeelAt, FVector& PointAt) const override;
 	/** For looking at a movement: holds it at this point of it, 0 to 1; a number below zero lets go. */
@@ -65,6 +66,8 @@ public:
 	EDHSwordMove Doing() const { return Do; }
 	bool IsDrawn() const { return Do != EDHSwordMove::Rack; }
 	bool IsStriking() const;
+	/** In the last blow, with a beat of it on its way. */
+	bool IsEnding() const { return Do == EDHSwordMove::Execute; }
 	bool IsGuarding() const { return Do == EDHSwordMove::Guard && Seconds > 0.07f; }
 	/** 0 cold, 1 white hot: the elements in the blade. */
 	float GetGlow() const { return Glow; }
@@ -120,6 +123,9 @@ protected:
 private:
 	/** Bends one arm: wrist and elbow in the frame of the chest at rest; Grip closes the hand round something that runs along Along. */
 	void Limb(UDHVehicleAnimInstance* A, int32 Side, const FVector& Wrist, const FVector& Pole, const FVector& Along, const FVector& Down, float Grip);
+	/** Where the open hand goes, in the frame of the chest, and how firmly: the shove. */
+	FVector ShoveAt = FVector::ZeroVector;
+	float ShoveMuch = 0.f;
 	void Arms2(UDHVehicleAnimInstance* A, const FTransform& Chest, const FVector& Fist, const FVector& Blade, const FVector& Edge, float DeltaTime);
 	void Cannons(UDHVehicleAnimInstance* A, float DeltaTime);
 	void Skirts(UDHVehicleAnimInstance* A, float DeltaTime);

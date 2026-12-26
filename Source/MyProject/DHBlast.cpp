@@ -158,6 +158,9 @@ ADHBlastStage::ADHBlastStage()
 	Puffs[0] = Many(TEXT("Puffs0"));
 	Puffs[1] = Many(TEXT("Puffs1"));
 	Puffs[2] = Many(TEXT("Puffs2"));
+	Plates[0] = Many(TEXT("Plates0"));
+	Plates[1] = Many(TEXT("Plates1"));
+	Plates[2] = Many(TEXT("Plates2"));
 	Prints = Many(TEXT("Prints"));
 	Prints->NumCustomDataFloats = 1;
 	Prints->SetCastShadow(false);
@@ -195,10 +198,11 @@ ADHBlastStage* UDHBlastSubsystem::Stage()
 			Set->Chips->SetStaticMesh(FDHStock::Mesh(TEXT("SM_DH_Clod")));
 			Set->Chips->SetMaterial(0, FDHStock::Material(TEXT("MI_DH_Chip")));
 			Set->Prints->SetStaticMesh(FDHStock::Mesh(TEXT("SM_DH_MechPrint")));
-			static const TCHAR* Names[] = {TEXT("SM_DH_Puff1"), TEXT("SM_DH_Puff2"), TEXT("SM_DH_Puff3")};
+			static const TCHAR* Names[] = {TEXT("SM_DH_Puff1"), TEXT("SM_DH_Puff2"), TEXT("SM_DH_Puff3")}, *Torn[] = {TEXT("SM_DH_Plate1"), TEXT("SM_DH_Plate2"), TEXT("SM_DH_Plate3")};
 			for (int32 i = 0; i < 3; ++i)
 			{
 				Set->Puffs[i]->SetStaticMesh(FDHStock::Mesh(Names[i]));
+				Set->Plates[i]->SetStaticMesh(FDHStock::Mesh(Torn[i]));
 			}
 		}
 	}
@@ -357,6 +361,26 @@ void UDHBlastSubsystem::Chips(const FVector& At, int32 Count, float Speed, float
 		C.Age = 0.f;
 		C.Life = FMath::FRandRange(3.5f, 7.f);
 		C.bStone = true;
+		Flying.Add(C);
+	}
+}
+
+void UDHBlastSubsystem::Plates(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean)
+{
+	Stage();
+	const int32 First = FMath::RandHelper(3);
+	for (int32 i = 0; i < Count && Flying.Num() < 420; ++i)
+	{
+		FClod C;
+		const FVector Way = (Lean + FMath::VRand() * 0.45f + FVector(0, 0, FMath::FRandRange(0.35f, 0.8f))).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		C.V = Way * Speed * FMath::FRandRange(0.65f, 1.f);
+		C.P = At + Way * Size * 0.6f;
+		C.Q = FRotator(FMath::FRand() * 360.f, FMath::FRand() * 360.f, 0).Quaternion();
+		C.Spin = FMath::VRand() * FMath::FRandRange(5.f, 9.f);
+		C.Size = Size * FMath::FRandRange(0.75f, 1.15f);
+		C.Age = 0.f;
+		C.Life = FMath::FRandRange(14.f, 20.f);
+		C.Plate = (First + i) % 3;
 		Flying.Add(C);
 	}
 }
@@ -966,7 +990,7 @@ void UDHBlastSubsystem::Tick(float DeltaTime)
 		}
 	};
 	const float Fall = World->GetGravityZ();
-	TArray<FTransform> Places, Stones;
+	TArray<FTransform> Places, Stones, Torn[3];
 	for (int32 i = Flying.Num() - 1; i >= 0; --i)
 	{
 		FClod& C = Flying[i];
@@ -986,15 +1010,26 @@ void UDHBlastSubsystem::Tick(float DeltaTime)
 			{
 				C.P.Z = G.Z + C.Size * 0.1f;
 				C.V = C.V.Size() > 700.f ? C.V.MirrorByVector(Up) * 0.26f : FVector::ZeroVector;
+				if (C.Plate >= 0 && C.V.IsZero())
+				{
+					// it comes to lie on its face, a little askew
+					const FVector Face = C.Q.GetUpVector() * (C.Q.GetUpVector().Z < 0. ? -1. : 1.);
+					C.Q = FQuat::FindBetweenNormals(Face, (Up + FMath::VRand() * 0.15).GetSafeNormal()) * C.Q;
+				}
 			}
 		}
 		// at the end it sinks into the sand
 		const float Left = FMath::Clamp((C.Life - C.Age) / 1.2f, 0.f, 1.f);
-		(C.bStone ? Stones : Places).Add(FTransform(C.Q, C.P - FVector(0, 0, (1.f - Left) * C.Size), FVector(C.Size * 0.01f)));
+		(C.Plate >= 0 ? Torn[C.Plate] : C.bStone ? Stones : Places).Add(FTransform(C.Q, C.P - FVector(0, 0, (1.f - Left) * C.Size), FVector(C.Size * 0.01f)));
 	}
 	Shown = Places.Num() + Stones.Num();
 	Fit(Set->Clods, Places);
 	Fit(Set->Chips, Stones);
+	for (int32 k = 0; k < 3; ++k)
+	{
+		Shown += Torn[k].Num();
+		Fit(Set->Plates[k], Torn[k]);
+	}
 	TArray<FTransform> Balls[3];
 	TArray<FVector4f> Data[3];
 	ClearLeft -= DeltaTime;

@@ -85,6 +85,8 @@ public:
 	/** The same lumps in the colour of plaster and stone, off buildings and paving. */
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Chips;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Puffs[3];
+	/** Pieces of armour, painted on the outside. */
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Plates[3];
 	/** Footprints of machines: the wind fills them. */
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Prints;
 };
@@ -106,6 +108,8 @@ public:
 	void Clods(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean = FVector::ZeroVector);
 	/** Bits of masonry instead of sand. */
 	void Chips(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean = FVector::ZeroVector);
+	/** Armour torn off a machine: a few large pieces that turn over in the air and lie where they fall. */
+	void Plates(const FVector& At, int32 Count, float Speed, float Size, const FVector& Lean);
 	/** A burnt patch on something that is not sand. */
 	void Scar(const FVector& At, const FVector& Normal, float Radius, float Life = 60.f);
 	/** Dust that rolls out low over hard ground, where there is no sand to throw up. */
@@ -154,6 +158,8 @@ private:
 		FQuat Q;
 		float Size, Age, Life;
 		bool bStone = false;
+		/** Below zero: no plate. */
+		int32 Plate = -1;
 	};
 	struct FPuff
 	{

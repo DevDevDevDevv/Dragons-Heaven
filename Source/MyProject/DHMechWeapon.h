@@ -18,6 +18,15 @@ enum class EDHDuel : uint8;
 enum class EDHMeet : uint8;
 struct FDHBlow;
 
+/** The last blow of a machine, in two beats: how long the whole movement takes, when the shove and the weapon come home (0 to 1), what the weapon
+ *  does, and which hand shoves: 1 right, -1 left. */
+struct FDHEnding
+{
+	float Seconds = 2.1f, One = 0.2f, Two = 0.42f, Damage = 0.f, Side = 1.f;
+	/** the side the weapon goes in from, which is the side it is seen from: 1 right, -1 left */
+	float View = 1.f;
+};
+
 /** A shell or a missile in flight. It carries its own trail and goes off as a blast of its tier. */
 UCLASS(NotPlaceable)
 class MYPROJECT_API ADHShot : public AActor
@@ -294,6 +303,8 @@ public:
 	virtual void Loose() {}
 	/** What a blow of its own has come to. */
 	virtual void Met(EDHMeet How) {}
+	/** How it ends somebody who cannot answer, if it knows how to. */
+	virtual bool Ends(float InCharge, FDHEnding& Out) const { return false; }
 	/** Adds to how the body is carried, and moves the arms after the machine has taken its pose. */
 	virtual void Carry(FVector& Offset, FRotator& Turn) const {}
 	virtual void Apply(UDHVehicleAnimInstance* A, float DeltaTime) {}

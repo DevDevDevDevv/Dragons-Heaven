@@ -5,16 +5,25 @@ import bpy
 a = sys.argv[sys.argv.index('--') + 1:]
 k = a[0]
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-pics = sorted(glob.glob(os.path.join(root, 'Saved', 'Screenshots', 'WindowsEditor', 'film_%s_*.png' % k)))
+parts = [sorted(glob.glob(os.path.join(root, 'Saved', 'Screenshots', 'WindowsEditor', 'film_%s_*.png' % q))) for q in k]      # 'cde': three scenes, one after the other
+pics = sum(parts, [])
 first, last = int(a[1]) if len(a) > 1 else 0, int(a[2]) if len(a) > 2 else len(pics)
 # now and then a picture shows the editor's own window instead of the game, much smaller than those beside it: the one before stands in for it
 size = [os.path.getsize(q) for q in pics]
-bad = [i for i in range(1, len(pics) - 1) if size[i] < size[i - 1] - 250000 and size[i] < size[i + 1] - 250000]
+bad, good = [], size[:1]
+for i in range(1, len(pics)):
+    # up to four of them in a row, and then the size is back where it was
+    back = any(q > size[i] + 250000 for q in size[i + 1:i + 5])
+    if size[i] < good[-1] - 250000 and back:
+        bad.append(i)
+    else:
+        good.append(size[i])
 for i in bad:
     pics[i] = pics[i - 1]
 print('of the editor, left out:', bad)
 pics = pics[first:last]
-wav = os.path.join(root, 'Saved', 'BouncedWavFiles', 'sound', 'film_%s.wav' % k)
+wavs = [os.path.join(root, 'Saved', 'BouncedWavFiles', 'sound', 'film_%s.wav' % q) for q in k]
+wav = wavs[0]
 out = os.path.join(root, 'Saved', 'Films')
 os.makedirs(out, exist_ok=True)
 sc = bpy.context.scene
@@ -44,8 +53,12 @@ w, h, top = 90, 46, 6
 c.crop.min_x, c.crop.max_x = W - 2 * w, w
 c.crop.max_y, c.crop.min_y = top, H - top - h
 c.transform.offset_x += w * z
-if os.path.exists(wav):
-    S.new_sound("s", wav, 3, 1 - first + (int(a[3]) if len(a) > 3 else 0))
+at = 1 - first + (int(a[3]) if len(a) > 3 else 0)
+for w_, q in zip(wavs, parts):
+    if os.path.exists(w_):
+        t = S.new_sound(os.path.basename(w_), w_, 3, at)
+        t.frame_final_duration = min(t.frame_final_duration, len(q))
+    at += len(q)
 r.use_sequencer = True
 s = r.image_settings
 if hasattr(s, 'media_type'):

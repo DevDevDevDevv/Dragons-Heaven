@@ -317,6 +317,10 @@ void ADHMech::Tick(float DeltaTime)
 	}
 	Duel->Step(DeltaTime);
 	Drive(DeltaTime);
+	if (bWrecked && bFelled && SinceWreck < 1.f && Duel->Hands)
+	{
+		Duel->Hands->Advance(DeltaTime, false);		// the arms fall as they would have
+	}
 	Body(DeltaTime);
 	if (!bWrecked)
 	{
@@ -724,7 +728,7 @@ void ADHMech::Body(float DeltaTime)
 	const FVector Mine = Xf.InverseTransformVectorNoScale(V);
 	const float Fast = FMath::Clamp(V.Size2D() / FMath::Max(BoostSpeed, 1.f), 0.f, 1.4f);
 	// locked with another one, both slide on their soles, braced against each other
-	Gait->bBraced = Duel->GetState() == EDHDuel::Clash;
+	Gait->bBraced = Duel->GetState() == EDHDuel::Clash || Duel->GetEnding() || (bFelled && SinceWreck < 0.8f);
 	const bool bSkate = bGround && (Gait->bBraced || bBoosting || DodgeLeft > 0.f || LungeLeft > 0.f || V.Size2D() > MarchSpeed * 1.3f);
 
 	const FVector Pivot = A->RestOf(Gait->BodyBone).GetLocation();
@@ -745,6 +749,14 @@ void ADHMech::Body(float DeltaTime)
 		Down = -Pivot.Z * 0.46f;
 		Tip = -9.f;
 		Lean = 12.f;
+		if (bFelled)
+		{
+			// held up by what is in it, then it goes over that way, and down for good when it blows up
+			const bool bHeld = SinceWreck < 0.5f;
+			Down = -Pivot.Z * (bBlown ? 0.46f : bHeld ? 0.12f : 0.30f);
+			Tip = bBlown ? -14.f : bHeld ? 5.f : -8.f;
+			Lean = -FellSide * (bBlown ? 24.f : bHeld ? 5.f : 15.f);
+		}
 	}
 	else
 	{
@@ -753,7 +765,7 @@ void ADHMech::Body(float DeltaTime)
 		Lean += FMath::Sin(Clock * 0.9f) * 0.25f * (1.f - Rest);
 	}
 	const float Weight = FMath::Max(Heft, 0.4f);
-	Knees.Step(Down, bWrecked ? 16.f : 95.f / Weight, bWrecked ? 7.f : 14.f / FMath::Sqrt(Weight), DeltaTime);
+	Knees.Step(Down, bWrecked ? bFelled ? 34.f : 16.f : 95.f / Weight, bWrecked ? bFelled ? 8.f : 7.f : 14.f / FMath::Sqrt(Weight), DeltaTime);
 	Knees.X = FMath::Clamp(Knees.X, -Pivot.Z * 0.5f, Pivot.Z * 0.08f);
 	Nod.Step(Tip, 60.f / Weight, 10.f, DeltaTime);
 	Roll.Step(Lean, 60.f / Weight, 10.f, DeltaTime);
@@ -774,7 +786,7 @@ void ADHMech::Body(float DeltaTime)
 	{
 		Hands.Add(Close);
 	}
-	if (!bWrecked)
+	if (!bWrecked || bFelled)
 	{
 		Duel->Carry(Offset, Turn);
 		for (const UDHMechMelee* X : Hands)
@@ -789,7 +801,7 @@ void ADHMech::Body(float DeltaTime)
 	const float Look = bWrecked || Rest > 0.5f ? 0.f : FMath::Clamp(FRotator::NormalizeAxis((AimPoint - GetActorLocation()).Rotation().Yaw - GetActorRotation().Yaw), -TwistLimit, TwistLimit);
 	Twist += FMath::Clamp((Look - Twist) * (1.f - FMath::Exp(-12.f * DeltaTime)), -AimRate * DeltaTime, AimRate * DeltaTime);
 	Pose(A, DeltaTime);
-	if (!bWrecked)
+	if (!bWrecked || bFelled)
 	{
 		// blows and stances go over whatever the arms were doing
 		for (UDHMechMelee* X : Hands)
@@ -961,6 +973,14 @@ void ADHMech::Wreck(AActor* Killer)
 	bWrecked = true;
 	Order = FDHMechOrder();
 	const FVector At = GetActorLocation();
+	if (bFelled)
+	{
+		FellBy = Killer;
+		Knees.V -= 90.f;
+		Leave();
+		SetLifeSpan(45.f);
+		return;
+	}
 	if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
 	{
 		B->Burst(EDHBlastTier::Shell, At, FVector::UpVector, this, this);
@@ -975,11 +995,55 @@ void ADHMech::Wreck(AActor* Killer)
 	SetLifeSpan(45.f);
 }
 
+void ADHMech::Fell(const FVector& Way, float Side)
+{
+	bFelled = !Way.IsNearlyZero();
+	FellWay = Way.GetSafeNormal2D(UE_SMALL_NUMBER, GetActorForwardVector() * -1.);
+	FellSide = Side;
+}
+
+void ADHMech::Blow()
+{
+	bBlown = true;
+	const FVector Mid = MiddleOf(this), Feet = GetActorLocation() - FVector(0, 0, GetSimpleCollisionHalfHeight());
+	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_KillBlast")))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), N, Mid, FRotator::ZeroRotator, FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+	}
+	FDHStock::Play(this, TEXT("SW_DH_BlastShell"), Mid, 0.9f, 1.08f);
+	FDHStock::Shake(this, Mid, 0.6f, 12000.f);
+	if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
+	{
+		B->Harm(Mid, 700.f, 90.f, 900.f, this, FellBy.Get());
+		B->Plates(Mid, 2, 1300.f, 105.f, FellWay * 0.6);
+		B->Chips(Mid, 8, 1300.f, 16.f, FellWay * 0.4);
+		B->Wave(Feet, 1200.f, 90.f, 1.1f);
+		// the dust it goes down into: round its feet and no higher than its hips
+		for (int32 i = 0; i < 9; ++i)
+		{
+			const float A = (i + 0.7f * FMath::FRand()) * UE_TWO_PI / 9.f;
+			const FVector Out(FMath::Cos(A), FMath::Sin(A), 0.);
+			B->Puff(Feet + Out * GetSimpleCollisionRadius() * 0.9 + FVector(0, 0, 70), Out * FMath::FRandRange(420.f, 900.f), FMath::FRandRange(110.f, 170.f), FMath::FRandRange(1.2f, 1.9f), 0.f, 30.f, 0.02f * i, 0.f);
+		}
+		// and a thin column that begins where the weapon went in
+		for (int32 i = 0; i < 3; ++i)
+		{
+			B->Puff(Mid + FellWay * 60. + FVector(0, 0, 40.f * i), FellWay * 200. + FVector(0, 0, 420.f + 160.f * i), 120.f - 14.f * i, 1.7f + 0.3f * i, 0.8f, 230.f, 0.07f * i, 0.55f);
+		}
+	}
+	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_Wreck")))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAttached(N, GetMesh(), Gait->BodyBone, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+	}
+	Knees.V -= 260.f;
+	Roll.V -= 40.f * FellSide;
+}
+
 // ---------------------------------------------------------------------------------------------- jets and sand
 void ADHMech::Effects(float DeltaTime)
 {
 	const bool bGround = GetCharacterMovement()->IsMovingOnGround();
-	const float Want = bWrecked ? 0.f : bArriving ? FMath::GetMappedRangeValueClamped(FVector2f(7000.f, 3000.f), FVector2f(0.35f, 1.5f), HeightAbove) : DodgeLeft > 0.f ? 1.7f : bHovering ? 1.15f : bBoosting ? 1.f : LungeLeft > 0.f ? 1.f : 0.f;
+	const float Want = bWrecked ? 0.f : bArriving ? FMath::GetMappedRangeValueClamped(FVector2f(7000.f, 3000.f), FVector2f(0.35f, 1.5f), HeightAbove) : DodgeLeft > 0.f ? 1.7f : bHovering ? 1.15f : bBoosting ? 1.f : LungeLeft > 0.f || Duel->IsRushing() ? 1.3f : 0.f;
 	Burn = FMath::FInterpTo(Burn, Want, DeltaTime, Want > Burn ? 22.f : 6.f);
 	for (int32 i = 0; i < Jets.Num(); ++i)
 	{
@@ -1011,7 +1075,9 @@ void ADHMech::Effects(float DeltaTime)
 	const bool bNear = FDHStock::Ground(GetWorld(), Feet, G, N, 300.f, 6000.f);
 	const float High = bNear ? Feet.Z - G.Z : 9999.f;
 	HeightAbove = FMath::Max(High, 0.f);
-	const float Slide = bGround && Gait->bBraced ? FMath::Clamp(V.Size2D() / 700.f, 0.f, 1.2f) : bGround ? FMath::Clamp((V.Size2D() - MarchSpeed * 1.05f) / FMath::Max(BoostSpeed - MarchSpeed, 1.f), 0.f, 1.5f) : Burn * FMath::Clamp(1.f - High / 1300.f, 0.f, 1.f);
+	// the last blow is to be seen: only grit at the feet, no clouds
+	const bool bSeen = Duel->GetEnding() || bFelled;
+	const float Slide = bSeen ? FMath::Clamp(V.Size2D() / 2500.f, 0.f, 0.4f) : bGround && Gait->bBraced ? FMath::Clamp(V.Size2D() / 700.f, 0.f, 1.2f) : bGround ? FMath::Clamp((V.Size2D() - MarchSpeed * 1.05f) / FMath::Max(BoostSpeed - MarchSpeed, 1.f), 0.f, 1.5f) : Burn * FMath::Clamp(1.f - High / 1300.f, 0.f, 1.f);
 	for (int32 i = 0; i < Skids.Num(); ++i)
 	{
 		if (UNiagaraComponent* S = Skids[i])
@@ -1020,13 +1086,30 @@ void ADHMech::Effects(float DeltaTime)
 			S->SetWorldLocation(bGround ? P + FVector(0, 0, 20) : FVector(P.X, P.Y, G.Z + 20.f));
 			const FVector Out = (P - GetActorLocation()).GetSafeNormal2D() * 320.f;
 			S->SetVariableVec3(TEXT("WindVelocity"), V * 0.14f + Out);
-			S->SetVariableFloat(TEXT("Rate"), Slide * FMath::Clamp(V.Size2D() / 125.f, 12.f, 38.f));
+			S->SetVariableFloat(TEXT("Rate"), bSeen ? 0.f : Slide * FMath::Clamp(V.Size2D() / 125.f, 12.f, 38.f));
 			S->SetVariableFloat(TEXT("GritRate"), 46.f * Slide);
 		}
 	}
 	if (bWrecked)
 	{
 		SinceWreck += DeltaTime;
+		if (bFelled && !bShed && SinceWreck > 0.55f)
+		{
+			// the weapon comes out and the frame gives: a plate drops, sparks run down it
+			bShed = true;
+			const FVector Mid = MiddleOf(this);
+			Duel->Effect(TEXT("NS_DH_KillSparks"), Mid + FVector(0, 0, 120), (FVector(0, 0, 0.3) - FellWay * 0.6 + GetActorRightVector() * FellSide).GetSafeNormal(), 0.5f);
+			if (UDHBlastSubsystem* B = UDHBlastSubsystem::Get(this))
+			{
+				B->Plates(Mid + FVector(0, 0, 160), 1, 420.f, 130.f, GetActorRightVector() * FellSide);
+				B->Chips(Mid, 5, 600.f, 11.f);
+			}
+			FDHStock::Play(this, TEXT("SW_DH_Stagger"), Mid, 0.9f, 0.75f, 16000.f);
+		}
+		if (bFelled && !bBlown && SinceWreck > UDHMechDuel::Rules().SlumpTime)
+		{
+			Blow();
+		}
 	}
 	HitMark = FMath::Max(HitMark - DeltaTime * 2.f, 0.f);
 }

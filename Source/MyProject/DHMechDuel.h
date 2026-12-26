@@ -12,6 +12,7 @@ class ADHMech;
 class UCanvas;
 class UDHMechMelee;
 struct FDHClash;
+struct FDHExecution;
 struct FDHMechOrder;
 struct FMinimalViewInfo;
 
@@ -34,7 +35,11 @@ enum class EDHDuel : uint8
 	Clash,
 	Won,
 	Lost,
-	Parted
+	Parted,
+	/** Ends the other one: closes in, breaks its stance, drives the weapon in. */
+	Kill,
+	/** The other end of that: thrown off its feet, and it will not stand again. */
+	Doomed
 };
 
 /** Where a blow comes from, seen by the one who strikes. */
@@ -160,6 +165,21 @@ struct FDHDuelRules
 	/** What anybody else does to a machine locked in a clash. */
 	UPROPERTY() float ClashShelter = 0.35f;
 
+	// ---- the end of a machine that cannot answer: shoved off its feet, and the weapon driven in at once
+	/** From how far it closes in, and how fast. */
+	UPROPERTY() float ExecuteGap = 1400.f;
+	UPROPERTY() float ExecuteSpeed = 3600.f;
+	/** With no more than this share of its health left a plain press is enough; above it only a great blow that would have ended it anyway. */
+	UPROPERTY() float ExecuteShare = 0.35f;
+	/** Seconds both stand still at the shove and as the weapon goes in; how soon after it the pilot has the machine back. */
+	UPROPERTY() float ShoveStop = 0.034f;
+	UPROPERTY() float ExecuteStop = 0.085f;
+	UPROPERTY() float ExecuteFree = 0.55f;
+	/** The stagger of the one that is shoved, drawn out so that it is wide open when the weapon comes. */
+	UPROPERTY() float DoomTime = 3.0f;
+	/** Seconds it sags and breaks before it blows up. */
+	UPROPERTY() float SlumpTime = 1.1f;
+
 	// ---- a quick boost out of a light blow, or out of a clash: what it costs of the store on top of the boost itself
 	UPROPERTY() float CancelCost = 18.f;
 	/** The same out of the kick of a light gun. */
@@ -185,11 +205,18 @@ struct FDHDuelRules
 	/** Of the far desert behind a clash: how much of its colour goes, how much paper comes over it. */
 	UPROPERTY() float WashDull = 0.28f;
 	UPROPERTY() float WashVeil = 0.40f;
-	/** For a guard that breaks and for a finishing blow it stays longer and stands further off. */
+	/** For a guard that breaks and for a last blow: one arc without a cut, from low behind the pilot's own shoulder round to where the weapon goes in. Degrees off the line between the two. */
 	UPROPERTY() float HoldFor = 1.6f;
-	UPROPERTY() float HoldIn = 0.30f;
-	UPROPERTY() float HoldFov = 48.f;
-	UPROPERTY() float HoldTurn = 26.f;
+	UPROPERTY() float HoldIn = 0.35f;
+	UPROPERTY() float HoldFov = 50.f;
+	UPROPERTY() float ArcFrom = 30.f;
+	UPROPERTY() float ArcTo = 62.f;
+	/** How near it is at its end, of what it would need to have both whole in the picture; how much the angle of view draws together with the blow. */
+	UPROPERTY() float ArcNear = 0.84f;
+	UPROPERTY() float ArcPunch = 0.12f;
+	/** Seconds the view stays after the blow, and how long it takes to go back behind the machine. */
+	UPROPERTY() float ExecuteShow = 0.75f;
+	UPROPERTY() float ArcOut = 1.7f;
 	UPROPERTY() float ViewShake = 0.35f;
 };
 
@@ -280,8 +307,8 @@ public:
 	bool MayBoost() const { return !(IsNear() && IsGuarding()) && State != EDHDuel::Broken && !IsHelpless(); }
 	float Pace() const;
 	float TurnShare() const;
-	/** Where its weapon is held fast in a clash, and how firmly, 0 to 1. */
-	bool LockedAt(FVector& At, float& Much) const;
+	/** Where its weapon is held fast in a clash, or goes in the last blow, and how firmly, 0 to 1. Beat: 1 the hand that shoves, 2 the weapon; 0 in a clash. */
+	bool LockedAt(FVector& At, float& Much, int32* Beat = nullptr) const;
 	/** What part of a shot or a blast is felt. */
 	float Shelter(const FVector& Way) const;
 	/** Where the machine is taken by the duel itself, whatever its legs would like. */
@@ -311,7 +338,13 @@ public:
 	/** What stands in the way of a quick boost: -1 nothing may cut this short, -2 not yet, else what it costs on top, which is taken at once if it goes. */
 	float Cancel(bool bGo);
 	/** It is the last blow: the view stays on it for a while. */
-	void Finishing() { Note(TEXT("finish")); Behold(); }
+	void Finishing() { Note(TEXT("finish")); Behold(1.f); }
+	/** Ends the enemy before it if that can be done now. Charge below zero: a plain press. */
+	bool Execute(float Charge);
+	bool MayExecute(float Charge = -1.f) const;
+	const FDHExecution* GetEnding() const { return Ending.Get(); }
+	/** Closing in for the last blow on its thrusters. */
+	bool IsRushing() const;
 	/** The view of a clash over the ordinary one. */
 	void View(float DeltaTime, FMinimalViewInfo& Out);
 	void Draw(UCanvas* Canvas, float Scale) const;
@@ -323,6 +356,8 @@ public:
 
 private:
 	friend struct FDHClash;
+	friend struct FDHExecution;
+	friend class ADHMech;
 	friend class UDHMechFists;
 	friend class UDHMechSword;
 	void Enter(EDHDuel New, float Seconds);
@@ -338,7 +373,7 @@ private:
 	void Sparks(const FVector& At, const FVector& Way, float Size) const;
 	void Effect(const TCHAR* Name, const FVector& At, const FVector& Way, float Size) const;
 	/** The view stays on the two of them for a while: a guard has broken, or this is the last blow. */
-	void Behold();
+	void Behold(float Far);
 
 	UPROPERTY(Transient) TObjectPtr<ADHMech> Mech;
 	mutable int32 KindSerial = -1;
@@ -354,6 +389,9 @@ private:
 
 	// ---- the clash it is in
 	TSharedPtr<FDHClash> Lock;
+	/** The last blow, given or taken; and to which side it is thrown. */
+	TSharedPtr<FDHExecution> Ending;
+	float Tilt = 0.f;
 	void Wash(FMinimalViewInfo& Out, float Much);
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Washing;
 	bool bNoWash = false;
@@ -362,7 +400,7 @@ private:
 	FVector SeenAt = FVector::ZeroVector, SeenEye = FVector::ZeroVector;
 	/** Who the longer look is at: he may fall while it lasts. */
 	TWeakObjectPtr<ADHMech> HoldOn;
-	float SeenFov = 50.f, HoldLeft = 0.f, HoldSide = 1.f, HoldShare = 0.f;
+	float SeenFov = 50.f, HoldLeft = 0.f, HoldSide = 1.f, HoldShare = 0.f, HoldRound = 0.f, ArcNow = 0.f, ArcTurn = 30.f, ViewBack = 0.25f;
 	/** Where the pilot would like to go while the machine is locked. */
 	FVector Steer = FVector::ZeroVector;
 

@@ -9,7 +9,7 @@ from dh_fx import Sys, F, B, Curve, _burst, _drift, mat, SAND, PALE, DUST, ALPHA
 from dh_materials import M, new_material, tex, MEL, MP, ST
 
 SMOKE = dh_fx._lin('#C9B89C')
-SOOT = dh_fx._lin('#5A4B42')
+SOOT = dh_fx._lin('#8B7766')          # warm slate: shadows in it stay readable
 HOT = [(0.0, 1.0), (0.25, 0.86), (0.6, 0.45), (1.0, 0.0)]
 HOT_SLOW = [(0.0, 1.0), (0.18, 0.80), (0.42, 0.36), (0.8, 0.22), (1.0, 0.0)]
 
@@ -98,7 +98,7 @@ def muzzle_heavy():
 
 
 def muzzle_light():
-    s = Sys('NS_DH_MuzzleLight')
+    s = Sys('NS_DH_MuzzleLight', True)
     one(s, 'Star', 1, (0.035, 0.05), (60, 105), 'M_DH_Flash')
     burst_cone(s, 'Tongue', 4, (0.04, 0.09), W1, (12, 30), (300, 1300), 9, 5.0, (0.7, 1.2, 1.0), 'M_DH_FireCel', fade=HOT, radius=1.0)
     burst_cone(s, 'Smoke', 1, (0.35, 0.6), SMOKE + (0.35,), (26, 46), (100, 300), 20, 3.0, (0.6, 1.5, 2.0), 'M_DH_DustCel', radius=1.0)
@@ -129,16 +129,32 @@ def hit_small():
 
 def hit_body():
     """a bullet that strikes somebody: a hand's breadth of dust and a few grains"""
-    s = Sys('NS_DH_HitBody')
+    s = Sys('NS_DH_HitBody', True)
     one(s, 'Star', 1, (0.035, 0.055), (24, 42), 'M_DH_Flash')
     _burst(s, 'Puff', 2, (0.18, 0.36), SAND + (0.5,), (12, 24), 4, (30, 130), (0, 0, 40), 2.6, (0.5, 1.2, 1.7), offset_z=-6.0)
     _burst(s, 'Kick', 7, (0.18, 0.42), PALE + (0.95,), (2, 9, 5, 28), 4, (200, 620), (0, 0, -900), 0.8, (1.0, 1.0, 0.4), streak=True, offset_z=-8.0)
     return s.finish()
 
 
+def hit_hard():
+    """a bullet on steel, planks, plaster or paving, where there is no sand to throw up: a star, sparks and a few chips. No wisp: at night the paint makes a blue spot of it"""
+    s = Sys('NS_DH_HitHard', True)
+    one(s, 'Star', 1, (0.05, 0.08), (44, 80), 'M_DH_Flash')
+    burst_cone(s, 'Sparks', 14, (0.14, 0.38), (3.4, 1.9, 0.62, 1.0), (3, 14, 6, 46), (260, 1000), 62, 1.8, (1, 1, .3), None, gravity=(-500, 0, 0), streak=True, radius=2.0)
+    burst_cone(s, 'Chips', 6, (0.18, 0.42), dh_fx._lin('#8F877C') + (0.95,), (2, 8, 5, 20), (160, 480), 58, 1.0, (1, 1, .5), None, gravity=(-620, 0, 0), streak=True, radius=2.0)
+    return s.finish()
+
+
+def small():
+    """the effects of people's guns and fists, which must go along with a ship in flight"""
+    out = [(f.__name__, str(f())[:300]) for f in (muzzle_light, hit_body, hit_hard)]
+    blows()
+    return out
+
+
 def blow(name, k, puffs, bits, star):
     """a fist or a boot that lands: dust beaten out of cloth and a few grains, the size of a hand and gone in a third of a second"""
-    s = Sys(name)
+    s = Sys(name, True)
     if star:
         one(s, 'Star', 1, (0.035, 0.055), (24, 38), 'M_DH_Flash')
     _burst(s, 'Puff', puffs, (0.18, 0.42), SAND + (0.5,), (7 * k, 15 * k), 3, (25, 95 * k), (0, 0, 30), 3.0, (0.5, 1.2, 1.7), offset_z=-4.0)
@@ -148,7 +164,7 @@ def blow(name, k, puffs, bits, star):
 
 def parry():
     """a blow beaten aside: a star, a thin ring that opens, and a fan of sparks"""
-    s = Sys('NS_DH_Parry')
+    s = Sys('NS_DH_Parry', True)
     one(s, 'Star', 2, (0.07, 0.12), (78, 128), 'M_DH_Flash')
     one(s, 'Ring', 1, (0.14, 0.16), (170, 174), 'M_DH_Shock', grow=(0.2, 0.85, 1.0), alpha=((0.0, 0.42), (1.0, 0.0)))
     burst_cone(s, 'Needles', 14, (0.10, 0.18), (3.0, 2.3, 1.1, 1.0), (5, 60, 10, 150), (700, 1500), 88, 4.5, (1, 1, .3), None, gravity=(0, 0, 0), streak=True, radius=4.0)
@@ -158,7 +174,7 @@ def parry():
 
 def scuff():
     """the ground under someone driven back by a hard blow"""
-    s = Sys('NS_DH_BlowScuff')
+    s = Sys('NS_DH_BlowScuff', True)
     _burst(s, 'Puff', 6, (0.4, 0.9), SAND + (0.45,), (16, 34), 16, (40, 150), (0, 0, 24), 2.6, (0.5, 1.3, 1.9), offset_z=-10.0)
     return s.finish()
 
@@ -188,7 +204,7 @@ def jet_small():
 def wreck():
     s = Sys('NS_DH_Wreck').user(WindVelocity=(150, 560, 420))
     _drift(s, 'Flames', 26.0, (0.5, 1.1), W1, (120, 260), (420, 220, 60), 'M_DH_FireCel', gravity=(0, 0, 320), drag=1.2, fade=HOT_SLOW, vel=(40, 160, 160))
-    _drift(s, 'Smoke', 9.0, (3.5, 6.5), SOOT + (0.6,), (260, 520), (360, 200, 80), 'M_DH_DustCel', gravity=(0, 0, 60), drag=0.25)
+    _drift(s, 'Smoke', 9.0, (3.5, 6.5), SOOT + (0.5,), (200, 400), (260, 160, 80), 'M_DH_DustCel', gravity=(0, 0, 60), drag=0.25)
     return s.finish()
 
 

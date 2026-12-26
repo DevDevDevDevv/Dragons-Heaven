@@ -1,7 +1,7 @@
 """Short films of a clash as the player sees it.
     import dh_clash_film as f; f.film('a')      every picture of the game, one thirtieth of a second apart, however long each takes to write
                                f.sound('a')     the same scene again in real time, only its sound (her own songs are off)
-a: rushes in, clashes, wins, strikes after. b: boosts out of a clash with the Thresher. c: breaks a guard and ends it.
+a: rushes in, clashes, wins, strikes after. b: boosts out of a clash with the Thresher. c, d, e: breaks a guard and ends it: the Castellan, the Thresher, the Tollkeeper.
 Pictures: Saved/Screenshots/WindowsEditor/film_<scene>_*.png, sound: Saved/BouncedWavFiles/sound/film_<scene>.wav. cf_film.py makes the mp4."""
 import ctypes
 import glob
@@ -16,8 +16,9 @@ import dh_window_test as win
 
 FPS = 30
 SHOTS = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()) + 'Screenshots/WindowsEditor/'
-FOE = {'a': ('Tollkeeper', 3300), 'b': ('Thresher', 3300), 'c': ('Tollkeeper', 330)}
-LONG = {'a': 7.0, 'b': 6.0, 'c': 7.0}
+FOE = {'a': ('Tollkeeper', 3300), 'b': ('Thresher', 3300), 'c': ('Tollkeeper', 330), 'd': ('Castellan', 330), 'e': ('Carillon', 330)}
+HERO = {'d': 'Thresher', 'e': 'Tollkeeper'}
+LONG = {'a': 7.0, 'b': 6.0, 'c': 6.0, 'd': 6.0, 'e': 6.0}
 F = {}
 
 
@@ -65,7 +66,10 @@ def _scene(k, pictures):
         m.duel.set_editor_property('bPuppet', True)
         M.update(a=p.me(), b=m)
         d.near(p.me(), m, hulls)
-        p.bench().set_invulnerable(k != 'c')
+        p.bench().set_invulnerable(k in 'ab')
+        if k in 'cde':
+            h = m.health
+            h.set_editor_property('health', h.max_health * .6)          # hurt already, as it is after a fight
 
     def now():
         return unreal.GameplayStatics.get_time_seconds(p.world())
@@ -138,11 +142,12 @@ def _scene(k, pictures):
                 hold('E', 1.5)()
                 F.update(step=1)
             elif F['step'] == 1 and d.state('b') == 'BROKEN':
+                b.health.set_editor_property('health', min(b.health.health, b.health.max_health * .3))
                 F.update(step=2, met=t)
             elif F['step'] == 2 and t > F['met'] + .5:
-                hold('E', 1.4)()
+                hold('E', .2)()
                 F['step'] = 3
-    s = [(.2, lambda: p.cmd('DisableAllScreenMessages')), (.3, lambda: p.cmd('dh.Music 0')), (2.4, seat), (3.4, p.board(d.KIND['Castellan'])), (5, seat), (5.2, there), (6.4, p.look_at(lambda: M['b'], 100)), (6.5, d.clash(0 if k == 'c' else 1))]
+    s = [(.2, lambda: p.cmd('DisableAllScreenMessages')), (.3, lambda: p.cmd('dh.Music 0')), (2.4, seat), (3.4, p.board(d.KIND[HERO.get(k, 'Castellan')])), (5, seat), (5.2, there), (6.4, p.look_at(lambda: M['b'], 100)), (6.5, d.clash(0 if k in 'cde' else 1))]
     if pictures:
         s += [(6.9, lambda: fixed(True))]
         s += [(8, begin)]

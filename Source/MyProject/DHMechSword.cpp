@@ -2,6 +2,7 @@
 
 #include "DHBlast.h"
 #include "DHMechDuel.h"
+#include "DHMechExecution.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -34,10 +35,13 @@ static const FDHSwordMoveDef& DHMoveOf(EDHSwordMove M)
 	static const FDHSwordMoveDef All[] = {DH_MOVE(DHSwordDraw, 0.85f), DH_MOVE(DHSwordDraw, 0.85f), DH_MOVE(DHSwordReady, 1.f), DH_MOVE(DHSwordCut1, 0.95f), DH_MOVE(DHSwordCut2, 0.9f),
 		DH_MOVE(DHSwordCut3, 1.2f), DH_MOVE(DHSwordRaise, 0.9f), DH_MOVE(DHSwordSlam, 1.35f), DH_MOVE(DHSwordThrust, 0.85f), DH_MOVE(DHSwordGuard, 1.f), DH_MOVE(DHSwordSheathe, 1.1f),
 		DH_MOVE(DHSwordRise, 0.95f), DH_MOVE(DHSwordFinish, 1.8f), DH_MOVE(DHSwordParry, 0.45f), DH_MOVE(DHSwordMissed, 0.45f), DH_MOVE(DHSwordDeflected, 1.1f), DH_MOVE(DHSwordFlinch, 0.85f), DH_MOVE(DHSwordBroken, 2.6f), DH_MOVE(DHSwordBind, 1.f),
-		DH_MOVE(DHSwordWon, 0.8f), DH_MOVE(DHSwordLost, 1.7f), DH_MOVE(DHSwordParted, 0.7f)};
+		DH_MOVE(DHSwordWon, 0.8f), DH_MOVE(DHSwordLost, 1.7f), DH_MOVE(DHSwordParted, 0.7f), DH_MOVE(DHSwordExecute, 2.1f)};
 #undef DH_MOVE
 	return All[static_cast<int32>(M)];
 }
+
+/** The last blow: when the hand and when the blade come home. As drawn in cf_moves.py. */
+static constexpr float DHExecuteOne = 0.20f, DHExecuteTwo = 0.40f;
 
 static const FDHSwordBlow* DHBlowOf(EDHSwordMove M)
 {
@@ -138,7 +142,7 @@ void UDHMechSword::BeginPlay()
 
 bool UDHMechSword::IsStriking() const
 {
-	return Do == EDHSwordMove::Raise || DHBlowOf(Do) != nullptr;
+	return Do == EDHSwordMove::Raise || Do == EDHSwordMove::Execute || DHBlowOf(Do) != nullptr;
 }
 
 FVector UDHMechSword::Front() const
@@ -187,7 +191,7 @@ void UDHMechSword::Show(int32 Move, float At01)
 	{
 		Go(EDHSwordMove::Ready, 0.2f);
 	}
-	Shows = FMath::Min(Move, static_cast<int32>(EDHSwordMove::Parted));
+	Shows = FMath::Min(Move, static_cast<int32>(EDHSwordMove::Execute));
 	ShowsAt = At01;
 }
 
@@ -213,6 +217,8 @@ void UDHMechSword::Stance(EDHDuel State, float InSeconds)
 	case EDHDuel::Won: M = EDHSwordMove::Won; Blend = 0.12f; break;
 	case EDHDuel::Lost: M = EDHSwordMove::Lost; break;
 	case EDHDuel::Parted: M = EDHSwordMove::Parted; Blend = 0.14f; break;
+	case EDHDuel::Kill: M = EDHSwordMove::Execute; Blend = IsDrawn() ? 0.12f : 0.2f; break;
+	case EDHDuel::Doomed: M = EDHSwordMove::Broken; Blend = 0.07f; break;
 	}
 	Go(M, Blend);
 	Length = InSeconds;
@@ -261,8 +267,22 @@ void UDHMechSword::Go(EDHSwordMove Move, float Blend)
 	}
 }
 
+bool UDHMechSword::Ends(float InCharge, FDHEnding& Out) const
+{
+	Out.Seconds = DHMoveOf(EDHSwordMove::Execute).Seconds;
+	Out.One = DHExecuteOne;
+	Out.Two = DHExecuteTwo;
+	Out.Damage = DHBlowOf(EDHSwordMove::Finish)->Damage * Edge * (0.8f + 0.45f * InCharge);
+	Out.Side = -1.f;
+	return true;
+}
+
 void UDHMechSword::Strike()
 {
+	if (Mech->Duel->Execute(-1.f))
+	{
+		return;
+	}
 	const bool bFast = Mech->IsBoosting() || Mech->GetVelocity().Size2D() > Mech->MarchSpeed * 1.5f;
 	// which way it steps decides where the blade comes from
 	const FVector Way = Front(), Go2 = Mech->Order.Move;
@@ -275,6 +295,10 @@ void UDHMechSword::Strike()
 void UDHMechSword::Choose(float Gap, float DeltaTime)
 {
 	UDHMechDuel::FWish& W = Mech->Duel->Wish;
+	if (Mech->Duel->Execute(-1.f))
+	{
+		return;
+	}
 	if (W.bHeavy || W.Blows > 0)
 	{
 		// another machine: what to do has been thought about already
@@ -384,6 +408,10 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 	if (Do == EDHSwordMove::Bind)
 	{
 		T = 0.5f + 0.5f * Duel->GetBalance();
+	}
+	else if (const FDHExecution* Last = Duel->GetEnding(); Last && Last->IsBy(Duel) && Do == EDHSwordMove::Execute)
+	{
+		T = Last->At01();		// it waits for the machine to be near enough
 	}
 	if (Shows >= 0)
 	{
@@ -496,6 +524,10 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 			else if (Seconds > (bPlayer && bTrigger ? UDHMechDuel::Rules().ChargeMost : bPlayer ? UDHMechDuel::Rules().ChargeLeast : Duel->Wish.bHeavy ? Duel->Wish.Hold : 0.8f))
 			{
 				Duel->Wish.bHeavy = false;
+				if (Duel->Execute(Charge))
+				{
+					break;
+				}
 				// somebody who cannot answer is run through
 				const bool bLast = Charge > UDHMechDuel::Rules().FinishCharge && Duel->GetFoe() && Duel->GetFoe()->Duel->IsOpen();
 				if (bLast)
@@ -539,7 +571,7 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 		Shown = FDHSwordPose::Mix(Before, Shown, K);
 	}
 	const float Warm = FMath::Clamp((Mech->GetHeat() - 25.f) / 75.f, 0.f, 1.f) * 0.7f;
-	const float Want = Do == EDHSwordMove::Raise ? 0.25f + 0.75f * Charge : Do == EDHSwordMove::Slam || Do == EDHSwordMove::Finish ? (T < 0.65f ? 1.f : 0.5f)
+	const float Want = Do == EDHSwordMove::Raise ? 0.25f + 0.75f * Charge : Do == EDHSwordMove::Slam || Do == EDHSwordMove::Finish || Do == EDHSwordMove::Execute ? (T < 0.65f ? 1.f : 0.5f)
 		: IsStriking() ? FMath::Max(Warm, 0.3f) : IsDrawn() ? FMath::Max(Warm, 0.12f) : Warm * 0.6f;
 	Glow = FMath::FInterpTo(Glow, Want, DeltaTime, Want > Glow ? 7.f : 1.8f);
 	Ribbon(DeltaTime);
@@ -559,7 +591,7 @@ void UDHMechSword::Ribbon(float DeltaTime)
 {
 	const FDHSwordBlow* B = DHBlowOf(Do);
 	const float Life = 0.17f;
-	const bool bLive = B && T > B->From - 0.10f && T < B->To + 0.06f;
+	const bool bLive = B ? T > B->From - 0.10f && T < B->To + 0.06f : Do == EDHSwordMove::Execute && T > DHExecuteTwo - 0.10f && T < DHExecuteTwo + 0.02f;
 	for (FTrace& X : Traces)
 	{
 		X.Age += DeltaTime;
@@ -567,7 +599,9 @@ void UDHMechSword::Ribbon(float DeltaTime)
 	Traces.RemoveAll([Life](const FTrace& X) { return X.Age > Life; });
 	if (bLive)
 	{
-		Traces.Add({Mech->PlaceOf(TEXT("edge_1")), Mech->PlaceOf(TEXT("edge_2")), 0.f});
+		// a thrust leaves a thin line behind its point, not a sheet over the one it goes into
+		const FVector Root = Mech->PlaceOf(TEXT("edge_1")), Point = Mech->PlaceOf(TEXT("edge_2"));
+		Traces.Add({B ? Root : FMath::Lerp(Root, Point, 0.86), Point, 0.f});
 	}
 	if (!Trail)
 	{

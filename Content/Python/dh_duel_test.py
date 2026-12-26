@@ -87,7 +87,7 @@ def state(who):
     return str(M[who].duel.get_state()).split('.')[-1].split(':')[0]
 
 
-WORDS = ('hit', 'hitheavy', 'washit', 'blocked', 'wasblocked', 'broke', 'wasbroken', 'parried', 'wasparried', 'missed', 'flinched', 'tired', 'met', 'clash', 'clashwon', 'clashlost', 'clashdraw', 'press', 'finish', 'clashout', 'cancel')
+WORDS = ('hit', 'hitheavy', 'washit', 'blocked', 'wasblocked', 'broke', 'wasbroken', 'parried', 'wasparried', 'missed', 'flinched', 'tired', 'met', 'clash', 'clashwon', 'clashlost', 'clashdraw', 'press', 'finish', 'clashout', 'cancel', 'execute', 'executed', 'shoved')
 
 
 def mark(tag):
