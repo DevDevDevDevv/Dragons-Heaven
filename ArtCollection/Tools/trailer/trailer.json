@@ -1,0 +1,21 @@
+{"rate": "MEDIUM", "shots": [
+ {"film": "city", "from": 2.0, "secs": 5, "in": 1.2, "zoom": 1.006},
+ {"film": "run", "from": 1.0, "secs": 5, "zoom": 1.006},
+ {"film": "dune", "from": 2.0, "secs": 2.5, "zoom": 1.006, "hits": [["MechFootHeavy", 0.4, 0.7, 0.9], ["MechFootHeavy_2", 1.6, 0.7, 0.9]]},
+ {"film": "pass", "from": 1.9, "secs": 2.5, "zoom": 1.006, "loops": [["LoopSkimHigh", 0.7, 1, 1.75]], "hits": [["RushPast", 1.55, 0.8]]},
+ {"film": "front", "from": 1.6, "secs": 2.5, "zoom": 1.006, "loops": [["LoopSkimHigh", 0.35, 1]]},
+ {"film": "band", "from": 1.6, "secs": 2.5, "zoom": 1.006, "loops": [["LoopSkim", 0.6, 0.85, 2.2]], "hits": [["MachinePast", 1.6, 0.6]]},
+ {"film": "hunt", "from": 3.0, "secs": 2.5, "zoom": 1.006, "loops": [["LoopSkim", 0.4, 1]]},
+ {"film": "runday", "from": 1.0, "secs": 2.5, "zoom": 1.006},
+ {"film": "brawl", "from": 1.0, "secs": 2.5, "zoom": 1.006},
+ {"film": "shoot", "from": 1.0, "secs": 2.5, "zoom": 1.006},
+ {"film": "brawlday", "from": 2.0, "secs": 2.5, "zoom": 1.006},
+ {"film": "rise", "from": 1.0, "secs": 5, "zoom": 1.006},
+ {"film": "rush", "from": 1.0, "secs": 5, "zoom": 1.006},
+ {"film": "blows", "from": 0.5, "secs": 2.5, "zoom": 1.006},
+ {"film": "guns", "from": 0.5, "secs": 2.5, "zoom": 1.006},
+ {"film": "battle", "from": 2.0, "secs": 2.5, "zoom": 1.006},
+ {"film": "end", "from": 1.0, "secs": 5, "zoom": 1.006},
+ {"film": "away", "from": 1.0, "secs": 5, "zoom": 1.006},
+ {"black": 4.5, "color": [0.72, 0.67, 0.54], "cards": [["ArtCollection/Presentation/Title/T_DH_TitlePaper.png", 1.0], ["ArtCollection/Presentation/Title/T_DH_TitleName.png", 0.8]]}
+], "music": {"bar": 2.5, "loud": 0.5, "parts": []}}

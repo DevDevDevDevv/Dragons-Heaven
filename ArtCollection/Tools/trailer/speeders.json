@@ -1,0 +1,11 @@
+{"rate": "MEDIUM", "shots": [
+ {"film": "crane", "from": 1.5, "secs": 5, "in": 1.2, "zoom": 1.006, "loops": [["LoopSkim", 0.25, 0.8]]},
+ {"film": "side", "from": 1.45, "secs": 5, "zoom": 1.006, "loops": [["LoopSkim", 0.3, 0.9]]},
+ {"film": "pass", "from": 1.9, "secs": 2.5, "zoom": 1.006, "loops": [["LoopSkimHigh", 0.7, 1, 1.75]], "hits": [["RushPast", 1.55, 0.8]]},
+ {"film": "front", "from": 1.6, "secs": 2.5, "zoom": 1.006, "loops": [["LoopSkimHigh", 0.35, 1]]},
+ {"film": "band", "from": 1.6, "secs": 2.5, "zoom": 1.006, "loops": [["LoopSkim", 0.6, 0.85, 2.2]], "hits": [["MachinePast", 1.6, 0.6]]},
+ {"film": "day", "from": 2.6, "secs": 2.5, "zoom": 1.006, "loops": [["LoopSkimHigh", 0.35, 1.05]]},
+ {"film": "front", "from": 4.0, "secs": 1.25, "zoom": 1.006, "loops": [["LoopSkimHigh", 0.4, 1.1]]},
+ {"film": "pass", "from": 3.3, "secs": 1.25, "zoom": 1.006, "loops": [["LoopSkimHigh", 0.7, 0.95, 0.2]]},
+ {"black": 4.5, "color": [0.72, 0.67, 0.54], "cards": [["ArtCollection/Presentation/Title/T_DH_TitlePaper.png", 1.0], ["ArtCollection/Presentation/Title/T_DH_TitleName.png", 0.8]]}
+], "music": {"bar": 2.5, "loud": 0.5, "parts": [["wind",0,4],["drone",0,4],["slow",0,3],["pad",2,4],["roll",3,4],["pulse",4,9],["drums",4,9],["pad",4,9],["horn",4,9],["hit",4,5],["hit",9,10]]}}
