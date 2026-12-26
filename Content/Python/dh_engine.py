@@ -138,16 +138,18 @@ float lb = dot(Base.rgb, float3(0.30, 0.59, 0.11));
 float3 v = Pos + ax * clamp(dot(P - Pos, ax), 0.0, Long) - P;
 float d = length(v);
 float3 Nn = normalize(Norm.xyz);
-float turned = saturate(dot(Nn, v / max(d, 1.0)) * 0.78 + 0.22);
+float turned = saturate(dot(Nn, v / max(d, 1.0)) * 0.66 + 0.34);
 float3 an = abs(Nn);
 float2 on = (an.z > max(an.x, an.y) ? P.xy : an.x > an.y ? P.yz : P.xz) / 420.0;
 float4 br = Texture2DSampleLevel(PaintTex, PaintTexSampler, on, 0);
 float fall = saturate(1.0 - d / Radius);
-float L = fall * fall * turned * Power * Gain * lerp(0.60, 1.0, Night) * (1.0 + (br.g - 0.5) * 0.55 + (br.b - 0.5) * 0.3);
+float L = fall * fall * turned * Power * Gain * lerp(0.76, 1.0, Night) * (1.0 + (br.g - 0.5) * 0.55 + (br.b - 0.5) * 0.3);
 float s = 0.30 * smoothstep(0.050, 0.075, L) + 0.28 * smoothstep(0.17, 0.21, L) + 0.24 * smoothstep(0.40, 0.46, L) + 0.18 * smoothstep(0.80, 0.90, L);
-s *= Cover * lerp(0.74, 1.0, Night) * step(0.004, lb) * step(d, Radius);
+s *= Cover * lerp(0.82, 1.0, Night) * step(0.004, lb) * step(d, Radius);
 float3 hue = lerp(Far.rgb, Light.rgb, smoothstep(0.15, 0.55, L));
 hue = lerp(hue, lerp(Light.rgb, Core.rgb, 0.55), smoothstep(0.55, 1.30, L));
+// red light in the violet shadow of the day turns pink on the sand: there it goes over to gold
+hue = lerp(hue, float3(1.0, 0.76, 0.38) * max(hue.r, 0.8), (1.0 - Night) * 0.62 * saturate(Nn.z * 1.6 - 0.6) * step(Light.b, Light.r * 0.8));
 float3 lit = Base.rgb * hue * lerp(1.15, 1.45, smoothstep(0.3, 1.0, L)) + hue * 0.035;
 // ---- a breath of it in the air
 float3 c = Pos + ax * Long * 0.3 - CamPos;
@@ -303,7 +305,7 @@ def _k(core, mid, edge, light, far, **k):
 
 
 AMBER = ((1, .93, .70), (1, .54, .13), (.70, .13, .03), (1, .50, .17), (.95, .40, .16))
-SEA = ((1, .97, .82), (.56, .79, .67), (.15, .37, .40), (.80, 1, .84), (.55, .80, .72))
+SEA = ((1, .97, .82), (.56, .79, .67), (.15, .37, .40), (.56, 1, .80), (.34, .76, .70))
 COAL = ((1, .82, .42), (.95, .29, .05), (.42, .05, .03), (1, .36, .10), (.85, .30, .13))
 SULPHUR = ((1, .97, .72), (.94, .69, .16), (.50, .23, .04), (1, .70, .24), (.85, .50, .16))
 ROSE = ((1, .92, .74), (1, .45, .20), (.58, .10, .09), (1, .49, .22), (.92, .40, .20))
@@ -382,7 +384,7 @@ def machines():
 
 def table():
     with open(JSON, 'w', encoding='utf-8', newline='\n') as f:
-        f.write('{\n "in_sun": 0.15,\n "kinds": {\n' + ',\n'.join('  %s: %s' % (json.dumps(k), json.dumps(v)) for k, v in KINDS.items()) + '\n },\n "machines": {\n')
+        f.write('{\n "in_sun": 0.12,\n "kinds": {\n' + ',\n'.join('  %s: %s' % (json.dumps(k), json.dumps(v)) for k, v in KINDS.items()) + '\n },\n "machines": {\n')
         f.write(',\n'.join('  %s: {%s "nozzles": [\n   %s],\n   "lights": [\n   %s]}' % (json.dumps(k), ''.join('%s: %s, ' % (json.dumps(a), json.dumps(b)) for a, b in v.items() if a not in ('nozzles', 'lights')),
                                                                                   ',\n   '.join(map(json.dumps, v['nozzles'])), ',\n   '.join(map(json.dumps, v['lights']))) for k, v in machines().items()))
         f.write('\n }\n}\n')

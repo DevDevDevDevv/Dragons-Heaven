@@ -484,7 +484,7 @@ void UDHEngineComponent::Drive(float Burn, float Awake, float DeltaTime)
 	}
 	// in full sun the real lamp is held back: it would wipe out the machine's own shadow on the sand. The painted light goes on showing there
 	const UDHSkySubsystem* Sky = GetWorld()->GetSubsystem<UDHSkySubsystem>();
-	const float Sun = Sky ? FMath::Lerp(B.InSun, 1.f, FMath::Clamp(Sky->GetNight(), 0.f, 1.f)) : 1.f;
+	const float Dark = Sky ? FMath::Clamp(Sky->GetNight(), 0.f, 1.f) : 1.f, Sun = FMath::Lerp(B.InSun, 1.f, Dark);
 	for (FDHEngineLight& L : Lights)
 	{
 		float P = 0.f;
@@ -502,6 +502,9 @@ void UDHEngineComponent::Drive(float Burn, float Awake, float DeltaTime)
 			if (bOn)
 			{
 				C->SetIntensity(L.Strength * S * Sun);
+				// red light in a violet shadow of the day comes out pink on the sand; after dark its hue is what tells a lamp from the moon
+				const FLinearColor* Hue = B.Kinds[L.Kind].Hues.Find(TEXT("Light"));
+				C->SetLightColor(FMath::Lerp(FLinearColor(1.f, 0.95f, 0.88f), Hue ? *Hue : FLinearColor(1.f, 0.48f, 0.16f), Dark));
 			}
 		}
 		if (UStaticMeshComponent* C = L.Wash.Get())
