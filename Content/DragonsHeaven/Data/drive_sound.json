@@ -1,0 +1,49 @@
+{
+  "about": "Machines in motion (DHDriveSound.cpp). Read again in play with dh.DriveSoundReload. A voice is a loop: loud and pitch are a base plus so much of each measure; gate lets it in between two values (or out, the greater first). Measures, 0 at rest and 1 at their best: speed (of its top speed), march (of walking speed), push (gathers speed), brake (loses it), turn, slip (sideways), load (mech: work of the legs; hover: weight on the cushion, 1 is hanging still), climb (-1 to 1), thrust, aloft, manned. reach in cm, up/down/bend how quickly it follows.",
+  "mech": [
+    {"sound": "LoopMechEngine", "reach": 9000, "up": 4, "down": 2, "bend": 4,
+      "loud": {"base": 0.30, "march": 0.12, "load": 0.12, "speed": -0.08}, "pitch": {"base": 0.74, "march": 0.20, "speed": 0.26, "push": 0.14, "climb": 0.06}},
+    {"sound": "LoopMechLoad", "reach": 11000, "up": 9, "down": 2.6, "bend": 5,
+      "loud": {"base": 0.0, "load": 0.42, "speed": 0.10}, "gate": {"load": [0.10, 0.70]}, "pitch": {"base": 0.70, "speed": 0.42, "load": 0.20}},
+    {"sound": "LoopThrust", "reach": 26000, "up": 12, "down": 3.2, "bend": 6,
+      "loud": {"thrust": 1.0, "most": 1.2}, "gate": {"speed": [1.35, 0.62]}, "pitch": {"base": 0.74, "speed": 0.34, "push": 0.14, "climb": 0.10}},
+    {"sound": "LoopThrustHigh", "reach": 26000, "up": 6, "down": 3.2, "bend": 6,
+      "loud": {"thrust": 1.0, "most": 1.2}, "gate": {"speed": [0.50, 1.05]}, "pitch": {"base": 0.66, "speed": 0.38, "push": 0.10}},
+    {"sound": "LoopMechSkid", "reach": 14000, "up": 12, "down": 5, "bend": 6, "unpowered": 1,
+      "loud": {"brake": 0.75, "speed": 0.22, "most": 0.95}, "gate": {"brake": [0.18, 0.60], "aloft": [0.4, 0.05], "march": [0.35, 0.95]}, "pitch": {"base": 0.70, "speed": 0.50}},
+    {"sound": "LoopMechJoint", "reach": 6000, "up": 10, "down": 6, "bend": 8,
+      "loud": {"turn": 0.26, "most": 0.30}, "gate": {"turn": [0.08, 0.45], "speed": [0.75, 0.35]}, "pitch": {"base": 0.78, "turn": 0.34}}
+  ],
+  "speeder": [
+    {"sound": "LoopSkim", "reach": 9000, "up": 5, "down": 2.5, "bend": 5,
+      "loud": {"base": 0.13, "manned": 0.32, "thrust": 0.12, "speed": 0.02}, "gate": {"speed": [1.70, 0.50]}, "pitch": {"base": 0.68, "manned": 0.08, "speed": 0.52, "push": 0.20}},
+    {"sound": "LoopSkimHigh", "reach": 18000, "up": 8, "down": 2.8, "bend": 6,
+      "loud": {"thrust": 0.22, "push": 0.24, "speed": 0.28, "most": 0.72}, "gate": {"speed": [0.10, 0.55]}, "pitch": {"base": 0.60, "speed": 0.46, "push": 0.18}},
+    {"sound": "LoopSkimTop", "reach": 20000, "up": 4, "down": 3, "bend": 5,
+      "loud": {"speed": 0.46, "push": 0.14, "most": 0.75}, "gate": {"speed": [0.82, 1.28]}, "pitch": {"base": 0.52, "speed": 0.40, "push": 0.08}},
+    {"sound": "LoopCushion", "reach": 6000, "up": 14, "down": 6, "bend": 8,
+      "loud": {"base": 0.10, "load": 0.16, "slip": 0.18, "most": 0.60}, "gate": {"aloft": [0.9, 0.2], "speed": [1.5, 0.6]}, "pitch": {"base": 0.70, "load": 0.18, "speed": 0.25}},
+    {"sound": "LoopAirBrake", "reach": 9000, "up": 14, "down": 7, "bend": 7, "unpowered": 1,
+      "loud": {"brake": 0.50, "speed": 0.30, "slip": 0.15, "most": 0.90}, "gate": {"brake": [0.20, 0.65], "speed": [0.10, 0.45]}, "pitch": {"base": 0.62, "speed": 0.48}}
+  ],
+  "tank": [
+    {"sound": "LoopLift", "reach": 11000, "up": 3.5, "down": 2.5, "bend": 3,
+      "loud": {"base": 0.14, "manned": 0.28, "thrust": 0.26, "speed": 0.16}, "pitch": {"base": 0.70, "manned": 0.12, "speed": 0.24, "push": 0.12}},
+    {"sound": "LoopMechLoad", "reach": 11000, "up": 6, "down": 2, "bend": 4,
+      "loud": {"push": 0.26, "speed": 0.12, "most": 0.40}, "gate": {"thrust": [0.15, 0.80]}, "pitch": {"base": 0.52, "speed": 0.30, "push": 0.10}},
+    {"sound": "LoopCushion", "reach": 8000, "up": 10, "down": 5, "bend": 6,
+      "loud": {"base": 0.12, "load": 0.20, "slip": 0.20, "most": 0.70}, "gate": {"aloft": [0.9, 0.2]}, "pitch": {"base": 0.52, "load": 0.12, "speed": 0.16}},
+    {"sound": "LoopAirBrake", "reach": 9000, "up": 8, "down": 5, "bend": 5, "unpowered": 1,
+      "loud": {"brake": 0.40, "speed": 0.20, "most": 0.60}, "gate": {"brake": [0.25, 0.80], "speed": [0.15, 0.55]}, "pitch": {"base": 0.50, "speed": 0.30}}
+  ],
+  "once": {
+    "most": 6, "mech_far": 26000, "car_far": 17000, "doppler": 1.4,
+    "mech_push": 2600, "mech_brake": 1900, "mech_turn": 110, "car_push": 1600, "car_brake": 1700, "car_turn": 60,
+    "thrust_base": 0.34, "thrust_speed": 0.42, "thrust_push": 0.42, "thrust_hover": 0.24, "thrust_start": 1.15, "thrust_end": 0.7,
+    "step": 0.62, "step_heavy": 1.02, "land": 1.15, "land_least": 0.16, "land_full": 0.6, "land_crash": 1.8,
+    "mech_brake_from": 0.55, "mech_brake_loud": 0.9, "mech_halt": 0.7,
+    "burst": 0.72, "burst_push": 0.3, "car_brake_from": 0.55, "car_brake_loud": 0.8, "dip_from": 2.0, "dip": 0.85,
+    "wind_full": 5200, "wind_mech": 0.42, "wind_car": 0.64, "wind_tank": 0.35, "wind_high": 1.0,
+    "past": 0.9, "past_speed": 1700, "past_far": 3000, "rush": 1.4, "rush_speed": 1500, "rush_far": 950
+  }
+}
