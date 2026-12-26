@@ -233,7 +233,7 @@ static TArray<FName> DHNames(std::initializer_list<const TCHAR*> Stems, int32 Co
 	return Out;
 }
 
-void ADHCastellan::Limb(UDHVehicleAnimInstance* A, int32 Side, const FVector& Wrist, const FVector& Pole, const FVector& Along, const FVector& Down, float Grip)
+void ADHCastellan::Limb(UDHVehicleAnimInstance* A, int32 Side, const FVector& Wrist, const FVector& Pole, const FVector& Along, const FVector& Down, float Grasp)
 {
 	const FVector S = A->RestOf(DHUpper[Side]).GetLocation(), E = A->RestOf(DHFore[Side]).GetLocation(), W = A->RestOf(DHPalm[Side]).GetLocation();
 	const double a = (E - S).Size(), b = (W - E).Size(), d = FMath::Clamp((Wrist - S).Size(), FMath::Abs(a - b) + 1.0, (a + b) * 0.998);
@@ -245,7 +245,7 @@ void ADHCastellan::Limb(UDHVehicleAnimInstance* A, int32 Side, const FVector& Wr
 	A->SetBoneQuat(DHUpper[Side], Up);
 	A->SetBoneQuat(DHFore[Side], Up.Inverse() * Low);
 	const FQuat Hold = DHBasis(Along, Down) * DHBasis(DHHandAlong[Side], DHHandDown[Side]).Inverse();
-	const float G = FMath::Clamp(Grip, 0.f, 1.f);
+	const float G = FMath::Clamp(Grasp, 0.f, 1.f);
 	A->SetBoneQuat(DHPalm[Side], Low.Inverse() * FQuat::Slerp(Low, Hold, G));
 	// the shoulder plate gives way as the arm goes up
 	const float High = FMath::Clamp(((E1 - S).GetSafeNormal().Z + 0.85f) / 1.5f, 0.f, 1.f);
@@ -302,10 +302,10 @@ void ADHCastellan::Arms2(UDHVehicleAnimInstance* A, const FTransform& Chest, con
 				Goal += (Palm - Goal).GetClampedToMaxSize(230.) * ShoveMuch;
 			}
 		}
-		const float Grip = FMath::Clamp(K.V[s ? FDHSwordPose::Hand : FDHSwordPose::Two], 0.f, 1.f);
+		const float Grasp = FMath::Clamp(K.V[s ? FDHSwordPose::Hand : FDHSwordPose::Two], 0.f, 1.f);
 		const FQuat Hold = DHBasis(Blade, Edge) * DHBasis(DHHandAlong[s], DHHandDown[s]).Inverse();
 		const FVector OnGrip = Fist + Blade * (s ? 0.f : DHSwordLeft) - Hold.RotateVector(DHHandGrip[s] - W);
-		Limb(A, s, FMath::Lerp(Goal, OnGrip, Grip), FMath::Lerp(Bow, FVector(-0.35f, Out * 0.8f, -0.75f), Grip), Blade, Edge, Grip);
+		Limb(A, s, FMath::Lerp(Goal, OnGrip, Grasp), FMath::Lerp(Bow, FVector(-0.35f, Out * 0.8f, -0.75f), Grasp), Blade, Edge, Grasp);
 	}
 }
 

@@ -453,6 +453,11 @@ void UDHMechSword::Advance(float DeltaTime, bool bTrigger)
 		{
 			Go(EDHSwordMove::Ready, 0.3f);
 		}
+		else if (bQueue && bAble && T > B->To && Duel->Execute(-1.f))
+		{
+			// pressed again while the blow that opened him still swings out: that is the end of him, not the next cut
+			bQueue = false;
+		}
 		else if (bQueue && T >= B->Next)
 		{
 			--Planned;

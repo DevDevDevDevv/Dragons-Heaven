@@ -2,12 +2,15 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "DHBlast.h"
+#include "DHCastellan.h"
 #include "DHCombatTypes.h"
 #include "DHHealthComponent.h"
 #include "DHMech.h"
 #include "DHMechBrain.h"
 #include "DHMechDuel.h"
+#include "DHMechTypes.h"
 #include "DHMechWeapon.h"
+#include "DHTollkeeper.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -235,8 +238,7 @@ void FDHExecution::Shove()
 	V->Mech->Back.V -= 420.f;
 	V->Mech->Knees.V -= 340.f;
 	V->Mech->Roll.V -= 34.f * Side;
-	D->Sound(TEXT("SW_DH_GuardBreak"), TEXT("SW_DH_Stagger"), At, 0.9f, 0.9f);
-	D->Sound(TEXT("SW_DH_FistHit"), TEXT("SW_DH_Clash"), At, 0.9f, 0.8f);
+	D->Sound(TEXT("SW_DH_ExeShove"), TEXT("SW_DH_GuardBreak"), At, 0.7f, 1.f);
 	D->Sparks(At, (FVector::UpVector * 0.4 - Axis).GetSafeNormal(), 1.1f);
 	FDHStock::Shake(D, At, 0.7f, 6000.f);
 	Freeze(R.ShoveStop);
@@ -286,8 +288,12 @@ void FDHExecution::Kill()
 		// low over the ground, under their knees
 		S->Wave(It->GetActorLocation() - FVector(0, 0, It->GetSimpleCollisionHalfHeight()), 900.f, 60.f, 0.9f);
 	}
-	D->Sound(TEXT("SW_DH_ClashHit"), TEXT("SW_DH_Clash"), At, 1.f, 0.62f);
-	D->Sound(TEXT("SW_DH_ClashWon"), TEXT("SW_DH_Stagger"), At, 1.f, 0.8f);
+	const TCHAR* Bite = Me->IsA<ADHCastellan>() ? TEXT("SW_DH_ExeBlade") : Me->IsA<ADHThresher>() ? TEXT("SW_DH_ExeScythe") : Me->IsA<ADHTollkeeper>() ? TEXT("SW_DH_ExeRam") : TEXT("SW_DH_ExeFist");
+	D->Sound(Bite, TEXT("SW_DH_ClashHit"), At, 0.95f, 1.f);
+	if (It->IsWrecked())
+	{
+		D->Sound(TEXT("SW_DH_ExeSag"), TEXT("SW_DH_Stagger"), At, 0.5f, 1.f);
+	}
 	FDHStock::Shake(D, At, 1.2f, 8000.f);
 	Freeze(R.ExecuteStop);
 }

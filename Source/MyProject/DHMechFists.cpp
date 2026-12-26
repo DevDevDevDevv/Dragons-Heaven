@@ -411,7 +411,7 @@ void UDHMechFists::Strike(bool bChain)
 	}
 	const bool bHeavy = bCharging;
 	bCharging = false;
-	if (!bChain && Mech->Duel->Execute(bHeavy ? Charge : -1.f))
+	if (Mech->Duel->Execute(bHeavy ? Charge : -1.f))
 	{
 		return;
 	}
@@ -476,7 +476,7 @@ void UDHMechFists::Advance(float DeltaTime, bool bTrigger)
 		{
 			bQueue |= bPress && T > 0.25f;
 		}
-		else if (bPress && !bCharging && Rest <= 0.f && !Duel->Execute(-1.f))
+		else if (bPress && !bCharging && !Duel->Execute(-1.f) && Rest <= 0.f)
 		{
 			bCharging = true;
 			HeldFor = Charge = 0.f;
@@ -567,7 +567,12 @@ void UDHMechFists::Advance(float DeltaTime, bool bTrigger)
 					}
 				}
 			}
-			if (M && M->IsBlow() && T >= M->Next && T < 1.f && bMay)
+			if (M && M->IsBlow() && bQueue && T > M->To && T < 1.f && bMay && Duel->MayExecute())
+			{
+				Strike(true);			// pressed again while the blow that opened him still swings out: that is the end of him
+				M = Doing2();
+			}
+			else if (M && M->IsBlow() && T >= M->Next && T < 1.f && bMay)
 			{
 				if (bQueue || (!bPlayer && Duel->Wish.Blows > 0))
 				{

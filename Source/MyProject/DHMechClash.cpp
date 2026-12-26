@@ -221,7 +221,7 @@ void FDHClash::Step(float DeltaTime)
 				Freeze(R.TickStop);
 				Flash(0.55f, 0.6f);
 				FDHStock::Shake(One, Point, 0.22f, 5000.f);
-				One->Sound(TEXT("SW_DH_MechBlock"), TEXT("SW_DH_Clash"), Point, 0.4f, 1.15f + 0.2f * FMath::Abs(Balance));
+				One->Sound(TEXT("SW_DH_ClashTick"), TEXT("SW_DH_MechBlock"), Point, 0.9f, 0.96f + 0.08f * FMath::Abs(Balance));
 			}
 		}
 	}

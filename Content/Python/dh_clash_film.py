@@ -75,14 +75,14 @@ def _scene(k, pictures):
         return unreal.GameplayStatics.get_time_seconds(p.world())
 
     def begin():
-        F.update(on=True, t0=now(), wall=time.time())
+        F.update(on=True, t0=now(), wall=time.time(), n0=0)
 
     def tell(what):
         d.tell('%.2f in the film: %s' % (now() - F['t0'], what))
 
     def hold(keys, secs):
         # a held key counts the wall's seconds; while filming a thirtieth of the game's lasts as long as a picture takes to write
-        n = secs * FPS * (time.time() - F['wall']) / max(F['n'], 1) if pictures else secs
+        n = secs * FPS * (time.time() - F['wall']) / max(F['n'] - F.get('n0', 0), 1) if pictures else secs
         d.tell('%s held %.1f s of the wall' % (keys, n))
         return p.key(keys, n)
 
@@ -96,6 +96,8 @@ def _scene(k, pictures):
         if pictures and t < LONG[k]:
             p.cmd('shot showui filename=film_%s_%04d' % (k, F['n']))
             F['n'] += 1
+            if F['n'] == 6:                                  # the first pictures take far longer than the others
+                F.update(wall=time.time(), n0=6)
         a, b = M['a'], M['b']
         s = d.state('a')
         if s != F.get('was'):
@@ -137,9 +139,9 @@ def _scene(k, pictures):
                     hold('LeftMouseButton', 1.6)()
                 F['step'] = 5
         else:
-            if F['step'] == 0 and t > .3:
+            if F['step'] == 0 and t > .5:
                 b.duel.bid('guard', 3.2)
-                hold('E', 1.5)()
+                hold('E', 1.2)()
                 F.update(step=1)
             elif F['step'] == 1 and d.state('b') == 'BROKEN':
                 b.health.set_editor_property('health', min(b.health.health, b.health.max_health * .3))
