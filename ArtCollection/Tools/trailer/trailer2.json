@@ -1,0 +1,32 @@
+{
+ "fps": 30, "size": [2560, 1440], "small": 45, "small_rate": "LOW", "noises": 1.0, "tone": [0.5, 1.8],
+ "music": {"bar": 2.5, "loud": 0.42, "gives": 0.45, "parts": [
+  ["wind", 0, 7], ["drone", 0.6, 8], ["reed", 0.5, 3], ["pad", 2.75, 8], ["horn", 4, 8],
+  ["slow", 6, 8], ["roll", 7.5, 8], ["pulse", 6, 13], ["pad", 8, 13], ["drums", 8, 13], ["horn", 8, 13],
+  ["wind", 13, 15.2], ["drone", 13, 15.2], ["roll", 14.5, 15],
+  ["hit", 15, 15], ["slow", 15, 16.5], ["pulse", 16.5, 21], ["drums", 16.5, 21], ["pad", 17, 24], ["horn", 18, 21], ["drone", 21, 22], ["hit", 21.75, 21.75], ["pulse", 21.75, 24], ["drums", 21.75, 24], ["hornup", 22, 24], ["roll", 23.5, 24],
+  ["hit", 24, 24], ["drone", 24, 27.4], ["wind", 24, 27.4], ["reed", 24.6, 27.4]]},
+ "shots": [
+  {"film": "s14a_wide", "from": 1.1, "secs": 5.0, "in": 1.4, "push": [1.0, 1.07], "air": [["LoopWind", 0.26]], "heard": {"loud": {"Boot": 3.2}}},
+  {"film": "s14b_wide", "from": 0.4, "secs": 5.0, "air": [["LoopWind", 0.26]], "heard": true},
+  {"film": "t_brink_wide", "from": 2.4, "secs": 5.0, "air": [["LoopWind", 0.16]], "heard": {"loud": {"Boot": 0.75}}},
+  {"film": "s02_wide", "from": 0.3, "secs": 2.5, "air": [["LoopWind", 0.1]], "heard": true},
+  {"film": "s03_wide", "from": 0.75, "secs": 2.5, "air": [["LoopWind", 0.1]], "heard": true},
+  {"film": "t_canyon_wide", "from": 2.5, "secs": 5.0, "air": [["LoopWind", 0.06]], "heard": true},
+  {"film": "t_past_wide", "from": 0.35, "secs": 2.5, "air": [["LoopWind", 0.06]], "heard": true},
+  {"film": "t_market_wide", "from": 1.0, "secs": 2.5, "air": [["LoopMarket", 0.6]], "heard": true},
+  {"film": "v11_tram2_wide", "from": 0.3, "secs": 2.5, "air": [["LoopCrowd", 0.15]], "loops": [["LoopTram", 0.7, 1.0]], "heard": true},
+  {"film": "s17b_hd", "from": 0.5, "secs": 5.0, "air": [["LoopStorm", 0.13]], "heard": {"loud": {"MechFootHeavy": 0.75}}},
+  {"film": "t_foot2_wide", "from": 0.85, "secs": 3.75, "air": [["LoopWind", 0.06]], "heard": {"loud": {"MechFoot": 1.4}}},
+  {"film": "t_parts_wide", "from": 1.93, "secs": 1.25, "air": [["LoopWind", 0.06]], "heard": true},
+  {"film": "t_parts_wide", "from": 5.0, "secs": 1.25, "air": [["LoopWind", 0.06]], "heard": true},
+  {"film": "t_parts_wide", "from": 9.5, "secs": 1.25, "air": [["LoopWind", 0.06]], "heard": true},
+  {"film": "t_boost_wide", "from": 0.4, "secs": 2.5, "drop": [39, 45], "air": [["LoopWind", 0.06]], "heard": true},
+  {"film": "t_huntside_wide", "from": 0.55, "secs": 2.5, "air": [["LoopWind", 0.06]], "heard": {"all": 0.6}},
+  {"film": "t_blows_wide", "from": 1.4, "secs": 2.5, "air": [["LoopWind", 0.06]], "heard": true},
+  {"film": "t_rush_wide", "from": 0.0, "secs": 3.75, "air": [["LoopWind", 0.2]], "heard": {"all": 0.8}},
+  {"film": "t_finish_wide", "from": 2.55, "secs": 3.75, "air": [["LoopWind", 0.06]], "heard": {"post": 2.2, "all": 0.9}},
+  {"film": "t_end2_wide", "from": 0.5, "secs": 7.5, "out": 1.6, "push": [1.0, 1.05], "air": [["LoopWind", 0.13]], "heard": {"loud": {"Boot": 4.0}}},
+  {"black": 1.2}
+ ]
+}

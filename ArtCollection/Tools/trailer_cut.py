@@ -57,6 +57,7 @@ def roll(k, first=0, last=None):
 def cut(name, share=False):
     """share: a smaller file beside it, <name>_small.mp4, for the project folder (20 MB is the most it takes)"""
     J = json.load(open(os.path.join(root, 'ArtCollection', 'Tools', 'trailer', name + '.json'), encoding='utf-8'))
+    r.resolution_x, r.resolution_y = J.get('size', (W, H))             # "size": [1920, 1080] for the takes that are 16 to 9
     at = 1
     for i, q in enumerate(J['shots']):
         n = round(q.get('secs', q.get('black', 1)) * 30)
@@ -67,9 +68,20 @@ def cut(name, share=False):
             s.frame_final_start, s.frame_final_end = at, at + n
             if s.frame_final_duration != n or a0 + n > s.frame_duration:
                 print('WRONG', q, s.frame_final_duration, s.frame_duration)
+            for p in q.get('drop', []):                                # "drop": single pictures of the take (counted from 0) in which dust covers the whole lens: the one before stands in for them
+                if a0 < p < a0 + n:
+                    d = S.new_movie('d%d_%d' % (i, p), os.path.join(ROLL, q['film'] + '.mp4'), 5, 1, fit_method='FILL')
+                    d.frame_start = at + p - a0 - (p - 1)
+                    d.frame_final_start, d.frame_final_end = at + p - a0, at + p - a0 + 1
             if q.get('zoom'):
                 s.transform.scale_x *= q['zoom']
                 s.transform.scale_y *= q['zoom']
+            if q.get('push'):                                          # a slow way in, begun before the cut and going on after it: [size at the start, at the end]
+                x0, y0 = s.transform.scale_x, s.transform.scale_y
+                for fr, v in ((at - 15, q['push'][0]), (at + n + 15, q['push'][1])):
+                    s.transform.scale_x, s.transform.scale_y = x0 * v, y0 * v
+                    for w in ('scale_x', 'scale_y'):
+                        s.transform.keyframe_insert(w, frame=fr)
         else:
             s = S.new_effect('s%d' % i, 'COLOR', 1, at, length=n) if 'length' in [p.identifier for p in S.bl_rna.functions['new_effect'].parameters] else S.new_effect('s%d' % i, 'COLOR', 1, at, frame_end=at + n)
             s.color = q.get('color', (0, 0, 0))
