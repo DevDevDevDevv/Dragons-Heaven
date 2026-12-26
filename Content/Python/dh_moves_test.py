@@ -29,7 +29,7 @@ def face(yaw):
     p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=yaw + 28))
 
 
-def block(high, deep=300, top=None):
+def block(high, deep=1500, top=None):
     """a block of that height, 1.2 m before her, on level ground"""
     def f():
         if 'at' not in B:
@@ -40,7 +40,7 @@ def block(high, deep=300, top=None):
         p.me().set_actor_location(at + V(0, 0, 100), False, True)
         w = p.world()
         B['all'] = []
-        for h, x, s in ((high / 2, 150 + deep / 2, (deep, 400, high)), (-10, 0, (900, 900, 20))) + (((top, 150 + deep / 2, (deep, 400, 20)),) if top else ()):
+        for h, x, s in ((high / 2, 150 + deep / 2, (deep, 1600, high)), (-10, 0, (900, 900, 20))) + (((top, 150 + deep / 2, (deep, 1600, 20)),) if top else ()):
             was = set(unreal.GameplayStatics.get_all_actors_of_class(w, unreal.StaticMeshActor))
             p.cmd('summon /Script/Engine.StaticMeshActor')
             o = next(q for q in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.StaticMeshActor) if q not in was)
@@ -64,7 +64,7 @@ def stands(high, what, up=True):
 
 def climb():
     """how high each is, what is to happen, and whether she runs at it"""
-    R = [(60, 'cleared or stepped over', True), (110, 'a chest', True), (150, 'a crate', True), (210, 'two crates', True), (270, 'as high as she can', True), (330, 'too high', False)]
+    R = [(60, 'cleared or stepped over', True), (110, 'a chest', True), (150, 'a crate', True), (210, 'two crates', True), (262, 'as high as she can', True), (330, 'too high', False)]
     S, t = [(1.0, p.on_foot)], 4.0
     for i, (h, what, up) in enumerate(R):
         S += [(t, block(h)), (t + 1.4, p.key('W', 1.9)), (t + 1.62, press('SpaceBar'))]
@@ -73,7 +73,7 @@ def climb():
             S += [(t + 1.62 + k, p.shot('mv_climb%d_%s' % (i, n))) for k, n in ((.45, 'a'), (.75, 'b'), (1.05, 'c'), (1.4, 'd'))]
         S += [(t + 4.4, stands(h, what, up))]
         t += 5.0
-    S += [(t, block(150, 300, 260)), (t + 1.4, p.key('W', 1.9)), (t + 1.62, press('SpaceBar')), (t + 4.4, stands(150, 'a shelf with no room to stand', False))]
+    S += [(t, block(150, 1500, 260)), (t + 1.4, p.key('W', 1.9)), (t + 1.62, press('SpaceBar')), (t + 4.4, stands(150, 'a shelf with no room to stand', False))]
     go(S + [(t + 4.8, p.note('end'))])
 
 

@@ -76,6 +76,8 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* By, AActor* Causer) override;
 	virtual void Landed(const FHitResult& Hit) override;
+	/** What it must not stand on: a speeder that slid under its feet, somebody it came down on. */
+	virtual void BaseChange() override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;

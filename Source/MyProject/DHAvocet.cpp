@@ -23,6 +23,7 @@
 #include "DHFootMovement.h"
 #include "DHGunComponent.h"
 #include "DHKeys.h"
+#include "DHLegs.h"
 #include "DHLockOnComponent.h"
 #include "DHPhysiqueComponent.h"
 #include "DHRestComponent.h"
@@ -118,8 +119,14 @@ ADHAvocet::ADHAvocet(const FObjectInitializer& Initializer)
 	Cover = CreateDefaultSubobject<UDHCoverComponent>(TEXT("Cover"));
 	Sneak = CreateDefaultSubobject<UDHSneakComponent>(TEXT("Sneak"));
 	Climb = CreateDefaultSubobject<UDHClimbComponent>(TEXT("Climb"));
+	Legs = CreateDefaultSubobject<UDHLegsComponent>(TEXT("Legs"));
 	Gun->HandRate = 1.2f;
 	Arms->ActRate = Gun->HandRate;
+}
+
+FString ADHAvocet::ReportLegs() const
+{
+	return Legs->Report();
 }
 
 FString ADHAvocet::ReportView() const
@@ -372,6 +379,7 @@ void ADHAvocet::PossessedBy(AController* NewController)
 void ADHAvocet::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	Legs->Begin(DeltaTime);
 	ShadeUnder(this, GroundShadow, bShowGroundShadow);
 	if (UDHAvocetAnimInstance* A = Cast<UDHAvocetAnimInstance>(GetMesh()->GetAnimInstance()))
 	{
@@ -449,6 +457,7 @@ void ADHAvocet::Tick(float DeltaTime)
 	{
 		// the gun is longer than two people: the view stands off to its side, draws in as it gathers, and falls far back to take in what it did
 		const float Charge = Dragon->GetCharge(), After = Dragon->GetSinceShot();
+		Yielded = 0.f;
 		Behold = FMath::FInterpTo(Behold, After < 13.f ? 4.4f : 1.f, DeltaTime, After < 13.f ? 1.6f : 0.8f);
 		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, FMath::Lerp(520.f, 390.f, Charge) * Behold, DeltaTime, 4.f);
 		Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, FVector(0.f, FMath::Lerp(105.f, 140.f, Charge), 55.f + 90.f * (Behold - 1.f)), DeltaTime, 4.f);
@@ -491,8 +500,18 @@ void ADHAvocet::Tick(float DeltaTime)
 			Length = FMath::Min(Length, 185.f);
 			Offset = FVector(0.f, 40.f, FMath::Lerp(26.f, -12.f, Rest->GetShare()));
 		}
+		// she is caught by her knees, and the view gives with her: less of it in a fight and along a gun
+		Arm->SetRelativeLocation(FVector(0.f, 0.f, 34.f + Legs->GetSink() * (bSighting ? 0.25f : bBrawl ? 0.5f : 1.f)));
+		if (!bBrawl)
+		{
+			Length += Legs->GetFurther();
+		}
 		const FVector Sight(AimOffset.X, AimOffset.Y * Shoulder, AimOffset.Z);
-		Arm->TargetArmLength = FMath::FInterpTo(Arm->TargetArmLength, bSighting ? AimArmLength : Length, DeltaTime, bSighting ? 9.f : bBrawl ? 4.2f : 2.8f);
+		// the view follows her late, by her speed over the lag: coming towards it she would leave the picture below
+		const float Towards = bBrawl && !bSighting && !bAboard && Arm->bEnableCameraLag ? FMath::Clamp(static_cast<float>(-(GetVelocity() | FRotationMatrix(FRotator(0.f, GetControlRotation().Yaw, 0.f)).GetUnitAxis(EAxis::X))), 0.f, 1000.f) : 0.f;
+		const float Base = FMath::Max(Arm->TargetArmLength - Yielded, 0.f);
+		Yielded = FMath::FInterpTo(Yielded, Towards * CloseYield / FMath::Max(Arm->CameraLagSpeed, 1.f), DeltaTime, Arm->CameraLagSpeed);
+		Arm->TargetArmLength = FMath::FInterpTo(Base, bSighting ? AimArmLength : Length, DeltaTime, bSighting ? 9.f : bBrawl ? 4.2f : 2.8f) + Yielded;
 		Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, bSighting ? Sight : Offset, DeltaTime, bSighting ? 9.f : bBrawl ? 5.f : 3.2f);
 		if (!bAboard)
 		{
@@ -503,6 +522,7 @@ void ADHAvocet::Tick(float DeltaTime)
 			if (Free < 1.f)
 			{
 				Arm->TargetArmLength *= Free;
+				Yielded *= Free;
 				Arm->SocketOffset *= Free;
 			}
 		}
@@ -532,7 +552,7 @@ void ADHAvocet::Tick(float DeltaTime)
 		Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, FieldOfView, DeltaTime, 3.f));
 		return;
 	}
-	const float Want = IsValid(Dragon) ? (Dragon->IsBusy() ? 40.f : bWalk ? WalkSpeed * 0.8f : 260.f) : Sneak->LimitSpeed(Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed), bWalk);
+	const float Want = IsValid(Dragon) ? (Dragon->IsBusy() ? 40.f : bWalk ? WalkSpeed * 0.8f : 260.f) : Legs->Limit(Sneak->LimitSpeed(Fight->LimitSpeed(bSprint ? SprintSpeed : bWalk ? WalkSpeed : RunSpeed), bWalk));
 	GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpConstantTo(GetCharacterMovement()->MaxWalkSpeed, Want, DeltaTime, SpeedRise);
 
 	// Watching someone, ahead is toward them and sideways goes round them, wherever the camera has got to; otherwise the camera says
@@ -631,17 +651,14 @@ void ADHAvocet::Tick(float DeltaTime)
 	}
 	// in a blow, a dodge or a fall, thrown off her feet or dead, her legs are not hers to command
 	const bool bHers = Combat->CanMove() && Fight->CanStep() && !bCovered;
+	Legs->Drive(Move, bHers, DeltaTime);
 	if (bHers && !Move.IsNearlyZero())
 	{
 		AddMovementInput(Move);
 	}
 	if (bHers && Combat->CanAct() && !(bDragon && Dragon->IsBusy()) && FDHKeys::Hit(P, EDHAct::Jump))
 	{
-		Jump();
-	}
-	else if (!FDHKeys::Down(P, EDHAct::Jump))
-	{
-		StopJumping();
+		Legs->AskJump();
 	}
 	const float Kick = 5.f * FMath::Square(FMath::Clamp(1.f - Fight->SinceParry() / 0.35f, 0.f, 1.f));
 	const float Fov = bSighting ? AimFieldOfView : bBrawl ? CloseFieldOfView - Kick : FieldOfView * (1.f + 0.07f * (Behold - 1.f)) * (1.f + 0.08f * FMath::Clamp((GetVelocity().Size2D() - RunSpeed) / 200.f, 0.f, 1.f));

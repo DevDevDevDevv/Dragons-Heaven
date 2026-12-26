@@ -75,6 +75,9 @@ public:
 	/** Keeping low, taking somebody down from behind, carrying him off; kneeling at a lock, crawling in a shaft. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<class UDHSneakComponent> Sneak;
 
+	/** How she pushes off, turns, brakes, jumps and lands. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<class UDHLegsComponent> Legs;
+
 	/** Up onto what she has jumped at and not cleared. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Avocet") TObjectPtr<class UDHClimbComponent> Climb;
 
@@ -102,8 +105,12 @@ public:
 	/** With somebody locked: how far round to the side of the line between the two the view stands, degrees. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float CloseSwing = 24.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float CloseFieldOfView = 73.f;
+	/** Dodging or running towards the view she would run out of the picture below, because it follows her late: 1 makes up for just that, more draws it further back. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Avocet|Fight") float CloseYield = 1.7f;
 	/** The shoulder the view stands over: 1 the right, -1 the left, and on the way between them. */
 	float GetShoulder() const { return Shoulder; }
+	/** For tests: what her legs are doing. */
+	UFUNCTION(BlueprintPure, Category = "Avocet") FString ReportLegs() const;
 	/** For tests: the numbers of the view as they stand. */
 	UFUNCTION(BlueprintPure, Category = "Avocet|Fight") FString ReportView() const;
 
@@ -124,6 +131,8 @@ private:
 	FVector WatchHeld = FVector::ZeroVector;
 	UPROPERTY(Transient) TObjectPtr<ADHDragonsFire> Dragon;
 	float Behold = 1.f;
+	/** By how much the view has drawn back before her, cm. */
+	float Yielded = 0.f;
 	FVector EaseOffset = FVector::ZeroVector;
 	bool bEaseOffset = false;
 

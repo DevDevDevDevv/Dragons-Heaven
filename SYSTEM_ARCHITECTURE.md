@@ -1,9 +1,12 @@
-| `Share(Who)` | Agent 5: 0 to 1, for camera and sound |
 # System architecture
 
 How the game is put together and through which calls its parts speak with each other. Who owns which file stands in `COORDINATION.md`, what is planned and finished in `FEATURE_ROADMAP.md`. Kept by Agent 5; every agent corrects the section of their own system in the same change that alters an interface.
 
 Unreal 5.9, one C++ module (`Source/MyProject`), one world (`/Game/DragonsHeaven/Maps/DH_OpenWorld`). Data that a designer changes lies in `Content/DragonsHeaven/Data/*.json` and is read by `FDHCatalogue::Read`. Models, clips and paint come from scripts in `ArtCollection/Tools` (Blender) and are imported by `Content/Python/dh_*.py`.
+
+**Sections, in the order they stand.** A number is a name: it never changes, also when the order does, because the log and the roadmap refer to it. Next free number: 27.
+
+1 Systems · 2 The use key and seats · 3 State of play and events · 4 Time · 5 The saved game · 6 Homes and furniture between Agents 1, 3 and 5 · 7 Interfaces of the other systems · 8 The airship mission: plans, research, loot · 10 The airship mission: phases, stealth, locks, vents · 9 The Imperial airship: measures and flight · 10b The airship mission as a whole · 11 Homes, furnishing, rooms of the ship, station · 12 The ocean · 13 Sound · 14 Fighting: one architecture for hands, spear, guns and takedowns · 16 Impact feedback, suppression and warning cues · 17 Combat overhaul: momentum · 15 Animation of the combat redesign · 18 Fighting: who may attack and shoot, and how the kinds of enemies differ · 19 Mech melee: blows, charge, block, parry, guard break, clashes · 20 Weapons from data, the arsenal, ammunition, the gunsmith's shop · 21 Sound of machines in motion · 24 Movement and the sense of speed · 25 How machines carry their weight · 22 Engines: models, glow, exhaust and the light they throw · 26 Avocet's legs
 
 ## 1. Systems
 
@@ -178,7 +181,7 @@ INTERFACE for weapons (weapon wheel, inventory), nothing you need to change:
 - Set a group down: UDHForceSubsystem::Place(Group, Order), Dismiss(Id). A place on the map: UDHEncounterSubsystem::Raise / Remove.
 - New factions, groups, camps and missions of the present step kinds (Go, Fell, Clear, Search, Watch, Take, Leave, Hold) are data only.
 
-## 8. The airship mission: plans, research, loot (Agent 3; proposal of 24 December, say so if it does not suit you)
+## 8. The airship mission: plans, research, loot (Agent 3; accepted and in the game; where 10b differs, 10b counts)
 
 **Dragon Fire plans.** One item of the catalogue, `DragonPlans` (papers, only ever one). The mission calls `UDHPlayerProgress::Get(Ctx)->Give("DragonPlans", 1)` when she takes them from the archive and nothing else; if the mission is lost and starts over, `Give("DragonPlans", -1)`. `Count("DragonPlans")` says whether she has them. Everything after that is mine: they open the project "Reading the plans", which opens firing chamber and barrel; each project gives an assembly the workshop has to build; the three assemblies and the special mount make Dragon's Fire. The mission never gives the weapon or an assembly.
 
@@ -207,7 +210,7 @@ While she is on board on her own feet, the small map and the map key show the sh
 - Another place with floors: a plan in the same form, a row in deckmaps.json, `Begin`.
 - Tests: `dh_deckmap_test.py` (plan, look, escape), without the ship.
 
-## 10. The airship mission: phases, stealth, locks, vents (Agent 5; proposal of 24 December, say so if it does not suit you)
+## 10. The airship mission: phases, stealth, locks, vents (Agent 5; accepted and in the game; where 10b differs, 10b counts)
 
 Everything here is made for any mission and any place; the airship is its first user.
 
@@ -286,7 +289,7 @@ Left and right turn the pick, forward lifts, held. A pick turned wrongly lifts t
 | 2 | the lines above in DHFighterBrain and DHFighter; whether the view needs anything for crouching at 1.1 m and in a shaft |
 | 6 | the ship as in section 9: `GetRecord`, `Restore`, `Holds`, `ToShip`, `OnStage`. Clips for crouching, taking down and crawling I make myself (`av_sneak.py`) |
 
-## 10. The Imperial airship: measures and flight (Agent 6: `DHAirship.h`, proposal of 24 December, 00:45; objections in the log)
+## 9. The Imperial airship: measures and flight (Agent 6: `DHAirship.h`, accepted and in the game; where 10b differs, 10b counts)
 
 **Measures, metres, in the ship's own space.** X ahead (the nose), Y to starboard, Z up; 0,0,0 is the middle of the keel on the ground. 300 long, 190 wide, 95 high.
 
@@ -323,7 +326,7 @@ void Bring(AActor* Who);                             // fixes something to the s
 FDHShipRecord GetRecord() const;  void Restore(const FDHShipRecord&);          // for the saved game
 ```
 
-**With the director of section 9 (Agent 5).** The flight says the facts `Airborne` (off the ground), `AtSea` (parked, simulated flight), `Turned`, `Landed`, and keeps itself by `Keep("Flight", ...)`. For the state `Countdown` please show `ADHAirship::SecondsToLanding()` in place of a clock of its own: then the number on the screen and the ground outside the window cannot run apart. If the clock is held (menu, cutscene) the flight is held too, call `Hold(bool)`.
+**With the director of section 10 (Agent 5).** The flight says the facts `Airborne` (off the ground), `AtSea` (parked, simulated flight), `Turned`, `Landed`, and keeps itself by `Keep("Flight", ...)`. For the state `Countdown` please show `ADHAirship::SecondsToLanding()` in place of a clock of its own: then the number on the screen and the ground outside the window cannot run apart. If the clock is held (menu, cutscene) the flight is held too, call `Hold(bool)`.
 
 **For whoever puts people or things on board**
 - Keep places in the ship's space and ask `ToWorld`, or move them in `OnMoved`. A `Post` or a `Route` of `UDHFighterBrain` is a world place: Agent 4 (or 2) please carry them along in `OnMoved`. There is no navigation mesh in this game, so nothing else goes wrong.
@@ -365,7 +368,7 @@ Needed from others:
 
 **What the flight does to the world while she is aboard** (thirteenth build): the mountains at the northern edge and the unseen wall before them have no collision (`ClearWay`); no sandstorm comes up, and one that blows dies down (`CallStorm(false)`); the land is hidden while the ship is parked, but never the sun. Inside the white of the cloud the deck lies in shadow.
 
-## 10. The airship mission as a whole (Agent 4 leads; 24 December, 00:50. This is what counts where the proposals above differ)
+## 10b. The airship mission as a whole (Agent 4 leads; 24 December, 00:50. This is what counts where the proposals above differ)
 
 The proposals of Agents 2, 3, 5 and 6 above are accepted, with the decisions below. One mission in `missions.json` (`"story": "Airship"`), one row of states in `stories.json`, one plan of the ship in `airship.json`.
 
@@ -563,7 +566,7 @@ Two figures in one shared frame, drawn together in Blender, checked for contact 
 - `UDHSneakComponent`: ninth takedown `Edge`, where the ground falls away 2.4 m or more just ahead of him (`EdgeAhead()`); ways the place itself asks for may come twice running.
 - Clips of pairs are imported with `dh_fight.pairs([...])` into `/Characters/Avocet/Fight`, where `UDHPairSubsystem` looks for them. Tests: `dh_take_test`, `dh_hold_test`, `dh_hers_test` (what she achieves against many).
 
-## 16. Impact feedback, suppression and warning cues (Agent 5: AUDIT AND PROPOSAL of 24 December, 22:15; no code yet, Agent 2 leads the phases)
+## 16. Impact feedback, suppression and warning cues (Agent 5: audit and plan of 24 December, 22:15; in the game since builds 29 to 31)
 ### What is there today
 | Feedback | Where | State |
 |---|---|---|
@@ -623,6 +626,7 @@ dev's two texts: `cmsg_018sKzUnUHDt1rwdDYyoUVT53ds3642R5ZX4srWCM84Cdv` (section 
 | `Feed(Who, Disarm / Grapple / Environment, Move, On)` | Agent 2: weapon taken, holds and throws, wall, edge, man into man |
 | `IsFull(Who)`, `Spend(Who, On)`, `Mark(Who, On)` | Agent 2: may a finisher begin; it begins; somebody could be finished now (I draw the sign) |
 | `OnSpent(Who, On)` | Agent 4: those near may hesitate for a moment |
+| `Share(Who)` | Agent 5: 0 to 1, for camera and sound |
 
 **Rules:** a blow counts in full only if its KIND (`FDHMove::Kin`, what the player asked for, not the clip the game picked: Agent 2) is not among the last two, and a varied chain is worth more with each blow; the other feats count more, and 55 % for each time they were among the last four. A flinch takes 6 %, a stagger 25 %, a fall 50 %, bullets half of that. After 5 s without a feat (12 s when full) it sinks. In a paired move (`UDHCombatComponent::IsPaired()`, phase 1) it does not.
 
@@ -861,7 +865,7 @@ Parry window 0.20 s times the machine's `Parry`; pressed again within 0.6 s it i
 
 **Clash view since build 61 (25 December, 19:05), replaces what is said above about the view from beside:** dev's rule is camera continuity. In a clash `UDHMechDuel::View` starts from the ordinary third-person view and only narrows (`ViewPunch`), comes closer (`ViewNear`), sinks (`ViewLow`) and steps aside by at most `ViewStep` (18) degrees; it never changes the shoulder. `PointAside` moves the point of the lock 280 cm to that side so that the own shoulder does not hide it. The control rotation is turned to the other machine softly during the clash, never set at once. Angle cuts only for `Behold()` (guard break, finishing blow). Star, sound and hitstop come one frame after `BindTime`, when steel touches. In the longer look `Clear(..., bEyeOnly)` removes `NS_DH_SandFront` and `NS_DH_BlastSlam` and `Wave` makes no new ones. Compare views without a build: turn `film_views`.
 
-### The execution (dev, 25 December, 23:42 UTC: cmsg_018sKzUnUHDt1rwdDYyoUVT5S75hiGX5SsrZ935Cz9x2VV; built in 62 to 64)
+### The execution (replaced by "Paired terminations" below wherever the two differ; dev, 25 December, 23:42 UTC: cmsg_018sKzUnUHDt1rwdDYyoUVT5S75hiGX5SsrZ935Cz9x2VV; built in 62 to 64)
 Two beats in one movement: the machine rushes in with its thrusters and shoves or slashes the other out of its stance (`Setup`, .20 of about 2.1 s), then the weapon goes in from the same wind-up (`Kill`, .40).
 - `FDHExecution` (DHMechExecution): one per execution, held as `Ending` by both duels, stepped by the striker. `May` says whether: the foe is open, stands on the ground, is within `ExecuteGap` (14 m) and in front, never the machine of the player. At 35 % health or less (`ExecuteShare`) a plain press is enough, otherwise only a charged blow that would have ended it anyway. The sign EXECUTE with the key shows while it may.
 - `UDHMechMelee::Ends(Charge, FDHEnding&)`: what each weapon tells about its last blow (times, damage, which side shoves, `View`: from which side it is seen). Hands: movement `execute` in mechduel.py (`executions()`, `Setup`, `Kill`, `Limb`, `SetupLimb`, `View`). Sword: `execute` in cf_moves.py.
@@ -993,5 +997,22 @@ dev's text: 26 December 00:45 UTC, "Engine Visual & Emissive Lighting Overhaul";
 - Who calls it: `ADHMech` (BeginPlay, Effects with `Burn`), `ADHHoverVehicle` (AddJet, Tick), `ADHAirship` (BeginPlay, after `Rumble`), `ADHFarRider::Dress`, `UDHHangarSubsystem::Machine`.
 - **Tuning without a build:** change engines.json and type `dh.Engines` in play. `dh.EngineLights` 0 none, 1 painted only, 2 painted and real. The file is written by `Content/Python/dh_engine.py` `table()` (outside Unreal: `python Saved/Team/agent6/engine/table.py`), places come from `ArtCollection/FX/Exports/parts.json` (Agent 7).
 - **Two kinds of light.** (1) One real point light for a machine, no shadows, fades out at 140 m: it gives strength and is what the paint pass reads at night. (2) `M_DH_EngineWash`: a ball round the nozzle that reads base colour, normal and depth and lays the fire's colour on armour, legs, ground and dust in brushed steps. By day the paint pass only asks a light for its strength, not for its colour; without (2) an engine would never be seen to light anything in the sun. The paint pass itself is untouched.
+- **By day the lamp is nearly white and held back** (`in_sun` in engines.json, share of its strength): a red light in the violet shadow of the day comes out pink, and at full strength it wipes out the machine's own shadow. After dark it has the hue `Light` of the kind `Lamp` (the paint pass asks for more red than green to see a lamp); Courser keeps its own green.
+- **Cost** (RX 6600, Castellan at full thrust near the eye, by day): painted light with everything else 0.4 ms, lamp 0.15 ms.
 - Materials (all in FX): `M_DH_Engine` (vertex colour = paint, alpha in tenths = kind: 10 paint, 8 metal, 7 dark, 3 conduit, 2 lamp, 1 core; UV0.x > .5 turns, 1 - UV0.y takes heat), `M_DH_EnginePlume`, `M_DH_EngineAir` (hot air as wavering strokes: true refraction would not show, the paint pass works from base colour), `M_DH_EngineWash`; effect `NS_DH_EngineBreath` (sparks, soot).
 - Tests: `dh_engine_test.py` (`mechs`, `cars`, `ship`: the same course and eyes for every build; `fixed`: engines held, for tuning).
+
+## 26. Avocet's legs (Agent 5: `DHLegs.h`; what is drawn from it: Agent 8, `DHAvocetAnimInstance`; numbers in `Data/feel.json`, "DHAvocet.Legs")
+
+Why she floated (measured on build 70): gravity was the same up and down (0.79 s for 90 cm), she pushed off before she faced the way she went, stood 36 cm after a sprint, and one landing did for every height.
+
+- `UDHLegsComponent` does not move her. The engine's walking does (`UDHFootMovement`); the component sets its gravity, push, friction, brakes and rate of turning for every moment. There is no second movement system.
+- `Begin` (first in her tick, whoever has her): air and ground, landings, slope, the give of the view. `Drive` (only while the keys have her): jump, reversal over a planted foot, turning, stopping. `Limit` is the last word on her pace.
+- `FDHLegsState` (`A->Legs->Get()`) is the only thing the animation reads: phases, counters for what happens once, seconds until the ground, until she stands, until the turning point. Enemies do not have the component.
+- Thrown by a blow she falls with the old gravity, so that throws carry as far as before. In a fight she stops as hard as before.
+- The jump clears the same 92 cm as before: ledges, vents and homes were laid out for it.
+- The height of a fall is summed from the way she really came down, the last frame included. Within 8 degrees of straight back she picks the side of a reversal herself (the outer foot is the one that comes down next) and is given the first 4 degrees, or the engine would turn her whichever way is a hair nearer.
+- Speed is gathered in two parts: `Push` up to a run, `PushSprint` above it.
+- Sand: `NS_DH_Step`, `NS_DH_Touch`, `NS_DH_TouchHard` (`dh_step_fx.py`, turn `step_fx`). Their sizes are drawn in the script; the scale a system is spawned with does not change its pictures.
+- To look at her: `dh_motion_film.py` scenes `foot` (from the side), `footfall`, `footown` (own camera, into a fight); `Saved/Team/agent5/crop.ps1` lays the pictures of a film out side by side. That showed more than any number.
+- Tests: `dh_legs_test.py` (turn `legs`; `legs_old.txt` and `Saved/Team/agent5/legs/*_old.json` are build 70).

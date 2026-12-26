@@ -767,6 +767,29 @@ void ADHMech::Lunge(const FVector& Way, float Speed, float Seconds)
 	Wide.V += 18.f;
 }
 
+void ADHMech::BaseChange()
+{
+	UCharacterMovementComponent* M = GetCharacterMovement();
+	if (!M || M->MovementMode == MOVE_None)
+	{
+		return;
+	}
+	AActor* On = GetMovementBaseActor(this);
+	if (!On || On->CanBeBaseForCharacter(this))
+	{
+		return;
+	}
+	// the engine would make it hop off at most of its top speed, and that stands at twice the fastest dodge: a speeder of 200 kg threw it 130 m
+	SetBase(static_cast<FMovementBaseInterfaceData*>(nullptr));
+	if (On->IsA<ADHMech>())
+	{
+		// off the shoulders of another machine it slides, no faster than it walks
+		const FVector Off = (GetActorLocation() - On->GetActorLocation()).GetSafeNormal2D();
+		M->Velocity = (Off.IsNearlyZero() ? GetActorForwardVector() : Off) * MarchSpeed;
+		M->SetMovementMode(MOVE_Falling);
+	}
+}
+
 void ADHMech::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
@@ -1277,6 +1300,13 @@ void ADHMech::View(APlayerController* P, float DeltaTime)
 	ArmNow = FMath::FInterpTo(ArmNow, ArmLength * Times, DeltaTime, Quick) + Pullback.X * DeltaTime * 6.f;
 	Arm->TargetArmLength = ArmNow + Ride.Back.X * (1.f - Near);
 	Offset.Y *= ShoulderNow;
+	// going to the side it stands on, it would run out of the picture ahead of the view: the shoulder gives that way back
+	const float Over = FMath::Sign(float(Offset.Y)), Aside = -Over * float(V | Right);
+	if (Aside > 0.f)
+	{
+		const float Lag = FMath::Min(Aside / FMath::Max(Arm->CameraLagSpeed, 1.f), Arm->CameraLagMaxDistance);
+		Offset.Y -= Over * FMath::Min(FDHFeel::Air(TEXT("Keep"), 0.85f) * Lag, FMath::Abs(float(Offset.Y)));
+	}
 	Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, Offset, DeltaTime, 9.f);
 	// Looking up, the view would sink into the sand behind the machine and be pushed up against its back: the whole arm rises instead
 	const float Up = FMath::DegreesToRadians(FRotator::NormalizeAxis(P->GetControlRotation().Pitch));
