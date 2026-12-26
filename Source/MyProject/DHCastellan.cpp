@@ -302,10 +302,14 @@ void ADHCastellan::Arms2(UDHVehicleAnimInstance* A, const FTransform& Chest, con
 				const FVector Palm = ShoveAt - (ShoveAt - S).GetSafeNormal() * 75.;
 				Goal += (Palm - Goal) * ShoveMuch;
 				const double Span = (E - S).Size() + (W - E).Size(), Far = (Palm - S).Size();
-				if (FDHExecution* Pair = Duel->Ending.Get(); Pair && ShoveMuch > 0.6f)
+				if (FDHExecution* Pair = Duel->Ending.Get(); Pair && ShoveMuch > 0.15f)
 				{
-					Pair->Short(false, Far - Span * Pair->Stretch(false), DeltaTime);
-					Pair->Gaps[0] = ShoveMuch > 0.98f ? FMath::Max(Pair->Gaps[0], static_cast<float>(Far - Span)) : Pair->Gaps[0];
+					Pair->Short(false, Far - Span * Pair->Stretch(false), DeltaTime * (1.f + ShoveMuch));
+					if (ShoveMuch > 0.98f && Far - Span > Pair->Gaps[0])
+					{
+						Pair->Gaps[0] = static_cast<float>(Far - Span);
+						Pair->GapsAt[0] = Pair->At01();
+					}
 				}
 			}
 		}

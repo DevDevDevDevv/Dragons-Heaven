@@ -29,7 +29,7 @@ def grip(hold_to, two_hands=True):
     """hold_to: until when the hand holds"""
     h = lambda t: 1 if t <= hold_to else 0
     S, I, O, L = SEIZE, IN, OUT, LONG
-    ts = sorted({0, S - .30, S - .06, S, hold_to, hold_to + .16, I - .20, I - .07, I, I + .5, I + .72, O - .02, O + .10, O + .18, L})
+    ts = sorted({0, S - .30, S, hold_to, hold_to + .16, I - .20, I - .07, I, I + .5, I + .72, O - .02, O + .10, O + .18, L})
     out = []
     for t in ts:
         hand = 0 if t <= S - .30 else h(t)

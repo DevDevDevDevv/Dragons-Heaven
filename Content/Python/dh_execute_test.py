@@ -71,13 +71,13 @@ def seen(kinds=tuple(FOE), gap=700, every=4, frames=172):
             M.update(a=me, b=m)
             d.near(me, m, gap)
             p.pc().set_control_rotation(unreal.Rotator(roll=0, pitch=-4, yaw=0))
-        return [(0, lambda: f.fixed(False)), (.1, p.board(d.KIND[k])), (1.6, there), (2.9, p.look_at(lambda: M['b'], 80)), (3.0, lambda: f.fixed(True)), (3.2, lambda: M['a'].duel.bid('execute', .5))]
+        return [(0, lambda: f.fixed(False)), (.05, lambda: p.cmd('dh.DuelReload')), (.1, p.board(d.KIND[k])), (1.6, there), (2.9, p.look_at(lambda: M['b'], 80)), (3.0, lambda: f.fixed(True)), (3.2, lambda: M['a'].duel.bid('execute', .5))]
     _run(kinds, steps, every, frames, '', (3.15, .4))
 
 
 def side(kinds=tuple(FOE), gap=600, every=4, frames=168, yaw=72):
     def steps(k):
-        return [(0, lambda: f.fixed(False)), (.1, d.put(k, FOE[k], hulls=gap)), (1.7, p.view(around=d.Middle, yaw=yaw, dist=2300, high=240, up=60, fov=54)), (1.9, lambda: f.fixed(True)), (2.1, lambda: M['a'].duel.bid('execute', .5))]
+        return [(0, lambda: f.fixed(False)), (.05, lambda: p.cmd('dh.DuelReload')), (.1, d.put(k, FOE[k], hulls=gap)), (1.7, p.view(around=d.Middle, yaw=yaw, dist=2300, high=240, up=60, fov=54)), (1.9, lambda: f.fixed(True)), (2.1, lambda: M['a'].duel.bid('execute', .5))]
     _run(kinds, steps, every, frames, 'side_', (2.05, .4))
 
 

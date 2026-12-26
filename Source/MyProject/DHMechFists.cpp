@@ -933,13 +933,13 @@ void UDHMechFists::Apply(UDHVehicleAnimInstance* A, float DeltaTime)
 					break;
 				}
 			}
-			if (bEnds && Hold > 0.6f)
+			if (bEnds && Hold > 0.15f)
 			{
 				// the whole machine comes as much nearer as the arm is too short, or gives way
 				const FVector Fist = A->DeltaOf(L.Grip).TransformPosition(Tool);
 				const float Miss = (Mark - Fist).Size();
 				FDHExecution* Pair = Mech->Duel->Ending.Get();
-				Pair->Short(bTool, (Goal - Shoulder).Size() - Long * Last->Stretch(bTool), DeltaTime);
+				Pair->Short(bTool, (Goal + (Mark - Fist) * (1.f - Hold) - Shoulder).Size() - Long * Last->Stretch(bTool), DeltaTime * (1.f + Hold));
 				float& Gap = Pair->Gaps[bTool ? 1 : 0];
 				if (Hold > 0.98f && Miss > Gap)
 				{

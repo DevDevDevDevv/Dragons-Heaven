@@ -149,7 +149,7 @@ def _scene(k, pictures):
             elif F['step'] == 2 and t > F['met'] + .5:
                 hold('E', .2)()
                 F['step'] = 3
-    s = [(.2, lambda: p.cmd('DisableAllScreenMessages')), (.3, lambda: p.cmd('dh.Music 0')), (2.4, seat), (3.4, p.board(d.KIND[HERO.get(k, 'Castellan')])), (5, seat), (5.2, there), (6.4, p.look_at(lambda: M['b'], 100)), (6.5, d.clash(0 if k in 'cde' else 1))]
+    s = [(.2, lambda: p.cmd('DisableAllScreenMessages')), (.3, lambda: p.cmd('dh.Music 0')), (.4, lambda: p.cmd('dh.DuelReload')), (2.4, seat), (3.4, p.board(d.KIND[HERO.get(k, 'Castellan')])), (5, seat), (5.2, there), (6.4, p.look_at(lambda: M['b'], 100)), (6.5, d.clash(0 if k in 'cde' else 1))]
     if pictures:
         s += [(6.9, lambda: fixed(True))]
         s += [(8, begin)]
