@@ -273,11 +273,9 @@ private:
 	void DrawPanel(UCanvas* Canvas, APlayerController* P, float Scale);
 	bool NearestToPlayer(const APawn* Me) const;
 
-	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Jets;
+	/** What stands in its nozzles, the fire behind them and the light they throw (DHEngine.h). */
+	UPROPERTY(Transient) TObjectPtr<class UDHEngineComponent> Engines;
 	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Skids;
-	/** The solid tongue of each thruster. */
-	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Flames;
-	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> FlamePaint;
 	UPROPERTY(Transient) TObjectPtr<APawn> Driver;
 	UPROPERTY(Transient) TObjectPtr<ADHDragonsFire> Dragon;
 	TWeakObjectPtr<AActor> Lock;

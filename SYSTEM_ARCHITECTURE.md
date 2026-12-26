@@ -837,6 +837,12 @@ dev's words, to be read in full: cmsg_018sKzUnUHDt1rwdDYyoUVT5A8bVLCNpoY2UHhCix9
 - Build 50: finishing blows. A great blow charged to more than `FinishCharge` (0.5 from build 51) on a machine that is open (`IsOpen`) becomes `finish` of its book (`finishes()` in mechduel.py), for the sword `EDHSwordMove::Finish` (`finish` in cf_moves.py). Counted as `finish`. A mind does it when the other stays open for 1.7 s.
 - Sounds of the duel: `SW_DH_FistSwing, FistHit, MechCharge, MechBlock, MechParry, GuardBreak, ClashHit, ClashStrain, ClashWon` (Agent 5); without them the older ones are played.
 - Tests from 50: turn `duelend` (finishing blows held still and played, the player wins a clash).
+- Builds 55 to 59, the clash addendum (dev, 25 December, 16:03 and 16:14 local): **in the middle of a fight a clash lasts 0.6 to 1.2 s, in full motion.** This replaces what is said above and below about 4 s, a slow moment and black bars.
+  - `FDHClash`: carries on the speed of both (`SlideShare`, `SlidePush`, stops at walls and edges), freezes only the two machines for a few pictures (`Freeze`/`Thaw`, `ClashStop`, `TickStop`; the world's clock is never touched), pulses in ticks (`Tick`), the faster or charged one starts ahead. `Quit(Who)`: a quick boost out of it.
+  - Contact: `Flash` puts `NS_DH_ClashCore` (paper star, ink lines, material `M_DH_ClashCore`) where the two edges cross, 170 cm towards the eye, and `NS_DH_ClashGrind` (sparks) along the slide. `ADHCastellan` lays the blade into `UDHMechDuel::LockedAt`. `UDHBlastSubsystem::Clear(Eye, Place, Floor, bEyeOnly)`, called every picture, shrinks smoke near contact and eye above the feet.
+  - View: `UDHMechDuel::View` from the pilot's own machine, 16 degrees off the side, low; `Behold()` gives the longer look (`HoldFor` 1.6 s, bars) for a guard break and a finishing blow only. `Hides()` 0 to 1: weapon panels, sight and small map fade by it. `Wash()` puts on `M_DH_ClashWash`.
+  - Boost: `UDHMechWeapon::Bound()` (0 free, 1 recovery of a light blow, 2 great blow, 3 light blow on its way), `Loose()`; `UDHMechDuel::Cancel`; price `CancelCost`, `KickCost`; a heavy shot bars the boost 0.45 s (`ADHMech::Kicked`, `Braced`).
+  - Tests: turns `duelslide` (length, slide), `duelquick` (boost), `duelkick` (boost after shots), `duelhold` (longer look), `duelsnap` (pictures in slow time). `HighResShot` (p.pic) comes out black while the bars of the longer look are drawn: use p.shot there.
 - Tests: turns `duellook` (movements held still), `duelclash` (clash from the side, the player's view, minds), `duel` (every case); `bid('lock', 1)` puts both straight into a clash.
 - Tests: `dh.DuelClash 0/1/-1`; `duel.bid(what, seconds)`, `duel.count_of(what)`, `duel.say()`, `bPuppet`; `DHMechFists.show(move, 0..1)` holds a movement still.
 
@@ -852,6 +858,27 @@ Parry window 0.20 s times the machine's `Parry`; pressed again within 0.6 s it i
 
 ### Order
 1 rules, states, block, parry, guard break, heavy. 2 blows and stances of the five others. 3 clash with view, struggle, meter. 4 the brain. 5 tests of every case dev names, pictures, report.
+
+**Clash view since build 61 (25 December, 19:05), replaces what is said above about the view from beside:** dev's rule is camera continuity. In a clash `UDHMechDuel::View` starts from the ordinary third-person view and only narrows (`ViewPunch`), comes closer (`ViewNear`), sinks (`ViewLow`) and steps aside by at most `ViewStep` (18) degrees; it never changes the shoulder. `PointAside` moves the point of the lock 280 cm to that side so that the own shoulder does not hide it. The control rotation is turned to the other machine softly during the clash, never set at once. Angle cuts only for `Behold()` (guard break, finishing blow). Star, sound and hitstop come one frame after `BindTime`, when steel touches. In the longer look `Clear(..., bEyeOnly)` removes `NS_DH_SandFront` and `NS_DH_BlastSlam` and `Wave` makes no new ones. Compare views without a build: turn `film_views`.
+
+### The execution (dev, 25 December, 23:42 UTC: cmsg_018sKzUnUHDt1rwdDYyoUVT5S75hiGX5SsrZ935Cz9x2VV; built in 62 to 64)
+Two beats in one movement: the machine rushes in with its thrusters and shoves or slashes the other out of its stance (`Setup`, .20 of about 2.1 s), then the weapon goes in from the same wind-up (`Kill`, .40).
+- `FDHExecution` (DHMechExecution): one per execution, held as `Ending` by both duels, stepped by the striker. `May` says whether: the foe is open, stands on the ground, is within `ExecuteGap` (14 m) and in front, never the machine of the player. At 35 % health or less (`ExecuteShare`) a plain press is enough, otherwise only a charged blow that would have ended it anyway. The sign EXECUTE with the key shows while it may.
+- `UDHMechMelee::Ends(Charge, FDHEnding&)`: what each weapon tells about its last blow (times, damage, which side shoves, `View`: from which side it is seen). Hands: movement `execute` in mechduel.py (`executions()`, `Setup`, `Kill`, `Limb`, `SetupLimb`, `View`). Sword: `execute` in cf_moves.py.
+- States `Kill` and `Doomed`. The striker is free again .55 s after the blow: boost, dodge, jump, guard or a new blow ends the rest of it.
+- View: one arc without a cut (`ArcFrom`, `ArcTo`, `ArcNear`, `ArcPunch`, `ArcOut`), on the side of the weapon, nearer for the hitstop of 5 pictures (`ExecuteStop`), then 1.7 s back to the chase view. The black bars are gone.
+- `ADHMech::Fell`: a machine that was executed stands, sags, tips and sheds a plate; after `SlumpTime` (1.1 s) `Blow()` follows, small and low. All other wrecks burst as before.
+- Effects in dh_blast.py: `M_DH_KillCore` (star of flat paint, nothing above 1), `M_DH_InkSpark` (sliver with a dark line), `NS_DH_KillCore/KillSparks/KillBlast`; plates `SM_DH_Plate1..3` (fx_meshes.py), thrown by `UDHBlastSubsystem::Plates`. Smoke of wrecks lighter: warm slate. Skids give almost no dust while an execution lasts.
+- Tests: turns `exe_rules` (when it may begin), `exe_seen_a/b` (each machine through the pilot's view), `exe_side` (from beside), films `film_c/d/e`.
+
+### Paired terminations (dev, 26 December, 01:41 and 01:45 UTC; from build 68; this replaces "The execution" above wherever the two differ)
+Both machines are one pair for 5.2 s: grab, twist, drive in, yank free.
+- One clock and one place. `FDHExecution` holds an `Anchor` between the two and an `Axis`; `Drives(Who, V)` moves both from there, neither walks by itself. `Clock01` has four marks (`One` seize, `Turned` wrench, `Two` strike, `Three` yank). `You01()` lays the victim's own movement `ended` on the same marks (0, .2, .45, .65, 1), so that any machine can be ended by any other.
+- Contact. `Points` in mechduel.json (`Shoulder.R/L`, `Leg.R/L`, `Core`, measured on the hulls) say where a hand and a weapon may take hold. The track `grip` (hand, weapon, depth) says when. Arms are bent to the point (`Holds`, `Into`), and `Short` brings the whole machine nearer or farther by what the arm lacks. The log says after each: `Pair A on B: ... widest gap of the hand, of the weapon`.
+- The victim: `Bear` (hip, lean, chest) gives way with every beat; real damage and `Fell` come at the yank, to the side it leans to. Broken off after the strike it falls all the same, before it stands again.
+- View: `ArcFrom` to `EndTo` (nearly beside them), `EndWide` stands back so that both are whole in the picture, `ArcLow` to `ArcHigh`, slowly nearer, a small punch with the hitstop (`ExecuteStop` .10), `ExecuteShow` 1 s after the yank, then back to the chase view.
+- `UDHMechDuel::IsCinema(World)`: true from the first picture to the last. Asked by the title subsystem (`Covers`), music, minimap, found card, frame counter. A new display should ask it too.
+- Movements: ArtCollection/Tools/mechends.py (`strikes`, `falls`, `castellan`, `POINTS`), written by mechduel.py, in the running game with `dh.DuelReload`. Look at it without the game: md_see.py in Blender draws the pair at 16 moments and measures each gap. md_points.py finds places on a hull.
 
 ## 20. Weapons from data, the arsenal, ammunition, the gunsmith's shop (Agent 3 leads; 25 December, 05:50; objections in the log, silence is a yes)
 
@@ -922,3 +949,49 @@ F6, the shop, the pegs on its walls, the wheel, ammunition and the saved game fi
 
 ### Order
 1. **46**: DHWeaponData, DHArsenal, F6 page, saved ammunition with the weapons there are. 2. **47**: models, first pass of DHGunComponent, grenades, shop. 3. Clips, recoil, shots, sounds as they are ready: each works without the others, as a gun whose clip is missing uses the clip of its hold.
+
+## 21. Sound of machines in motion (Agent 9: `DHDriveSound.h`, `Data/drive_sound.json`)
+
+Rule: what is heard follows what the machine really does. `UDHDriveSoundSubsystem` looks at every `ADHMech` and `ADHHoverVehicle` near the ear once a frame and measures speed, acceleration along the way it goes, braking and turning from `GetVelocity()`. The boost key alone makes no sound: a machine pushing against a wall roars low, one at full speed sings high. All numbers in `Data/drive_sound.json`, read again with `dh.DriveSoundReload` (no build).
+
+| Machine | Loops, always following | Single sounds |
+|---|---|---|
+| Mech | engine (speed: pitch, load: strength), thrust (acceleration and speed), feet skidding (speed and braking), joints (turning), air for the pilot | thruster start and end, step by weight and pace, brakes, standstill, landing in three weights |
+| Speeder, tank | engine low, engine under load, engine at top speed, cushion of air (load of the lift points), brakes, air for the driver in two layers | start, burst, hard dip, brakes |
+| Anything that goes by | pitch by the speed towards and away from the ear (Doppler) | a rush at the nearest point; the same for a rock, wall or post one drives past closely |
+
+- **A voice** in the book is a loop: `loud` and `pitch` are a base plus so much of each measure (`speed, march, push, brake, turn, slip, load, climb, thrust, aloft, manned`), `gate` lets it in between two values or out again. A new loop or another blend of them needs no code.
+- **Single sounds** (`once`): thrusters light only when the speed really grows; steps from `Gait->OnFootfall`; landings from the falling speed times `Heft`; brake and standstill from the measured loss of speed.
+- **For others**: `UDHDriveSoundSubsystem::OnPassed(At, Closeness 0..1, Side -1/1)` fires at the moment something stands abreast of the player's machine, from 15 m/s on. Felt for with a ball of 60 cm on both sides, up to four times a picture, so that thin posts are not missed. No second trace needed.
+- **Cost**: the nearest 6 mechs and 6 hover machines, chosen four times a second; loops that are silent for 2.5 s are given back.
+- **Without the game**: `run.ps1 drive_heard.py` mixes a whole drive from the same book and measures every voice in each part. In the game: turn `drive_sound`, then `snd_heard.py`.
+- **Clash and execution** (Agent 2 calls them, Agent 9 makes them, `fx_drive.py`): `SW_DH_ExeShove, ExeBlade, ExeFist, ExeRam, ExeScythe, ExeSag, ExePlate, ExeBlow, ClashTick`. Loudness that reads well: shove 0.7, strike 0.95, sag 0.5, plate 0.5 to 0.7, end 0.8, tick 0.9.
+## 24. Movement and the sense of speed (Agent 5: `DHSpeedSense.h`, `Data/feel.json`)
+
+Rule (dev, 25 December, 19:47): everything that shows speed follows the REAL velocity, never the boost key. No motion blur anywhere.
+
+- **Numbers**: `Data/feel.json`, read again in the running game with `dh.FeelReload`. A section is a class or `Class.Component`; a name in it is any editable property of it. `FDHFeel::Apply(this)` in BeginPlay is all a new machine needs.
+- **Mechs**: `ADHMech::Move` makes the speed over the ground; the CharacterMovement only carries it (its friction and braking are 0). Thrust answers in the same frame, is full after `Spool`, tapers to the top (`BoostPunch, BoostTaper, BoostLast`). Faster than it is driven, a machine runs on (`CoastDrag, CoastBrake`). Without an order it brakes on its feet (`Brake`, at speed `BoostBrake`, after `BiteTime`). Sideways the feet hold `Grip`/`GripFast`; a part of what a turn takes comes back along the new way (`GripKeeps`).
+- **What a fight has measured stays**: dodge, lunge, `Duel->Drives`, held, and marching close to an enemy machine use the old friction formula (`bOld`).
+- **To read** (animation, engines, sound): `SpeedShare, Thrust, Braking, Skid, Turnabout` on ADHMech; `GetSpeedShare, GetSlip, GetPush, GetTurn` on the hover drive.
+- **Speeder**: `Punch, Taper, ThrustRate, SideRate`, and `AirBrake`: brake and steer together turn tighter. The view goes round with the machine and comes home behind it when the hand lets it be, never while a gun is aimed (`Follow, FollowHome, FollowAfter`; 0 switches it off).
+- **View**: `FDHSpeedLook` (numbers) and `FDHSpeedRide` (critically damped springs, so nothing swings): wider and lower with speed, falls back under thrust, closes up in braking, leans into turns. Fades out while the duel holds the camera.
+- **Air**: `UDHSpeedSense` draws 90 grains of sand in one draw call round the player's machine, standing in the air and drawn out along the way by the real speed; none below 30 % of full speed.
+
+## 25. How machines carry their weight (Agent 8: `UDHGaitComponent`, `FDHBearing`, `Data/mechbearing.json`)
+
+- **One rule**: the smoothed acceleration becomes `Push` (-1 to 1 each way). `ADHMech::Body` leans the hull into it, `UDHGaitComponent` sets the feet out on its far side. Push-off, braking stance and the outside foot in a bend all come from that, there are no clips.
+- **Feet that stay**: a foot is set down where the body WILL be; when the leg gets too short it rolls over ball or heel (`Roll`) and then steps early; it never lands out of reach. Measured outside the game over 19 parts of a course, frames in which a standing foot slides: Castellan 10.7 % before, 0.0 % now; the others 1.3 to 7.7 % before, 0.0 % now; over dunes at most 0.2 %.
+- **To call, once a frame, in this order**: `Gait->Sense(dt, mesh, velocity, on ground)`, then the posture from `GetPush, GetBraking, GetCrouch, Bearing()`, then `Advance`. `Gait->Land(hardness)` in `Landed()`. `Gait->Machine` is found from the class (`FDHBearing::NameFor`).
+- **Left as they were**: `bBraced` (duel, endings) with the old sliding stance, wrecked and felled poses, the stiffness and damping of every spring, `Duel->Carry`, `X->Carry`, `X->Apply` and their order. While a blow runs the new lean counts 0.55.
+- **Numbers** per machine: `ArtCollection/Tools/mechbearing.py` writes them, `dh.BearingReload` reads them in the running game. Try outside the game first: `mechgait.py <Mech> new`, then `mechgait_see.py` for a sheet of poses.
+- **Speeder**: `Haul`, `Bite`, `Round` in `ADHSpeeder::Animate`; `UDHAvocetAnimInstance::Bent` (degrees ahead and to the right, 0 unless a machine sets it) moves the rider's trunk with both hands on the bar.
+
+## 22. Engines: models, glow, exhaust and the light they throw (Agent 6, models Agent 7)
+dev's text: 26 December 00:45 UTC, "Engine Visual & Emissive Lighting Overhaul"; first of all "the actual illumination on nearby armor and surfaces".
+- **`UDHEngineComponent`** (DHEngine.h/.cpp). `Fit(Owner, Machine, On, bLights)` builds everything for a machine named in **`Data/engines.json`**; null if the table does not know it. `Drive(Burn, Awake, DeltaTime)` every picture: thrust 0 to about 1.7, awake 0 (parked, wrecked) to 1. `Alone(Burn)` for a machine nobody drives (far convoy riders, hangar). `Hold` >= 0 keeps one thrust for tests. `Report()`.
+- Who calls it: `ADHMech` (BeginPlay, Effects with `Burn`), `ADHHoverVehicle` (AddJet, Tick), `ADHAirship` (BeginPlay, after `Rumble`), `ADHFarRider::Dress`, `UDHHangarSubsystem::Machine`.
+- **Tuning without a build:** change engines.json and type `dh.Engines` in play. `dh.EngineLights` 0 none, 1 painted only, 2 painted and real. The file is written by `Content/Python/dh_engine.py` `table()` (outside Unreal: `python Saved/Team/agent6/engine/table.py`), places come from `ArtCollection/FX/Exports/parts.json` (Agent 7).
+- **Two kinds of light.** (1) One real point light for a machine, no shadows, fades out at 140 m: it gives strength and is what the paint pass reads at night. (2) `M_DH_EngineWash`: a ball round the nozzle that reads base colour, normal and depth and lays the fire's colour on armour, legs, ground and dust in brushed steps. By day the paint pass only asks a light for its strength, not for its colour; without (2) an engine would never be seen to light anything in the sun. The paint pass itself is untouched.
+- Materials (all in FX): `M_DH_Engine` (vertex colour = paint, alpha in tenths = kind: 10 paint, 8 metal, 7 dark, 3 conduit, 2 lamp, 1 core; UV0.x > .5 turns, 1 - UV0.y takes heat), `M_DH_EnginePlume`, `M_DH_EngineAir` (hot air as wavering strokes: true refraction would not show, the paint pass works from base colour), `M_DH_EngineWash`; effect `NS_DH_EngineBreath` (sparks, soot).
+- Tests: `dh_engine_test.py` (`mechs`, `cars`, `ship`: the same course and eyes for every build; `fixed`: engines held, for tuning).

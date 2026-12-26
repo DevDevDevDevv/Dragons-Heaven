@@ -11,6 +11,7 @@
 #include "DHCombatDraw.h"
 #include "DHCombatTypes.h"
 #include "DHDragonsFire.h"
+#include "DHEngine.h"
 #include "DHHealthComponent.h"
 #include "DHCombatTestSubsystem.h"
 #include "DHHoverVehicle.h"
@@ -188,41 +189,7 @@ void ADHMech::BeginPlay()
 	{
 		A->FindCylinders();
 	}
-	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_MechJet")))
-	{
-		for (const FDHJetDef& J : JetDefs)
-		{
-			UNiagaraComponent* C = UNiagaraFunctionLibrary::SpawnSystemAttached(N, GetMesh(), J.Bone, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false);
-			if (C)
-			{
-				C->SetUsingAbsoluteLocation(true);
-				C->SetUsingAbsoluteRotation(true);
-				C->SetVariableFloat(TEXT("Rate"), 0.f);
-			}
-			Jets.Add(C);
-		}
-	}
-	UStaticMesh* Tongue = FDHStock::Mesh(TEXT("SM_DH_Tube"));
-	UMaterialInterface* Fire = FDHStock::Material(TEXT("M_DH_JetFlame"));
-	for (int32 i = 0; Tongue && Fire && i < JetDefs.Num(); ++i)
-	{
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-		C->SetStaticMesh(Tongue);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetGenerateOverlapEvents(false);
-		C->SetCastShadow(false);
-		C->SetVisibility(false);
-		C->SetupAttachment(GetMesh());
-		C->SetUsingAbsoluteLocation(true);
-		C->SetUsingAbsoluteRotation(true);
-		C->SetUsingAbsoluteScale(true);
-		C->RegisterComponent();
-		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Fire, this);
-		D->SetScalarParameterValue(TEXT("Seed"), i * 0.37f);
-		C->SetMaterial(0, D);
-		Flames.Add(C);
-		FlamePaint.Add(D);
-	}
+	Engines = UDHEngineComponent::Fit(this, FName(*GetClass()->GetDefaultObject<ADHMech>()->DisplayName.BuildSourceString()), GetMesh());
 	if (UNiagaraSystem* N = FDHStock::Fx(TEXT("NS_DH_MechWake")))
 	{
 		for (int32 i = 0; i < Gait->Legs.Num(); ++i)
@@ -910,29 +877,9 @@ void ADHMech::Effects(float DeltaTime)
 	const bool bGround = GetCharacterMovement()->IsMovingOnGround();
 	const float Want = bWrecked ? 0.f : bArriving ? FMath::GetMappedRangeValueClamped(FVector2f(7000.f, 3000.f), FVector2f(0.35f, 1.5f), HeightAbove) : DodgeLeft > 0.f ? 1.7f : bHovering ? 1.15f : bBoosting ? 1.f : LungeLeft > 0.f ? 1.f : 0.f;
 	Burn = FMath::FInterpTo(Burn, Want, DeltaTime, Want > Burn ? 22.f : 6.f);
-	for (int32 i = 0; i < Jets.Num(); ++i)
+	if (Engines)
 	{
-		if (UNiagaraComponent* J = Jets[i])
-		{
-			const FDHJetDef& D = JetDefs[i];
-			J->SetWorldLocationAndRotation(PlaceOf(D.Bone, D.Beside), WayOf(D.Bone, D.Way.GetSafeNormal()).Rotation());
-			const float K = FMath::Max(Burn, D.bIdles && !bWrecked && Rest < 0.8f ? 0.10f : 0.f);
-			J->SetVariableFloat(TEXT("Rate"), Flames.Num() || K < 0.02f ? 0.f : 26.f + 80.f * K);
-			J->SetVariableFloat(TEXT("Speed"), 500.f + 2600.f * K);
-			J->SetVariableFloat(TEXT("Size"), D.Size * (0.35f + 0.45f * K));
-			if (Flames.IsValidIndex(i))
-			{
-				Flames[i]->SetVisibility(K > 0.05f);
-				if (K > 0.05f)
-				{
-					// the tube is a metre long and a metre through; the tongue shivers in length
-					const float Long = D.Size * (0.7f + 4.4f * K) * (1.f + 0.14f * FMath::Sin(Clock * 47.f + i * 2.1f)), Fat = D.Size * (0.42f + 0.34f * K);
-					Flames[i]->SetWorldLocationAndRotation(J->GetComponentLocation(), J->GetComponentRotation());
-					Flames[i]->SetWorldScale3D(FVector(Long, Fat, Fat) * 0.01f);
-					FlamePaint[i]->SetScalarParameterValue(TEXT("Rad"), Fat * 0.5f);
-				}
-			}
-		}
+		Engines->Drive(Burn, bWrecked || Rest > 0.8f ? 0.f : 1.f, DeltaTime);
 	}
 	const FVector V = GetVelocity();
 	FVector G, N;

@@ -1,4 +1,5 @@
 #include "DHAirship.h"
+#include "DHEngine.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -173,6 +174,7 @@ void ADHAirship::BeginPlay()
 		ReadPieces(TEXT("airship.json"), true);
 	}
 	Dress(false);
+	Engines = UDHEngineComponent::Fit(this, TEXT("Airship"), Root);
 	Sky->Raise(Dock + FRotator(0., Heading, 0.).Vector() * DHShipWay::Far + FVector(0, 0, DHShipWay::Rise + DHShipWay::Climb));
 	ReadLight();
 	if (UDHStorySubsystem* S = UDHStorySubsystem::Get(this))
@@ -747,6 +749,10 @@ void ADHAirship::Advance(float DeltaTime)
 	const bool bLow = IsFlying() && Up < Rise + 200.;
 	const float Work = IsFlying() ? 0.38f + 0.45f * FMath::Min(Push, 1.f) + (bLow ? 0.55f : 0.f) : 0.05f;
 	Rumble = FMath::FInterpTo(Rumble, Work, DeltaTime, 0.8f);
+	if (Engines)
+	{
+		Engines->Drive(Rumble, 1.f, DeltaTime);
+	}
 
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	const FVector Eye = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;

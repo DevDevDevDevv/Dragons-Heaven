@@ -232,6 +232,7 @@ private:
 	/** 1: legs out and mouth open. */
 	float Open = 1.f;
 	float SinceCrew = 0.f, SinceLook = 0.f, Rumble = 0.f;
+	UPROPERTY(Transient) TObjectPtr<class UDHEngineComponent> Engines;
 	/** Where she last stood safely, in the ship's space; w: whether she was aboard. */
 	FVector Safe = FVector::ZeroVector;
 	bool bSafe = false;

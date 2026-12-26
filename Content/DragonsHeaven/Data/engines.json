@@ -1,0 +1,121 @@
+{
+ "in_sun": 0.15,
+ "kinds": {
+  "Bell": {"sparks": 16, "blow": 2300, "mouth": 29, "long": 8.5, "long_idle": 0.5, "wide": 1.0, "wide_idle": 0.62, "spin": 1.2, "shimmer": 1.0, "paint": {"Core": [1, 0.93, 0.7], "Mid": [1, 0.54, 0.13], "Edge": [0.7, 0.13, 0.03], "Light": [1, 0.5, 0.17], "Far": [0.95, 0.4, 0.16], "Knots": 3.2, "Pinch": 0.34, "Taper": 0.58, "Dense": 4.0}},
+  "Pod": {"mouth": 30, "from": -4, "long": 11.5, "long_idle": 0.7, "wide": 0.8, "wide_idle": 0.5, "spin": 3.2, "flow": 1.5, "shiver": 0.07, "shimmer": 1.0, "paint": {"Core": [1, 0.97, 0.82], "Mid": [0.56, 0.79, 0.67], "Edge": [0.15, 0.37, 0.4], "Light": [0.8, 1, 0.84], "Far": [0.55, 0.8, 0.72], "Knots": 5.0, "Pinch": 0.46, "Taper": 0.46, "Wave": 0.22, "Tear": 0.6, "Dense": 5.0}},
+  "Twin": {"mouth": 17, "long": 8.0, "long_idle": 0.4, "wide": 0.85, "spin": 0, "flow": 1.5, "shiver": 0.08, "paint": {"Core": [1, 0.97, 0.82], "Mid": [0.56, 0.79, 0.67], "Edge": [0.15, 0.37, 0.4], "Light": [0.8, 1, 0.84], "Far": [0.55, 0.8, 0.72], "Knots": 4.0, "Pinch": 0.4, "Taper": 0.5, "Wave": 0.25, "Tear": 0.7, "Dense": 8.0}},
+  "Basket": {"sparks": 22, "soot": 9, "blow": 900, "puff": 34, "mouth": 8.5, "from": 14, "long": 11.0, "long_idle": 2.2, "wide": 1.7, "wide_idle": 0.9, "spin": 0, "strokes": 2.6, "shiver": 0.22, "shimmer": 0.7, "paint": {"Core": [1, 0.82, 0.42], "Mid": [0.95, 0.29, 0.05], "Edge": [0.42, 0.05, 0.03], "Light": [1, 0.36, 0.1], "Far": [0.85, 0.3, 0.13], "Knots": 1.0, "Pinch": 0.05, "Taper": 0.8, "Wave": 1.1, "Tear": 1.7, "Throat": 0.5, "Dense": 8.0, "Grain": 0.2}},
+  "Reed": {"sparks": 9, "soot": 5, "blow": 1100, "puff": 34, "mouth": 10, "from": 2, "long": 13.0, "long_idle": 2.0, "wide": 1.05, "wide_idle": 0.7, "spin": 0, "strokes": 1.7, "shimmer": 0.7, "paint": {"Core": [1, 0.97, 0.72], "Mid": [0.94, 0.69, 0.16], "Edge": [0.5, 0.23, 0.04], "Light": [1, 0.7, 0.24], "Far": [0.85, 0.5, 0.16], "Knots": 2.0, "Pinch": 0.15, "Taper": 0.7, "Wave": 0.6, "Tear": 1.1, "Dense": 7.0, "Grain": 0.16}},
+  "Tusk": {"sparks": 12, "soot": 8, "blow": 800, "puff": 38, "mouth": 11, "from": 9, "long": 8.0, "long_idle": 1.6, "wide": 1.3, "wide_idle": 0.7, "spin": 0, "strokes": 0.9, "shimmer": 0.7, "paint": {"Core": [1, 0.92, 0.74], "Mid": [1, 0.45, 0.2], "Edge": [0.58, 0.1, 0.09], "Light": [1, 0.49, 0.22], "Far": [0.92, 0.4, 0.2], "Knots": 1.0, "Pinch": 0.0, "Taper": 0.9, "Wave": 0.9, "Tear": 1.4, "Throat": 0.45, "Dense": 9.0, "Grain": 0.16}},
+  "Mantle": {"mouth": 6, "from": 13, "long": 9.0, "long_idle": 1.6, "wide": 1.0, "wide_idle": 0.7, "spin": 0, "shiver": 0.06, "shimmer": 0.5, "paint": {"Core": [1, 1, 0.88], "Mid": [0.98, 0.84, 0.46], "Edge": [0.56, 0.37, 0.16], "Light": [1, 0.86, 0.52], "Far": [0.9, 0.62, 0.32], "Knots": 2.0, "Pinch": 0.1, "Taper": 1.0, "Wave": 0.3, "Tear": 0.7, "Dense": 12.0, "Grain": 0.2}},
+  "Lift": {"sparks": 8, "blow": 1500, "mouth": 28, "from": -4, "long": 5.5, "long_idle": 0.5, "wide": 1.15, "wide_idle": 0.8, "spin": 0, "shimmer": 0.8, "paint": {"Core": [1, 1, 0.88], "Mid": [0.98, 0.84, 0.46], "Edge": [0.56, 0.37, 0.16], "Light": [1, 0.86, 0.52], "Far": [0.9, 0.62, 0.32], "Knots": 2.5, "Pinch": 0.2, "Taper": 0.55, "Wave": 0.4, "Tear": 0.9, "Flare": 0.25, "Throat": 0.8, "Dense": 5.0}},
+  "HearthRose": {"mesh": "SM_DH_Engine_Hearth", "mouth": 34, "long": 1.6, "long_idle": 0.4, "wide": 1.9, "wide_idle": 1.0, "spin": 0, "shiver": 0.2, "shimmer": 0.8, "paint": {"Core": [1, 0.92, 0.74], "Mid": [1, 0.45, 0.2], "Edge": [0.58, 0.1, 0.09], "Light": [1, 0.49, 0.22], "Far": [0.92, 0.4, 0.2], "Knots": 1.5, "Pinch": 0.1, "Taper": 0.35, "Wave": 0.9, "Tear": 1.5, "Flare": 0.7, "Throat": 0.9, "Dense": 5.0}},
+  "HearthSulphur": {"mesh": "SM_DH_Engine_Hearth", "mouth": 34, "long": 1.6, "long_idle": 0.4, "wide": 1.9, "wide_idle": 1.0, "spin": 0, "shiver": 0.2, "shimmer": 0.8, "paint": {"Core": [1, 0.97, 0.72], "Mid": [0.94, 0.69, 0.16], "Edge": [0.5, 0.23, 0.04], "Light": [1, 0.7, 0.24], "Far": [0.85, 0.5, 0.16], "Knots": 1.5, "Pinch": 0.1, "Taper": 0.35, "Wave": 0.9, "Tear": 1.5, "Flare": 0.7, "Throat": 0.9, "Dense": 5.0}},
+  "Tank": {"sparks": 14, "soot": 4, "blow": 1500, "puff": 60, "mouth": 36, "from": -8, "long": 8.0, "long_idle": 0.9, "wide": 0.98, "wide_idle": 0.72, "spin": 1.8, "shimmer": 1.0, "paint": {"Core": [1, 0.93, 0.7], "Mid": [1, 0.54, 0.13], "Edge": [0.7, 0.13, 0.03], "Light": [1, 0.5, 0.17], "Far": [0.95, 0.4, 0.16], "Knots": 2.4, "Pinch": 0.26, "Taper": 0.62, "Wave": 0.55, "Tear": 1.1, "Dense": 4.0}},
+  "Pipe": {"sparks": 14, "blow": 1700, "mouth": 5.5, "from": 1, "long": 20.0, "long_idle": 4.0, "wide": 1.15, "wide_idle": 0.7, "spin": 4.0, "flow": 1.6, "shiver": 0.1, "shimmer": 0.8, "paint": {"Core": [1, 0.92, 0.74], "Mid": [1, 0.45, 0.2], "Edge": [0.58, 0.1, 0.09], "Light": [1, 0.49, 0.22], "Far": [0.92, 0.4, 0.2], "Knots": 6.0, "Pinch": 0.42, "Taper": 0.6, "Wave": 0.3, "Tear": 0.8, "Dense": 16.0, "Grain": 0.3}},
+  "Lamp": {"paint": {"Core": [1, 0.92, 0.74], "Mid": [1, 0.8, 0.54], "Edge": [0.6, 0.4, 0.2], "Light": [1, 0.48, 0.17], "Far": [0.9, 0.4, 0.2]}},
+  "Rudder": {"mouth": 92, "long": 5.0, "long_idle": 1.0, "wide": 0.8, "wide_idle": 0.7, "spin": 0.2, "flow": 0.3, "shiver": 0.02, "paint": {"Core": [1, 0.87, 0.53], "Mid": [0.99, 0.41, 0.08], "Edge": [0.48, 0.08, 0.05], "Light": [1, 0.42, 0.12], "Far": [0.85, 0.36, 0.16], "Knots": 2.0, "Pinch": 0.2, "Taper": 0.7, "Wave": 0.35, "Tear": 1.0, "Dense": 2.4, "Grain": 0.05}},
+  "Ship": {"mouth": 92, "from": 30, "long": 9.0, "long_idle": 1.2, "wide": 0.85, "wide_idle": 0.7, "spin": 0.14, "flow": 0.22, "shiver": 0.02, "paint": {"Core": [1, 0.87, 0.53], "Mid": [0.99, 0.41, 0.08], "Edge": [0.48, 0.08, 0.05], "Light": [1, 0.42, 0.12], "Far": [0.85, 0.36, 0.16], "Knots": 3.0, "Pinch": 0.22, "Taper": 0.6, "Wave": 0.35, "Tear": 1.0, "Dense": 2.4, "Grain": 0.035}}
+ },
+ "machines": {
+  "Castellan": { "nozzles": [
+   {"kind": "Bell", "at": [0, 0, 0], "way": [-0.5251, -0.0847, -0.8468], "scale": 1.0, "bone": "jet_L", "idle": 0.6},
+   {"kind": "Bell", "at": [0, 0, 0], "way": [-0.5251, 0.0847, -0.8468], "scale": 1.0, "bone": "jet_R", "idle": 0.6, "phase": 0.4}],
+   "lights": [
+   {"bone": "jet_L", "kind": "Bell", "way": [-0.5251, -0.0847, -0.8468], "at": [0, 0, 0], "of": [0], "strength": 0, "radius": 900, "long": 230, "paint": 1.0, "out": 10},
+   {"bone": "jet_R", "kind": "Bell", "way": [-0.5251, 0.0847, -0.8468], "at": [0, 0, 0], "of": [1], "strength": 0, "radius": 900, "long": 230, "paint": 1.0, "out": 10},
+   {"bone": "jet_L", "kind": "Lamp", "way": [-0.5251, -0.0847, -0.8468], "at": [0, 46, 0], "of": [0, 1], "strength": 9, "radius": 1700, "long": 0, "paint": 0, "out": 120}]},
+  "Theodolite": { "nozzles": [
+   {"kind": "Mantle", "at": [0, 0, 0], "way": [-0.0988, 0.988, 0.1186], "scale": 1.0, "bone": "jet_1", "idle": 1},
+   {"kind": "Mantle", "at": [0, 0, 0], "way": [-0.0988, 0.988, 0.1186], "scale": 1.0, "bone": "jet_2", "idle": 1, "phase": 0.5},
+   {"kind": "Lift", "at": [45.0, -100.0, -155.0], "way": [-0.1996, -0.0599, -0.978], "scale": 1.0, "bone": "hull"},
+   {"kind": "Lift", "at": [45.0, 100.0, -155.0], "way": [-0.1996, 0.0599, -0.978], "scale": 1.0, "bone": "hull", "phase": 0.5}],
+   "lights": [
+   {"bone": "hull", "kind": "Lift", "way": [-0.1996, -0.0599, -0.978], "at": [45.0, -100.0, -155.0], "of": [2], "strength": 0, "radius": 800, "long": 150, "paint": 1.0, "out": 10},
+   {"bone": "hull", "kind": "Lift", "way": [-0.1996, 0.0599, -0.978], "at": [45.0, 100.0, -155.0], "of": [3], "strength": 0, "radius": 800, "long": 150, "paint": 1.0, "out": 10},
+   {"bone": "jet_1", "kind": "Mantle", "way": [-0.0988, 0.988, 0.1186], "at": [-14, 0, 0], "of": [0, 1], "strength": 0, "radius": 260, "long": 30, "paint": 1.0, "out": 10},
+   {"bone": "hull", "kind": "Lamp", "way": [-0.1996, -0.0599, -0.978], "at": [45.0, 0.0, -155.0], "of": [2, 3], "strength": 8, "radius": 1700, "long": 0, "paint": 0, "out": 120}]},
+  "Carillon": { "nozzles": [
+   {"kind": "HearthRose", "at": [0, 0, -29.0], "way": [0.0, -0.0, -1.0], "scale": 1.0, "bone": "jet_1"},
+   {"kind": "HearthRose", "at": [0, 0, -29.0], "way": [0.0, -0.0, -1.0], "scale": 1.0, "bone": "jet_2", "phase": 0.5},
+   {"kind": "Tusk", "at": [0, 0, 0], "way": [-0.0993, -0.0596, 0.9933], "scale": 1.0, "bone": "jet_3", "idle": 1},
+   {"kind": "Tusk", "at": [0, 0, 0], "way": [-0.1826, -0.3651, 0.9129], "scale": 0.9, "bone": "jet_4", "idle": 1, "phase": 0.45}],
+   "lights": [
+   {"bone": "jet_1", "kind": "HearthRose", "way": [0.0, -0.0, -1.0], "at": [0, 0, -29.0], "of": [0], "strength": 0, "radius": 720, "long": 20, "paint": 1.2, "out": 0},
+   {"bone": "jet_2", "kind": "HearthRose", "way": [0.0, -0.0, -1.0], "at": [0, 0, -29.0], "of": [1], "strength": 0, "radius": 720, "long": 20, "paint": 1.2, "out": 0},
+   {"bone": "jet_3", "kind": "Tusk", "way": [-0.0993, -0.0596, 0.9933], "at": [0, 0, 0], "of": [2], "strength": 0, "radius": 380, "long": 60, "paint": 1.0, "out": 10},
+   {"bone": "jet_4", "kind": "Tusk", "way": [-0.1826, -0.3651, 0.9129], "at": [0, 0, 0], "of": [3], "strength": 0, "radius": 330, "long": 60, "paint": 1.0, "out": 10},
+   {"bone": "jet_1", "kind": "Lamp", "way": [0.0, -0.0, -1.0], "at": [-60, 209, 31.0], "of": [0, 1], "strength": 8, "radius": 1500, "long": 0, "paint": 0, "out": 0}]},
+  "Tollkeeper": { "nozzles": [
+   {"kind": "Reed", "at": [0, 0, 0], "way": [-0.6095, -0.0244, -0.7924], "scale": 1.0, "bone": "jet_1", "idle": 1},
+   {"kind": "Reed", "at": [0, 0, 0], "way": [-0.6093, -0.0366, -0.7921], "scale": 0.88, "bone": "jet_2", "idle": 0.4, "phase": 0.4, "breath": 0},
+   {"kind": "Reed", "at": [0, 0, 0], "way": [-0.609, -0.0475, -0.7917], "scale": 0.77, "bone": "jet_3", "idle": 0.4, "phase": 0.8, "breath": 0},
+   {"kind": "Reed", "at": [0, 0, 0], "way": [-0.6095, 0.0244, -0.7924], "scale": 1.0, "bone": "jet_4", "idle": 1, "phase": 0.2},
+   {"kind": "Reed", "at": [0, 0, 0], "way": [-0.6093, 0.0366, -0.7921], "scale": 0.82, "bone": "jet_5", "idle": 0.4, "phase": 0.6, "breath": 0},
+   {"kind": "HearthSulphur", "at": [18.0, 0, -86.0], "way": [0.0, -0.0, -1.0], "scale": 0.8, "bone": "jet_6"},
+   {"kind": "HearthSulphur", "at": [18.0, 0, -86.0], "way": [0.0, -0.0, -1.0], "scale": 0.8, "bone": "jet_7", "phase": 0.5}],
+   "lights": [
+   {"bone": "jet_2", "kind": "Reed", "way": [-0.6093, -0.0366, -0.7921], "at": [0, 0, 0], "of": [0, 1, 2], "strength": 0, "radius": 520, "long": 90, "paint": 1.0, "out": 10},
+   {"bone": "jet_5", "kind": "Reed", "way": [-0.6093, 0.0366, -0.7921], "at": [0, 0, 0], "of": [3, 4], "strength": 0, "radius": 520, "long": 90, "paint": 1.0, "out": 10},
+   {"bone": "jet_6", "kind": "HearthSulphur", "way": [0.0, -0.0, -1.0], "at": [18.0, 0, -86.0], "of": [5], "strength": 0, "radius": 620, "long": 20, "paint": 1.2, "out": 0},
+   {"bone": "jet_7", "kind": "HearthSulphur", "way": [0.0, -0.0, -1.0], "at": [18.0, 0, -86.0], "of": [6], "strength": 0, "radius": 620, "long": 20, "paint": 1.2, "out": 0},
+   {"bone": "jet_2", "kind": "Lamp", "way": [-0.6093, -0.0366, -0.7921], "at": [0, 60, 0], "of": [0, 1, 2, 3, 4], "strength": 8, "radius": 1600, "long": 0, "paint": 0, "out": 110}]},
+  "Courser": { "nozzles": [
+   {"kind": "Pod", "at": [0, 0, 0], "way": [-0.9862, 0.0493, -0.1578], "scale": 1.0, "bone": "jet_1", "idle": 1},
+   {"kind": "Pod", "at": [0, 0, 0], "way": [-0.9938, -0.0497, -0.0994], "scale": 0.66, "bone": "jet_2", "idle": 1, "phase": 0.3},
+   {"kind": "Pod", "at": [0, 0, 0], "way": [-0.9911, -0.0595, -0.119], "scale": 0.66, "bone": "jet_3", "idle": 0.8, "phase": 0.6},
+   {"kind": "Twin", "at": [0, 0, 0], "way": [-0.794, -0.0538, -0.6056], "scale": 1.0, "bone": "jet_4", "phase": 0.2},
+   {"kind": "Twin", "at": [0, 0, 0], "way": [-0.794, 0.0538, -0.6056], "scale": 1.0, "bone": "jet_5", "phase": 0.7}],
+   "lights": [
+   {"bone": "jet_1", "kind": "Pod", "way": [-0.9862, 0.0493, -0.1578], "at": [0, 0, 0], "of": [0], "strength": 0, "radius": 820, "long": 260, "paint": 1.0, "out": 10},
+   {"bone": "jet_2", "kind": "Pod", "way": [-0.9938, -0.0497, -0.0994], "at": [0, 0, -38], "of": [1, 2], "strength": 0, "radius": 700, "long": 200, "paint": 1.0, "out": 10},
+   {"bone": "jet_4", "kind": "Twin", "way": [-0.794, -0.0538, -0.6056], "at": [0, 0, 0], "of": [3], "strength": 0, "radius": 520, "long": 120, "paint": 1.0, "out": 10},
+   {"bone": "jet_5", "kind": "Twin", "way": [-0.794, 0.0538, -0.6056], "at": [0, 0, 0], "of": [4], "strength": 0, "radius": 520, "long": 120, "paint": 1.0, "out": 10},
+   {"bone": "jet_1", "kind": "Pod", "way": [-0.9862, 0.0493, -0.1578], "at": [0, -190, 0], "of": [0, 1, 2], "strength": 8, "radius": 1500, "long": 0, "paint": 0, "out": 90}]},
+  "Thresher": { "nozzles": [
+   {"kind": "Basket", "at": [0, 0, 0], "way": [-0.4963, -0.3362, 0.8004], "scale": 1.0, "bone": "jet_1", "idle": 1, "phase": 0, "breath": 1},
+   {"kind": "Basket", "at": [0, 0, 0], "way": [-0.4963, -0.3362, 0.8004], "scale": 1.0, "bone": "jet_2", "idle": 1, "phase": 0.6, "breath": 0},
+   {"kind": "Basket", "at": [0, 0, 0], "way": [-0.4963, -0.3362, 0.8004], "scale": 1.0, "bone": "jet_3", "idle": 1, "phase": 0.2, "breath": 1},
+   {"kind": "Basket", "at": [0, 0, 0], "way": [-0.4963, -0.3362, 0.8004], "scale": 1.0, "bone": "jet_4", "idle": 1, "phase": 0.8, "breath": 0},
+   {"kind": "Basket", "at": [0, 0, 0], "way": [-0.4963, -0.3362, 0.8004], "scale": 1.0, "bone": "jet_5", "idle": 1, "phase": 0.4, "breath": 1}],
+   "lights": [
+   {"bone": "jet_3", "kind": "Basket", "way": [-0.4963, -0.3362, 0.8004], "at": [0, 0, 0], "of": [0, 1, 2, 3, 4], "strength": 0, "radius": 620, "long": 90, "paint": 1.1, "out": 10},
+   {"bone": "jet_3", "kind": "Lamp", "way": [-0.4963, -0.3362, 0.8004], "at": [0, 0, 0], "of": [0, 2, 4], "strength": 6, "radius": 1300, "long": 0, "paint": 0, "out": 70}]},
+  "Whimbrel": { "nozzles": [
+   {"kind": "Pipe", "at": [0, 0, 0], "way": [-1.0, -0.0, 0.0], "scale": 1.0, "bone": "pipe_L", "idle": 1},
+   {"kind": "Pipe", "at": [0, 0, 0], "way": [-1.0, -0.0, 0.0], "scale": 1.0, "bone": "pipe_R", "idle": 1, "phase": 0.5}],
+   "lights": [
+   {"bone": "pipe_L", "kind": "Pipe", "way": [-1.0, -0.0, 0.0], "at": [0, 53, 0], "of": [0, 1], "strength": 0, "radius": 330, "long": 90, "paint": 1.0, "out": 10},
+   {"bone": "pipe_L", "kind": "Lamp", "way": [-1.0, -0.0, 0.0], "at": [0, 53, 15], "of": [0, 1], "strength": 4, "radius": 750, "long": 0, "paint": 0, "out": 50}]},
+  "Breakwater": { "nozzles": [
+   {"kind": "Tank", "at": [0, 0, 0], "way": [-1.0, -0.0, 0.0], "scale": 1.0, "bone": "thrust_L", "idle": 1},
+   {"kind": "Tank", "at": [0, 0, 0], "way": [-1.0, -0.0, 0.0], "scale": 1.0, "bone": "thrust_R", "idle": 1, "phase": 0.5}],
+   "lights": [
+   {"bone": "thrust_L", "kind": "Tank", "way": [-1.0, -0.0, 0.0], "at": [0, 0, 0], "of": [0], "strength": 0, "radius": 620, "long": 180, "paint": 1.0, "out": 10},
+   {"bone": "thrust_R", "kind": "Tank", "way": [-1.0, -0.0, 0.0], "at": [0, 0, 0], "of": [1], "strength": 0, "radius": 620, "long": 180, "paint": 1.0, "out": 10},
+   {"bone": "thrust_L", "kind": "Lamp", "way": [-1.0, -0.0, 0.0], "at": [0, 60, 20], "of": [0, 1], "strength": 7, "radius": 1300, "long": 0, "paint": 0, "out": 100}]},
+  "Airship": {"seen": 250000,  "nozzles": [
+   {"kind": "Rudder", "at": [-14320.0, -0.0, 3500.0], "way": [-1.0, -0.0, 0.0], "scale": 4.6, "idle": 0.3, "phase": 0.0},
+   {"kind": "Rudder", "at": [-14320.0, 700.0, 3100.0], "way": [-1.0, -0.0, 0.0], "scale": 3.6, "idle": 0.3, "phase": 0.37},
+   {"kind": "Rudder", "at": [-14320.0, -700.0, 3100.0], "way": [-1.0, -0.0, 0.0], "scale": 3.6, "idle": 0.3, "phase": 0.74},
+   {"kind": "Ship", "at": [-14600.0, -5000.0, 2400.0], "way": [-1.0, -0.0, 0.0], "scale": 6.4, "idle": 0.3, "phase": 0.11},
+   {"kind": "Ship", "at": [-13400.0, -6400.0, 2000.0], "way": [-1.0, -0.0, 0.0], "scale": 5.6, "idle": 0.3, "phase": 0.48},
+   {"kind": "Ship", "at": [-15000.0, -7600.0, 2600.0], "way": [-1.0, -0.0, 0.0], "scale": 6.6, "idle": 0.3, "phase": 0.85},
+   {"kind": "Ship", "at": [-15200.0, -5600.0, 3700.0], "way": [-1.0, -0.0, 0.0], "scale": 6.8, "idle": 0.3, "phase": 0.22},
+   {"kind": "Ship", "at": [-14200.0, -7000.0, 4000.0], "way": [-1.0, -0.0, 0.0], "scale": 6.2, "idle": 0.3, "phase": 0.59},
+   {"kind": "Ship", "at": [-12200.0, -8200.0, 3800.0], "way": [-1.0, -0.0, 0.0], "scale": 4.4, "idle": 0.3, "phase": 0.96},
+   {"kind": "Ship", "at": [-12800.0, -4700.0, 4800.0], "way": [-1.0, -0.0, 0.0], "scale": 4.6, "idle": 0.3, "phase": 0.33},
+   {"kind": "Ship", "at": [-13800.0, -6200.0, 5100.0], "way": [-1.0, -0.0, 0.0], "scale": 5.0, "idle": 0.3, "phase": 0.7},
+   {"kind": "Ship", "at": [-14600.0, 5000.0, 2400.0], "way": [-1.0, -0.0, 0.0], "scale": 6.4, "idle": 0.3, "phase": 0.07},
+   {"kind": "Ship", "at": [-13400.0, 6400.0, 2000.0], "way": [-1.0, -0.0, 0.0], "scale": 5.6, "idle": 0.3, "phase": 0.44},
+   {"kind": "Ship", "at": [-15000.0, 7600.0, 2600.0], "way": [-1.0, -0.0, 0.0], "scale": 6.6, "idle": 0.3, "phase": 0.81},
+   {"kind": "Ship", "at": [-15200.0, 5600.0, 3700.0], "way": [-1.0, -0.0, 0.0], "scale": 6.8, "idle": 0.3, "phase": 0.18},
+   {"kind": "Ship", "at": [-14200.0, 7000.0, 4000.0], "way": [-1.0, -0.0, 0.0], "scale": 6.2, "idle": 0.3, "phase": 0.55},
+   {"kind": "Ship", "at": [-12200.0, 8200.0, 3800.0], "way": [-1.0, -0.0, 0.0], "scale": 4.4, "idle": 0.3, "phase": 0.92},
+   {"kind": "Ship", "at": [-12800.0, 4700.0, 4800.0], "way": [-1.0, -0.0, 0.0], "scale": 4.6, "idle": 0.3, "phase": 0.29},
+   {"kind": "Ship", "at": [-13800.0, 6200.0, 5100.0], "way": [-1.0, -0.0, 0.0], "scale": 5.0, "idle": 0.3, "phase": 0.66}],
+   "lights": [
+   {"kind": "Ship", "way": [-1, 0, 0], "of": [11, 12, 13, 14, 15, 16, 17, 18], "at": [-15200, 6300, 3400], "strength": 9, "radius": 9000, "paint": 1, "long": 2500, "out": 900, "seen": 90000, "source": 300},
+   {"kind": "Ship", "way": [-1, 0, 0], "of": [3, 4, 5, 6, 7, 8, 9, 10], "at": [-15200, -6300, 3400], "strength": 9, "radius": 9000, "paint": 1, "long": 2500, "out": 900, "seen": 90000, "source": 300}]}
+ }
+}

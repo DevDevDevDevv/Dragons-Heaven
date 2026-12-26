@@ -112,6 +112,8 @@ protected:
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Dust;
 	UPROPERTY(Transient) TArray<TObjectPtr<UNiagaraComponent>> Jets;
+	/** What stands in its nozzles, the fire behind them and the light they throw (DHEngine.h); Jets only where the table does not know the machine. */
+	UPROPERTY(Transient) TObjectPtr<class UDHEngineComponent> Engines;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Engine;
 	UPROPERTY(Transient) TObjectPtr<APawn> Driver;
 	/** A wreck is cleared away, but not while somebody is looking at it. */

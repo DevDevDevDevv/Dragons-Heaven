@@ -9,6 +9,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "DHAvocetAnimInstance.h"
 #include "DHBlast.h"
+#include "DHEngine.h"
 #include "DHHealthComponent.h"
 #include "DHHoverBrain.h"
 #include "DHHoverMovementComponent.h"
@@ -177,7 +178,11 @@ void ADHHoverVehicle::FaceAtRest(USceneComponent* Component, FName Bone, const F
 
 void ADHHoverVehicle::AddJet(FName Bone)
 {
-	if (JetEffect)
+	if (!Engines)
+	{
+		Engines = UDHEngineComponent::Fit(this, FName(*GetClass()->GetDefaultObject<ADHHoverVehicle>()->DisplayName.BuildSourceString()), Mesh);
+	}
+	if (JetEffect && !Engines)
 	{
 		if (UNiagaraComponent* N = UNiagaraFunctionLibrary::SpawnSystemAttached(JetEffect, Mesh, Bone, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false))
 		{
@@ -212,6 +217,10 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 		}
 		const float Left = 1.f - Ease;
 		SetActorLocationAndRotation(P, FRotator(7.f * FMath::Sin(T * UE_PI) - 3.f * Left, ArriveYaw + 14.f * FMath::Sin(Left * 5.f) * Left, 6.f * FMath::Sin(Left * 5.f) * Left), false, nullptr, ETeleportType::TeleportPhysics);
+		if (Engines)
+		{
+			Engines->Drive(0.35f + 0.9f * Left, 1.f, DeltaTime);
+		}
 		for (UNiagaraComponent* J : Jets)
 		{
 			J->SetVariableFloat(TEXT("Rate"), 110.f);
@@ -282,6 +291,10 @@ void ADHHoverVehicle::Tick(float DeltaTime)
 		Dust[i]->SetVariableFloat(TEXT("GritRate"), DustRate * K * (0.5f + 2.f * Speed));
 	}
 	const float Burn = FMath::Max(Hover->GetThrust(), 0.f) * Hover->GetPower();
+	if (Engines)
+	{
+		Engines->Drive(Burn, bWrecked ? 0.f : FMath::Clamp(Hover->GetPower(), 0.f, 1.f), DeltaTime);
+	}
 	for (UNiagaraComponent* J : Jets)
 	{
 		J->SetVariableFloat(TEXT("Rate"), (40.f + 70.f * Burn) * Hover->GetPower());

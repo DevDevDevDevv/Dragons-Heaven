@@ -5,6 +5,7 @@
 #include "DHAvocetAnimInstance.h"
 #include "DHBlast.h"
 #include "DHDust.h"
+#include "DHEngine.h"
 #include "DHEncounters.h"
 #include "DHFactions.h"
 #include "DHHealthComponent.h"
@@ -66,6 +67,11 @@ void ADHFarRider::Dress(UClass* Machine, USkeletalMesh* Who, const UWorld* W)
 	};
 	Machine_->SetSkeletalMeshAsset(Like->Mesh->GetSkeletalMeshAsset());
 	Paint(Machine_, Like->Mesh);
+	// its pipes glow and burn from afar; the lamps only come with the real one
+	if (UDHEngineComponent* E = FindComponentByClass<UDHEngineComponent>() ? nullptr : UDHEngineComponent::Fit(this, FName(*Like->DisplayName.BuildSourceString()), Machine_, false))
+	{
+		E->Alone(0.7f);
+	}
 	// the mesh hangs below the middle of the body, as in the real one
 	High = Like->Hover->RideHeight * 0.96f - (Like->Hover->LiftPoints.Num() ? float(Like->Hover->LiftPoints[0].Z) : 0.f) + float(Like->Mesh->GetRelativeLocation().Z);
 	const ACharacter* Model = UDHForceSubsystem::ModelOf(W);
